@@ -377,7 +377,7 @@ export function buildLayout() {
   ];
   top.forEach(([a, k, lab]) => field(a, k, lab, 'Mission'));
   // alt: when the METAR cannot be read at the smallest size, the cell shows the colour code only (hidden key matis_c)
-  field('N7', 'matis', 'ATIS (METAR of the departure airbase)', 'Mission', {
+  field('N7', 'matis', 'ATIS of the departure airbase (as BMS says it)', 'Mission', {
     multi: 1,
     lt: 1,
     r: rect('N6', 'N7'),

@@ -1,5 +1,8 @@
 // @ts-check
-// Part of the datacard core: the METAR (datacard, Weather page, Smart card) and the TAF of a weather map (.fmap).
+// Part of the datacard core: the ATIS (datacard, as BMS says it), the METAR (Weather page, weather cards) and the TAF of a weather map (.fmap).
+// ATIS of BMS 4.38.2 (campaign EvilIron, Gunsan, 4 times; PSIKorea, Gunsan): the wind magnetic (the variation of the BMS grid: 310.5 true -> 317.97 ->
+// "317"; 346.9 -> 354.4 -> "354"), every value truncated (wind, temperature 10.9 -> 10, altimeter), the gust always (wind + the burst of the condition),
+// the cloud base MSL at any height. The datacard writes it as BMS says it, but 9999 for "10 km or more". The METAR and the TAF are real (true wind).
 // Sources (1.4.0-beta.48): the fields of a map as F4Wx (github.com/syn111/f4wx, grib_converter.cpp) makes them from the real weather; the ATIS of BMS
 // 4.38.2 on the map of the training TR_BMS_21 (Osan: Poor, 020/15.0, base 3 500 ft MSL, density 9, 1004.0 hPa -> "019 degrees, 14 knots, gusts 27,
 // visibility 10 km or more, overcast 3500 feet, 10 degrees, altimeter 2964"; Daegu: Inclement with shower cumulus -> "300 degrees, 14 knots, gusts 30,
@@ -10,14 +13,15 @@
 // - Visibility: the "fog end" field (km, 60 max) is the visibility under the fog layer altitude (F4Wx and BMS: the cumulus base), so on the ground.
 // - Weather: rain only with Inclement; with shower cumulus BMS says "thunderstorm rain" (TSRA), else RA (the user, 2026-12-02: no TS without shower).
 //   Under 0 C snow (SN), to 2 C rain and snow (RASN). Poor gives no weather, also with shower cumulus (the ATIS of Osan).
-// - Wind: BMS truncates (15.0 kt -> 14, 20 deg -> 019): the same here, so the METAR and the ATIS agree. The gust: the wind plus the "wind burst" speed
-//   of the condition in the .twx (2 / 9 / 13 / 16 kt in all the files seen), written when 10 kt or more over the wind (ICAO).
+// - Wind: the METAR rounds (true, to the 10 deg); the ATIS truncates as BMS (15.0 -> 14) and is magnetic. The gust: the wind plus the "wind burst"
+//   speed of the condition in the .twx (2 / 9 / 13 / 16 kt in all the files seen); the METAR writes it from 10 kt over the wind (ICAO), the ATIS always.
 // - QNH and altimeter: rounded down (meteoam.it; the ATIS of BMS: 1004.0 hPa -> 29.64).
 // - Dew point: not in the map. Estimated from the cumulus base over the ground: base (ft) = 400 x (T - Td), about 2.5 C each 1 000 ft (the rule of
 //   the convective cloud base), 15 C at most (the base of a cell with no cloud is only filled from the cells around); mist 1 C, fog 0 C. An estimate.
 // - Clouds in the METAR (ICAO): the layer under 5 000 ft, or CB / TCU at any height; else NSC. CAVOK: 10 km or more, no cloud under 5 000 ft, no CB / TCU,
 //   no weather. The cirrus layer is not given (no cover in the map, and above 5 000 ft).
 import { dayOfMonth } from './ephemerides.js';
+import { toMag } from '../core/magvar.js';
 const p2w = n => String(n).padStart(2, '0'),
   mt = t => (t < 0 ? 'M' : '') + p2w(Math.abs(t));
 // the gust of each condition (kt over the wind): the wind burst speed of the .twx of the campaign (setGusts), else the values of the BMS files
@@ -30,13 +34,17 @@ function wxCore(W, x, y, elev) {
   const w = W.at(x, y),
     e = +elev || 0,
     c = w.cond,
-    sp = trunc(w.spd),
+    sp = Math.round(w.spd),
     t = Math.round(w.t);
-  const hd = (Math.floor(w.hdg - 1e-3) + 360) % 360,
-    dr = String((Math.round(hd / 10) * 10) % 360 || 360).padStart(3, '0'),
+  // the METAR: true wind, to the 10 deg; the gust when 10 kt or more over the wind (ICAO)
+  const dr = String((Math.round(w.hdg / 10) * 10) % 360 || 360).padStart(3, '0'),
     gd = GUST[c] || 0,
-    gu = sp >= 3 && gd >= 10 ? sp + gd : 0;
+    gu = sp > 3 && gd >= 10 ? sp + gd : 0;
   const wind = sp < 1 ? '00000KT' : sp <= 3 ? 'VRB' + p2w(sp) + 'KT' : dr + p2w(sp) + (gu ? 'G' + p2w(gu) : '') + 'KT';
+  // the ATIS of BMS: magnetic, truncated, the gust always
+  const am = Math.floor(toMag(w.hdg, x, y) - 1e-3) % 360 || 360, // BMS: 20.0 -> 019
+    as = trunc(w.spd),
+    aWind = as < 1 ? '000/00' : String(am).padStart(3, '0') + '/' + p2w(as) + 'G' + p2w(as + gd);
   // clouds: none in Sunny; the cover by the density
   // the base of exactly 10 000 ft was "no cloud" in the maps of 4.38.1 and before
   const hasCu = c > 0 && w.dens > 0 && w.cu > 0 && w.cu < 30000 && w.cu !== 10000,
@@ -79,6 +87,9 @@ function wxCore(W, x, y, elev) {
     dp,
     q: Math.floor(w.p + 1e-6),
     a: Math.floor(w.p * 2.953 + 1e-6),
+    aWind,
+    aT: Math.trunc(w.t), // BMS: 10.9 -> 10
+    aCloud: hasCu ? cov + String(Math.min(999, Math.floor(w.cu / 100))).padStart(3, '0') + ty : 'NSC', // MSL, any height
     c,
     sp,
     gu,
@@ -86,13 +97,22 @@ function wxCore(W, x, y, elev) {
     ceil: hasCu && (cov == 'BKN' || cov == 'OVC') ? agl : 99999,
   };
 }
+const stamp = ms => {
+  const s = Math.floor(ms / 1000);
+  return `${p2w(dayOfMonth(ms))}${p2w(((s % 86400) / 3600) | 0)}${p2w(((s % 3600) / 60) | 0)}Z`;
+};
+// the METAR of a place d [id, x, y, ms] (real: true wind, QNH and dew point; no trend group: the TAF gives it)
+function metarText(W, d, elev) {
+  if (!W || !d) return '';
+  const k = wxCore(W, d[1], d[2], elev);
+  return `${d[0]} ${stamp(d[3] || 0)} ${k.wind} ${k.sky} ${mt(k.t)}/${mt(k.dp)} Q${k.q} A${k.a}`;
+}
+// the ATIS of the airbase as BMS says it (datacard): magnetic wind with its gust, visibility (9999: 10 km or more), weather, cloud MSL, T, altimeter
 function atisText(W, d, elev) {
   if (!W || !d) return '';
   const k = wxCore(W, d[1], d[2], elev),
-    ms = d[3] || 0,
-    s = Math.floor(ms / 1000),
-    dd = dayOfMonth(ms); // the day of the month of the mission date (D1 on the Datacard)
-  return `${d[0]} ${p2w(dd)}${p2w(((s % 86400) / 3600) | 0)}${p2w(((s % 3600) / 60) | 0)}Z ${k.wind} ${k.sky} ${mt(k.t)}/${mt(k.dp)} Q${k.q} A${k.a}`; // no trend group (NOSIG would be a forecast; the TAF gives it)
+    vis = k.vm >= 9999 ? '9999' : String(k.vm).padStart(4, '0');
+  return `${d[0]} ${stamp(d[3] || 0)} ${k.aWind} ${vis}${k.wx ? ' ' + k.wx : ''} ${k.aCloud} T${mt(k.aT)} A${k.a}`;
 }
 // the band of a report (the colour code: ceiling and visibility), its weather and wind, to tell a change worth a TAF group
 const band = k => {
@@ -162,4 +182,4 @@ function wxColour(W, d, elev) {
   const hit = COL.find(x => ceil >= +x[1] && k.vm >= +x[2]);
   return hit ? String(hit[0]) : 'RED';
 }
-export { atisText, tafText, wxColour };
+export { atisText, metarText, tafText, wxColour };

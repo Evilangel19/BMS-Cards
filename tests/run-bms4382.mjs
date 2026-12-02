@@ -2,7 +2,7 @@
 // The weather reports with the maps of BMS 4.38.2 and of F4Wx: clouds told by the condition and the density (not by the base, which
 // every cell has), bases above 10 000 ft, the cover in eighths, shower cumulus, the map drifting with its wind (Map Model), the TAF with the changes of
 // the hourly maps. Small maps made here, no BMS file.
-import { atisText, tafText, wxColour } from '../app/js/rules/weather.js';
+import { atisText, metarText, tafText, wxColour } from '../app/js/rules/weather.js';
 import { fmapDrift } from '../app/js/parsers/fmap.js';
 import { setBase } from '../app/js/rules/ephemerides.js';
 import { CLASSES } from '../app/js/core/bvrtimeline.js';
@@ -37,7 +37,7 @@ const cell = o => ({
   ...o,
 });
 const map = o => ({ at: () => cell(o) });
-const met = (o, el = 0) => atisText(map(o), ['RKJK', 0, 0, 2 * H], el);
+const met = (o, el = 0) => metarText(map(o), ['RKJK', 0, 0, 2 * H], el);
 
 // ---- version and BVR
 ok(BMS_TESTED === '4.38.2', 'the readers are checked with BMS 4.38.2');
@@ -102,16 +102,17 @@ ok(
       fogZ: 3500,
     }),
     dg = { ...os, cond: 3, hdg: 301 },
-    mo = atisText({ at: () => os }, ['RKSO', 0, 0, 2 * H], 38),
-    md = atisText({ at: () => dg }, ['RKTN', 0, 0, 2 * H], 116);
+    mo = metarText({ at: () => os }, ['RKSO', 0, 0, 2 * H], 38),
+    md = metarText({ at: () => dg }, ['RKTN', 0, 0, 2 * H], 116),
+    ao = atisText({ at: () => os }, ['RKSO', 0, 0, 2 * H], 38),
+    ad = atisText({ at: () => dg }, ['RKTN', 0, 0, 2 * H], 116);
+  ok(/ 02015G28KT 9999 BKN034 10\/01 Q1004 A2964$/.test(mo), 'Osan METAR: true, rounded ' + mo);
+  ok(/ 30015G31KT 9999 TSRA BKN033CB 10\/02 Q1004 A2964$/.test(md), 'Daegu METAR ' + md);
   ok(
-    / 02014G27KT 9999 BKN034 10\/01 Q1004 A2964$/.test(mo),
-    'Osan (ATIS: 019 14 kt gusts 27, 10 km, 3500 ft, 10 C, 2964) ' + mo
+    / 019\/14G27 9999 BKN035 T10 A2964$/.test(ao),
+    'Osan ATIS as BMS (no variation grid here): 019 14 gusts 27, cloud MSL ' + ao
   );
-  ok(
-    / 30014G30KT 9999 TSRA BKN033CB 10\/02 Q1004 A2964$/.test(md),
-    'Daegu (ATIS: 300 14 kt gusts 30, thunderstorm rain) ' + md
-  );
+  ok(/ 300\/14G30 9999 TSRA BKN035CB T10 A2964$/.test(ad), 'Daegu ATIS: thunderstorm rain ' + ad);
   ok(
     !/G\d\d/.test(met({ cond: 1, spd: 15 })) && /G\d\d/.test(met({ cond: 2, spd: 15 })),
     'gusts written from 10 kt over the wind (Poor +13, Fair +9: no)'

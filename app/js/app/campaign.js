@@ -49,9 +49,11 @@ export const wxKey = ms => {
 const keyMs = k => ((Math.floor(k / 10000) - 1) * 24 + Math.floor((k % 10000) / 100)) * 3600000;
 // the weather of a time: the hourly map of that hour (WeatherMapsUpdates: BMS loads it at its hour and keeps it until the next one); without it the last
 // hourly map before, moved with its wind; without hourly maps the map of the campaign, moved with its wind from the time of the campaign
+// The ATIS of BMS 4.38.2 (campaign EvilIron, Gunsan, 01:30-03:00): the map of an hour holds until just after the next hour (at 02:00 still the map of
+// 01:00, at 02:30 the map of 02:00), with no move and no blend between two maps: so the key of the time just before.
 export const wxAt = ms => {
   if (ms == null) return ST.WX;
-  const k = wxKey(ms),
+  const k = wxKey(ms - 1),
     w = WXS.get(k);
   if (w) return w;
   let bk = -1;
@@ -157,7 +159,7 @@ export function wxApply(i, set) {
   const wd = wxAt(d && d[3]);
   if (wd && d) {
     set('atis', CAM.atisText(wd, d, F.ab0_4) + (taf ? '\n' + taf : ''));
-    set('matis', CAM.atisText(wd, d, F.ab0_4)); // the MDC format: the METAR of the airbase only
+    set('matis', CAM.atisText(wd, d, F.ab0_4)); // the MDC format: the ATIS of the airbase only
     set('matis_c', CAM.wxColour(wd, d, F.ab0_4)); // its colour code: shown instead of the METAR when this does not fit the cell at a size that can be read
   }
   (F.__ab || []).forEach((o, j) => {
@@ -221,7 +223,7 @@ export function wxFlight() {
       elev,
       rwy: F['ab' + j + '_5'],
       ils: F['ab' + j + '_6'],
-      atis: Wb && ms != null ? CAM.atisText(Wb, [id, o[2], o[3], ms], elev) : '',
+      atis: Wb && ms != null ? CAM.metarText(Wb, [id, o[2], o[3], ms], elev) : '', // the Weather page and its cards: the METAR
       col: Wb && ms != null ? CAM.wxColour(Wb, [id, o[2], o[3], ms], elev) : '',
     });
   });
