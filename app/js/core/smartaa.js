@@ -143,8 +143,27 @@ export function aaPlanView(x, P, box) {
     L.block(a, b, 9);
     L.put(a, b, 'BE', { s: 11, w: 700, box: lb, r: 10 });
   }
-  const lab = (p, t, o = {}) => L.put(p[0], p[1], t, { s: 11, box: lb, ...o });
-  (P.dots || []).forEach(d => d.label && lab(Q(d.p), d.label, { w: d.bold ? 700 : 400 }));
+  const lab = (p, t, o = {}) => L.put(p[0], p[1], t, { s: 11, box: lb, ...o }),
+    inBox = (p, m = 0) => p[0] >= lb[0] + m && p[0] <= lb[2] - m && p[1] >= lb[1] + m && p[1] <= lb[3] - m;
+  // a point out of the plan has no label (it was put at the edge, away from its point)
+  (P.dots || []).forEach(d => d.label && inBox(Q(d.p)) && lab(Q(d.p), d.label, { w: d.bold ? 700 : 400 }));
+  // P.edges: a line from a point out of the plan (AAR: from the push steerpoint to the ARIP) gets the name of the point where it comes in
+  (P.edges || []).forEach(e => {
+    const a = Q(e.a),
+      b = Q(e.b),
+      at = f => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+    if (inBox(a, 8) || !inBox(b, 8)) return;
+    let f0 = 0,
+      f1 = 1;
+    for (let i = 0; i < 24; i++) {
+      const m = (f0 + f1) / 2;
+      if (inBox(at(m), 8)) f1 = m;
+      else f0 = m;
+    }
+    const p = at(f1);
+    L.block(p[0], p[1], 4);
+    lab(p, e.t, { w: 700 });
+  });
   if (tip && P.arrow.label) lab(tip, P.arrow.label, { c: RED, w: 700 });
   (P.labels || []).forEach(l =>
     lab(Q(l.p), l.t, { c: l.red ? RED : undefined, w: l.bold ? 700 : 400, s: l.s || 11, at: l.at })
@@ -175,7 +194,7 @@ export function blocks(x, B, y0, yMax) {
       c = 1;
       y = y0;
     }
-    if (y > yMax) break;
+    if (y + 16 > yMax) break; // no heading without its first line
     scText(x, col[c], y, 12, head, { w: 700 });
     y += 16;
     for (const r of rows) {

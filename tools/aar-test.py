@@ -23,11 +23,17 @@ SETUP = r"""o => {
   if (o.late) {
     // as BMS writes it: the Refuel steerpoint 6 after the landing, with no time, and the alternate landing
     me.splice(0, me.length, mk(480, 300, 0, 8.6*H, 8.6*H, 1), mk(560, 420, 2000, 9.0*H, 0, 0), mk(720, 700, 1500, 9.6*H, 0, 15), mk(600, 450, 2000, 10.0*H, 0, 0), mk(480, 300, 0, 10.6*H, 0, 7), mk(600, 540, 2200, 0, 0, 4), mk(480, 300, 0, 0, 0, 7));
-    X.k = 5;
+    X.k = o.noref ? -1 : 5;
+    if (o.noref) { me.splice(5, 1); X.k = -1; }
     min = [9000, 7000, 4500, 2500, 1500, null, null]; burn = [0, 2000, 2500, 2000, 1000, 0, 0];
   }
   const plan = { rows: me.map((p, i) => ({ i, act: p.act, nm: i && min[i] != null ? Math.hypot(p.x - me[i-1].x, p.y - me[i-1].y) / K : 0, burn: burn[i], min: min[i], minExact: min[i] })), reserve: 1500 };
-  __app.aarPage._test({ ctx: () => X, fuel: () => ({ plan, need: k => 5300, loaded: o.fuel || 12000, joker: 1000, cap: o.cap }) });
+  // more tankers on station during the flight: a list
+  if (o.tks) for (let i = 2; i < 4; i++) X.tankers.push({ ...X.tankers[0], name: 'Shell' + i, type: 'KC-10A' });
+  // the rendezvous chosen on the page goes on the SOP of the flight
+  window.__sop = null;
+  const sopSet = (id, v) => { window.__sop = [id, v]; const t = X.sop.find(t => t.id == id); if (t) t.o = v; return true; };
+  __app.aarPage._test({ sopSet, ctx: () => X, fuel: () => ({ plan, need: k => 5300, loaded: o.fuel || 12000, joker: 1000, cap: o.cap }) });
 }"""
 INI = '\r\n'.join(['[MISSION]', 'title=x', '[STPT]'] + ['ppt_%d=0.000000, 0.000000, 0.000000, 0.000000,' % i for i in range(15)] +
                   ['lineSTPT_%d=0.000000, 0.000000, 0.000000' % i for i in range(24)] + ['[NAV OFFSETS]'] + ['OA%d-%d=0,0,0' % (a, n) for n in range(1, 25) for a in (1, 2)] + ['[COMMS]', 'X=1', ''])
@@ -115,7 +121,7 @@ try:
         # the Refuel steerpoint after the landing with no time (as BMS writes it): the push steerpoint chosen, the fuel to the tanker
         pg.evaluate(SETUP, {'late': True}); pg.click('[data-arset=mode][data-v=golf]'); pg.wait_for_timeout(500)
         P = plan()
-        check('Refuel STPT 6 with no time: the page plans, Join after STPT 2 / 3 / 4, STPT 4 by default (nearest to the track)', P.get('R') and pg.evaluate("()=>[...document.querySelectorAll('#aarl [data-arpush] option')].map(o=>o.value).join()") == '2,3,4' and pg.evaluate("()=>document.querySelector('#aarl [data-arpush]').value") == '4' and '(default)' in pg.inner_text('#aarl [data-arpush]') and 'Push · STPT 4' in pg.inner_text('#aartt'))
+        check('Refuel STPT 6 with no time: the page plans, Join after any steerpoint with a time but the Refuel one (1-5), STPT 4 by default (nearest to the track)', P.get('R') and pg.evaluate("()=>[...document.querySelectorAll('#aarl [data-arpush] option')].map(o=>o.value).join()") == '1,2,3,4,5' and pg.evaluate("()=>document.querySelector('#aarl [data-arpush]').value") == '4' and '(default)' in pg.inner_text('#aarl [data-arpush]') and 'Push · STPT 4' in pg.inner_text('#aartt'))
         check('...the join after the push (10:00) at 420 kt or slower (%s), the fuel at the push from the plan (12,000 - 6,500)' % P['R']['gs'], P['R']['tip'] > 10 * 3600000 and 250 < P['R']['gs'] <= 421 and abs(P['FU']['fk1'] - 5500) < 1 and not any(w[1] for w in P['warn']))
         a0 = P['R']['arct']
         pg.select_option('#aarl [data-arpush]', '2'); pg.wait_for_timeout(400)
@@ -126,23 +132,40 @@ try:
         check('...Write OA1 / OA2 goes on the Join after steerpoint, STPT 2, not on the Refuel one (%s)' % v1, len(msgs) > n0 and 'STPT 2 (Join after)' in msgs[-1] and v1 and v1.endswith(',21000') and v1 != '0,0,0')
         pg.select_option('#aarl [data-arpush]', '3'); pg.wait_for_timeout(400)
         check('...and follows Join after when it changes (the confirmation names STPT 3)', (pg.click('[data-aroa]'), pg.wait_for_timeout(600), 'STPT 3 (Join after)' in msgs[-1])[2])
-        # the join time slider (the Refuel steerpoint with no time)
-        sl = pg.evaluate("()=>{const e=document.querySelector('[data-arsl=at]');return e?{min:+e.min,max:+e.max,v:+e.value,off:e.disabled}:null}")
-        P = plan(); a0, f0, t0 = P['R']['arct'], P['FU']['fArct'], pg.inner_text('#aartl')
-        check('Join time slider: from the earliest join to a later one, at the earliest by default (%s)' % sl, sl and not sl['off'] and sl['max'] > sl['min'] and sl['v'] == sl['min'] and abs(a0 - sl['min']) < 120000)
-        pg.evaluate("()=>{const e=document.querySelector('[data-arsl=at]');e.value=e.max;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(300)
-        P = plan()
-        check('...at the latest: the ARCT later, a hold at STPT 3, less fuel at the join, the tiles changed while it moves (%s min hold)' % round(P['R'].get('hold', 0) / 60000), P['R']['arct'] > a0 + 60000 and P['R'].get('hold', 0) > 0 and P['FU']['fArct'] < f0 and pg.inner_text('#aartl') != t0 and 'hold ' in pg.inner_text('#aartl'))
-        check('...the flight done before the tanker goes off station, and 1,000 lb or more at the join (%s, %s)' % (P['FU']['seq'][-1]['end'] / 3600000, P['FU']['fArct']), P['FU']['seq'][-1]['end'] <= 11 * 3600000 + 60000 and P['FU']['fArct'] >= 999)
+        # the join time slider (the Refuel steerpoint with no time): the whole station, red when the refuelling does not work
+        SL = "()=>{const e=document.querySelector('[data-arsl=at]');return e?{min:+e.min,max:+e.max,v:+e.value,off:e.disabled,bad:e.closest('.slr').classList.contains('bad'),why:document.querySelector('[data-arwhy]').hidden?'':document.querySelector('[data-arwhy]').textContent,em:document.querySelector('[data-are=at]').textContent}:null}"
+        mv = lambda v: (pg.evaluate("v=>{const e=document.querySelector('[data-arsl=at]');e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}", v), pg.wait_for_timeout(300))
+        sl = pg.evaluate(SL); P = plan(); a0, f0, t0, U, c0, r0 = P['R']['arct'], P['FU']['fArct'], pg.inner_text('#aartl'), P['PU'], P['R']['arcp'], P['R']['arip']
+        check('Join time slider: the station of the tanker (to 11:00), at the earliest join by default, not red, the times that work written (%s)' % sl, sl and not sl['off'] and sl['max'] == 11 * 3600000 and abs(sl['v'] - U['lo']) <= 60000 and not sl['bad'] and not sl['why'] and U['hi'] > U['lo'] and 'Join times that work' in pg.inner_text('#aarl'))
+        mv(sl['max']); s2 = pg.evaluate(SL)
+        check('...at 11:00: red, too late (%s)' % s2['why'], s2['bad'] and s2['why'].startswith('Too late'))
+        if sl['min'] < U['lo'] - 60000:
+            mv(sl['min']); s2 = pg.evaluate(SL)
+            check('...at the start: red, too early (%s)' % s2['why'], s2['bad'] and s2['why'].startswith('Too early'))
+        mv(U['hi']); s2 = pg.evaluate(SL); P = plan()
+        check('...at the latest time that works: not red, the ARCT later (on the slider), a hold at STPT 3, less fuel at the join, the tiles changed while it moves (%s min hold)' % round(P['R'].get('hold', 0) / 60000), not s2['bad'] and P['R']['arct'] > a0 + 60000 and s2['em'] == pg.evaluate("t=>{const m=Math.floor(t/60000);return String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}", P['R']['arct']) and P['R'].get('hold', 0) > 0 and P['FU']['fArct'] < f0 and pg.inner_text('#aartl') != t0 and 'hold ' in pg.inner_text('#aartl'))
+        check('...RV GOLF: the ARIP and the ARCP move with the tanker (%.1f NM)' % (((P['R']['arcp']['x'] - c0['x']) ** 2 + (P['R']['arcp']['y'] - c0['y']) ** 2) ** 0.5 / 1.852), ((P['R']['arcp']['x'] - c0['x']) ** 2 + (P['R']['arcp']['y'] - c0['y']) ** 2) ** 0.5 > 1 and P['R']['arip'] != r0)
+        check('...the flight done before the tanker goes off station, and 1,000 lb or more at the join (%s, %s)' % (P['FU']['seq'][-1]['end'] / 3600000, P['FU']['fArct']), P['FU']['seq'][-1]['end'] <= 11 * 3600000 and P['FU']['fArct'] >= 999)
         pg.evaluate("()=>{const e=document.querySelector('[data-arsl=at]');e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(300)
-        check('...kept after the change', abs(plan()['S']['at'] - sl['max']) < 1 and pg.evaluate("()=>+document.querySelector('[data-arsl=at]').value") == sl['max'])
+        check('...kept after the change', abs(plan()['S']['at'] - U['hi']) < 1 and pg.evaluate("()=>+document.querySelector('[data-arsl=at]').value") == U['hi'])
         D = pg.evaluate("()=>{const s=__app.aarPage.smart();const b=s.blocks.find(b=>/^POINTS/.test(b[0]));return {h:b&&b[0],r:b&&b[1],n:s.plan.note,l:s.plan.labels.map(l=>l.t)}}")
-        check('Smart card: POINTS with the OA steerpoint, ARIP / ARCP / anchor in lat / long; OA1 / OA2 and the headings in the plan (%s)' % D, D['h'] and 'OA ON STPT 3' in D['h'] and D['r'][0].startswith('ARIP N') and any(r.startswith('ANCH ') or r.startswith('ARCP/ANCH ') for r in D['r']) and not any(r.startswith('OA1 ') for r in D['r']) and D['n'][0].startswith('OA1 ') and ' OA2 ' in D['n'][0] and any(r.startswith('ARIP>ARCP ') for r in D['n']) and any(t.endswith('°') for t in D['l']))
+        check('Smart card: POINTS with the OA steerpoint, ARIP / ARCP / anchor in lat / long; OA1 / OA2 and the headings in the plan (%s)' % D, D['h'] and 'OA ON STPT 3' in D['h'] and D['r'][0].startswith('ARIP N') and any(r.startswith('ANCH ') or r.startswith('ARCP/ANCH ') for r in D['r']) and not any(r.startswith('OA1 ') for r in D['r']) and D['n'][0].startswith('OA1 ') and D['n'][1].startswith('OA2 ') and D['n'][2] == 'OA STPT 3' and any(r.startswith('ARIP>ARCP ') for r in D['n']) and any(t.endswith('°') for t in D['l']))
+        T = pg.evaluate("()=>__app.aarPage.smart().blocks.find(b=>/^TIMES/.test(b[0]))[1].join('|')")
+        check('Smart card: DONE of the player and of the whole flight only (%s)' % T, 'DONE ' in T and ' · FLIGHT ' in T and '/' not in T)
         for md in ('golf', 'head'):
             pg.click('[data-arset=mode][data-v=%s]' % md); pg.wait_for_timeout(400)
             u = pg.evaluate("async()=>{const c=await __app.aarPage.cardCanvas('smart');return c?c.toDataURL():''}")
             if OUT and u: open(os.path.join(OUT, 'aar-smart-%s.png' % md), 'wb').write(base64.b64decode(u.split(',', 1)[1]))
         pg.click('[data-arset=mode][data-v=golf]'); pg.wait_for_timeout(400)
+        check('the rendezvous chosen on the page goes on the SOP of the flight (Tanker > Rendezvous: golf = enr, head-on = pp)', pg.evaluate("()=>window.__sop") == ['rv', 'enr'] and (pg.click('[data-arset=mode][data-v=head]'), pg.wait_for_timeout(300), pg.evaluate("()=>window.__sop") == ['rv', 'pp'] and plan()['S']['mode'] == 'head')[2])
+        pg.click('[data-arset=mode][data-v=golf]'); pg.wait_for_timeout(300)
+        pg.evaluate(SETUP, {'late': True, 'tks': True}); pg.click('[data-arset=mode][data-v=golf]'); pg.wait_for_timeout(400)
+        o = pg.evaluate("()=>[...document.querySelectorAll('#aarl [data-artk] option')].map(o=>o.textContent)")
+        check('4 tankers on station: a list with all of them, TANKER 1 / 2 of the datacard first (%s)' % o, len(o) == 4 and o[0].startswith('TANKER 1 · ') and 'Shell3' in o[3])
+        pg.select_option('#aarl [data-artk]', '3'); pg.wait_for_timeout(400); P = plan()
+        check('...the 4th one chosen: a KC-10 gives 3,000 lb a minute (measured) (%s)' % P['T']['rate'], P['S']['tk'] == 3 and P['T']['rate'] == 3000 and abs(P['FU']['min'] - P['FU']['onload'] / 3000) < 1e-6)
+        pg.evaluate(SETUP, {'late': True, 'noref': True}); pg.click('[data-arset=mode][data-v=golf]'); pg.wait_for_timeout(400)
+        check('a flight with no Refuel steerpoint: the page plans from Join after', plan().get('R') and 'has no Refuel steerpoint' in pg.inner_text('#aarl') and pg.locator('#aarl [data-arpush]').count() == 1)
         pg.evaluate(SETUP, {'late': True, 'fuel': 7000}); pg.select_option('#aarl [data-arpush]', '4'); pg.wait_for_timeout(500)
         P = plan()
         check('7,000 lb at take-off: not enough fuel to reach the tanker, red, with the TANK Bingo', any(w[1] and 'Not enough fuel to reach the tanker' in w[0] and 'TANK Bingo' in w[0] for w in P['warn']) and 'Not enough fuel to reach the tanker' in pg.inner_text('#pfr2 #aartt'))

@@ -712,6 +712,22 @@ export function roeFaorSet(fa) {
 export function roeAgSet(b) {
   return blockSet('ag', b);
 }
+// ONE SOP CHOICE of the flight from another page (Performance > AAR: the rendezvous): a choice of the pilot, so a hand change of the card (markMan
+// in writeCard). false when there is no flight or nothing changed
+export function roeSopSet(id, o) {
+  if (!flightOn()) return false;
+  const seen = R.box && ST.CURK === R.flightKey,
+    s = seen ? cleanSel(R.sel) : flightSel();
+  if (s.sop[id] && s.sop[id].o === o && !s.sop[id].t) return false;
+  const nx = capSel({ ...s, sop: { ...s.sop, [id]: { o } } });
+  if (seen) {
+    R.sel = nx;
+    writeCard();
+    if (R.box.isConnected && !R.box.closest('.hide')) render();
+    else R.stale = true;
+  } else writeCard(nx);
+  return true;
+}
 function blockSet(field, fa) {
   if (!flightOn()) return false;
   // the card is the reference (every change of this page goes on it at once): a flight chosen again, or a card rebuilt by a weather map or a date, has

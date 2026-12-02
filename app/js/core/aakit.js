@@ -138,6 +138,8 @@ export function toInk(S, extra = {}) {
       });
     else if (s.t == 'dot') P.dots.push({ p: s.p, k: s.k, label: n.label, bold: n.bold });
     else if (s.t == 'label') P.labels.push({ p: n.p || s.p, t: n.text || s.text, red: n.red, bold: n.bold, at: n.at });
+    // a line from a point out of the drawing: its name where the line comes into the plan (card only; the map shows the point)
+    else if (s.t == 'edge') (P.edges = P.edges || []).push({ a: s.a, b: s.b, t: n.text || s.text });
     else if (s.t == 'arrow') {
       P.arrow = { from: s.from, to: s.to, label: n.text || s.text };
       P.view.push(s.to);

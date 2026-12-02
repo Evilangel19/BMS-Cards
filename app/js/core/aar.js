@@ -13,15 +13,16 @@ import { atmos, machFromCas } from './airperf.js';
 export const KM_NM = 1.852;
 const FT_NM = 6076.12,
   KT_FTS = 1.68781;
-export const TANKER_KCAS = 310, // the tanker on its track and while it refuels: 310 kt measured in BMS 4.38.2 behind a KC-135 (F-16, the HUD); the Training
-  // Manual says about 300-305 kt. The other tankers are taken to fly the same speed (not measured)
+export const TANKER_KCAS = 310, // the tanker on its track and while it refuels when its type is not known: 310 kt measured in BMS 4.38.2 behind a KC-135
+  // (F-16, the HUD); the Training Manual says about 300-305 kt. Each type: tankerPerf (rules/tankers.js)
   TURN_BANK = 30,
   OVERTAKE = 100, // kt of overtake beyond 2 NM, then 10 kt per 1,000 ft
   JOIN_BELOW = 1000, // ft below the tanker to join
-  RATE = 1000, // lb a minute: the flow of fuel, an estimate (BMS does not give it)
+  RATE = 1000, // lb a minute: the flow of fuel when the tanker type is not known, an estimate (each type: tankerPerf, rules/tankers.js)
   CYCLE_MIN = 1; // minutes between two receivers: disconnect, the next from the observation position to contact (an estimate)
 
-export { PROBE, methodOf, tankerKind, serves } from '../rules/tankers.js';
+import { tankerPerf } from '../rules/tankers.js';
+export { PROBE, methodOf, tankerKind, serves, tankerPerf } from '../rules/tankers.js';
 
 // ---- the track
 export const hm = t => {
@@ -41,16 +42,17 @@ export const turnNm = (tas, bank = TURN_BANK) =>
  * The track of a tanker from its route (the campaign waypoints): the two track steerpoints, the time on station, the altitude, the speed and the racetrack.
  * null without two track steerpoints.
  * @returns {{w: any[], a: {x: number, y: number}, b: {x: number, y: number}, t0: number, t1: number, alt: number, tas: number, kcas: number,
- *   leg: number, r: number, hdg: number, per: number} | null}
+ *   leg: number, r: number, hdg: number, per: number, rate: number, est: boolean} | null}
  */
-export function trackOf(wps) {
-  const w = timed(wps || []),
+export function trackOf(wps, type) {
+  const K = type ? tankerPerf(type) : { kcas: TANKER_KCAS, rate: RATE, est: true },
+    w = timed(wps || []),
     g = w.filter(p => p.act == 24);
   if (g.length < 2) return null;
   const a = { x: g[0].x, y: g[0].y },
     b = { x: g[1].x, y: g[1].y },
     alt = Math.round((g[0].z || 0) * 10) || 22000,
-    tas = tasOf(TANKER_KCAS, alt),
+    tas = tasOf(K.kcas, alt),
     leg = Math.hypot(b.x - a.x, b.y - a.y) / KM_NM,
     r = turnNm(tas),
     last = g[g.length - 1];
@@ -62,7 +64,9 @@ export function trackOf(wps) {
     t1: last.dep > last.arr ? last.dep : last.arr,
     alt,
     tas,
-    kcas: TANKER_KCAS,
+    kcas: K.kcas,
+    rate: K.rate, // lb a minute to the receiver
+    est: K.est,
     leg,
     r,
     hdg: brg(b.x - a.x, b.y - a.y),
@@ -269,7 +273,7 @@ export function rendezvous(o) {
 // ---- the fuel
 /**
  * The fuel at the tanker and what to take. o: {at (lb on board at the join), need (lb needed after the tanker to fly the rest and land with the reserve),
- * full (lb: the tanks full), joker (lb over the need), fill: 'full' | 'joker' | 'amount', amount (lb)}.
+ * full (lb: the tanks full), joker (lb over the need), fill: 'full' | 'joker' | 'amount', amount (lb), rate? (lb a minute: the tanker; RATE)}.
  * @returns {{onload: number, after: number, min: number, short: boolean}}
  */
 export function onload(o) {
@@ -281,7 +285,7 @@ export function onload(o) {
           ? Math.min(o.full, up(o.need + o.joker))
           : o.full,
     on = Math.max(0, Math.round(to - o.at));
-  return { onload: on, after: o.at + on, min: on / RATE, short: o.at + on < o.need };
+  return { onload: on, after: o.at + on, min: on / (o.rate || RATE), short: o.at + on < o.need };
 }
 
 // ---- the procedure (the calls by their names in the menus of the game: each pilot sends them his own way)

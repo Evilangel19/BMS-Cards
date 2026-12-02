@@ -17,7 +17,7 @@ import {
   TANKER_KCAS,
   KM_NM,
 } from '../app/js/core/aar.js';
-import { prefer } from '../app/js/rules/tankers.js';
+import { prefer, tankerPerf } from '../app/js/rules/tankers.js';
 let bad = 0,
   n = 0;
 const ok = (m, c) => {
@@ -174,5 +174,37 @@ const o = offset({ x: 0, y: 0 }, { x: 0, y: -6 * KM_NM });
 ok('offset 180°, 6 NM ' + JSON.stringify(o), o.brg == 180 && o.rngFt == 36457);
 
 ok('the tanker flies 310 KCAS (measured behind a KC-135 in BMS 4.38.2)', TANKER_KCAS === 310);
+// the speed and the flow of each tanker (measured by the user in BMS 4.38.2)
+const pk = t => JSON.stringify(tankerPerf(t));
+ok(
+  'KC-135: 310 KCAS, 1,000 lb in 30 s ' + pk('KC-135R'),
+  tankerPerf('KC-135R').kcas == 310 && tankerPerf('KC-135R').rate == 2000 && !tankerPerf('KC-135R').est
+);
+ok(
+  'KC-10: 1,000 lb in 20 s, its speed not measured ' + pk('KC-10A'),
+  tankerPerf('KC-10A').rate == 3000 && tankerPerf('KC-10A').est
+);
+ok(
+  'KC-130: 280-300 KCAS (290), 1,000 lb in 40-60 s (50) ' + pk('KC-130H'),
+  tankerPerf('KC-130H').kcas == 290 && tankerPerf('KC-130H').rate == 1200
+);
+ok(
+  'a tanker not known: 310 KCAS, 1,000 lb a minute, estimated',
+  tankerPerf('IL-99').kcas == 310 && tankerPerf('IL-99').est
+);
+const tw = [
+  { x: 0, y: 0, z: 2200, arr: 9 * 3600000, dep: 0, act: 24 },
+  { x: 0, y: 50 * KM_NM, z: 2200, arr: 9.2 * 3600000, dep: 11 * 3600000, act: 24 },
+];
+ok(
+  'the track of a KC-130 at its own speed, slower than a KC-135',
+  trackOf(tw, 'KC-130H').kcas == 290 &&
+    trackOf(tw, 'KC-130H').tas < trackOf(tw, 'KC-135R').tas &&
+    trackOf(tw, 'KC-135R').rate == 2000
+);
+ok(
+  'the transfer time at the flow of the tanker',
+  onload({ at: 3000, need: 5000, full: 12000, joker: 1000, fill: 'full', rate: 2000 }).min == 4.5
+);
 console.log(bad ? `${bad} of ${n} FAILED` : `aar: ${n} checks ok`);
 process.exit(bad ? 1 : 0);

@@ -56,7 +56,7 @@ function gndName(C, u) {
   const c = (C.D.gu && C.D.gu[u.c.i]) || (C.D.un && C.D.un[u.c.i] && C.D.un[u.c.i][0]) || '';
   return (ord(u.nameId) + ' ' + c + ' Battalion').replace(/\s+/g, ' ').trim();
 }
-function pickTankers(C, f, P) {
+function pickTankers(C, f, P, max = 2) {
   const el = els0(C, f),
     all = el.flatMap(e => e.wps),
     ts = all.map(p => p.arr).filter(Boolean),
@@ -83,7 +83,7 @@ function pickTankers(C, f, P) {
   return c
     .filter(u => u !== f && !el.some(e => e.id.n == u.id.n && e.id.c == u.id.c))
     .sort((x, y) => Number(pref(y)) - Number(pref(x)) || Number(y === asg) - Number(x === asg) || win(x)[0] - win(y)[0])
-    .slice(0, 2);
+    .slice(0, max); // the datacard: TANKER 1 / 2; Performance > AAR: all of them
 }
 // Surveillance support of a flight whose package has none assigned (the campaign leaves the AWACS or JSTARS of a package empty when it has none to give,
 // but in the game an allied aircraft on station can still be called). The candidates are the allied flights of one mission type (C.D.S name:

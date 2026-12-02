@@ -117,6 +117,7 @@ import {
   roeOfFlight,
   roeFaorSet,
   roeAgSet,
+  roeSopSet,
   setRoeCtx,
   roeCtxLoad,
 } from './roepage.js';
@@ -957,6 +958,7 @@ function tasmoCtx() {
       ac: e.ac,
       n: Math.max(1, Math.min(4, CAM.nAcf(e.f))),
       pkgNo: e.pkgNo,
+      seat: Math.min(Math.max(0, seatIdx()), Math.max(0, (+e.n || 1) - 1)), // the aircraft of the player in the flight (0: the lead)
       tag: flightTag() || e.callsign.toUpperCase() + ' · PKG ' + e.pkgNo,
     },
     wps: e.f.wps,
@@ -1357,12 +1359,10 @@ function aarCtx() {
   const C = ST.C,
     f = e.f,
     wps = f.wps || [],
-    k = wps.findIndex((p, i) => i > 0 && p.act == 4);
-  if (k < 1)
-    return { ok: false, why: e.callsign + ' has no Refuel steerpoint: AAR plans the join with the tanker on it.' };
+    k = wps.findIndex((p, i) => i > 0 && p.act == 4); // -1: no Refuel steerpoint (the pilot chooses the steerpoint he goes to the tanker from)
   let tk = [];
   try {
-    tk = pickTankers(C, f, f.pkg && C.byId[f.pkg.n + ':' + f.pkg.c]);
+    tk = pickTankers(C, f, f.pkg && C.byId[f.pkg.n + ':' + f.pkg.c], Infinity); // all the tankers on station during the flight
   } catch (er) {
     tk = [];
   }
@@ -1380,6 +1380,7 @@ function aarCtx() {
       n: e.n,
       ac: e.ac,
       pkgNo: e.pkgNo,
+      seat: Math.min(Math.max(0, seatIdx()), Math.max(0, (+e.n || 1) - 1)), // the aircraft of the player in the flight (0: the lead)
       tag: flightTag() || e.callsign.toUpperCase() + ' · PKG ' + e.pkgNo,
     },
     wps,
@@ -1918,6 +1919,7 @@ export async function init11() {
     detach: () => mapV.detach(),
     snap: scale => mapV.snap(scale),
     kbAdd: (blob, name, alt, dark) => kbAddPic(blob, name, alt, dark),
+    sopSet: (id, o) => roeSopSet(id, o), // the rendezvous chosen on the page is the SOP of the flight
     dtc: {
       open: () => lines.length > 0,
       has: sec => lines.some(l => l.s == sec),
