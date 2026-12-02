@@ -3,7 +3,7 @@
 // every cell has), bases above 10 000 ft, the cover in eighths, shower cumulus, the map drifting with its wind (Map Model), the TAF with the changes of
 // the hourly maps. Small maps made here, no BMS file.
 import { atisText, metarText, tafText, wxColour } from '../app/js/rules/weather.js';
-import { fmapDrift } from '../app/js/parsers/fmap.js';
+import { fmapDrift, fmapBlend } from '../app/js/parsers/fmap.js';
 import { setBase } from '../app/js/rules/ephemerides.js';
 import { CLASSES } from '../app/js/core/bvrtimeline.js';
 import { marShot } from '../app/js/core/airmissile.js';
@@ -156,6 +156,31 @@ ok(
     'two hours later with a west wind of 50 kt: the weather from 185 km west ' + D.at(500, 500).t
   );
   ok(fmapDrift(W, 0) === W && fmapDrift(W, 2 * H) === D, 'no time: the map itself; the same time: the same moved map');
+}
+
+// ---- two hourly maps blended in the 15 min after the hour (the ATIS of BMS 4.38.2)
+{
+  const mk = o => ({
+      raw: { length: 1 },
+      hdr: {},
+      at: () => cell(o),
+      cell: () => cell(o),
+      wind: () => ({ spd: o.spd, hdg: o.hdg }),
+      profile: () => [],
+    }),
+    A = mk({ p: 1018, t: 10, spd: 10, hdg: 350, cond: 1 }),
+    B = mk({ p: 1016, t: 12, spd: 10, hdg: 10, cond: 2 }),
+    q = fmapBlend(A, B, 0.25).at(0, 0),
+    r = fmapBlend(A, B, 0.75).at(0, 0);
+  ok(
+    Math.abs(q.p - 1017.5) < 1e-9 && Math.abs(q.t - 10.5) < 1e-9 && q.cond == 1 && r.cond == 2,
+    'a quarter: the numbers a quarter of the way, the condition of the first map; three quarters: of the second'
+  );
+  ok(
+    Math.abs(fmapBlend(A, B, 0.5).at(0, 0).hdg) < 1e-6 || Math.abs(fmapBlend(A, B, 0.5).at(0, 0).hdg - 360) < 1e-6,
+    'the wind as a vector: 350 and 010 give 360, not 180'
+  );
+  ok(fmapBlend(A, B, 0) === A && fmapBlend(A, B, 1) === B, 'at the hour the map before, after 15 min the new map');
 }
 
 // ---- TAF with the hourly maps

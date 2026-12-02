@@ -84,6 +84,48 @@ export function parseFmap(u8) {
   };
 }
 
+const BLEND = new WeakMap();
+// Two maps of the hours blended, f 0 (A) .. 1 (B): BMS changes from the map of an hour to the next one in about 15 min after the hour (the ATIS of BMS
+// 4.38.2, campaign EvilIron, Gunsan: 02:00 3006 10 C = the 01:00 map, 02:10 3005 11 C = between the two, 02:30 3004 11 C = the 02:00 map). The values
+// of numbers go from one to the other (the wind as a vector); the condition and the clouds change at the middle.
+export function fmapBlend(A, B, f) {
+  if (!A || !B || A === B || !(f > 0)) return A;
+  if (f >= 1) return B;
+  let m = BLEND.get(A);
+  if (!m) BLEND.set(A, (m = new Map()));
+  const key = B.raw.length + ':' + Math.round(f * 1000);
+  const hit = m.get(key);
+  if (hit && hit.B === B) return hit.o;
+  const L = (a, b) => a + (b - a) * f,
+    vec = (a, b) => {
+      const r = Math.PI / 180,
+        u = L(a.spd * Math.sin(a.hdg * r), b.spd * Math.sin(b.hdg * r)),
+        v = L(a.spd * Math.cos(a.hdg * r), b.spd * Math.cos(b.hdg * r));
+      return { spd: Math.hypot(u, v), hdg: (((Math.atan2(u, v) / r) % 360) + 360) % 360 };
+    },
+    mix = (a, b) => ({
+      ...(f < 0.5 ? a : b),
+      p: L(a.p, b.p),
+      t: L(a.t, b.t),
+      cu: L(a.cu, b.cu),
+      size: L(a.size, b.size),
+      fogEnd: L(a.fogEnd, b.fogEnd),
+      fogZ: L(a.fogZ, b.fogZ),
+      ...vec(a, b),
+    }),
+    o = Object.create(B);
+  o.at = (x, y, lv) => mix(A.at(x, y, lv), B.at(x, y, lv));
+  o.cell = (i, j, lv) => mix(A.cell(i, j, lv), B.cell(i, j, lv));
+  o.wind = (x, y, a) => ({ ...B.wind(x, y, a), ...vec(A.wind(x, y, a), B.wind(x, y, a)) });
+  o.profile = (x, y) => {
+    const pa = A.profile(x, y);
+    return B.profile(x, y).map((w, i) => ({ ...w, ...vec(pa[i], w) }));
+  };
+  o.blend = f;
+  if (m.size > 100) m.clear();
+  m.set(key, { B, o });
+  return o;
+}
 const DRIFT = new WeakMap();
 // A map moved by the wind of its header: the "Map Model" of BMS makes the whole map drift with it (from hdg, kt), so the weather of a place dt ms
 // later is the weather of the place upwind. The briefing of BMS reads it so (take off, target, landing): checked on KoreaU2 (4.38.2).

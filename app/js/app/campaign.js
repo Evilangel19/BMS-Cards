@@ -13,7 +13,7 @@ import { toLL as mToLL, fromLL as mFromLL, theaterBounds as mBounds } from '../c
 import { parseLink16 } from '../parsers/link16.js';
 import { parseIff } from '../parsers/iff.js';
 import { parseTwx } from '../parsers/twx.js';
-import { fmapDrift } from '../parsers/fmap.js';
+import { fmapDrift, fmapBlend } from '../parsers/fmap.js';
 import { coastRegion } from '../core/mapconst.js';
 import { kbAddPic, KBX } from './kneeboard.js';
 import { terrain, heightsOf } from './gamefiles.js';
@@ -49,13 +49,18 @@ export const wxKey = ms => {
 const keyMs = k => ((Math.floor(k / 10000) - 1) * 24 + Math.floor((k % 10000) / 100)) * 3600000;
 // the weather of a time: the hourly map of that hour (WeatherMapsUpdates: BMS loads it at its hour and keeps it until the next one); without it the last
 // hourly map before, moved with its wind; without hourly maps the map of the campaign, moved with its wind from the time of the campaign
-// The ATIS of BMS 4.38.2 (campaign EvilIron, Gunsan, 01:30-03:00): the map of an hour holds until just after the next hour (at 02:00 still the map of
-// 01:00, at 02:30 the map of 02:00), with no move and no blend between two maps: so the key of the time just before.
+// The ATIS of BMS 4.38.2 (campaign EvilIron, Gunsan, 01:15-03:00): the map of an hour is in use from its hour; BMS goes to it from the map before in
+// about 15 min (fmapBlend), with no move of the maps.
+const BLEND_MS = 15 * 60000;
 export const wxAt = ms => {
   if (ms == null) return ST.WX;
-  const k = wxKey(ms - 1),
+  const k = wxKey(ms),
     w = WXS.get(k);
-  if (w) return w;
+  if (w) {
+    const d = ms - keyMs(k),
+      p = d < BLEND_MS ? WXS.get(wxKey(keyMs(k) - 1)) : null;
+    return p ? fmapBlend(p, w, d / BLEND_MS) : w;
+  }
   let bk = -1;
   for (const kk of WXS.keys()) if (kk < k && kk > bk) bk = kk;
   if (bk > 0) return fmapDrift(WXS.get(bk), ms - keyMs(bk));
@@ -78,11 +83,12 @@ export const wxKeys = f => {
   const a = Math.min(...ts),
     b = Math.max(...ts),
     o = [];
-  for (let t = Math.floor(a / 3600000) * 3600000; t <= b; t += 3600000) o.push(wxKey(t));
+  // from the hour before the first time: the 15 min after an hour blend the map of that hour with the one before (wxAt)
+  for (let t = Math.floor(a / 3600000) * 3600000 - 3600000; t <= b; t += 3600000) if (t >= 0) o.push(wxKey(t));
   // the hours of the forecasts (TAF): from one hour before the target and the landing to two hours after
   [taMs(f), landMs(f)].forEach(m => {
     if (m == null) return;
-    for (let t = Math.floor((m - 3600000) / 3600000) * 3600000; t <= m + 3 * 3600000; t += 3600000) {
+    for (let t = Math.floor((m - 3600000) / 3600000) * 3600000 - 3600000; t <= m + 3 * 3600000; t += 3600000) {
       const k = wxKey(t);
       if (!o.includes(k)) o.push(k);
     }
