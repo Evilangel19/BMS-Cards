@@ -27,3 +27,9 @@ Still without a file: `evilkorea/EvilKorea.cam` (the checks of a campaign that i
 `BMS_DATA=<path of the Falcon BMS folder>` makes the game-data tests (`npm run test:bmsdata`) read the install directly; without it they are skipped.
 
 Rules: never `git add -f` a file of these folders; a new real-file check must skip when its file is absent and must not copy any part of the file into the code or the repository.
+
+## wx/ (weather maps, 1.4.0-beta.48)
+
+- `wx/TR_BMS_21_Osan_Daegu.fmap` and `.twx`: the training of BMS 4.38.2 (Data/Campaign); its ATIS (Osan, Daegu) is the reference of `tests/run-wxmaps.mjs`.
+- `wx/TR_BMS_06_ILS_Weather.twx`: a training with other gusts (2 / 9 / 11 / 13).
+- `wx/10000.fmap`, `wx/161500.fmap`, `wx/90500.fmap`, `wx/42300.fmap`: maps of the user (F4Wx); rain only in Inclement cells.

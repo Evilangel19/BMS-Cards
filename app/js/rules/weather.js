@@ -1,44 +1,68 @@
 // @ts-check
-// Part of the datacard core (prototype logic, moved as-is from cam-core.js).
-// The clouds of a weather map (BMS 4.38.2, and the maps of F4Wx, whose source tells the fields): every cell has a cumulus base (1 200 - 22 000 ft), even
-// a cell without clouds (BMS wants one): the clouds are told by the condition and the density, not by the base. Sunny: no clouds (the briefing of BMS
-// writes a cloud base of 35 000 ft). Density 1-13: the cover (1 FEW .. 13 OVC; linear with "For Volumetric Cloud", else 1/5/9/13), read in eighths.
-// The base 10 000 ft exactly was "no cloud" in the maps of 4.38.1 and before. Shower cumulus (towering cumulus with heavy rain): SH.
+// Part of the datacard core: the METAR (datacard, Weather page, Smart card) and the TAF of a weather map (.fmap).
+// Sources (1.4.0-beta.48): the fields of a map as F4Wx (github.com/syn111/f4wx, grib_converter.cpp) makes them from the real weather; the ATIS of BMS
+// 4.38.2 on the map of the training TR_BMS_21 (Osan: Poor, 020/15.0, base 3 500 ft MSL, density 9, 1004.0 hPa -> "019 degrees, 14 knots, gusts 27,
+// visibility 10 km or more, overcast 3500 feet, 10 degrees, altimeter 2964"; Daegu: Inclement with shower cumulus -> "300 degrees, 14 knots, gusts 30,
+// thunderstorm rain"); the METAR / TAF rules of the Aeronautica Militare (meteoam.it, metar-info and taf) and ICAO Annex 3.
+// - Condition (F4Wx): Inclement = rain 2 mm/h or more and clouds 62.5 % or more; Poor = clouds 62.5 % or more (no rain); Fair = 12.5 %; Sunny: no cloud.
+// - Density 1-13 (F4Wx bands 1 FEW, 5 SCT, 9 BKN, 13 OVC): 1-4 FEW, 5-8 SCT, 9-12 BKN, 13 OVC. Poor and Inclement are BKN or more.
+// - The cumulus base is MSL; every cell has one, also with no cloud (F4Wx fills it from the cells around).
+// - Visibility: the "fog end" field (km, 60 max) is the visibility under the fog layer altitude (F4Wx and BMS: the cumulus base), so on the ground.
+// - Weather: rain only with Inclement; with shower cumulus BMS says "thunderstorm rain" (TSRA), else RA (the user, 2026-12-02: no TS without shower).
+//   Under 0 C snow (SN), to 2 C rain and snow (RASN). Poor gives no weather, also with shower cumulus (the ATIS of Osan).
+// - Wind: BMS truncates (15.0 kt -> 14, 20 deg -> 019): the same here, so the METAR and the ATIS agree. The gust: the wind plus the "wind burst" speed
+//   of the condition in the .twx (2 / 9 / 13 / 16 kt in all the files seen), written when 10 kt or more over the wind (ICAO).
+// - QNH and altimeter: rounded down (meteoam.it; the ATIS of BMS: 1004.0 hPa -> 29.64).
+// - Dew point: not in the map. Estimated from the cumulus base over the ground: base (ft) = 400 x (T - Td), about 2.5 C each 1 000 ft (the rule of
+//   the convective cloud base), 15 C at most (the base of a cell with no cloud is only filled from the cells around); mist 1 C, fog 0 C. An estimate.
+// - Clouds in the METAR (ICAO): the layer under 5 000 ft, or CB / TCU at any height; else NSC. CAVOK: 10 km or more, no cloud under 5 000 ft, no CB / TCU,
+//   no weather. The cirrus layer is not given (no cover in the map, and above 5 000 ft).
 import { dayOfMonth } from './ephemerides.js';
 const p2w = n => String(n).padStart(2, '0'),
   mt = t => (t < 0 ? 'M' : '') + p2w(Math.abs(t));
+// the gust of each condition (kt over the wind): the wind burst speed of the .twx of the campaign (setGusts), else the values of the BMS files
+let GUST = [2, 9, 13, 16];
+export function setGusts(g) {
+  GUST = Array.isArray(g) && g.length == 4 && g.every(v => v >= 0 && v <= 60) ? g.slice() : [2, 9, 13, 16];
+}
+const trunc = v => Math.max(0, Math.floor(v - 1e-3)); // as BMS: 15.0 -> 14
 function wxCore(W, x, y, elev) {
   const w = W.at(x, y),
     e = +elev || 0,
-    sp = Math.round(w.spd),
-    t = Math.round(w.t),
-    c = w.cond;
-  const dr = String((Math.round(w.hdg / 10) * 10) % 360 || 360).padStart(3, '0'),
-    gu = (sp >= 12 && c >= 2) || sp >= 25 ? Math.max(sp + 10, Math.round(sp * 1.4)) : 0;
-  const wind = sp < 1 ? '00000KT' : sp < 3 ? 'VRB' + p2w(sp) + 'KT' : dr + p2w(sp) + (gu ? 'G' + p2w(gu) : '') + 'KT';
-  const hasCu = c > 0 && w.cu > 0 && w.cu < 30000 && w.cu !== 10000 && w.dens > 0,
-    agl = Math.max(100, Math.round((w.cu - e) / 100) * 100),
-    cl = hasCu && w.dens > 4;
-  const cov = w.dens <= 4 ? 'FEW' : w.dens <= 7 ? 'SCT' : w.dens <= 11 ? 'BKN' : 'OVC',
-    ty = w.tcu ? (c == 3 ? 'CB' : 'TCU') : '';
-  const fog = e < w.fogZ && w.fogEnd < 10;
-  let vm = fog ? Math.max(100, Math.round(w.fogEnd * 10) * 100) : 9999,
-    wx = '';
-  const snow = (w.shower ? 'SH' : '') + (t <= 0 ? 'SN' : t <= 2 ? 'RASN' : 'RA');
-  if (cl && c == 3) wx = w.tcu && t > 2 ? 'TSRA' : snow;
-  else if (cl && c == 2 && w.dens > 7) wx = '-' + snow;
-  if (wx) {
-    const r = /^TS/.test(wx) ? 4000 : /SN$/.test(wx) ? (wx[0] == '-' ? 5000 : 3000) : wx[0] == '-' ? 8000 : 6000;
-    vm = Math.min(vm, r);
-  }
+    c = w.cond,
+    sp = trunc(w.spd),
+    t = Math.round(w.t);
+  const hd = (Math.floor(w.hdg - 1e-3) + 360) % 360,
+    dr = String((Math.round(hd / 10) * 10) % 360 || 360).padStart(3, '0'),
+    gd = GUST[c] || 0,
+    gu = sp >= 3 && gd >= 10 ? sp + gd : 0;
+  const wind = sp < 1 ? '00000KT' : sp <= 3 ? 'VRB' + p2w(sp) + 'KT' : dr + p2w(sp) + (gu ? 'G' + p2w(gu) : '') + 'KT';
+  // clouds: none in Sunny; the cover by the density
+  // the base of exactly 10 000 ft was "no cloud" in the maps of 4.38.1 and before
+  const hasCu = c > 0 && w.dens > 0 && w.cu > 0 && w.cu < 30000 && w.cu !== 10000,
+    dn = c >= 2 ? Math.max(9, w.dens) : w.dens,
+    cov = dn <= 4 ? 'FEW' : dn <= 8 ? 'SCT' : dn <= 12 ? 'BKN' : 'OVC',
+    agl = Math.max(0, Math.floor((w.cu - e) / 100) * 100);
+  // visibility on the ground (under the fog layer altitude)
+  const vkm = e < w.fogZ || !w.fogZ ? w.fogEnd : 60,
+    vm = vkm >= 10 ? 9999 : Math.max(0, vkm < 5 ? Math.round(vkm * 10) * 100 : Math.round(vkm) * 1000);
+  // weather
+  const pr = t <= 0 ? 'SN' : t <= 2 ? 'RASN' : 'RA';
+  let wx = c == 3 ? (w.shower ? 'TS' + pr : pr) : '';
   if (!wx && vm < 5000) wx = vm < 1000 ? 'FG' : 'BR';
-  const vis =
-    vm >= 9999
-      ? '9999'
-      : String(vm < 5000 ? Math.round(vm / 100) * 100 : Math.round(vm / 1000) * 1000).padStart(4, '0');
-  const cloud = hasCu ? cov + String(agl / 100).padStart(3, '0') + ty : 'NSC';
-  const cavok = vm >= 9999 && !wx && (!hasCu || agl >= 5000) && !ty;
-  const spread = fog || wx == 'FG' || wx == 'BR' ? 1 : [9, 6, 3, 1][c] || 6,
+  const ty = /^TS/.test(wx) ? 'CB' : w.tcu && hasCu ? 'TCU' : '',
+    sig = hasCu && (agl < 5000 || ty),
+    cloud = sig ? cov + String(Math.min(999, agl / 100)).padStart(3, '0') + ty : 'NSC',
+    vis = vm >= 9999 ? '9999' : String(vm).padStart(4, '0'),
+    cavok = vm >= 9999 && !wx && !sig;
+  const spread =
+      wx == 'FG'
+        ? 0
+        : wx == 'BR'
+          ? 1
+          : hasCu || w.cu > 0
+            ? Math.min(15, Math.max(1, Math.round(Math.max(0, w.cu - e) / 400)))
+            : 10,
     dp = t - spread,
     sky = cavok ? 'CAVOK' : vis + (wx ? ' ' + wx : '') + ' ' + cloud;
   return {
@@ -53,13 +77,13 @@ function wxCore(W, x, y, elev) {
     sky,
     t,
     dp,
-    q: Math.round(w.p),
-    a: Math.round(w.p * 2.953),
+    q: Math.floor(w.p + 1e-6),
+    a: Math.floor(w.p * 2.953 + 1e-6),
     c,
     sp,
     gu,
     dr,
-    ceil: hasCu && cov !== 'FEW' ? agl : 99999,
+    ceil: hasCu && (cov == 'BKN' || cov == 'OVC') ? agl : 99999,
   };
 }
 function atisText(W, d, elev) {
@@ -68,7 +92,7 @@ function atisText(W, d, elev) {
     ms = d[3] || 0,
     s = Math.floor(ms / 1000),
     dd = dayOfMonth(ms); // the day of the month of the mission date (D1 on the Datacard)
-  return `${d[0]} ${p2w(dd)}${p2w(((s % 86400) / 3600) | 0)}${p2w(((s % 3600) / 60) | 0)}Z ${k.wind} ${k.sky} ${mt(k.t)}/${mt(k.dp)} Q${k.q} A${k.a} NOSIG`;
+  return `${d[0]} ${p2w(dd)}${p2w(((s % 86400) / 3600) | 0)}${p2w(((s % 3600) / 60) | 0)}Z ${k.wind} ${k.sky} ${mt(k.t)}/${mt(k.dp)} Q${k.q} A${k.a}`; // no trend group (NOSIG would be a forecast; the TAF gives it)
 }
 // the band of a report (the colour code: ceiling and visibility), its weather and wind, to tell a change worth a TAF group
 const band = k => {
@@ -84,25 +108,15 @@ const bigChange = (a, b) => {
     (!!a.gu !== !!b.gu && Math.max(a.sp, b.sp) >= 15)
   );
 };
-// the elements that changed (a TEMPO group gives only those)
-const changed = (a, b) => {
-  const o = [];
-  if (
-    a.wind !== b.wind &&
-    (Math.abs(b.sp - a.sp) >= 10 || !!a.gu !== !!b.gu || Math.abs(((((+b.dr - +a.dr) % 360) + 540) % 360) - 180) >= 60)
-  )
-    o.push(b.wind);
-  if (a.sky !== b.sky) o.push(b.cavok ? 'CAVOK' : b.sky + (a.wx && !b.wx ? ' NSW' : ''));
-  return o.join(' ');
-};
 // site {id, x, y, arr, elev}: the forecast of an airbase (the landing one) instead of the target.
-// getW(ms): the weather map of a time (the hourly maps of the campaign). With it the forecast is the weather the game will have: the conditions at the
-// start of the forecast, then FM (a lasting change, from the hour the next map comes) or TEMPO (one hour only, then as before), at most three groups.
-// Without it: the map given, and a TEMPO made from its own conditions (poor weather).
+// getW(ms): the weather map of a time (the hourly maps of the campaign, else the map moved by its air mass: wxAt). The forecast is the weather the game
+// will have, from 1 h before the arrival to 2 h after: the conditions at the start, then FM at each hour a change worth a group comes (ICAO Annex 3:
+// the wind turns 60 deg or more or changes 10 kt or more, the colour code of ceiling and visibility changes, a weather starts or ends), at most three.
+// No TEMPO and no PROB: the maps are the weather, not a chance. No map for the hours: the conditions only.
 function tafText(C, W, f, site, getW) {
   if (!W || !C || !f) return '';
   const B = [0, 1, 2, 3, 4, 7, 8],
-    a = site || f.wps.find(p => !B.includes(p.act));
+    a = site || f.wps.find((p, i) => i > 0 && !B.includes(p.act));
   if (!a || !a.arr) return '';
   const H = 3600000,
     hh = ms => {
@@ -111,55 +125,23 @@ function tafText(C, W, f, site, getW) {
     },
     ms0 = a.arr - 3 * H,
     s0 = Math.floor(ms0 / 1000),
-    k = wxCore(W, a.x, a.y, (site && site.elev) || 0),
-    tm = `${p2w(dayOfMonth(ms0))}${p2w(((s0 % 86400) / 3600) | 0)}${p2w(((s0 % 3600) / 60) | 0)}Z`;
-  const t0 = Math.floor((a.arr - H) / H) * H,
-    t1 = Math.ceil((a.arr + 2 * H) / H) * H,
     el = (site && site.elev) || 0,
+    tm = `${p2w(dayOfMonth(ms0))}${p2w(((s0 % 86400) / 3600) | 0)}${p2w(((s0 % 3600) / 60) | 0)}Z`,
+    t0 = Math.floor((a.arr - H) / H) * H,
+    t1 = Math.ceil((a.arr + 2 * H) / H) * H,
     kAt = t => {
       const w = getW && getW(t);
       return w ? wxCore(w, a.x, a.y, el) : null;
     };
-  /** @type {[number, any][]} */
-  const S = [];
-  if (getW) for (let t = t0; t < t1; t += H) S.push([t, kAt(t)]);
-  if (S.length && S.every(x => x[1])) {
-    const p2 = n => String(n).padStart(2, '0'),
-      fm = ms => {
-        const s = Math.floor(ms / 1000);
-        return 'FM' + p2(dayOfMonth(ms)) + p2(((s % 86400) / 3600) | 0) + '00';
-      };
-    let cur = S[0][1],
-      o = `TAF ${site ? site.id : 'TGT'} ${tm} ${hh(t0)}/${hh(t1)} ${cur.wind} ${cur.sky}`,
-      n = 0;
-    for (let i = 1; i < S.length && n < 3; i++) {
-      const [t, k2] = S[i];
-      if (!bigChange(cur, k2)) continue;
-      const nx = S[i + 1] && S[i + 1][1];
-      if (nx && !bigChange(cur, nx)) {
-        // one hour, then as before
-        const g = changed(cur, k2);
-        if (g) {
-          o += ` TEMPO ${hh(t)}/${hh(t + H)} ${g}`;
-          n++;
-        }
-        i++;
-        continue;
-      }
-      o += ` ${fm(t)} ${k2.wind} ${k2.sky}`;
-      cur = k2;
-      n++;
-    }
-    return o;
-  }
-  let o = `TAF ${site ? site.id : 'TGT'} ${tm} ${hh(t0)}/${hh(t1)} ${k.wind} ${k.sky}`;
-  if (k.c >= 2) {
-    const w = k.wx ? (/^[-+]/.test(k.wx) ? '+' + k.wx.slice(1) : k.wx) : 'BR',
-      v = Math.max(500, Math.round((Math.min(k.vm, 8000) * 0.5) / 100) * 100),
-      ag = Math.max(200, Math.round((k.agl * 0.6) / 100) * 100),
-      cb =
-        k.c == 3 && k.hasCu ? (k.cov == 'OVC' ? 'OVC' : 'BKN') + String(ag / 100).padStart(3, '0') + (k.ty || '') : '';
-    o += ` TEMPO ${hh(Math.floor((a.arr - H) / H) * H)}/${hh(Math.ceil((a.arr + H) / H) * H)} ${String(v).padStart(4, '0')} ${w}${cb ? ' ' + cb : ''}`;
+  let cur = kAt(t0) || wxCore(W, a.x, a.y, el),
+    o = `TAF ${site ? site.id : 'TGT'} ${tm} ${hh(t0)}/${hh(t1)} ${cur.wind} ${cur.sky}`,
+    n = 0;
+  for (let t = t0 + H; t < t1 && n < 3; t += H) {
+    const k2 = kAt(t);
+    if (!k2 || !bigChange(cur, k2)) continue;
+    o += ` FM${hh(t)}00 ${k2.wind} ${k2.sky}${cur.wx && !k2.wx ? ' NSW' : ''}`;
+    cur = k2;
+    n++;
   }
   return o;
 }
@@ -176,7 +158,7 @@ const COL = [
 function wxColour(W, d, elev) {
   if (!W || !d) return '';
   const k = wxCore(W, d[1], d[2], elev),
-    ceil = k.hasCu && k.cov !== 'FEW' ? k.agl : 99999;
+    ceil = k.hasCu && k.cov !== 'FEW' ? k.agl : 99999; // the colour code counts SCT too
   const hit = COL.find(x => ceil >= +x[1] && k.vm >= +x[2]);
   return hit ? String(hit[0]) : 'RED';
 }

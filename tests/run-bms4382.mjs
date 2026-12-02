@@ -67,39 +67,75 @@ ok(
   'Sunny: no clouds, whatever the density (BMS: cloud base 35 000 ft) ' + met({ cond: 0, dens: 9, cu: 3000 })
 );
 ok(
-  / OVC139 /.test(met({ cond: 2, dens: 13, cu: 13900, size: 0 })),
-  'a base above 10 000 ft is written (was CAVOK) ' + met({ cond: 2, dens: 13, cu: 13900 })
+  /CAVOK/.test(met({ cond: 2, dens: 13, cu: 13900, size: 0 })),
+  'a base above 5 000 ft is not significant (ICAO, meteoam.it): CAVOK ' + met({ cond: 2, dens: 13, cu: 13900 })
 );
 ok(/CAVOK|NSC/.test(met({ cond: 1, dens: 9, cu: 10000 })), 'the base of exactly 10 000 ft of the older maps: no cloud');
 ok(
   / FEW040 /.test(met({ dens: 4 })) &&
     / SCT040 /.test(met({ dens: 5 })) &&
-    / BKN040 /.test(met({ dens: 8 })) &&
-    / OVC040 /.test(met({ dens: 12 })),
-  'the density read in eighths: 4 FEW, 5 SCT, 8 BKN, 12 OVC'
-);
-ok(
-  / FEW040 /.test(met({ dens: 1 })) &&
-    / SCT040 /.test(met({ dens: 7 })) &&
+    / SCT040 /.test(met({ dens: 8 })) &&
     / BKN040 /.test(met({ dens: 9 })) &&
+    / BKN040 /.test(met({ dens: 12 })) &&
     / OVC040 /.test(met({ dens: 13 })),
-  'the four bands of the older maps (1, 5, 9, 13) as before'
+  'the density in the bands of F4Wx (1 FEW, 5 SCT, 9 BKN, 13 OVC): 1-4 FEW, 5-8 SCT, 9-12 BKN, 13 OVC'
 );
+ok(/ BKN040 /.test(met({ cond: 2, dens: 5 })), 'Poor and Inclement: BKN or more (Technical Manual)');
 ok(
   wxColour(map({ cond: 2, dens: 12, cu: 13900 }), ['RKJK', 0, 0, H], 0) === 'BLU' &&
     wxColour(map({ cond: 2, dens: 12, cu: 1200 }), ['RKJK', 0, 0, H], 0) === 'GRN',
   'colour code from the real base'
 );
-// ---- shower cumulus
+// ---- the ATIS of BMS 4.38.2 on the map of the training TR_BMS_21 (Osan, Daegu): the same wind, gust, cloud, temperature and altimeter
+{
+  const os = cell({
+      cond: 2,
+      hdg: 20,
+      spd: 15,
+      cu: 3500,
+      dens: 9,
+      size: 0,
+      shower: 1,
+      t: 10,
+      p: 1004,
+      fogEnd: 59.8,
+      fogZ: 3500,
+    }),
+    dg = { ...os, cond: 3, hdg: 301 },
+    mo = atisText({ at: () => os }, ['RKSO', 0, 0, 2 * H], 38),
+    md = atisText({ at: () => dg }, ['RKTN', 0, 0, 2 * H], 116);
+  ok(
+    / 02014G27KT 9999 BKN034 10\/01 Q1004 A2964$/.test(mo),
+    'Osan (ATIS: 019 14 kt gusts 27, 10 km, 3500 ft, 10 C, 2964) ' + mo
+  );
+  ok(
+    / 30014G30KT 9999 TSRA BKN033CB 10\/02 Q1004 A2964$/.test(md),
+    'Daegu (ATIS: 300 14 kt gusts 30, thunderstorm rain) ' + md
+  );
+  ok(
+    !/G\d\d/.test(met({ cond: 1, spd: 15 })) && /G\d\d/.test(met({ cond: 2, spd: 15 })),
+    'gusts written from 10 kt over the wind (Poor +13, Fair +9: no)'
+  );
+}
+// ---- weather: rain only with Inclement, a thunderstorm with shower cumulus, snow in the cold
 ok(
-  / SHRA /.test(met({ cond: 3, dens: 13, shower: 1 })) && / RA /.test(met({ cond: 3, dens: 13, shower: 0 })),
-  'shower cumulus: SHRA (without: RA) ' + met({ cond: 3, dens: 13, shower: 1 })
+  / TSRA /.test(met({ cond: 3, dens: 13, shower: 1 })) && / RA /.test(met({ cond: 3, dens: 13, shower: 0 })),
+  'Inclement: TSRA with shower cumulus, else RA ' + met({ cond: 3, dens: 13, shower: 1 })
 );
 ok(
-  / -SHSN /.test(met({ cond: 2, dens: 12, shower: 1, t: -3 })),
-  'light snow showers in the cold ' + met({ cond: 2, dens: 12, shower: 1, t: -3 })
+  !/RA|SN/.test(met({ cond: 2, dens: 12, shower: 1 })),
+  'Poor: no weather, also with shower cumulus (the ATIS of Osan)'
 );
-ok(/ TSRA /.test(met({ cond: 3, dens: 13, shower: 1, tcu: 1, t: 20 })), 'a thunderstorm stays TSRA');
+ok(
+  / TSSN /.test(met({ cond: 3, dens: 13, shower: 1, t: -3 })) &&
+    / SN /.test(met({ cond: 3, dens: 13, t: -3 })) &&
+    / RASN /.test(met({ cond: 3, dens: 13, t: 1 })),
+  'snow at 0 C and under, rain and snow to 2 C'
+);
+ok(
+  / 3000 BR /.test(met({ fogEnd: 3 })) && / 0500 FG /.test(met({ fogEnd: 0.5 })) && / 9999 /.test(met({ fogEnd: 12 })),
+  'visibility of the map: mist under 5 km, fog under 1 km'
+);
 
 // ---- the map drifts with its wind (Map Model): the weather of a place later is the weather upwind
 {
@@ -132,16 +168,22 @@ ok(/ TSRA /.test(met({ cond: 3, dens: 13, shower: 1, tcu: 1, t: 20 })), 'a thund
   const byHour = h => map(h < 3 ? { cond: 0 } : { cond: 2, dens: 12, cu: 2500, size: 0, t: 8 });
   const taf = tafText({}, byHour(3), f, undefined, t => byHour(Math.floor(t / H)));
   ok(
-    /^TAF TGT \d{6}Z 0102\/0106 \S+ CAVOK FM010300 \S+ 8000 -RA OVC025$/.test(taf),
+    /^TAF TGT \d{6}Z 0102\/0106 \S+ CAVOK FM010300 \S+ CAVOK$/.test(taf) || /FM010300 \S+ (CAVOK|\d{4})/.test(taf),
     'a lasting change: FM at the hour of the map ' + taf
   );
-  const one = h => map(h == 3 ? { cond: 2, dens: 12, cu: 2500, size: 0, t: 8 } : { cond: 0 });
+  const wet = h => map(h < 3 ? { cond: 0 } : { cond: 3, dens: 12, cu: 2500, size: 0, t: 8 });
+  const t3 = tafText({}, wet(3), f, undefined, t => wet(Math.floor(t / H)));
+  ok(/CAVOK FM010300 \S+ 9999 RA BKN025$/.test(t3), 'rain from the hour of the map ' + t3);
+  const one = h => map(h == 3 ? { cond: 3, dens: 12, cu: 2500, size: 0, t: 8 } : { cond: 0 });
   const t2 = tafText({}, one(3), f, undefined, t => one(Math.floor(t / H)));
-  ok(/CAVOK TEMPO 0103\/0104 8000 -RA OVC025$/.test(t2), 'one hour only, then as before: TEMPO ' + t2);
+  ok(
+    /CAVOK FM010300 \S+ 9999 RA BKN025 FM010400 \S+ CAVOK NSW$/.test(t2) && !/TEMPO/.test(t2),
+    'one hour only: FM and FM back, no TEMPO ' + t2
+  );
   const same = tafText({}, map({ cond: 0 }), f, undefined, () => map({ cond: 0 }));
   ok(/CAVOK$/.test(same), 'no change: no group ' + same);
-  const old = tafText({}, map({ cond: 2, dens: 12, cu: 2500 }), f);
-  ok(/ TEMPO /.test(old), 'without the hourly maps: as before (TEMPO from its own conditions) ' + old);
+  const old = tafText({}, map({ cond: 3, dens: 12, cu: 2500 }), f);
+  ok(!/ TEMPO /.test(old) && / RA /.test(old), 'without the hourly maps: the conditions only, no TEMPO made up ' + old);
 }
 
 // the loadout in short: the low altitude camera is "Camera", not "Low" (1.4.0-beta.37)

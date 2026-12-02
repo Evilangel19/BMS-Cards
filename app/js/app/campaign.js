@@ -429,7 +429,9 @@ async function selectCampaign0(name) {
     ST.IFFP = m;
   });
   await tryLoad('date', ['.twx'], b => {
-    const v = parseTwx(new Uint8Array(b).buffer).iso;
+    const T = parseTwx(new Uint8Array(b).buffer),
+      v = T.iso;
+    CAM.setGusts(T.gust); // the gusts of the METAR
     $('d1').value = v;
     ST.D1PREV = v;
     CAM.setBase(v);
@@ -572,6 +574,7 @@ export async function loadTwx(file) {
 
   const v = T.iso;
   if (ST.C && ST.CL.length && !(await discardOk())) return;
+  CAM.setGusts(T.gust);
   manClear();
   $('d1').value = v;
   ST.D1PREV = v;
