@@ -109,10 +109,10 @@ ok(
   ok(/ 02015G28KT 9999 BKN034 10\/01 Q1004 A2964$/.test(mo), 'Osan METAR: true, rounded ' + mo);
   ok(/ 30015G31KT 9999 TSRA BKN033CB 10\/02 Q1004 A2964$/.test(md), 'Daegu METAR ' + md);
   ok(
-    / 019\/14G27 9999 BKN035 T10 A2964$/.test(ao),
+    / 019\/14G27 9999 BKN035 10\/01 A2964$/.test(ao),
     'Osan ATIS as BMS (no variation grid here): 019 14 gusts 27, cloud MSL ' + ao
   );
-  ok(/ 300\/14G30 9999 TSRA BKN035CB T10 A2964$/.test(ad), 'Daegu ATIS: thunderstorm rain ' + ad);
+  ok(/ 300\/14G30 9999 TSRA BKN035CB 10\/02 A2964$/.test(ad), 'Daegu ATIS: thunderstorm rain ' + ad);
   ok(
     !/G\d\d/.test(met({ cond: 1, spd: 15 })) && /G\d\d/.test(met({ cond: 2, spd: 15 })),
     'gusts written from 10 kt over the wind (Poor +13, Fair +9: no)'

@@ -107,12 +107,13 @@ function metarText(W, d, elev) {
   const k = wxCore(W, d[1], d[2], elev);
   return `${d[0]} ${stamp(d[3] || 0)} ${k.wind} ${k.sky} ${mt(k.t)}/${mt(k.dp)} Q${k.q} A${k.a}`;
 }
-// the ATIS of the airbase as BMS says it (datacard): magnetic wind with its gust, visibility (9999: 10 km or more), weather, cloud MSL, T, altimeter
+// the ATIS of the airbase as BMS says it (datacard): magnetic wind with its gust, visibility (9999: 10 km or more), weather, cloud MSL, temperature (as
+// BMS) / dew point (the estimate of the METAR: BMS does not say it; the user, 2026-12-02), altimeter
 function atisText(W, d, elev) {
   if (!W || !d) return '';
   const k = wxCore(W, d[1], d[2], elev),
     vis = k.vm >= 9999 ? '9999' : String(k.vm).padStart(4, '0');
-  return `${d[0]} ${stamp(d[3] || 0)} ${k.aWind} ${vis}${k.wx ? ' ' + k.wx : ''} ${k.aCloud} T${mt(k.aT)} A${k.a}`;
+  return `${d[0]} ${stamp(d[3] || 0)} ${k.aWind} ${vis}${k.wx ? ' ' + k.wx : ''} ${k.aCloud} ${mt(k.aT)}/${mt(k.aT - (k.t - k.dp))} A${k.a}`;
 }
 // the band of a report (the colour code: ceiling and visibility), its weather and wind, to tell a change worth a TAF group
 const band = k => {

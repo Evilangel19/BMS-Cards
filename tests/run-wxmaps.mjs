@@ -35,11 +35,11 @@ else {
     o = atisText(W, ['RKSO', 469.61, 354.64, 2 * H], 38),
     d = atisText(W, ['RKTN', 616.63, 223.55, 2 * H], 116);
   ok(
-    / 019\/14G27 9999 BKN035 T10 A2964$/.test(o),
+    / 019\/14G27 9999 BKN035 10\/01 A2964$/.test(o),
     'Osan as the ATIS of the manual (019 14 kt gusts 27, 10 km, 3500 ft, 10 C, 2964) ' + o
   );
   ok(
-    / 300\/14G30 9999 TSRA BKN035CB T10 A2964$/.test(d),
+    / 300\/14G30 9999 TSRA BKN035CB 10\/02 A2964$/.test(d),
     'Daegu as the ATIS of the manual (300 14 kt gusts 30, thunderstorm rain) ' + d
   );
 }
@@ -78,7 +78,7 @@ for (const m of ['10000', '161500', '90500', '42300']) {
 }
 // the campaign EvilIron (BMS 4.38.2, hourly maps 10100-10300): the ATIS of Gunsan at 01:30, 02:00, 02:30, 03:00 (the user, 2026-12-02): 317 magnetic
 // (310.5 true, variation -7.5), gusts +13 (Poor), altimeter and temperature from the map of the hour just before, truncated. The speed: 13, 14, 18, 18
-// heard, 13.4 / 14.3 in the maps (18 not found: not checked)
+// heard (13 also at 01:15 and 01:22; the same when heard again), 13.4 / 14.3 / 14.7 in the maps: 14 and 18 not found, not checked
 if (!has('wx/10100.fmap') || !has('wx/10200.fmap') || !has('wx/MagVarMap_korea.CSV'))
   skip('wx/10100.fmap', 'the ATIS of EvilIron');
 else {
@@ -87,17 +87,18 @@ else {
   const M = { 1: load('10100.fmap'), 2: load('10200.fmap') },
     at = t => M[Math.ceil(t) - 1], // as campaign.js wxAt: the map of the hour just before
     want = [
-      [1.5, 'T10 A3006'],
-      [2, 'T10 A3006'],
-      [2.5, 'T11 A3004'],
-      [3, 'T11 A3004'],
+      [1.25, '10/', 'A3006'],
+      [1.5, '10/', 'A3006'],
+      [2, '10/', 'A3006'],
+      [2.5, '11/', 'A3004'],
+      [3, '11/', 'A3004'],
     ];
-  for (const [t, tail] of want) {
+  for (const [t, tt, tail] of want) {
     const a = atisText(at(t), ['RKJK', 432.39, 224.44, t * H], 29),
       m = / (\d{3})\/(\d\d)G(\d\d) /.exec(a);
     ok(
-      m && m[1] == '317' && +m[3] - +m[2] == 13 && a.endsWith(tail),
-      `Gunsan ${t} h as the ATIS (317 magnetic, gust +13, ${tail}): ${a}`
+      m && m[1] == '317' && +m[3] - +m[2] == 13 && a.includes(' ' + tt) && a.endsWith(tail),
+      `Gunsan ${t} h as the ATIS (317 magnetic, gust +13, ${tt} ${tail}): ${a}`
     );
   }
   setMagGrid(null);
