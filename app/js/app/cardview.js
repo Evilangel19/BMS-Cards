@@ -120,6 +120,25 @@ export const fitF = (x, t, w, s0, m) => {
   }
   return m;
 };
+// A TAF too long for the ATIS cell at 14 px is shortened, step by step, only as much as needed (at 12 px or squeezed it could not be read): first without
+// the time it was issued (290125Z), then the FM groups without their day (FM290400 -> FM0400), then the validity with one day (2903/2907 -> 2903/07),
+// then without "KT" after the winds. Other lines and a TAF that fits stay as they are.
+export function tafFit(x, t, w) {
+  if (!/^TAF /.test(t)) return t;
+  x.font = '14px Arial';
+  const fit = s => x.measureText(s).width <= w,
+    steps = [
+      s => s.replace(/^(TAF \S+) \d{6}Z /, '$1 '),
+      s => s.replace(/ FM\d\d(\d{4})/g, ' FM$1'),
+      s => s.replace(/ (\d\d)(\d\d)\/\1(\d\d) /, ' $1$2/$3 '),
+      s => s.replace(/(\d{5}(?:G\d\d)?|VRB\d\d)KT\b/g, '$1'),
+    ];
+  for (const f of steps) {
+    if (fit(t)) break;
+    t = f(t);
+  }
+  return t;
+}
 // the WEZ exposure time after the TOT carries the name of the SAM ("WEZ 12:41-13:05 9' SA-6"): each card format drops the name where the cell is too short
 // for the whole line at a size that reads well (fs, with the horizontal squeeze sq of the MDC)
 const WEZ_NAME = /(WEZ \d\d:\d\d-\d\d:\d\d \d+') .+$/;
@@ -688,6 +707,7 @@ function draw0() {
       freeDraw(x, v, d, d.x + 2, 97, 924);
     } else if (ML.includes(d.k) || d.k == 'atis') {
       v.split('\n').forEach((t, i) => {
+        if (d.k == 'atis') t = tafFit(x, t, d.w - 4);
         const fs = fitF(x, t, d.w - 4, 16, 12);
         x.font = fs + 'px Arial';
         x.fillText(

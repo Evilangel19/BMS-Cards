@@ -916,3 +916,10 @@ input[type='number'] + .nst {
   gap: 8px;
   margin-top: 10px;
 }
+
+/* the wind barbs hide while the map zooms (Weather page: .wxzoom; briefing: .zooming): Leaflet moved the barbs of a deep zoom with the zoom out, so for a
+   moment every cell had one, before the redraw at zoomend (1.4.0-beta.52) */
+.wxzoom .leaflet-wxA-pane,
+.zooming .leaflet-wxA-pane {
+  visibility: hidden;
+}

@@ -89,11 +89,15 @@ export function createWeatherPage(deps) {
       if (i >= 0 && j >= 0 && i < cur.W.X && j < cur.W.Y)
         info.innerHTML = cellInfo(cur.W.cell(i, j, cur.lv), cur.lv, i, j);
     };
-    const zm = () => {
-      if (st.mode == 'wind') layers();
-    };
-    M = { ...o, group: o.L.layerGroup().addTo(o.map), box, mv, zm };
+    // the barbs hide from the start of a zoom to their redraw at its end (css .wxzoom)
+    const zs = () => o.map.getContainer().classList.add('wxzoom'),
+      zm = () => {
+        if (st.mode == 'wind') layers();
+        o.map.getContainer().classList.remove('wxzoom');
+      };
+    M = { ...o, group: o.L.layerGroup().addTo(o.map), box, mv, zm, zs };
     o.map.on('mousemove', mv);
+    o.map.on('zoomstart', zs);
     o.map.on('zoomend', zm);
     o.map.invalidateSize();
     o.map.fitBounds(view || deps.bounds);
@@ -108,6 +112,8 @@ export function createWeatherPage(deps) {
       view = M.map.getBounds();
       M.map.off('mousemove', M.mv);
       M.map.off('zoomend', M.zm);
+      M.map.off('zoomstart', M.zs);
+      M.map.getContainer().classList.remove('wxzoom');
       M.group.remove();
     } catch (e) {
       /* none */

@@ -9,6 +9,7 @@ import { CLASSES } from '../app/js/core/bvrtimeline.js';
 import { marShot } from '../app/js/core/airmissile.js';
 import { BMS_TESTED } from '../app/js/core/version.js';
 import { shortW } from '../app/js/app/datacard.js';
+import { tafFit } from '../app/js/app/cardview.js';
 
 let n = 0,
   bad = 0;
@@ -212,6 +213,25 @@ ok(
   ok(!/ TEMPO /.test(old) && / RA /.test(old), 'without the hourly maps: the conditions only, no TEMPO made up ' + old);
 }
 
+// a TAF too long for the ATIS cell of the datacard: shortened step by step, only as much as needed
+{
+  const x = { font: '', measureText: t => ({ width: t.length * 7 }) },
+    T = 'TAF TGT 290125Z 2903/2907 27007KT CAVOK FM290400 27008KT 9999 SCT048 FM290500 27010G23KT CAVOK';
+  ok(tafFit(x, T, 9999) === T, 'a TAF that fits stays as it is');
+  ok(tafFit(x, T, 88 * 7) === T.replace(' 290125Z', ''), 'first without the time it was issued');
+  ok(
+    /FM0400 .* FM0500 /.test(tafFit(x, T, 75 * 7)) && !/290125Z/.test(tafFit(x, T, 75 * 7)),
+    'then the FM groups without their day'
+  );
+  ok(
+    / 2903\/07 27007 CAVOK /.test(tafFit(x, T, 60 * 7)),
+    'last: one day in the validity and no KT ' + tafFit(x, T, 60 * 7)
+  );
+  ok(
+    tafFit(x, 'RKTN 290331Z 309/11G24 9999', 10) === 'RKTN 290331Z 309/11G24 9999',
+    'the ATIS line is never shortened'
+  );
+}
 // the loadout in short: the low altitude camera is "Camera", not "Low" (1.4.0-beta.37)
 ok(
   shortW('1x Low Altitude Camera') === '1x Camera' && shortW('2x AIM-9M') === '2x AIM-9M',
