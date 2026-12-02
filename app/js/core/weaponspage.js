@@ -4254,15 +4254,19 @@ export function createWeaponsPage(deps) {
     return n0 > 0;
   }
   if (deps.offs)
-    deps.offs.onChange(() => {
+    deps.offs.onChange(src => {
       let w = false;
-      try {
-        w = mapWrite();
-      } catch (e) {
-        /* none */
+      if (src === 'dtc')
+        mapPrev = mapKeys(); // the rows of the DTC shown on the map: nothing to write back, the note of Apply stays
+      else {
+        try {
+          w = mapWrite();
+        } catch (e) {
+          /* none */
+        }
+        if (w && deps.applied) deps.applied();
+        st.applied = st.cleared = null;
       }
-      if (w && deps.applied) deps.applied();
-      st.applied = st.cleared = null;
       if (!deps.root.closest('.hide') && ctx) {
         try {
           draw(true);

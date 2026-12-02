@@ -3572,7 +3572,7 @@ export function createMap(host, deps) {
     LBL = [];
     const r = C && f ? flightRoute(C, f) : [];
     OFFR = r.map(p => ({ n: p.n, ll: p.ll }));
-    offDraw();
+    if (!offFromDtc()) offDraw();
     if (!r.length) return;
     els0(C, f)
       .filter(m => m !== f && m.wps && m.wps.length > 1)
@@ -3819,6 +3819,70 @@ export function createMap(host, deps) {
         /* the map is not ready */
       }
     });
+  // The NAV OFFSETS of the DTC on the map (1.4.0-beta.53): the offsets the pages write (A-G, AAR, DEAD, TASMO: Write OA1 / OA2, Apply) go into the DTC,
+  // not into the points of the map, so the menu of a steerpoint did not show them. Each row of the DTC for a route steerpoint becomes its point here
+  // when the map has none there (or one more than 100 ft away). The rows as the A-G page writes them (mapWrite): OA1-n / OA2-n, VRP and VRPPUP from the
+  // steerpoint, VIP to the steerpoint, VIPPUP from the VIP (stpt, bearing, range ft, elevation).
+  const OFFK = new Set();
+  let OFFT = 0;
+  const polar = (a, brg, rng, sign = 1) => {
+    const r = (brg * Math.PI) / 180;
+    return { n: a.n + sign * rng * Math.cos(r), e: a.e + sign * rng * Math.sin(r) };
+  };
+  // only: the keys of the rows to read (a page wrote them); none: all of them (a DTC opened, the route drawn)
+  function offFromDtc(only) {
+    if (!deps.offs || !deps.dtc || !deps.dtc.nav) return false;
+    let n0 = 0;
+    const row = (key, stpt) => {
+      if (only && !only.has(key)) return null;
+      const a = String(deps.dtc.nav(key) || '')
+          .split(',')
+          .map(t => +t.trim()),
+        r = stpt ? { stpt: a[0], brg: a[1], rng: a[2], elev: a[3] } : { brg: a[0], rng: a[1], elev: a[2] };
+      return r.rng > 0 && isFinite(r.brg) ? r : null;
+    };
+    // the route of the flight: the one drawn, else the one chosen (the map may not have drawn it yet)
+    let R = OFFR;
+    if (!R.length && deps.getC)
+      try {
+        const f = (deps.cardFlight && deps.cardFlight()) || (deps.getSel && deps.getSel());
+        R = f ? flightRoute(deps.getC(), f).map(p => ({ n: p.n, ll: p.ll })) : [];
+      } catch (e) {
+        R = [];
+      }
+    R.forEach(rp => {
+      if (rp.n < 1 || rp.n > 24) return;
+      const at = neOf(rp.ll),
+        have = deps.offs.get(rp.n, at),
+        put = (k, pos, el) => {
+          const q = have[k];
+          if (q && Math.hypot(q.n - pos.n, q.e - pos.e) < 100) return;
+          deps.offs.set(rp.n, at, k, { ...pos, alt: isFinite(el) && el > 0 ? el : undefined }, 'dtc');
+          n0++;
+        };
+      [
+        ['oa1', 'OA1-' + rp.n],
+        ['oa2', 'OA2-' + rp.n],
+      ].forEach(([k, key]) => {
+        const r = row(key, false);
+        if (r) put(k, polar(at, r.brg, r.rng), r.elev);
+      });
+      const v = key => {
+        const r = row(key, true);
+        return r && r.stpt == rp.n ? r : null;
+      };
+      const vrp = v('VRP'),
+        vrpPup = v('VRPPUP'),
+        vip = v('VIP'),
+        vipPup = v('VIPPUP');
+      if (vrp) put('vrp', polar(at, vrp.brg, vrp.rng), vrp.elev);
+      if (vrpPup) put('vrpPup', polar(at, vrpPup.brg, vrpPup.rng), vrpPup.elev);
+      const vp = vip ? polar(at, vip.brg, vip.rng, -1) : null;
+      if (vip) put('vip', vp, vip.elev);
+      if (vipPup) put('vipPup', polar(vp || at, vipPup.brg, vipPup.rng), vipPup.elev);
+    });
+    return n0 > 0;
+  }
   function offDraw() {
     if (!G.off) return;
     G.off.clearLayers();
@@ -5890,11 +5954,25 @@ export function createMap(host, deps) {
       })),
     refresh,
     fromLL,
+    // the NAV OFFSETS of the DTC changed (a page wrote them, or another DTC was opened): their points on the map
+    // rows of the NAV OFFSETS written (key): read once the writing is over (a page writes several rows one after the other; the map, when it deletes
+    // its points, zeroes them one by one: a row read in the middle would bring a deleted point back)
+    offsFromDtc: key => {
+      OFFK.add(key);
+      clearTimeout(OFFT);
+      OFFT = setTimeout(() => {
+        const k = new Set(OFFK);
+        OFFK.clear();
+        offFromDtc(k);
+      }, 0);
+    },
+    offsAll: () => (deps.offs ? deps.offs.all() : {}), // the points of the offsets (tests)
     refreshDtc: () => {
       if (map) {
         dtc();
         sync();
       }
+      offFromDtc(); // a DTC opened: its NAV OFFSETS on the steerpoints
     },
     refreshDtcButtons: () => {
       if (map) dtcInfo();

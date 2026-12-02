@@ -212,6 +212,11 @@ export async function init6() {
       return t ? heightsOf(t, pts) : null;
     },
     getSel: () => ST.ATOSEL,
+    // the flight of the datacard (its steerpoints carry the NAV OFFSETS of the DTC)
+    cardFlight: () => {
+      const i = +(/** @type {HTMLSelectElement|null} */ (document.getElementById('fsel'))?.value || 0);
+      return (ST.CL && ST.CL[i] && ST.CL[i].f) || null;
+    },
     msa: { route: msaOfFlight, base: msaOfBase },
     // speed (Mach/TAS), MSA and minimum fuel of steerpoint i of flight f, as the datacard holds them (only for the flight selected there)
     stp: (f, i) => {
@@ -221,6 +226,7 @@ export async function init6() {
       return { speed: g(4), msa: g(11), fuel: g(6) };
     },
     dtc: {
+      nav: key => G('NAV OFFSETS', key, ''), // a row of the NAV OFFSETS (the map shows them on the steerpoints)
       points: () => dtcPoints(lines),
       wtargets: () => wtList(),
       wtAdd: () => wtAdd(),

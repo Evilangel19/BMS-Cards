@@ -233,6 +233,7 @@ export function dtcChanged(sec, key, fromCard) {
     if (mapV.isReady()) {
       mapV.refreshDtcButtons();
       if (sec == 'STPT') mapV.refreshDtc();
+      if (sec == 'NAV OFFSETS') mapV.offsFromDtc(key);
     }
   } catch (e) {}
   if (!fromCard) {

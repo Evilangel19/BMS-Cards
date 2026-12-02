@@ -28,7 +28,8 @@ export function createOffsets(key = 'mapoffs1') {
   } catch (e) {
     /* none */
   }
-  const fire = () => {
+  // src: who changed the points ('dtc': the rows of the DTC read by the map; the pages then draw them but do not write them back)
+  const fire = src => {
     try {
       sessionStorage.setItem(key, JSON.stringify(D));
     } catch (e) {
@@ -36,7 +37,7 @@ export function createOffsets(key = 'mapoffs1') {
     }
     subs.forEach(f => {
       try {
-        f();
+        f(src);
       } catch (e) {
         /* none */
       }
@@ -59,13 +60,13 @@ export function createOffsets(key = 'mapoffs1') {
     all() {
       return D;
     },
-    set(n, at, k, pos) {
+    set(n, at, k, pos, src) {
       fresh(n, at).p[k] = {
         n: pos.n,
         e: pos.e,
         ...(pos.alt !== undefined && pos.alt !== null && !isNaN(pos.alt) ? { alt: Math.round(pos.alt) } : {}),
       };
-      fire();
+      fire(src);
     },
     remove(n, at, k) {
       const o = D[n];

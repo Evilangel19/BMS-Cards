@@ -403,7 +403,8 @@ try:
         pg.locator('#wph .wps').nth(3).evaluate('e=>e.click()'); pg.wait_for_timeout(300)
         check('map: with Edit points Off the Offsets / Delete offsets buttons of a route steerpoint are disabled', pg.locator('.leaflet-popup [data-a=offs]').count() == 1 and pg.evaluate("()=>[...document.querySelectorAll('.leaflet-popup [data-a=offs],.leaflet-popup [data-a=offdel]')].every(b=>b.disabled)"))
         if was: pg.click('#wp [data-edit]'); pg.wait_for_timeout(250)
-        pg.click('#wpclear'); pg.wait_for_timeout(400)
+        # the map shows the offsets of the DTC on their steerpoint (1.4.0-beta.53): its Delete offsets took the rows Apply wrote too, so Clear may be dark already
+        if 'nil' not in (pg.get_attribute('#wpclear', 'class') or '').split(): pg.click('#wpclear'); pg.wait_for_timeout(400)
         check('Clear offsets zeroes the DTC offsets and goes dark', ln('OA1-4').replace('0', '').replace(',', '') == '' and 'nil' in (pg.get_attribute('#wpclear', 'class') or '').split())
         # Clear offsets also removes the points placed on the map
         for _ in range(3):
