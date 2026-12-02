@@ -1,6 +1,7 @@
 // The weather of a BMS weather map (.fmap) drawn over a Leaflet map: the cells coloured for a filter (weather, wind, temperature, pressure, clouds, visibility)
 // and, for the wind, the barbs at a layer. Used by the Weather page and by the Briefing of the Squadron page (the same colours and barbs on both).
 import { WX_ALT, WX_COND } from '../parsers/fmap.js';
+import { fromLL as gridOf } from './mapdata.js';
 
 export const WX_MODES = [
   ['cond', 'Weather'],
@@ -135,45 +136,87 @@ const cellColor = (c, mode, W) => {
   return ramp(RV, c.fogEnd);
 };
 
+// The cells are a square grid in the campaign km (transverse Mercator); the map is in Web Mercator. Stretched as one picture between two corners, the
+// cells came out up to 4 cells (70 km) away from their place (2 near the centre), so the colour under the mouse was not the cell of the hover text
+// (1.4.0-beta.47). Now each pixel of the picture is a point of the map (latitude / longitude), coloured with the cell under it.
+const PX = 6; // pixels of the picture for one cell (on each side)
+const merc = la => Math.log(Math.tan(Math.PI / 4 + (la * Math.PI) / 360)),
+  imerc = y => ((2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180) / Math.PI;
+function warped(W, lv, mode, toLL) {
+  const cs = W.cs,
+    gx = W.X * cs,
+    gy = W.Y * cs,
+    edge = [];
+  // the bounds of the grid on the map: its edges, 16 points each
+  for (let k = 0; k <= 16; k++) {
+    const f = k / 16;
+    edge.push(toLL(f * gx, 0), toLL(f * gx, gy), toLL(0, f * gy), toLL(gx, f * gy));
+  }
+  const la0 = Math.min(...edge.map(p => p[0])),
+    la1 = Math.max(...edge.map(p => p[0])),
+    lo0 = Math.min(...edge.map(p => p[1])),
+    lo1 = Math.max(...edge.map(p => p[1])),
+    w = W.X * PX,
+    h = W.Y * PX,
+    m0 = merc(la0),
+    m1 = merc(la1),
+    col = [];
+  for (let j = 0; j < W.Y; j++) for (let i = 0; i < W.X; i++) col.push(cellColor(W.cell(i, j, lv), mode, W));
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const x = cv.getContext('2d'),
+    im = x.createImageData(w, h);
+  for (let r = 0; r < h; r++) {
+    const la = imerc(m1 + ((m0 - m1) * (r + 0.5)) / h);
+    for (let q = 0; q < w; q++) {
+      const g = gridOf(la, lo0 + ((lo1 - lo0) * (q + 0.5)) / w),
+        i = Math.floor(g[0] / cs),
+        j = Math.floor(g[1] / cs);
+      if (i < 0 || j < 0 || i >= W.X || j >= W.Y) continue;
+      const c = col[j * W.X + i];
+      im.data.set([c[0], c[1], c[2], Math.round(c[3] * 255)], 4 * (r * w + q));
+    }
+  }
+  x.putImageData(im, 0, 0);
+  return {
+    url: cv.toDataURL(),
+    bounds: [
+      [la0, lo0],
+      [la1, lo1],
+    ],
+  };
+}
+const PIC = new WeakMap(); // the picture of a map, by layer and filter (the slider of the time and the tabs draw it again)
+// the screen angle (deg, clockwise) of the grid north at a point: the barbs turn with it, as the cells do
+function gridNorth(map, toLL, x, y) {
+  const a = map.latLngToContainerPoint(toLL(x, y)),
+    b = map.latLngToContainerPoint(toLL(x, y + 10));
+  return (Math.atan2(b.x - a.x, a.y - b.y) * 180) / Math.PI;
+}
 // draws the weather W (layer lv for the wind) with the filter mode into group (panes wxP and wxA of the map, made by the Map page), opacity op (%)
 export function drawWx({ L, map, group, W, lv, mode, op, toLL }) {
   const cs = W.cs;
   group.clearLayers();
   const pn = map.getPane('wxP');
   if (pn) pn.style.opacity = String((op == null ? 100 : op) / 100);
-  const cv = document.createElement('canvas');
-  cv.width = W.X;
-  cv.height = W.Y;
-  const x = cv.getContext('2d'),
-    im = x.createImageData(W.X, W.Y);
-  for (let j = 0; j < W.Y; j++)
-    for (let i = 0; i < W.X; i++) {
-      const c = cellColor(W.cell(i, j, lv), mode, W);
-      im.data.set([c[0], c[1], c[2], Math.round(c[3] * 255)], 4 * ((W.Y - 1 - j) * W.X + i));
-    }
-  x.putImageData(im, 0, 0);
-  const nw = toLL(0, W.Y * cs),
-    se = toLL(W.X * cs, 0);
-  group.addLayer(
-    L.imageOverlay(
-      cv.toDataURL(),
-      [
-        [se[0], nw[1]],
-        [nw[0], se[1]],
-      ],
-      { pane: 'wxP', interactive: false, className: 'wxcells' }
-    )
-  );
+  let pics = PIC.get(W);
+  if (!pics) PIC.set(W, (pics = new Map()));
+  const key = mode + ':' + (mode == 'wind' ? lv : 0);
+  let pic = pics.get(key);
+  if (!pic) pics.set(key, (pic = warped(W, lv, mode, toLL)));
+  group.addLayer(L.imageOverlay(pic.url, pic.bounds, { pane: 'wxP', interactive: false, className: 'wxcells' }));
   if (mode == 'wind') {
     // barbs: as many as the zoom allows (about one every 46 px)
     const p0 = map.latLngToContainerPoint(toLL(10 * cs, 10 * cs)),
       p1 = map.latLngToContainerPoint(toLL(11 * cs, 10 * cs)),
       px = Math.max(1, Math.hypot(p1.x - p0.x, p1.y - p0.y)),
-      step = Math.max(1, Math.min(8, Math.ceil(46 / px)));
+      // no upper limit: zoomed out, the barbs stay 46 px apart (with a limit of 8 cells they ran into each other: the zoom-out glitch)
+      step = Math.max(1, Math.ceil(46 / px));
     for (let j = Math.floor(step / 2); j < W.Y; j += step)
       for (let i = Math.floor(step / 2); i < W.X; i += step) {
         const c = W.cell(i, j, lv),
-          d = barbPath(50, 50, c.hdg, c.spd, 27, 10);
+          d = barbPath(50, 50, c.hdg + gridNorth(map, toLL, (i + 0.5) * cs, (j + 0.5) * cs), c.spd, 27, 10);
         group.addLayer(
           L.marker(toLL((i + 0.5) * cs, (j + 0.5) * cs), {
             pane: 'wxA',

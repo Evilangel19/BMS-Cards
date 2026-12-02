@@ -206,7 +206,7 @@ export function createWeatherPage(deps) {
             )
             .join('') +
           (fl.taf
-            ? `<div class="wxb"><div class="hint">${fl.tafMode == 'LDG' ? 'LANDING FORECAST' + (fl.tafId ? ' · ' + esc(fl.tafId) : '') : 'TARGET FORECAST'}<span class="seg" style="float:right" title="Which forecast goes on the datacard"><button type="button" class="${fl.tafMode == 'LDG' ? '' : 'on'}" data-taf="TGT">TGT</button><button type="button" class="${fl.tafMode == 'LDG' ? 'on' : ''}" data-taf="LDG">LDG</button></span></div><div class="wxa">${esc(fl.taf)}</div></div>`
+            ? `<div class="wxb"><div class="hint">${fl.tafMode == 'LDG' ? 'LANDING FORECAST' + (fl.tafId ? ' · ' + esc(fl.tafId) : '') : 'TARGET FORECAST'}<span class="seg" style="float:right" title="Which forecast goes on the datacard"><button type="button" class="${fl.tafMode == 'LDG' ? '' : 'on'}" data-taf="TGT"${fl.noTgt ? ' disabled title="The flight has no target steerpoint."' : ''}>TGT</button><button type="button" class="${fl.tafMode == 'LDG' ? 'on' : ''}" data-taf="LDG">LDG</button></span></div><div class="wxa">${esc(fl.taf)}</div></div>`
             : '')
         : '<p class="hint">Pick a flight in the Datacard to see its airbases.</p>';
     const rte =

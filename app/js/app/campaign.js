@@ -127,10 +127,13 @@ export const landMs = f => {
 };
 // the forecast of the datacard: of the target or of the landing airbase (choice kept in the settings)
 export const tafMode = () => (ST.CFG.ui && ST.CFG.ui.wxTaf === 'LDG' ? 'LDG' : 'TGT');
+// a flight with no target steerpoint: the forecast of the landing airbase, whatever the choice
+const tgtOf = f => f.wps.find((p, i) => i > 0 && ![0, 1, 2, 3, 4, 7, 8].includes(p.act));
+export const tafModeOf = f => (tgtOf(f) ? tafMode() : 'LDG');
 export function tafSite(f) {
   const o = (F.__ab || [])[1],
     arr = landMs(f);
-  if (tafMode() != 'LDG' || !o || arr == null) return null;
+  if (tafModeOf(f) != 'LDG' || !o || arr == null) return null;
   return { id: (o[1].match(/\((\w+)\)/) || [])[1] || o[1], x: o[2], y: o[3], arr, elev: +F.ab1_4 || 0 };
 }
 export const tafFor = f => {
@@ -241,7 +244,8 @@ export function wxFlight() {
       const id = (o[1].match(/\((\w+)\)/) || [])[1] || o[1];
       return CAM.tafText(ST.C, wxAt(land), f, { id, x: o[2], y: o[3], arr: land, elev: +F.ab1_4 || 0 }, wxAt);
     })(),
-    tafMode: tafMode(),
+    tafMode: tafModeOf(f),
+    noTgt: !tgtOf(f), // no target steerpoint: TGT cannot be chosen
     tafId: (tafSite(f) || {}).id || '',
   };
 }
