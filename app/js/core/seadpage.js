@@ -39,6 +39,12 @@ const h3 = d => String(Math.round(((d % 360) + 360) % 360) || 360).padStart(3, '
 const { HARM, IMP, YOU, GAP } = SD_COL,
   PRE = '#f59e0b'; // before the first impact (orange)
 
+// the name of a SAM on the Smart cards: the NATO name only, "SA-2 (S-75)" -> "SA-2" (user request, beta.56: the cards were crowded)
+export const samShort = n =>
+  String(n || '')
+    .replace(/\s*\([^)]*\)/g, '')
+    .trim() || String(n || '');
+
 export function createSeadPage(deps) {
   const { esc } = deps,
     root = document.createElement('div');
@@ -1245,7 +1251,9 @@ export function createSeadPage(deps) {
       ls = Z.map(lt).sort((a, b) => a - b),
       T = [...R.flatMap(r => r.on.flat()), ...ls, ...Z.map(z => z.imp)],
       prot = X.flights.filter(f => !f.sead && st.prot[f.key] !== false),
-      pm = s => hms(s).slice(0, 5);
+      pm = s => hms(s).slice(0, 5),
+      nm = z => samShort(z.sam.name),
+      samW = Math.max(6, ...Z.map(z => nm(z).length));
     return {
       title: 'SEAD · ' + mode().toUpperCase(),
       right: String(X.me.name).toUpperCase() + ' · PKG ' + X.me.pkgNo,
@@ -1261,8 +1269,9 @@ export function createSeadPage(deps) {
       ],
       t0: Math.min(...T) - 30000,
       t1: Math.max(...T) + 30000,
+      samW,
       rows: R.map(r => ({
-        name: r.sam.name,
+        name: samShort(r.sam.name),
         on: r.on,
         cover: r.shots.filter(z => !z.launch.off && !st.skip[z.id]).map(z => [z.imp, z.cover]),
         gaps: [...r.gaps.map(g => [g.t0, g.t1]), ...(r.pre ? [[r.pre.t0, r.pre.t1]] : [])],
@@ -1276,7 +1285,7 @@ export function createSeadPage(deps) {
           })),
       })),
       plan: {
-        sams: R.map(r => ({ x: r.sam.x, y: r.sam.y, r: r.sam.rng, name: r.sam.name })),
+        sams: R.map(r => ({ x: r.sam.x, y: r.sam.y, r: r.sam.rng, name: samShort(r.sam.name) })),
         prot: prot.map(f => f.f.wps.map(w => ({ x: w.x, y: w.y }))),
         me: X.me.f.wps.map(w => ({ x: w.x, y: w.y })),
         shots: ok.map(z => ({
@@ -1303,7 +1312,7 @@ export function createSeadPage(deps) {
               '    ' +
               hms(lt(z)) +
               '  ' +
-              String(z.sam.name).padEnd(6) +
+              nm(z).padEnd(samW) +
               ' ' +
               (off ? ' -- ' : h3(toMag(L.brg)) + '°') +
               '  ' +

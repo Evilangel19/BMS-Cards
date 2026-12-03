@@ -107,7 +107,9 @@ export function seadTimeline(x, D, top, label = 'HARM TIMELINE', maxRows = 6, ro
   rows.forEach((r, i) => {
     const y = y0 + i * rh,
       bh = Math.min(18, rh - 12);
-    scText(x, 12, y + bh - 2, 13, r.name, { w: 700 });
+    // the name in the 56 px before the scale: smaller when it is long
+    const nw = scWidth(x, 13, r.name, 700);
+    scText(x, 12, y + bh - 2, nw > 54 ? Math.max(9, Math.floor((13 * 54) / nw)) : 13, r.name, { w: 700 });
     r.on.forEach(([a, b]) =>
       scLine(
         x,
@@ -144,34 +146,49 @@ export function seadTimeline(x, D, top, label = 'HARM TIMELINE', maxRows = 6, ro
         { close: true, fill: RED, w: 0 }
       )
     );
-    // the launches over the row, their times above it; one that would touch the one before goes under the row
-    let end = -1e9,
-      endU = -1e9;
-    r.marks
+    // the launches over the row: all the triangles first (kept on the scale), then their labels above the row. A label goes there only when it
+    // covers no other triangle and no label before it; else "#n" alone; else none (the time is in the table). Under the row only on the last row
+    // (the row under is too close). beta.56: the labels ran into each other and into the next row
+    const M = r.marks
       .slice()
       .sort((a, b) => a.t - b.t)
-      .forEach(m => {
-        const a = TX(m.t),
-          w = scWidth(x, 10, m.label),
-          under = a + 5 < end,
-          skip = under && a + 5 < endU; // no room above nor under: the time is in the table
-        scLine(
-          x,
-          [
-            [a - 4, y - 7],
-            [a + 4, y - 7],
-            [a, y - 1],
-          ],
-          { close: true, fill: m.late ? RED : '#222222', w: 0 }
-        );
-        if (skip) return;
-        scText(x, a + 5, under ? y + bh + 10 : y - 1, 10, m.label, {
-          c: m.late ? RED : undefined,
-          w: m.mine ? 700 : 400,
-        });
-        if (under) endU = a + 5 + w + 4;
-        else end = a + 5 + w + 4;
-      });
+      .map(m => ({ ...m, a: Math.min(446, Math.max(70, TX(m.t))) }));
+    M.forEach(m =>
+      scLine(
+        x,
+        [
+          [m.a - 4, y - 7],
+          [m.a + 4, y - 7],
+          [m.a, y - 1],
+        ],
+        { close: true, fill: m.late ? RED : '#222222', w: 0 }
+      )
+    );
+    const last = i == rows.length - 1;
+    let end = -1e9,
+      endU = -1e9;
+    M.forEach((m, j) => {
+      const wt = m.mine ? 700 : 400,
+        x0 = m.a + 5,
+        fits = (t, from) => {
+          const x1 = x0 + scWidth(x, 10, t, wt);
+          return x0 >= from && x1 <= 452 && !M.some((o, k) => k != j && o.a + 4 > x0 && o.a - 4 < x1);
+        },
+        short = m.label.split(' ')[0];
+      let t = null,
+        under = false;
+      if (fits(m.label, end)) t = m.label;
+      else if (fits(short, end)) t = short;
+      else if (last && x0 >= endU && x0 + scWidth(x, 10, m.label, wt) <= 452) {
+        t = m.label;
+        under = true;
+      }
+      if (!t) return;
+      scText(x, x0, under ? y + bh + 10 : y - 1, 10, t, { c: m.late ? RED : undefined, w: wt });
+      const e = x0 + scWidth(x, 10, t, wt) + 4;
+      if (under) endU = e;
+      else end = e;
+    });
   });
   if (D.rows.length > rows.length)
     scText(x, 12, y0 + rows.length * rh, 10, '+' + (D.rows.length - rows.length) + ' more SAMs', { c: '#777777' });
@@ -206,7 +223,7 @@ export function drawSmartSead(x, D) {
     nT = Math.min(8, D.table.length), // up to eight launches: the plan gives them its room
     tTop = Math.min(602, 690 - 42 - Math.max(4, nT) * 13);
   scSec(x, py, 'PLAN');
-  const box = [12, py + 22, 436, tTop - 6 - (py + 22)],
+  const box = [12, py + 22, 436, tTop - 20 - (py + 22)], // the legend under it (beta.56: it was written over the routes)
     P = D.plan,
     all = [
       ...P.sams.flatMap(s => [
@@ -252,10 +269,13 @@ export function drawSmartSead(x, D) {
   x.restore();
   frameBox(x, box);
   scale(x, box, V.sc);
-  scText(x, 14, tTop - 4, 10, P.legend || '', { c: '#555555' });
+  scText(x, 14, tTop - 5, 10, P.legend || '', { c: '#555555' });
   // ---- the launches
   scSec(x, tTop);
-  scText(x, 12, tTop + 14, 11, 'SEAT  L TIME    SAM    BRG   RNG  IMPACT', { c: '#666666', w: 700 });
+  scText(x, 12, tTop + 14, 11, 'SEAT  L TIME    ' + 'SAM'.padEnd((D.samW || 6) + 1) + 'BRG   RNG  IMPACT', {
+    c: '#666666',
+    w: 700,
+  });
   // your launches in bold on a grey band
   D.table.slice(0, nT).forEach(([t, red, mine], i) => {
     const y = tTop + 30 + i * 13;

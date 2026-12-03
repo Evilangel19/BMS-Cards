@@ -198,6 +198,8 @@ try:
         check('Map: HARM on draws the %s drawing (%d layers)' % ('SEAD', n), n > 5)
         pg.evaluate("()=>{const c=document.querySelector('#mpdsp input[data-k=hm]');c.click()}"); pg.wait_for_timeout(500)
         check('Map: HARM off, nothing drawn', pg.evaluate("__app.mapV.count('hm')") == 0)
+        sn = pg.evaluate("async()=>{const m=await import('./js/core/seadpage.js');return ['SA-2 (S-75)','SA-5 (S-200)','SA-10','Patriot'].map(m.samShort)}")
+        check('Smart card: the SAMs by their NATO name only %s' % sn, sn == ['SA-2', 'SA-5', 'SA-10', 'Patriot'])
         check('no page errors', not errs)
         if errs: print(errs)
 finally:
