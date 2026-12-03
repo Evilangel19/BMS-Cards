@@ -12,7 +12,7 @@ import { $ } from './base.js';
    (app/dtcapply.js), so what is written here is read back unchanged. */
 
 // the lines to write for the aircraft `seat` of the flight on the card: [{s, k, v}]
-export function seatDtcEdits(seat, groups = { iff: true, l16: true }) {
+export function seatDtcEdits(seat, groups = { iff: true, l16: true, keepSame: false }) {
   const x = ST.CL && ST.CL[+$('fsel').value || 0],
     fl = x && x.f;
   if (!lines.length || !ST.C || !fl || !(seat >= 0 && seat < 4)) return [];
@@ -36,7 +36,12 @@ export function seatDtcEdits(seat, groups = { iff: true, l16: true }) {
       m3set: P && P.M3Setting !== undefined ? P.M3Setting : 0,
     }).forEach(e => out.push({ s: 'IFF', ...e }));
   }
-  if (groups.l16) out.push(...l16DtcEdits(seat));
+  if (groups.l16) {
+    // keepSame (no seat chosen): a DTC whose file A is already the leader of this flight (callsign, number, flag) is left as it is, so the donors set in BMS stay
+    const e = l16DtcEdits(seat),
+      id = e.some(x => /^FILE_A_(CALLSIGN|CALLSIGN_NUMBER|FLIGHT_LEAD)$/.test(x.k));
+    if (!groups.keepSame || id) out.push(...e);
+  }
   return out;
 }
 // writes them into the DTC; returns how many lines changed
