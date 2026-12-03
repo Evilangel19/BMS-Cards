@@ -51,6 +51,48 @@ function dwellBurn(ac, W, o, alt, mach, tSec) {
   return (pw.ff * tSec) / 3600;
 }
 
+// The Bingo: the fuel at the bingo point (rows[bi]) to fly the return route of the plan and land with the reserve. AFMAN 11-2F-16 V3 §3.33.2: Bingo "allows the
+// aircraft to return to the base of intended landing or alternate ... using preplanned recovery parameters". So the route is the plan (bi -> landing), but each leg
+// is flown at the best-range Mach (airperf cruiseCurve .range) at the mean altitude of the leg, with the wind of the leg, not at the speed of the plan times
+// (a plan can ask Mach .9 on the way home). No climb / idle-descent profile: the extra fuel is a safety margin (user decision, beta.54). No holding on the way back.
+// A leg with no best-range point (no data) keeps the burn of the plan. legs: [{i, nm, M, kt, gs, burn}]
+const CC = new WeakMap(); // cruiseCurve cache per aircraft: the curve depends on the weight (500 lb steps), the altitude, the drag and the temperature
+function bestRange(ac, W, alt, o) {
+  let m = CC.get(ac);
+  if (!m) CC.set(ac, (m = new Map()));
+  const w = Math.round(W / 500) * 500,
+    k = w + '|' + alt + '|' + (o.di || 0) + '|' + (o.dIsa || 0);
+  if (!m.has(k)) m.set(k, P.cruiseCurve(ac, { W: w, alt, dIsa: o.dIsa || 0, di: o.di || 0 }).range);
+  return m.get(k);
+}
+function bingoBack(ac, base, reserve, o, rows, bi, n) {
+  let fuel = reserve;
+  const legs = [];
+  for (let k = n - 1; k > bi; k--) {
+    const r = rows[k],
+      alt = Math.max(1000, Math.round((rows[k - 1].alt + r.alt) / 2 / 1000) * 1000);
+    let b = r.burn,
+      cr = null;
+    for (let p = 0; p < 3; p++) {
+      // the weight depends on the fuel: a few passes
+      cr = bestRange(ac, base + fuel + b / 2, alt, o);
+      if (!cr) break;
+      const gs = Math.max(60, cr.kt - (r.hw || 0));
+      b = (r.nm / gs) * cr.ff;
+    }
+    if (!cr) b = r.burn;
+    legs.unshift({
+      i: k,
+      nm: r.nm,
+      M: cr ? cr.M : r.mach,
+      kt: cr ? cr.kt : 0,
+      gs: cr ? Math.max(60, cr.kt - (r.hw || 0)) : 0,
+      burn: b,
+    });
+    fuel += b;
+  }
+  return { fuel, legs };
+}
 // the Joker: the Bingo and the margin of the pilot (Performance page, 1000 lb when none), up to the next 100 lb. The same wherever the Bingo comes from (the plan, the DTC)
 export const jokerFor = (bingo, margin) => Math.ceil((+bingo + (margin == null ? 1000 : +margin)) / 100 - 1e-9) * 100;
 export function fuelPlan(ac, wps0, o) {
@@ -127,15 +169,16 @@ export function fuelPlan(ac, wps0, o) {
     hw: leg[i] ? leg[i].hw : 0,
     wind: leg[i] ? leg[i].wind : null,
   }));
-  // bingo: the Min.Fuel of the steerpoint after the last activity; without an activity, the one before the landing
+  // bingo point: the steerpoint after the last activity; without an activity, the one before the landing
   let last = -1;
   wps.forEach((p, i) => {
     if (!BASIC.includes(p.act)) last = i;
   });
   const bi = last >= 0 ? Math.min(n - 1, last + 1) : Math.max(1, n - 2);
+  const back = bingoBack(ac, base, reserve, o, rows, bi, n);
   // the landing field in IMC (o.imc = {hold: minutes, alt: lb}): the Bingo also carries a holding at the field and a fixed amount for an alternate
   const imc = imcExtra(ac, o, wps[n - 1] ? wps[n - 1].z * 10 : 0),
-    bingo = imc ? up100(rows[bi].minExact + imc.total) : rows[bi].min,
+    bingo = up100(back.fuel + (imc ? imc.total : 0)),
     joker = jokerFor(bingo, o.jokerMargin);
   const toFuel = rows[0].min;
   wps0.slice(n).forEach((p, k) =>
@@ -158,6 +201,7 @@ export function fuelPlan(ac, wps0, o) {
     toFuel,
     bingo,
     bingoIdx: bi,
+    bingoLegs: back.legs,
     imc,
     joker,
     reserve,

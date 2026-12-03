@@ -165,7 +165,38 @@ ok(
   fp.toFuel === fp.rows[0].min && fp.toFuel > 3000 && fp.toFuel < 12000,
   'TO Fuel is the first Min.Fuel (' + fp.toFuel + ' lb)'
 );
-ok(fp.bingoIdx === 3 && fp.bingo === fp.rows[3].min, 'bingo: the Min.Fuel of the steerpoint after the last activity');
+{
+  // Bingo (beta.54): from the steerpoint after the last activity, along the return route of the plan, at the best-range Mach of each leg (AFMAN 11-2F-16 V3 §3.33.2)
+  const L = fp.bingoLegs;
+  ok(
+    fp.bingoIdx === 3 &&
+      L.length === 1 &&
+      L[0].i === 4 &&
+      fp.bingo === Math.ceil((1500 + L[0].burn) / 100 - 1e-9) * 100 &&
+      L[0].M >= 0.45 &&
+      L[0].M < 0.95,
+    'bingo: from the steerpoint after the last activity at best range (M' +
+      (L[0] && L[0].M.toFixed(2)) +
+      ', ' +
+      fp.bingo +
+      ' lb)'
+  );
+  // the same return flown fast in the plan (Mach .9+ from the times): the Min.Fuel grows, the Bingo does not
+  const fast = plan.map((p, i) => (i === 4 ? { ...p, arr: 44 * 60000, dep: 44 * 60000 } : p)),
+    ff = fuelPlan(ac, fast, { stores: 2500, di: 30, reserve: 1500, jokerMargin: 500 });
+  ok(
+    ff.rows[3].min > fp.rows[3].min + 300 && ff.bingo === fp.bingo,
+    'bingo: a fast return in the plan does not raise it (Min.Fuel ' + ff.rows[3].min + ', bingo ' + ff.bingo + ')'
+  );
+  // a headwind on the way back raises it
+  const hw = fuelPlan(ac, plan, {
+    stores: 2500,
+    di: 30,
+    reserve: 1500,
+    wind: (x, y, t, a) => ({ spd: 80, hdg: 180, alt: a }),
+  });
+  ok(hw.bingo > fp.bingo, 'bingo: an 80 kt headwind on the way back raises it (' + fp.bingo + ' -> ' + hw.bingo + ')');
+}
 ok(fp.joker === Math.ceil((fp.bingo + 500) / 100) * 100, 'joker = bingo + margin');
 ok(
   fp.rows.every(r => r.min % 100 === 0),
