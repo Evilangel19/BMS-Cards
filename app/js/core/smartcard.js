@@ -623,6 +623,86 @@ export function scSide(x, S, box) {
   return { SX, SY };
 }
 
+// ---- the terrain of a plan box (Smart PopUp and Smart Target): G {nx, ny, h (ft, row by row from the top; the cells fill the box)}; the sea filled, the
+//      coast, contour lines over the range of the view (dashed; darker at or above `ingress`), up to three spot elevations. Returns the contour labels
+//      [[point, level, hi, length]], put last by the caller. L: the labeller of the box, lbox its bounds. Taken out of scPlan in beta.57 (Smart Target)
+export function scTerrain(x, G, box, L, lbox, ingress) {
+  const [bx, by, bw, bh] = box;
+  const { nx, ny, h } = G,
+    gx = i => bx + ((i + 0.5) / nx) * bw,
+    gy = j => by + ((j + 0.5) / ny) * bh;
+  // the ground smoothed (the small bumps of the height map are noise at this scale), the sea where it is at 0: filled, its coast without the small bits
+  const sm = smooth(h, nx, ny, 5),
+    minLen = Math.min(bw, bh) * 0.22,
+    cw = bw / nx + 0.6,
+    ch = bh / ny + 0.6;
+  x.fillStyle = SEA;
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++)
+      if (sm[j * nx + i] != null && sm[j * nx + i] < 0.5) x.fillRect(gx(i) - cw / 2, gy(j) - ch / 2, cw, ch);
+  contours(sm, nx, ny, 0.5).forEach(c => {
+    const pts = chaikin(
+      c.map(q => [gx(q[0]), gy(q[1])]),
+      2
+    );
+    if (pathLen(pts) >= minLen) line(x, pts, { c: '#888888', w: 1 });
+  });
+  // the lines of a smoothed ground (the small bumps of the height map are noise at this scale): a few levels over the range of the view, the short
+  // pieces and the small rings dropped, the corners rounded; a value on the longest lines only
+  let lo = Infinity,
+    top = 0;
+  for (let k = 0; k < sm.length; k++)
+    if (sm[k] != null) {
+      if (sm[k] > top) top = sm[k];
+      if (sm[k] < lo) lo = sm[k];
+    }
+  const step = levelStep(Math.max(0, lo), top),
+    labs = [];
+  for (let lev = Math.max(step, Math.ceil((lo + 1) / step) * step); lev < top; lev += step) {
+    const hi = lev >= (ingress || 0);
+    contours(sm, nx, ny, lev).forEach(c => {
+      const pts = chaikin(
+          c.map(q => [gx(q[0]), gy(q[1])]),
+          2
+        ),
+        len = pathLen(pts);
+      if (len < minLen) return;
+      line(x, pts, { c: hi ? '#333333' : '#999999', w: hi ? 1.3 : 0.9, dash: hi ? [7, 4] : [4, 4] });
+      labs.push([pts[Math.floor(pts.length / 2)], lev, hi, len]);
+    });
+  }
+  labs.sort((a, b) => b[3] - a[3]);
+  labs.splice(3);
+  // the spot elevations: the highest of the view in bold; red above the ingress altitude
+  const pk = [];
+  for (const q of peaks(h, nx, ny, Math.max(4, Math.round(nx / 12)))) {
+    if (pk.length >= 3) break;
+    if (q[2] - lo < step * 0.75) continue; // not a peak at this scale
+    if (pk.some(o => Math.hypot(gx(o[0]) - gx(q[0]), gy(o[1]) - gy(q[1])) < 70)) continue;
+    pk.push(q);
+  }
+  pk.forEach(([i, j, v], k) => {
+    const a = gx(i),
+      b = gy(j),
+      red = ingress != null && v >= ingress && ingress < 3000;
+    dot(x, a, b, 3, red ? RED : INK);
+    L.block(a, b, 4);
+    L.put(a, b, fmt(v), {
+      s: k ? 12 : 14,
+      w: k ? 400 : 700,
+      c: red ? RED : INK,
+      box: lbox,
+      at: [
+        [6, 4],
+        [-6 - tw(x, k ? 12 : 14, fmt(v), k ? 400 : 700), 4],
+        [-10, -7],
+        [-10, 18],
+      ],
+    });
+  });
+  return labs;
+}
+
 // ---- the plan view: P {segs: [[phase, [{n, e}...]]...], marks: [[{n, e}, label, shape]...], target {n, e}, grid {n0, n1, e0, e1, nx, ny, h}, ingress,
 //      refs: [{k, n, e, label}], scale: true}; box in units; the view fitted to the segments (north up)
 export function scPlan(x, P, box) {
@@ -652,81 +732,7 @@ export function scPlan(x, P, box) {
   x.clip();
   x.fillStyle = LAND;
   x.fillRect(bx, by, bw, bh);
-  if (G) {
-    const { nx, ny, h } = G,
-      gx = i => bx + ((i + 0.5) / nx) * bw,
-      gy = j => by + ((j + 0.5) / ny) * bh;
-    // the ground smoothed (the small bumps of the height map are noise at this scale), the sea where it is at 0: filled, its coast without the small bits
-    const sm = smooth(h, nx, ny, 5),
-      minLen = Math.min(bw, bh) * 0.22,
-      cw = bw / nx + 0.6,
-      ch = bh / ny + 0.6;
-    x.fillStyle = SEA;
-    for (let j = 0; j < ny; j++)
-      for (let i = 0; i < nx; i++)
-        if (sm[j * nx + i] != null && sm[j * nx + i] < 0.5) x.fillRect(gx(i) - cw / 2, gy(j) - ch / 2, cw, ch);
-    contours(sm, nx, ny, 0.5).forEach(c => {
-      const pts = chaikin(
-        c.map(q => [gx(q[0]), gy(q[1])]),
-        2
-      );
-      if (pathLen(pts) >= minLen) line(x, pts, { c: '#888888', w: 1 });
-    });
-    // the lines of a smoothed ground (the small bumps of the height map are noise at this scale): a few levels over the range of the view, the short
-    // pieces and the small rings dropped, the corners rounded; a value on the longest lines only
-    let lo = Infinity,
-      top = 0;
-    for (let k = 0; k < sm.length; k++)
-      if (sm[k] != null) {
-        if (sm[k] > top) top = sm[k];
-        if (sm[k] < lo) lo = sm[k];
-      }
-    const step = levelStep(Math.max(0, lo), top),
-      labs = [];
-    for (let lev = Math.max(step, Math.ceil((lo + 1) / step) * step); lev < top; lev += step) {
-      const hi = lev >= (P.ingress || 0);
-      contours(sm, nx, ny, lev).forEach(c => {
-        const pts = chaikin(
-            c.map(q => [gx(q[0]), gy(q[1])]),
-            2
-          ),
-          len = pathLen(pts);
-        if (len < minLen) return;
-        line(x, pts, { c: hi ? '#333333' : '#999999', w: hi ? 1.3 : 0.9, dash: hi ? [7, 4] : [4, 4] });
-        labs.push([pts[Math.floor(pts.length / 2)], lev, hi, len]);
-      });
-    }
-    labs.sort((a, b) => b[3] - a[3]);
-    labs.splice(3);
-    // the spot elevations: the highest of the view in bold; red above the ingress altitude
-    const pk = [];
-    for (const q of peaks(h, nx, ny, Math.max(4, Math.round(nx / 12)))) {
-      if (pk.length >= 3) break;
-      if (q[2] - lo < step * 0.75) continue; // not a peak at this scale
-      if (pk.some(o => Math.hypot(gx(o[0]) - gx(q[0]), gy(o[1]) - gy(q[1])) < 70)) continue;
-      pk.push(q);
-    }
-    pk.forEach(([i, j, v], k) => {
-      const a = gx(i),
-        b = gy(j),
-        red = P.ingress != null && v >= P.ingress && P.ingress < 3000;
-      dot(x, a, b, 3, red ? RED : INK);
-      L.block(a, b, 4);
-      L.put(a, b, fmt(v), {
-        s: k ? 12 : 14,
-        w: k ? 400 : 700,
-        c: red ? RED : INK,
-        box: lbox,
-        at: [
-          [6, 4],
-          [-6 - tw(x, k ? 12 : 14, fmt(v), k ? 400 : 700), 4],
-          [-10, -7],
-          [-10, 18],
-        ],
-      });
-    });
-    G.labs = labs;
-  }
+  if (G) G.labs = scTerrain(x, G, box, L, lbox, P.ingress);
   // the references
   (P.refs || []).forEach(r => {
     const a = PX(r),

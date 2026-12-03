@@ -34,7 +34,7 @@ import {
 } from './tgtdraw.js';
 import { OBJ_TYPES } from './targets.js';
 import { toMag } from './magvar.js';
-import { drawSmartTarget } from './smarttgt.js';
+import { drawSmartTarget, tgtArea } from './smarttgt.js';
 import { featKind } from './tgtdraw.js';
 // the headings and bearings the pilot reads: magnetic (BMS 4.38); the heading of the pod picture ("T"), the wind and the turn of the picture stay true
 const brgM = b => brg3(toMag(b));
@@ -2169,16 +2169,33 @@ export function createTargetPage(deps) {
           : [],
       imp: s && s.auto && PF.show.imp && R && R.imp ? R.imp : [],
       near: NEAR.key == t.key ? NEAR.list : [],
+      air: (f && f.air) || null,
       hdg: hdgT != null ? hdg : null,
       hdgTrue: hdgT,
       comps,
       notes: [s && s.rem ? s.rem : ''].filter(Boolean),
     };
   }
+  // the terrain of the Smart card's target area (the BMS height map), read before the cards are made: TERR {key of the view, h}
+  let TERR = { key: '', h: null };
+  async function terrLoad() {
+    const D = smartData();
+    if (!D || !deps.heights) return;
+    const A = tgtArea(D);
+    if (TERR.key == A.key && TERR.h) return;
+    let h = null;
+    try {
+      h = await deps.heights(A.grid);
+    } catch (e) {
+      h = null;
+    }
+    TERR = { key: A.key, h: h && h.length == A.grid.length ? h.map(v => (v == null ? null : Math.max(0, v))) : null };
+  }
   function card(kind) {
     if (kind == 's') {
       const c = document.createElement('canvas'),
-        D = smartData();
+        D0 = smartData(),
+        D = D0 && TERR.h && TERR.key == tgtArea(D0).key ? { ...D0, grid: { h: TERR.h } } : D0;
       c.width = 1600;
       c.height = 2400;
       if (D) drawSmartTarget(/** @type {CanvasRenderingContext2D} */ (c.getContext('2d')), D);
@@ -3094,6 +3111,7 @@ export function createTargetPage(deps) {
   async function addCards() {
     if (!tgt()) return;
     await nearLoad();
+    await terrLoad();
     const d = document.createElement('dialog'),
       K = tgt().pic
         ? [['g', 'Picture']]
@@ -3499,6 +3517,7 @@ export function createTargetPage(deps) {
     const t = tgt();
     if (!t) return [];
     await nearLoad();
+    await terrLoad();
     if (t.pic) {
       const nm = (st() && st().fac) || t.name;
       return [
@@ -3603,6 +3622,11 @@ export function createTargetPage(deps) {
       sel: () => sel,
       state: () => st(),
       card,
+      terr: async f => {
+        if (f) deps.heights = f; // a made-up terrain
+        await terrLoad();
+        return TERR;
+      },
       dcShot,
       dmpiList,
       dc,

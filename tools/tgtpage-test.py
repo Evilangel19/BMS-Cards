@@ -221,6 +221,15 @@ try:
         if shots:
             for i, k in enumerate('gtds'):
                 d = pg.evaluate("k=>__app.ST.tgPage._t.card(k).toDataURL()", k); open(shots + '/tgt-card-%s.png' % k, 'wb').write(base64.b64decode(d.split(',')[1]))
+        # the Smart card: the runway and the taxiway of the airbase, the terrain (a made-up hill: the browser has no height map)
+        TR = pg.evaluate("async()=>{const r=await __app.ST.tgPage._t.terr(async P=>P.map(([x,y])=>Math.max(60,900-Math.hypot(x-%f,y-%f-0.4)*1500)));return {n:r.h&&r.h.length,max:r.h?Math.max(...r.h):0}}" % (CX, CY))
+        check('Smart Target: the terrain of its area is read before the card (%s)' % TR, TR['n'] and TR['max'] > 300)
+        px = pg.evaluate("""async()=>{const K=await import('./js/core/cardink.js'),S=await import('./js/core/smarttgt.js'),rgb=c=>K.themeColor(c).match(/\\d+/g).map(Number),
+          R=rgb(S.RWY),T=rgb(S.TAXI),c=__app.ST.tgPage._t.card('s'),d=c.getContext('2d').getImageData(0,Math.round(168*1600/460),1600,Math.round(300*1600/460)).data;
+          let rw=0,tx=0,grey=0;for(let i=0;i<d.length;i+=4){const q=[d[i],d[i+1],d[i+2]],eq=a=>a.every((v,k)=>Math.abs(v-q[k])<2);if(eq(R))rw++;else if(eq(T))tx++;else if(q[0]==q[1]&&q[1]==q[2]&&q[0]>40&&q[0]<200)grey++}return {rw,tx,grey}}""")
+        check('...the runway and the taxiway drawn, contour lines over the hill %s' % px, px['rw'] > 5000 and px['tx'] > 1000 and px['grey'] > 500)
+        if shots:
+            d = pg.evaluate("()=>__app.ST.tgPage._t.card('s').toDataURL()"); open(shots + '/tgt-card-s2.png', 'wb').write(base64.b64decode(d.split(',')[1]))
         pg.click('.tgp .tgdc'); pg.wait_for_timeout(300)
         check('Put on datacard: first the crop frame of the datacard (its shape on the picture)', pg.locator('.tgp .tgcropbar').is_visible() and 'Datacard format' in pg.inner_text('.tgp .tgcropn'))
         if shots: pg.locator('.tgp .tgc').screenshot(path=shots + '/tgt-crop.png')
