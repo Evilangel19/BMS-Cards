@@ -180,11 +180,19 @@ try:
             A.evaluate(SEL, 'Hammer 5'); A.wait_for_timeout(600)
             B.click('.brjoin [data-a=join]'); B.wait_for_timeout(2500)
             check('a pilot who joins takes the flight of the briefer (%s)' % B.evaluate(CUR)[:30], B.evaluate(CUR).startswith('Hammer 5'))
-            B.evaluate(SEL, 'Spade 6'); B.wait_for_timeout(2500)
-            check('...a pilot may select another flight for himself (%s)' % B.evaluate(CUR)[:30], B.evaluate(CUR).startswith('Spade 6'))
-            A.evaluate(SEL, 'Rumble 4'); B.wait_for_timeout(1500)
-            check('...the briefer selects another flight: every pilot takes it at once (%s)' % B.evaluate(CUR)[:30], B.evaluate(CUR).startswith('Rumble 4'))
+            SHOT = "()=>__app.ST.MAPSHOT&&__app.ST.MAPSHOT.dataset.t"
+            # beta.60: the flight of the room only while the room is on screen; on the other pages one's own flight
+            B.click('[data-t=mp]'); B.wait_for_timeout(800)
+            check('...on another page the pilot has his own flight again, with its datacard map picture (%s)' % B.evaluate(CUR)[:30], B.evaluate(CUR).startswith('Lancer 3') and B.evaluate(SHOT) == 'mine')
+            B.evaluate(SEL, 'Spade 6'); A.evaluate(SEL, 'Rumble 4'); B.wait_for_timeout(1500)
+            check('...there he chooses his flight; the briefer chooses another one: the pilot keeps his (%s)' % B.evaluate(CUR)[:30], B.evaluate(CUR).startswith('Spade 6'))
+            B.click('[data-t=sq]'); B.wait_for_timeout(1500)
+            check('...back in the room: the flight of the room (%s)' % B.evaluate(CUR)[:30], B.evaluate(CUR).startswith('Rumble 4'))
             check('...the briefer keeps his choice: a pilot does not send his', A.evaluate(CUR).startswith('Rumble 4'))
+            lb = B.locator('.brw .leaflet-marker-icon', has_text='LANCER3').first.locator('div[data-lb]').first
+            if lb.count():
+                lb.click(); B.wait_for_timeout(800)
+                check('a pilot without the pen cannot select a flight in the room (a click on a label does nothing)', B.evaluate(CUR).startswith('Rumble 4') and A.evaluate(CUR).startswith('Rumble 4'))
             A.click('.brtools [data-t=sel]'); A.wait_for_timeout(200)
             lab = A.locator('.brw .leaflet-marker-icon', has_text='LANCER3').first.locator('div[data-lb]').first
             if lab.count():
@@ -192,14 +200,31 @@ try:
                 check('Select tool: a click on a flight of the package selects it, and the pilots follow (%s / %s)' % (A.evaluate(CUR)[:20], B.evaluate(CUR)[:20]), A.evaluate(CUR).startswith('Lancer 3') and B.evaluate(CUR).startswith('Lancer 3'))
             else:
                 check('Select tool: the label of a flight of the package is on the map', False)
+            # the colours of the briefer's flights reach the room, not the other pages
+            KEY = "n=>{const x=__app.CL.find(z=>z.label.startsWith(n));return x.f.id.n+':'+x.f.id.c}"
+            ks = A.evaluate(KEY, 'Spade 6')
+            A.evaluate("k=>{const s=__app.mapV.style();s.col[k]='FF00AA';__app.mapV.setStyle(s);window.dispatchEvent(new Event('bms:mapstyle'))}", ks); B.wait_for_timeout(1500)
+            COLB = "()=>{const d=[...document.querySelectorAll('.flb.m div[data-k]')].find(x=>x.innerText.includes('SPADE6'));return d?d.getAttribute('style'):''}"
+            check('the briefer gives a flight a colour: the pilots in the room see it (%s)' % B.evaluate(COLB), 'FF00AA' in B.evaluate(COLB).upper() and 'FF00AA' not in json.dumps(B.evaluate("()=>__app.mapV.colours()")))
+            # a flight that this pilot cannot select (a received mission): highlighted on the map
+            hl = B.evaluate("k=>__app.mapV.highlight(k)", ks); B.wait_for_timeout(300)
+            check('a flight of the package can be highlighted on the map', hl and B.locator('.brw .flb.m.hl', has_text='SPADE6').count() == 1)
+            B.evaluate("()=>__app.mapV.highlight(null)")
             B.click('.brw [data-a=legend]'); B.wait_for_timeout(600)
             lt = B.evaluate("()=>__app.mapV.legendText()")
             check('Legend in the room: the legend on the map, with the flight of the room %r' % lt[:60], 'SELECTED FLIGHT' in lt.upper() and B.locator('.brw #mpleg.lent').count() == 1)
             check('...out of the pictures of the map (ignored by the shots)', B.evaluate("()=>getComputedStyle(document.getElementById('mpleg')).bottom") == '10px')
             B.click('.brw [data-a=leave]'); B.wait_for_timeout(200); B.click('.brmodal [data-a=ok]'); B.wait_for_timeout(800)
-            check('leaving the room: back to the flight one had, with its datacard map picture (%s)' % B.evaluate(CUR)[:30], B.evaluate(CUR).startswith('Lancer 3') and B.evaluate("()=>__app.ST.MAPSHOT&&__app.ST.MAPSHOT.dataset.t") == 'mine')
+            check('leaving the room: back to his own flight (chosen on the Map page) and his own colours (%s)' % B.evaluate(CUR)[:30], B.evaluate(CUR).startswith('Spade 6') and 'FF00AA' not in B.evaluate(COLB).upper())
             check('...and the legend goes off', B.evaluate("()=>__app.mapV.legendText()") == '')
+            # a received mission: only its own flight can be selected; the flight of the room is highlighted instead
+            B.evaluate(SEL, 'Lancer 3'); B.evaluate("k=>{__app.ST.MSFLOCK={C:__app.ST.C,key:k}}", A.evaluate(KEY, 'Lancer 3'))
             B.click('.brjoin [data-a=join]'); B.wait_for_timeout(1500)
+            A.evaluate(SEL, 'Spade 6'); B.wait_for_timeout(1800)
+            check('a received mission keeps its flight; the flight of the room is highlighted, no error (%s)' % B.evaluate(CUR)[:20], B.evaluate(CUR).startswith('Lancer 3') and B.locator('.brw .flb.m.hl', has_text='SPADE6').count() == 1)
+            A.evaluate(SEL, 'Lancer 3'); B.wait_for_timeout(1500)
+            check('...the briefer back on its flight: no highlight', B.locator('.brw .flb.m.hl').count() == 0)
+            B.evaluate("()=>{__app.ST.MSFLOCK=null}")
         # clear (with its question) and closing
         A.click('.brtools [data-t=clear]'); A.wait_for_timeout(200)
         check('Clear the board asks first', A.is_visible('.brmodal') and 'Clear the board for everyone' in A.inner_text('.brmodal'))

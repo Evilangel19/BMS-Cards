@@ -3956,7 +3956,7 @@ export function createMap(host, deps) {
     const mk = L.marker(at, {
       icon: L.divIcon({
         className: 'flb ' + cls + (still ? ' still' : '') + (o.key ? ' drg' : ''),
-        html: `<div style="--o:${k * 34}px${o.sty ? ';' + o.sty : ''}"${pick ? ` data-lb="${++LBN}"` : ''}${o.key ? ' title="Drag along the route to move it; double click: back to its place"' : ''}>${html}</div>`,
+        html: `<div style="--o:${k * 34}px${o.sty ? ';' + o.sty : ''}"${pick ? ` data-lb="${++LBN}"` : ''}${o.key ? ` data-k="${o.key}"` : ''}${o.key ? ' title="Drag along the route to move it; double click: back to its place"' : ''}>${html}</div>`,
         iconSize: [0, 0],
       }),
       interactive: false,
@@ -4319,16 +4319,31 @@ export function createMap(host, deps) {
   // other flights of the selected package: white, dimmer, dashed after the first landing; a click selects the flight (when it can be loaded)
   const fid = m => m.id.n + ':' + m.id.c;
   // THE COLOUR OF A FLIGHT (the selected one or one of its package): a row of a popup, the colour picker of the program under it
-  const colOf = m => (/^[0-9A-F]{6}$/i.test(MSTY.col[fid(m)] || '') ? '#' + MSTY.col[fid(m)] : null);
+  // in the Briefing room a pilot sees the colours of the briefer (RCOL: flight id -> RRGGBB, beta.60); a change made there goes to the briefer (RCOLSET)
+  let RCOL = null,
+    RCOLSET = null,
+    HLK = null; // the flight of the package highlighted (the flight of the room that a received mission cannot select)
+  const colHex = id => {
+    const v = (RCOL || MSTY.col)[id];
+    return /^[0-9A-F]{6}$/i.test(v || '') ? v.toUpperCase() : '';
+  };
+  const colOf = m => (colHex(fid(m)) ? '#' + colHex(fid(m)) : null);
   const colRow = cur =>
     `<div class="bar" style="margin:6px 0 0;align-items:center;gap:6px"><span class="hint" style="min-height:0;margin:0">Colour</span><button class="btn g" type="button" data-a="col" title="The colour of this flight on the map and on its pictures (kept with the mission)" style="min-width:34px;padding:4px 8px;background:${cur ? '#' + cur : 'transparent'}">${cur ? '&nbsp;' : 'Pick'}</button><button class="btn g" type="button" data-a="cold"${cur ? '' : ' disabled'} title="The colour of the map palette again">Default</button></div><div class="sitpk" data-a="colpk" hidden></div>`;
   function colWire(w, m, cur, grown) {
     const setCol = h => {
+      if (RCOL) {
+        if (RCOLSET) RCOLSET(fid(m), h ? h.toUpperCase() : '');
+        return;
+      }
       if (h) MSTY.col[fid(m)] = h.toUpperCase();
       else delete MSTY.col[fid(m)];
       PREF.msty = MSTY;
       persist();
       refresh();
+      try {
+        window.dispatchEvent(new Event('bms:mapstyle')); // the Briefing room sends the colours of its briefer
+      } catch (e) {}
     };
     const cb = /** @type {HTMLElement} */ (w.querySelector('[data-a=col]')),
       cw = /** @type {HTMLElement} */ (w.querySelector('[data-a=colpk]'));
@@ -4350,7 +4365,7 @@ export function createMap(host, deps) {
   // the label of the selected flight clicked: a small window with its colour
   function ownColour(f, at) {
     const w = document.createElement('div'),
-      cur = MSTY.col[fid(f)] || '';
+      cur = colHex(fid(f));
     w.className = 'dtp';
     w.innerHTML = `<div><b>${deps.esc(deps.flightInfo(f).cs)}</b></div>${colRow(cur)}`;
     let pop = null;
@@ -4366,7 +4381,17 @@ export function createMap(host, deps) {
       info = deps.flightInfo(m),
       pick = ev => EDIT && mateOpen(m, ev && ev.latlng),
       ll = r.map(p => p.ll),
-      cc = colOf(m); // the colour the pilot gave it
+      cc = colOf(m), // the colour the pilot gave it
+      hl = HLK === fid(m);
+    // the flight of the room that this pilot cannot select: a wide glow under its line
+    if (hl)
+      L.polyline(ll, {
+        renderer: PR,
+        color: pal.plan,
+        weight: 9,
+        opacity: 0.35,
+        interactive: false,
+      }).addTo(G.pk);
     // solid up to the first landing steerpoint, dashed from there on (same rule as the selected flight)
     const li = r.findIndex(p => p.act == 7);
     (li > 0 && li < r.length - 1
@@ -4409,7 +4434,7 @@ export function createMap(host, deps) {
       G.pk,
       ll,
       `<b>${deps.esc(info.cs)}</b>`,
-      'm clk',
+      'm clk' + (hl ? ' hl' : ''),
       k,
       null,
       ev => mateOpen(m, ev && (ev.clientX || ev.clientY) ? map.mouseEventToLatLng(ev) : ll[0]),
@@ -4451,7 +4476,7 @@ export function createMap(host, deps) {
     const home = () => {
       const can = A ? A.can() : { ok: false, why: 'Link 16 is not available here' },
         in2 = d ? ['A', 'B'].map(f => [f, A.has(f, d.cs)]).filter(z => z[1].length) : [],
-        cur = MSTY.col[fid(m)] || '';
+        cur = colHex(fid(m));
       w.innerHTML = `<div><b>${esc(parts[0])}</b></div><div class="hint" style="min-height:0">${esc(parts.slice(1).join(' · '))}</div>${
         in2.length
           ? `<div class="hint" style="min-height:0">Link 16: ${in2.map(z => 'file ' + z[0] + ' · slot ' + rangeText(z[1])).join(' · ')}</div>`
@@ -6401,6 +6426,24 @@ export function createMap(host, deps) {
       }
       legendDraw();
       return LEGL;
+    },
+    // the Briefing room (beta.60): the colours of the briefer's flights shown instead of one's own (null: one's own again); set(id, hex) gets the
+    // changes made while they are shown (they go to the briefer)
+    roomCols: (col, set) => {
+      const was = JSON.stringify(RCOL);
+      RCOL = col && typeof col == 'object' ? col : null;
+      RCOLSET = RCOL ? set || null : null;
+      if (map && JSON.stringify(RCOL) !== was) refresh();
+    },
+    // the colours of one's flights (the briefer sends them to the room)
+    colours: () => ({ ...MSTY.col }),
+    // a flight of the package highlighted (key n:c; null: none); true when that flight is drawn on the map
+    highlight: k => {
+      if (HLK !== (k || null)) {
+        HLK = k || null;
+        if (map) refresh();
+      }
+      return !!HLK && LBL.some(o => o.key == 'm:' + HLK);
     },
     legendText: () => {
       const g = $('mpleg');

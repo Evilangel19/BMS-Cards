@@ -1890,10 +1890,25 @@ export async function init11() {
         const x = ST.CL && ST.CL[+(document.getElementById('fsel') || {}).value || 0];
         return x && x.f && x.f.id ? x.f.id.n + ':' + x.f.id.c : null;
       },
-      selectKey: k => {
-        const x = ST.CL && ST.CL.find(z => z.f && z.f.id && z.f.id.n + ':' + z.f.id.c === k);
-        return !!x && selectFlightOf(x.f);
+      // cs: the callsign the briefer sees (another campaign may have a unit with the same key)
+      selectKey: (k, cs) => {
+        const x = ST.CL && ST.CL.find(z => z.f && z.f.id && z.f.id.n + ':' + z.f.id.c === k),
+          e = x && ATOL.find(z => z.f === x.f);
+        if (!x || (cs && e && e.callsign !== cs)) return false;
+        return selectFlightOf(x.f);
       },
+      // the flight of the room that a received mission cannot select: highlighted on the map (beta.60)
+      highlight: k => mapV.highlight(k),
+      // the colours of the flights: the briefer's go to the room; the others see them while the room is on screen
+      colours: () => mapV.colours(),
+      setColour: (id, h) => {
+        const st = mapV.style();
+        if (/^[0-9A-F]{6}$/i.test(h || '')) st.col[id] = h.toUpperCase();
+        else delete st.col[id];
+        mapV.setStyle(st);
+        window.dispatchEvent(new Event('bms:mapstyle'));
+      },
+      roomCols: (c, set) => mapV.roomCols(c, set),
       snap: () => ({ shot: ST.MAPSHOT }),
       unsnap: o => {
         if (o && o.shot && !ST.MAPSHOT) {

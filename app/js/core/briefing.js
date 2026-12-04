@@ -25,6 +25,7 @@ import {
   pilotColour,
   MAX_OBJS,
   cleanWx,
+  cleanCol,
 } from './briefroom.js';
 import { WX_MODES, legend as wxLegend, drawWx } from './wxlayer.js';
 import { WX_ALT, wxLevel } from '../parsers/fmap.js';
@@ -198,34 +199,100 @@ class Room {
     this.M = null; // the borrowed map {L, map, box, ...} while the tab is open
     this.built = false;
     this.squad = null;
-    // THE FLIGHT OF THE ROOM (1.4.0-beta.59): the flight the briefer selects (in the ATO or with a click on a flight of the package) is selected for every
-    // pilot in the room (room.fl, the key of its unit); a pilot may select another one for himself until the briefer changes his. Leaving the room
-    // brings back the flight one had when he came in (fl0) and its datacard map picture (snap0). Nothing is saved: the files change only on Save.
-    this.fl0 = null;
-    this.snap0 = null;
-    this.flGot = null; // the last flight of the briefer this pilot took
-    if (typeof window != 'undefined' && window.addEventListener)
+    // THE FLIGHT OF THE ROOM (1.4.0-beta.59, 60): the flight the briefer selects (in the ATO, or with a click on a flight of the package; a pilot with
+    // the pen asks the briefer with his click) is the flight of the room (room.fl, the key of its unit; room.col, the colours of his flights). While
+    // the room is on screen every pilot has that flight and those colours; on the other pages, and when he leaves the room, a pilot has his own
+    // flight (own: its key and its datacard map picture) and his own colours. A received mission cannot select the other flights of its package:
+    // the flight of the room is highlighted on the map. Nothing is saved: the files change only on Save.
+    this.own = null;
+    this.applying = false; // the room changes the flight: not a choice of the pilot
+    this.flTried = null; // the flight of the room this pilot could not select (no new message for it)
+    if (typeof window != 'undefined' && window.addEventListener) {
       window.addEventListener('bms:flight', () => {
-        if (this.me && this.isBriefer() && this.d.flightKey && this.room.fl !== this.d.flightKey()) this.setRoom({});
+        if (!this.me || this.applying) return;
+        if (this.isBriefer()) {
+          if (this.d.flightKey && this.room.fl !== this.d.flightKey()) this.setRoom({});
+          return;
+        }
+        // a pilot chose a flight himself (on another page): his own flight from now on
+        this.own = { k: this.d.flightKey ? this.d.flightKey() : null, snap: null };
+        this.flTried = null;
+        if (this.visible) setTimeout(() => this.takeFlight(), 0);
       });
+      window.addEventListener('bms:mapstyle', () => {
+        if (this.me && this.isBriefer() && this.colsChanged()) this.setRoom({});
+      });
+    }
     setInterval(() => this.beat(), HEARTBEAT);
   }
-  // the briefer's flight, taken by a pilot (a new one only: a pilot who chose another flight keeps it until the briefer changes his)
-  takeFlight() {
-    const k = this.room.fl;
-    if (!this.me || this.isBriefer() || !k || k === this.flGot || !this.d.selectKey) return;
-    this.flGot = k;
-    if (this.d.flightKey && this.d.flightKey() === k) return;
-    if (!this.d.selectKey(k)) this.toast('The flight of the briefer is not in your campaign.', 4000, true);
+  // the colours of the briefer's flights changed since the room state was sent
+  colsChanged() {
+    return !!this.d.colours && JSON.stringify(this.d.colours() || {}) !== JSON.stringify(this.room.col || {});
   }
-  // back to the flight one had before the room, with its datacard map picture
-  giveFlightBack() {
-    const k = this.fl0,
-      sn = this.snap0;
-    this.fl0 = this.snap0 = this.flGot = null;
-    if (!k || !this.d.flightKey) return;
-    // back on one's flight (also when the room ended on it: a change of flight on the way cleared its picture)
-    if ((this.d.flightKey() === k || (this.d.selectKey && this.d.selectKey(k))) && this.d.unsnap) this.d.unsnap(sn);
+  // the room on screen: a pilot takes the flight of the room and sees the colours of the briefer
+  takeFlight() {
+    if (!this.me || !this.visible || this.isBriefer()) return;
+    if (this.d.roomCols)
+      this.d.roomCols(this.room.col || {}, (id, h) => this.can() && this.toBriefer({ t: 'pcol', id, h }));
+    const k = this.room.fl;
+    if (!this.d.flightKey || !this.d.selectKey) return;
+    const cur = this.d.flightKey();
+    if (!this.own) this.own = { k: cur, snap: null };
+    if (!k || cur === k) {
+      this.flTried = null;
+      if (this.d.highlight) this.d.highlight(null);
+      return;
+    }
+    if (k === this.flTried) return;
+    if (cur === this.own.k && this.d.snap) this.own.snap = this.d.snap(); // the datacard map picture of one's flight, given back later
+    const cs = String(this.room.mis || '').split(' · ')[0];
+    let ok = false;
+    this.applying = true;
+    try {
+      ok = this.d.selectKey(k, cs);
+    } finally {
+      this.applying = false;
+    }
+    if (ok) {
+      this.flTried = null;
+      if (this.d.highlight) this.d.highlight(null);
+      return;
+    }
+    // not selectable here: back on one's own flight, the flight of the room highlighted when it is on the map
+    this.flTried = k;
+    this.ownBack();
+    if (this.d.highlight && this.d.highlight(k))
+      this.toast(
+        (cs || 'The flight of the briefer') + ' is highlighted on the map. You cannot select it in your mission.',
+        4000
+      );
+    else this.toast('The flight of the briefer is not in your campaign or mission.', 4000, true);
+  }
+  // one's own flight again, with its datacard map picture
+  ownBack() {
+    const o = this.own;
+    if (!o || !o.k || !this.d.flightKey) return;
+    if (this.d.flightKey() !== o.k && this.d.selectKey) {
+      this.applying = true;
+      try {
+        this.d.selectKey(o.k);
+      } finally {
+        this.applying = false;
+      }
+    }
+    if (this.d.flightKey() === o.k && this.d.unsnap) this.d.unsnap(o.snap);
+  }
+  // the room goes off the screen (end: the pilot left it): own flight and own colours again
+  giveFlightBack(end) {
+    if (this.d.roomCols) this.d.roomCols(null);
+    if (this.d.highlight) this.d.highlight(null);
+    this.flTried = null;
+    if (end || (this.me && !this.isBriefer())) this.ownBack();
+    if (end) this.own = null;
+  }
+  // a message to the briefer only
+  toBriefer(m) {
+    if (this.room.briefer && this.d.sendTo) this.d.sendTo(this.room.briefer, m);
   }
   // ------------------------------------------------------------------- helpers
   uid() {
@@ -304,6 +371,7 @@ class Room {
     this.visible = true;
     this.d.wide && this.d.wide(true);
     this.squadChanged();
+    this.takeFlight();
     this.ui();
     if (this.M || this.attaching) return; // shown again while the map is being borrowed: once is enough
     const tok = (this.tok = (this.tok || 0) + 1);
@@ -377,6 +445,7 @@ class Room {
   hide() {
     // hidden again (a change of the squadron draws its tabs again while another page is on screen): the width of that page is not touched
     if (this.visible) this.d.wide && this.d.wide(false);
+    if (this.visible && this.me) this.giveFlightBack(false); // the other pages: one's own flight and colours
     this.visible = false;
     this.tok = (this.tok || 0) + 1;
     this.closePal();
@@ -420,9 +489,8 @@ class Room {
     if (this.me || !this.d.squad()) return;
     this.me = { uid: this.uid(), joined: Date.now() };
     this.closedMsg = null;
-    this.fl0 = this.d.flightKey ? this.d.flightKey() : null;
-    this.snap0 = this.d.snap ? this.d.snap() : null;
-    this.flGot = null;
+    this.own = { k: this.d.flightKey ? this.d.flightKey() : null, snap: this.d.snap ? this.d.snap() : null };
+    this.flTried = null;
     this.members.set(this.me.uid, { uid: this.me.uid, joined: this.me.joined, t: Date.now() });
     this.objs.clear();
     this.undoS = [];
@@ -438,7 +506,7 @@ class Room {
   leave(closed) {
     if (!this.me) return;
     this.send({ t: 'bye' });
-    this.giveFlightBack();
+    this.giveFlightBack(true);
     if (this.d.legend && this.lgOn) this.d.legend(false);
     this.lgOn = false;
     this.me = null;
@@ -480,6 +548,7 @@ class Room {
     this.room.mis = this.isBriefer() ? this.d.mission() || '' : this.room.mis;
     this.room.th = this.isBriefer() ? this.d.theater() || '' : this.room.th;
     this.room.fl = this.isBriefer() && this.d.flightKey ? this.d.flightKey() || null : this.room.fl;
+    this.room.col = this.isBriefer() && this.d.colours ? this.d.colours() || {} : this.room.col;
     this.send({ t: 'room', room: this.room });
     this.ui();
   }
@@ -494,7 +563,8 @@ class Room {
         this.isBriefer() &&
         (this.room.mis !== (this.d.mission() || '') ||
           this.room.th !== (this.d.theater() || '') ||
-          (this.d.flightKey && this.room.fl !== (this.d.flightKey() || null)))
+          (this.d.flightKey && this.room.fl !== (this.d.flightKey() || null)) ||
+          this.colsChanged())
       )
         this.setRoom({});
     }
@@ -573,6 +643,7 @@ class Room {
             ...m.room,
             wx: cleanWx(m.room.wx),
             fl: typeof m.room.fl == 'string' && /^\d+:\d+$/.test(m.room.fl) ? m.room.fl : null,
+            col: cleanCol(m.room.col),
           };
           this.takeFlight(); // a pilot who joins takes the flight of the briefer
         }
@@ -600,6 +671,7 @@ class Room {
           pens: Array.isArray(n.pens) ? n.pens.slice(0, 64) : [],
           wx: cleanWx(n.wx),
           fl: typeof n.fl == 'string' && /^\d+:\d+$/.test(n.fl) ? n.fl : null,
+          col: cleanCol(n.col),
         };
         if (n.closed) return this.leave(this.d.name(from));
         const me = this.me.uid,
@@ -616,6 +688,9 @@ class Room {
         if (old.briefer !== me && this.room.briefer === me) {
           this.toast('You are the briefer now');
           this.free = false;
+          // his flight is the flight of the room now, with his own colours
+          if (this.d.roomCols) this.d.roomCols(null);
+          if (this.d.highlight) this.d.highlight(null);
         }
         if (old.briefer === me && this.room.briefer !== me && !this.can()) this.setTool('pan');
         if (!old.follow && n.follow && !this.isBriefer()) this.free = false;
@@ -623,6 +698,28 @@ class Room {
         this.ui();
         break;
       }
+      // a pilot with the pen clicked a flight of the package, or changed the colour of a flight: the briefer does it for the room
+      case 'pick':
+        if (
+          this.isBriefer() &&
+          this.hasPen(from) &&
+          typeof m.fl == 'string' &&
+          /^\d+:\d+$/.test(m.fl) &&
+          this.d.selectKey
+        )
+          if (!this.d.selectKey(m.fl)) this.toast('That flight cannot be selected.', 2500, true);
+        break;
+      case 'pcol':
+        if (
+          this.isBriefer() &&
+          this.hasPen(from) &&
+          typeof m.id == 'string' &&
+          /^\d+:\d+$/.test(m.id) &&
+          /^([0-9A-F]{6})?$/i.test(m.h || '') &&
+          this.d.setColour
+        )
+          this.d.setColour(m.id, m.h || '');
+        break;
       case 'penback':
         if (this.isBriefer() && this.hasPen(from)) this.setRoom({ pens: this.room.pens.filter(u => u !== from) });
         break;
@@ -1179,7 +1276,7 @@ class Room {
       }
       b.title =
         d[1] +
-        (k == 'pan' || (k == 'sel' && can) ? '. Click the label of a flight to select that flight' : '') +
+        ((k == 'pan' || k == 'sel') && can ? '. Click the label of a flight to select that flight for the room' : '') +
         (k == 'clear'
           ? ' the board for everyone'
           : d[3] == 1 && !can
@@ -1370,6 +1467,24 @@ class Room {
       (e.target.closest && e.target.closest('.leaflet-control,.brtx,.bred,#mpleg')) ||
       // Select: a click on the label of a flight of the package selects that flight (the map does it: the flight of the room, beta.59)
       (this.tool == 'sel' && e.target.closest && e.target.closest('.flb.m div[data-lb]'));
+    // the labels of the flights (beta.60): only the briefer selects a flight; a pilot with the pen asks him (his own label still opens the colour of
+    // his flight, the change goes to the briefer); the other pilots do nothing with them in the room
+    el.addEventListener(
+      'click',
+      e => {
+        const d = this.map && this.me && !this.isBriefer() && e.target.closest && e.target.closest('.flb div[data-lb]');
+        if (!d) return;
+        const k = d.dataset.k || '';
+        if (this.can() && k.startsWith('f:')) return;
+        e.stopPropagation();
+        e.preventDefault();
+        if (this.can() && /^m:\d+:\d+$/.test(k)) {
+          this.toBriefer({ t: 'pick', fl: k.slice(2) });
+          this.toast('The briefer selects the flight for the room.', 1800);
+        }
+      },
+      true
+    );
     // with a drawing tool the clicks are for the board: Leaflet (and the popups of the map) do not get them
     const block = e => {
       if (skip(e)) return;

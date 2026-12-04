@@ -16,6 +16,7 @@ import {
   cleanObj,
   shiftObj,
   pilotColour,
+  cleanCol,
 } from '../app/js/core/briefroom.js';
 
 let n = 0,
@@ -110,6 +111,13 @@ const s = shiftObj(
 );
 ok(s.pts[1][0] === 38.1 && s.pts[1][1] === 129.1, 'moving a drawing moves every point');
 ok(pilotColour('abc') === pilotColour('abc') && /^#[0-9a-f]{6}$/.test(pilotColour('x')), 'a pilot keeps his colour');
+const cc = cleanCol({ '12:3': 'ff00aa', 'x:1': 'FF0000', '4:5': 'red', '6:7': 'ABCDEF', __proto__: null });
+ok(
+  JSON.stringify(cc) === '{"12:3":"FF00AA","6:7":"ABCDEF"}' &&
+    JSON.stringify(cleanCol([1])) === '{}' &&
+    JSON.stringify(cleanCol(null)) === '{}',
+  'the colours of the flights from the network: only a flight key and a colour RRGGBB'
+);
 
 console.log(bad ? `run-briefing.mjs: ${bad} of ${n} FAILED` : `run-briefing.mjs: OK - ${n} checks`);
 if (bad) process.exit(1);

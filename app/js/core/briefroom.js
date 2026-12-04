@@ -198,3 +198,15 @@ export function cleanWx(w) {
     op: Math.max(10, Math.min(100, Math.round(+w.op || 80))),
   };
 }
+
+// ---- the colours of the briefer's flights (beta.60): flight key n:c -> RRGGBB; anything else dropped, at most 200 flights
+export function cleanCol(c) {
+  const o = {};
+  if (!c || typeof c != 'object' || Array.isArray(c)) return o;
+  Object.keys(c)
+    .slice(0, 200)
+    .forEach(k => {
+      if (/^\d+:\d+$/.test(k) && typeof c[k] == 'string' && /^[0-9A-F]{6}$/i.test(c[k])) o[k] = c[k].toUpperCase();
+    });
+  return o;
+}
