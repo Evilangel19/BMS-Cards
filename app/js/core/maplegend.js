@@ -14,7 +14,7 @@ export const LEG_SECS = [
 ];
 // the most items a section shows (the units can be many: the most frequent first)
 export const LEG_MAX = 8;
-// the units: more items than this are written in two columns (the panel stays low)
+// the units: more items than this make a long section (class lg2); every section stays in one column of the panel
 export const LEG_COL = 4;
 // the words for the inner sign of a unit symbol (core/mapsymbols.js, keys of its glyphs)
 export const GLYPH_WORD = {

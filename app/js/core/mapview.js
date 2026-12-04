@@ -460,6 +460,14 @@ export function createMap(host, deps) {
     L.DomEvent.disableClickPropagation(lg);
     L.DomEvent.disableScrollPropagation(lg);
     let lgT = 0;
+    // a control opened, closed or grown (Filters, DTC, a side panel): the legend makes room
+    const lgP = () => legOn() && requestAnimationFrame(legPlace);
+    window.addEventListener('resize', lgP);
+    document.addEventListener('click', () => (lgP(), setTimeout(lgP, 320)), true);
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(lgP);
+      ['mpbar', 'mpdtc', 'mpdfun', 'mpdrow', 'mpdfrows'].forEach(i => $(i) && ro.observe($(i)));
+    }
     map.on('moveend zoomend layeradd layerremove', () => {
       if (!legOn()) return;
       clearTimeout(lgT);
@@ -841,6 +849,19 @@ export function createMap(host, deps) {
             add('In flight', / al/.test(o.className) ? 'Friendly flight' : 'Enemy flight', icon(l));
         });
     });
+    // the enemy radar coverage: the colour of its first area on the screen, the altitude asked for (Filters > Display)
+    if (on('rc')) {
+      let c = null;
+      G.rc.eachLayer(l => {
+        if (!c && l.getBounds && b.intersects(l.getBounds())) c = l.options.color;
+      });
+      if (c)
+        add(
+          'Display',
+          'Enemy radar coverage (' + rcAlt().toLocaleString('en-US') + ' ft)',
+          `<svg width="22" height="14"><rect x="1.5" y="2.5" width="19" height="9" fill="${c}" fill-opacity=".12" stroke="${c}" stroke-opacity=".7"/></svg>`
+        );
+    }
     if (st.on.msa && (st.on.msaop == null ? 14 : st.on.msaop) > 0) {
       add('Display', 'MSA band (5 NM)', sw('#ff5d5d'));
       add('Display', 'ERAA band (22 NM)', sw('#4f8cff'));
@@ -863,6 +884,61 @@ export function createMap(host, deps) {
     const g = $('mpleg');
     if (!g) return;
     g.innerHTML = legOn() ? legendHtml(legendSections(legendItems())) : '';
+    legPlace();
+  }
+  // the place of the legend (1.4.0-beta.60): low on the map, above the buttons at the bottom (DTC and its functions, LEGEND / SCREENSHOT), between
+  // the controls on the left (DTC filters and edit buttons) and on the right (Filters and its side panels, the tools of the Briefing room). Only
+  // the controls beside its band count. Two passes: the height of the panel changes with its width
+  const LEG_LOW = '#mpdrow, #mpdfun > *, #mpshots',
+    LEG_SIDE = '#mpdfil, #mpdham > *, #mpfilw, #mpdsp, #mpobj, .leaflet-control-scale, .brw .brside';
+  function legPlace() {
+    const g = $('mpleg');
+    if (!g || !map || g.style.display == 'none' || !g.firstChild) return;
+    const c = map.getContainer().getBoundingClientRect(),
+      host = g.offsetParent ? g.offsetParent.getBoundingClientRect() : c,
+      rects = q =>
+        [...document.querySelectorAll(q)]
+          .filter(e => !g.contains(e) && e.offsetParent)
+          .map(e => {
+            const r = e.getBoundingClientRect();
+            return {
+              left: r.left,
+              right: r.right,
+              top: r.top,
+              bottom: r.bottom,
+              width: r.width,
+              height: r.height,
+              k: e.id == 'mpdfil' ? 'dfil' : ['mpfilw', 'mpdsp', 'mpobj'].includes(e.id) ? 'fil' : '',
+            };
+          })
+          .filter(
+            r => r.width && r.height && r.right > c.left && r.left < c.right && r.bottom > c.top && r.top < c.bottom
+          ),
+      side = rects(LEG_SIDE);
+    // above the buttons at the bottom
+    let B = 10;
+    rects(LEG_LOW).forEach(o => (B = Math.max(B, c.bottom - o.top + 8)));
+    for (let k = 0; k < 2; k++) {
+      const top = c.bottom - B - g.offsetHeight,
+        lr = n => {
+          let l = 10,
+            r = 10;
+          side.forEach(o => {
+            if (o.bottom < top - 6 || o.top > c.bottom - B || n.includes(o.k)) return;
+            const left = (o.left + o.right) / 2 < c.left + c.width / 2;
+            if (left) l = Math.max(l, o.right - c.left + 10);
+            else r = Math.max(r, c.right - o.left + 10);
+          });
+          return [l, r];
+        };
+      // too narrow: first the DTC filters, then the Filters of the map are covered (both can be closed), never the buttons
+      let [l, r] = lr([]);
+      if (c.width - l - r < 420) [l, r] = lr(['dfil']);
+      if (c.width - l - r < 420) [l, r] = lr(['dfil', 'fil']);
+      g.style.left = l + (c.left - host.left) + 'px';
+      g.style.right = r + (host.right - c.right) + 'px';
+      g.style.bottom = B + (host.bottom - c.bottom) + 'px';
+    }
   }
   // a menu that opens from a button (like LEVELS): open state kept in st[key]; up = the menu opens upward
   function ddown(b, m, key, up) {

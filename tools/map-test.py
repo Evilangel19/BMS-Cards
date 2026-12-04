@@ -173,6 +173,9 @@ try:
         pg.click('#mplegb'); pg.wait_for_timeout(400)
         lt = pg.evaluate("()=>__app.mapV.legendText()")
         check('LEGEND closes the screenshot buttons and shows the symbols of the layers on %r' % lt[:80], not pg.is_visible('#mpshot') and 'SELECTED FLIGHT' in lt.upper() and 'Flight plan' in lt)
+        OVL = "q=>{const a=document.getElementById('mpleg').getBoundingClientRect();return [...document.querySelectorAll(q)].filter(e=>e.offsetParent).some(e=>{const b=e.getBoundingClientRect();return b.width&&a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom})}"
+        if not pg.is_visible('#mpbar'): pg.click('#mpfilb'); pg.wait_for_timeout(500)
+        check('...the legend covers no button at the bottom (DTC, LEGEND, SCREENSHOT) and not the open Filters', not pg.evaluate(OVL, '#mpdrow, #mpshots, #mpfilw'))
         pg.evaluate("()=>{const m=__app.mapV.leaflet;window.__v0=[m.getCenter(),m.getZoom()];m.setView([m.getCenter().lat,m.getCenter().lng+25],m.getZoom()+2,{animate:false})}"); pg.wait_for_timeout(600)
         check('...it follows the part of the map on the screen (%d -> %d characters)' % (len(lt), len(pg.evaluate("()=>__app.mapV.legendText()"))), pg.evaluate("()=>__app.mapV.legendText()") != lt)
         pg.evaluate("()=>{__app.mapV.leaflet.setView(window.__v0[0],window.__v0[1],{animate:false})}"); pg.wait_for_timeout(400)

@@ -377,6 +377,12 @@
 .brw .brmap:is(.brdraw, .brerase, .brsel) :is(.leaflet-marker-pane, .leaflet-overlay-pane, .leaflet-tooltip-pane) * {
   pointer-events: none !important;
 }
+/* ...but with Select a click on the label of a flight selects that flight (the flight of the room, 1.4.0-beta.60) */
+.brw .brmap.brsel .leaflet-marker-pane .flb.m.clk div[data-lb],
+.brw .brmap.brsel .leaflet-marker-pane .flb.m.clk div[data-lb] * {
+  pointer-events: auto !important;
+  cursor: pointer;
+}
 .brw .brhdr {
   position: absolute;
   left: 52px;

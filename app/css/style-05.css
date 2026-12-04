@@ -275,17 +275,17 @@
 #mpssm .btn {
   white-space: nowrap;
 }
-/* the legend of the map: a wide panel low on the map, one column per section (1.4.0-beta.59) */
+/* the legend of the map: a low panel between the controls of the map (its left / right / bottom set by legPlace in core/mapview.js), the sections
+   flowing in balanced columns (1.4.0-beta.59, 60) */
 #mpleg {
   position: absolute;
   left: 10px;
   right: 10px;
-  bottom: 84px;
+  bottom: 10px;
   z-index: 850;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 22px;
-  max-height: 45%;
+  column-width: 200px;
+  column-gap: 22px;
+  max-height: 60%;
   overflow: auto;
   background: var(--card);
   border: 1px solid var(--line);
@@ -300,10 +300,9 @@
 #mpleg.shot {
   visibility: hidden;
 }
-/* in the Briefing room the map has no bars under it */
-.brmap #mpleg,
-#mpleg.lent {
-  bottom: 10px;
+#mpleg .lgcol {
+  break-inside: avoid;
+  padding-bottom: 8px;
 }
 #mpleg .lgh {
   color: #3ddc84;
@@ -314,18 +313,14 @@
   margin-bottom: 4px;
   white-space: nowrap;
 }
+#mpleg .lgh {
+  break-after: avoid;
+}
 #mpleg .lgr {
   display: flex;
   align-items: center;
   gap: 7px;
   margin: 2px 0;
-  white-space: nowrap;
-}
-#mpleg .lg2 .lgrs {
-  column-count: 2;
-  column-gap: 18px;
-}
-#mpleg .lgr {
   break-inside: avoid;
 }
 #mpleg .lgm {
@@ -333,6 +328,7 @@
   padding-left: 37px;
 }
 #mpleg .lgi {
+  flex: none;
   width: 30px;
   min-height: 18px;
   display: inline-flex;

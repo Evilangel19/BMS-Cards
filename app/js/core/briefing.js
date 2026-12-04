@@ -1179,6 +1179,7 @@ class Room {
       }
       b.title =
         d[1] +
+        (k == 'pan' || (k == 'sel' && can) ? '. Click the label of a flight to select that flight' : '') +
         (k == 'clear'
           ? ' the board for everyone'
           : d[3] == 1 && !can
@@ -1368,7 +1369,7 @@ class Room {
       this.box.classList.contains('shoting') ||
       (e.target.closest && e.target.closest('.leaflet-control,.brtx,.bred,#mpleg')) ||
       // Select: a click on the label of a flight of the package selects that flight (the map does it: the flight of the room, beta.59)
-      (this.tool == 'sel' && e.target.closest && e.target.closest('.flb div[data-lb]'));
+      (this.tool == 'sel' && e.target.closest && e.target.closest('.flb.m div[data-lb]'));
     // with a drawing tool the clicks are for the board: Leaflet (and the popups of the map) do not get them
     const block = e => {
       if (skip(e)) return;

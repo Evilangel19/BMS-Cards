@@ -188,7 +188,7 @@ try:
             A.click('.brtools [data-t=sel]'); A.wait_for_timeout(200)
             lab = A.locator('.brw .leaflet-marker-icon', has_text='LANCER3').first.locator('div[data-lb]').first
             if lab.count():
-                lab.dispatch_event('click'); A.wait_for_timeout(1500)
+                lab.click(); A.wait_for_timeout(1500)  # a real click of the mouse (beta.60: the labels did not take it with Select)
                 check('Select tool: a click on a flight of the package selects it, and the pilots follow (%s / %s)' % (A.evaluate(CUR)[:20], B.evaluate(CUR)[:20]), A.evaluate(CUR).startswith('Lancer 3') and B.evaluate(CUR).startswith('Lancer 3'))
             else:
                 check('Select tool: the label of a flight of the package is on the map', False)
