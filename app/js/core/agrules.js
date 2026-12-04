@@ -85,14 +85,35 @@ export function cleanAg(b) {
   };
 }
 const ft = v => Math.round(v).toLocaleString('en-US').replace(/,/g, ' ');
+// THE HARM RULES of a SEAD / DEAD block (1.4.0-beta.58):
+// - the emitter identified before a launch: friendly, enemy and neutral radars look alike to an ARM (Multiservice Procedures for Antiradiation Missile
+//   Employment in a Joint Environment, July 2002), and the ALIC table of BMS has friendly types too (HAWK 130 / 230 / 430, PATRIOT 693: BMS Training
+//   Manual 4.38.2, 12.1); the SEAD form of "PID before the release" (AFMAN 11-2F-16V3 6.7)
+// - HAD with PGM 1-2: the HTS options of every SAM of the BMS Training Manual (SEAD / DEAD options, "HTS (PGM 1-2)"); a PGM 5 can miss by several miles
+//   (TO 1F-16CMAM-34-1-1 BMS 4.2.5.1.8.2)
+// - the calls, Multi-Service Brevity Codes (ATP 1-02.1, 25 April 2025): MAGNUM [system, location] = launch of a friendly ARM; SLAPSHOT [type, bearing] /
+//   SNIPER [type, location] = employ an ARM at once against the threat called; ARIZONA = no ARM ordnance left (WINCHESTER = no ordnance at all)
+const SEAD_LONG = [
+    'Emitter identified before every HARM launch: no shot at a friendly radar type',
+    'HAD: PGM 1-2 before a launch',
+    'MAGNUM + system + location at every HARM launch',
+    'SLAPSHOT / SNIPER calls answered at once',
+    'ARIZONA when no HARM is left',
+  ],
+  SEAD_SHORT = ['EMITTER ID BEF LAUNCH', 'HAD: PGM 1-2', 'MAGNUM CALLS', 'SLAPSHOT ON CALL', 'ARIZONA CALL'];
 /** its lines: short (the ROE page, the Smart ROE card) or long (the ROE card) */
 export function agLines(b, long) {
   if (!b) return [];
-  if (b.kind == 'SEAD') return long ? ['MAGNUM call at every HARM launch'] : ['MAGNUM CALLS'];
+  if (b.kind == 'SEAD') return (long ? SEAD_LONG : SEAD_SHORT).slice();
   if (b.kind == 'DEAD')
     return long
-      ? ['Positive ID of the SAM before the release', 'MAGNUM (HARM) / RIFLE (Maverick) call at every launch']
-      : ['PID BEF RLS', 'MAGNUM / RIFLE CALLS'];
+      ? [
+          'Positive ID of the SAM before the release',
+          'HAD: PGM 1-2 before a HARM launch',
+          'MAGNUM (HARM) / RIFLE (Maverick) call at every launch',
+          'ARIZONA when no HARM is left',
+        ]
+      : ['PID BEF RLS', 'HAD: PGM 1-2', 'MAGNUM / RIFLE CALLS', 'ARIZONA CALL'];
   return long
     ? [
         ...(b.mra != null ? ['Minimum release altitude ' + ft(b.mra) + ' ft AGL'] : []),
@@ -112,8 +133,8 @@ export function agLines(b, long) {
 /** the lines of the datacard box (core/roesop.js roeText): short, joined two by two */
 export function agBox(b) {
   if (!b) return [];
-  if (b.kind == 'SEAD') return ['MAGNUM CALLS'];
-  if (b.kind == 'DEAD') return ['PID BEF RLS · MAGNUM/RIFLE'];
+  if (b.kind == 'SEAD') return ['EMITTER ID · HAD PGM 1-2', 'MAGNUM · SLAPSHOT · ARIZONA'];
+  if (b.kind == 'DEAD') return ['PID BEF RLS · HAD PGM 1-2', 'MAGNUM/RIFLE · ARIZONA'];
   return [
     [b.mra != null ? 'MIN RLS ' + ft(b.mra) : '', b.abort ? 'ABORT <' + b.abort + 'KCAS' : '']
       .filter(Boolean)

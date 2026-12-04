@@ -35,3 +35,7 @@ Rules: never `git add -f` a file of these folders; a new real-file check must sk
 - `wx/10000.fmap`, `wx/161500.fmap`, `wx/90500.fmap`, `wx/42300.fmap`: maps of the user (F4Wx); rain only in Inclement cells.
 - `wx/10100.fmap` … `wx/10400.fmap`, `wx/EvilIron.twx`: the campaign EvilIron of the user with its hourly maps (day 1, 01:00-04:00); the ATIS of Gunsan heard at 01:15-03:00 is checked in `run-wxmaps.mjs`.
 - `wx/MagVarMap_korea.CSV`: the magnetic variation grid of BMS (project file): the ATIS wind is magnetic.
+
+## eviliron/ (the campaign of the user, 1.4.0-beta.58)
+
+- `eviliron/EvilIron.cam` with its `.ini`, `.fmap`, `.twx`, `.iff`, `.l16.txtpb`, `.frc`, `.his`: the campaign EvilIron of the user (BMS 4.38.2, day 1). SEAD flights with AGM-88 (Spade 3, Hammer 5) and strikes without: `tools/roeag-test.py`. Also the cases of the Bingo (Jaguar 2) and of the Smart SEAD card (Hammer 5).

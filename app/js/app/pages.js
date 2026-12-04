@@ -740,11 +740,32 @@ const agKindOf = m =>
     : m == 'OCA STRIKE' || m == 'TASMO' || ['Airstrike', 'Air Interdiction', 'CAS'].includes(categoryOf(m))
       ? 'ATK'
       : null;
+// an anti-radiation missile in the loadout of a flight (HARM, AARGM, ALARM, Kh-31P, Kh-58, Kh-25MP): its A-G block of the ROE is the SEAD / DEAD one
+const ARM_RX = /AGM-88|\bHARM\b|AARGM|ALARM|Kh-31P|Kh-58|Kh-25MP|AS-11|AS-12|AS-17/i;
+function flightArm(e) {
+  try {
+    const D = ST.C && ST.C.D;
+    return (
+      !!D && CAM.loadGroups(e.f).some(g => g.ids.some((id, k) => (g.cn[k] || 0) > 0 && ARM_RX.test(D.wn[id] || '')))
+    );
+  } catch (er) {
+    return false;
+  }
+}
+// the kind of the A-G block of a flight that carries an ARM: DEAD for a DEAD mission, else SEAD
+const armKind = e => (e.mission == 'DEAD' ? 'DEAD' : 'SEAD');
 function agDeps() {
   return {
+    // the A-G block of the ROE from an A-G page (1.4.0-beta.58): with an ARM in the loadout only the SEAD / DEAD pages write it (an attack page opened to
+    // try a delivery leaves it), and a SEAD / DEAD page writes the kind of the flight; without an ARM the last page computed writes it, as before (a DEAD
+    // can be flown with bombs and Mavericks only)
     roeAg: b => {
       const e = atoFlight();
       if (e && !agKindOf(e.mission)) return false; // an A-A or a support flight: no A-G block
+      if (e && b && flightArm(e)) {
+        if (b.kind != 'SEAD' && b.kind != 'DEAD') return false;
+        b = { ...b, kind: armKind(e) };
+      }
       return roeAgSet(b);
     },
     night: () => {
@@ -1606,6 +1627,8 @@ export async function init9() {
     try {
       if (capKind(e.mission) || qraKind(e.mission)) dcaPage().roeNow();
       else if (ocaKind(e.mission)) ocaPage.roeNow();
+      else if (agKindOf(e.mission) && flightArm(e))
+        roeAgSet({ kind: armKind(e) }); // an ARM in the loadout: the SEAD / DEAD block
       else if (agKindOf(e.mission) == 'SEAD' || agKindOf(e.mission) == 'DEAD') roeAgSet({ kind: e.mission });
       else if (agKindOf(e.mission) == 'ATK' && ST.wpPage) ST.wpPage.roeNow();
     } catch (er) {
