@@ -31,6 +31,9 @@ try:
         CHAIN = "(sel)=>{const e=document.querySelector(sel);if(!e)return [];const f=e.closest('.fly');return f?[document.querySelector('[data-fly='+f.id+']').id]:[]}"
         _click = pg.click
         def click(sel, *a, **k):
+            # the screenshot buttons stand above SCREENSHOT (beta.59): opened first
+            if sel in ('#mpshot', '#mpshotkb', '#mpcopy') and not pg.is_visible(sel) and pg.is_visible('#mpssb'):
+                _click('#mpssb'); pg.wait_for_timeout(250)
             if sel.startswith(('#mpd', '[data-add', '[data-clr', '[data-del')) and not pg.is_visible(sel):
                 for bid in pg.evaluate(CHAIN, sel):
                     if pg.is_visible('#' + bid): _click('#' + bid); pg.wait_for_timeout(260)
@@ -164,11 +167,22 @@ try:
         check('only enemy SAMs that cross the flight plan are shown (thicker)', 0 <= n_x < n_all and (n_x == 0 or pg.evaluate("(()=>{let w=[];__app.mapV.leaflet.eachLayer(l=>{if(l.getRadius&&l.options.color=='#ff9f1a')w.push(l.options.weight)});return w.every(x=>x>2)})()")))
         pg.uncheck('#mpfilw input[data-k=sx]'); pg.wait_for_timeout(200); check('switch off shows all enemy SAM rings again', cnt('se') == n_all)
         # screenshot: frame, capture, datacard
-        check('green screenshot buttons (datacard, kneeboard)', pg.is_visible('#mpshot') and pg.is_visible('#mpshotkb') and 'Screenshot' in pg.inner_text('#mpshot'))
+        check('LEGEND and SCREENSHOT at the bottom right; the screenshot buttons only after SCREENSHOT', pg.is_visible('#mplegb') and pg.is_visible('#mpssb') and not pg.is_visible('#mpshot'))
+        pg.click('#mpssb'); pg.wait_for_timeout(300)
+        check('SCREENSHOT: For datacard, For kneeboard, Copy to clipboard above it, no panel behind', [pg.inner_text(x).strip() for x in ('#mpshot', '#mpshotkb', '#mpcopy')] == ['For datacard', 'For kneeboard', 'Copy to clipboard'] and pg.evaluate("()=>getComputedStyle(document.getElementById('mpssm')).backgroundColor") in ('rgba(0, 0, 0, 0)', 'transparent'))
+        pg.click('#mplegb'); pg.wait_for_timeout(400)
+        lt = pg.evaluate("()=>__app.mapV.legendText()")
+        check('LEGEND closes the screenshot buttons and shows the symbols of the layers on %r' % lt[:80], not pg.is_visible('#mpshot') and 'SELECTED FLIGHT' in lt.upper() and 'Flight plan' in lt)
+        pg.evaluate("()=>{const m=__app.mapV.leaflet;window.__v0=[m.getCenter(),m.getZoom()];m.setView([m.getCenter().lat,m.getCenter().lng+25],m.getZoom()+2,{animate:false})}"); pg.wait_for_timeout(600)
+        check('...it follows the part of the map on the screen (%d -> %d characters)' % (len(lt), len(pg.evaluate("()=>__app.mapV.legendText()"))), pg.evaluate("()=>__app.mapV.legendText()") != lt)
+        pg.evaluate("()=>{__app.mapV.leaflet.setView(window.__v0[0],window.__v0[1],{animate:false})}"); pg.wait_for_timeout(400)
+        pg.click('#mpssb'); pg.wait_for_timeout(300)
+        check('...SCREENSHOT closes the legend: one panel at a time', pg.evaluate("()=>__app.mapV.legendText()") == '' and pg.is_visible('#mpshot'))
+        pg.click('#mpssb'); pg.wait_for_timeout(300)
         pg.click('#mpshot'); pg.wait_for_timeout(300); fb = pg.locator('#mpfr').bounding_box()
         check('frame shown over the map with the datacard aspect (564 x 752)', fb is not None and abs(fb['width'] / fb['height'] - 564 / 752) < 0.01 and not pg.is_visible('#mpshot'))
         if shots: pg.screenshot(path=shots + '/map-frame.png')
-        pg.click('#mpcan'); pg.wait_for_timeout(200); check('cancel removes the frame', pg.locator('#mpfr').count() == 0 and pg.is_visible('#mpshot'))
+        pg.click('#mpcan'); pg.wait_for_timeout(200); check('cancel removes the frame', pg.locator('#mpfr').count() == 0 and pg.is_visible('#mpssb'))
         pg.click('#mpshotkb'); pg.wait_for_timeout(300); fk = pg.locator('#mpfr').bounding_box(); check('kneeboard frame has the shape of a card (1 : 2)', abs(fk['width'] / fk['height'] - 0.5) < 0.01); pg.click('#mprot'); pg.wait_for_timeout(200); fk = pg.locator('#mpfr').bounding_box(); fi = pg.locator('#mpfi').bounding_box(); check('+90 turns the frame by a quarter: the card keeps its proportions (the turned box is 2 : 1)', abs(fk['width'] / fk['height'] - 2) < 0.03 and abs(fi['width'] / fi['height'] - 2) < 0.03 and pg.inner_text('#mpangv') == '90°')
         pg.evaluate("()=>{const a=document.getElementById('mpang');a.value=30;a.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(200); fk = pg.locator('#mpfr').bounding_box(); wm = pg.locator('#mpmap').bounding_box()
         check('any angle can be chosen and the turned frame stays inside the map', pg.inner_text('#mpangv') == '30°' and fk['width'] < wm['width'] and fk['height'] < wm['height'] and pg.evaluate("document.getElementById('mpfi').style.transform") == 'rotate(30deg)'); pg.click('#mpcan'); pg.wait_for_timeout(200)
@@ -253,7 +267,7 @@ try:
             chooser = True
         except Exception: chooser = False
         pg.wait_for_timeout(300); check('with no DTC the DTC button asks for the file straight away (no warning, no Open DTC button, no filters, no editing tools, no Save)', chooser and pg.locator('#mptoast').is_hidden() and not pg.is_visible('#mpdopen') and not pg.is_visible('#mpdsave') and not pg.is_visible('#mpdrev') and not pg.is_visible('#mpdedit'))
-        check('no DTC open: the Reset / Open buttons are not there; the cam icon is on the screenshot buttons', not pg.is_visible('#mpdopen') and pg.locator('#mpshotkb svg').count() == 1 and pg.locator('#mpshot svg').count() == 1)
+        check('no DTC open: the Reset / Open buttons are not there; the cam icon is on SCREENSHOT', not pg.is_visible('#mpdopen') and pg.locator('#mpssb svg').count() == 1)
         check('no DTC open: says so, add buttons disabled, nothing drawn', pg.locator('#mpdtcn').count() == 0 and pg.is_disabled('#mpdsave') and pg.is_disabled('[data-add=prec]') and pg.locator('#mpmap .dts').count() == 0)
         pg.evaluate("()=>{let m=null;__app.mapV.leaflet.eachLayer(l=>{if(!m&&l.options&&l.options.icon&&l.options.icon.options.className=='nsym'&&l._popup)m=l});m.openPopup()}"); pg.wait_for_timeout(300)
         check('Add as PPT threat is a real button even without a DTC, and warns', pg.locator('.mpop [data-a=ppt]').count() == 1 and not pg.is_disabled('.mpop [data-a=ppt]'))

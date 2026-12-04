@@ -256,6 +256,105 @@
   margin: 0;
   box-shadow: 0 2px 8px #0008;
 }
+#mpshots .btn i {
+  font-style: normal;
+}
+/* SCREENSHOT: its three buttons stand above it, no panel behind them (as the DTC functions) */
+#mpssw {
+  position: relative;
+}
+#mpssm {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+#mpssm .btn {
+  white-space: nowrap;
+}
+/* the legend of the map: a wide panel low on the map, one column per section (1.4.0-beta.59) */
+#mpleg {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 84px;
+  z-index: 850;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  max-height: 45%;
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 14px;
+  box-shadow: 0 8px 28px #000a;
+  box-sizing: border-box;
+  cursor: default;
+  color: var(--tx);
+  font-size: 12px;
+}
+#mpleg.shot {
+  visibility: hidden;
+}
+/* in the Briefing room the map has no bars under it */
+.brmap #mpleg,
+#mpleg.lent {
+  bottom: 10px;
+}
+#mpleg .lgh {
+  color: #3ddc84;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin-bottom: 4px;
+  white-space: nowrap;
+}
+#mpleg .lgr {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0;
+  white-space: nowrap;
+}
+#mpleg .lg2 .lgrs {
+  column-count: 2;
+  column-gap: 18px;
+}
+#mpleg .lgr {
+  break-inside: avoid;
+}
+#mpleg .lgm {
+  color: var(--mu);
+  padding-left: 37px;
+}
+#mpleg .lgi {
+  width: 30px;
+  min-height: 18px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+}
+#mpleg .lgk {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  transform: none;
+  margin: 0;
+  width: auto;
+  height: auto;
+}
+#mpleg .lgk span {
+  position: static;
+  transform: none;
+}
+#mpleg .lgnone {
+  color: var(--mu);
+}
 #mptoast.warn .btn {
   margin: 0;
   padding: 3px 10px;

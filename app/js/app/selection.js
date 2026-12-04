@@ -177,6 +177,10 @@ export function apply(i, mode) {
   bvrAuto(i);
   if (ST.roeBlocks) ST.roeBlocks(); // the A-A or A-G block of the ROE, from the page of the mission (app/pages.js)
   roeRefresh(); // the page ROE / SOP shows this flight
+  // the Briefing room follows the flight of its briefer
+  try {
+    window.dispatchEvent(new Event('bms:flight'));
+  } catch (e) {}
 }
 // the flight the player chose in the campaign (a seat of it taken by a player, saved in the campaign file), else the next flight of the player's squadron
 // (the first to take off from the campaign time on, else its first one); null: none (a random flight of the player's faction)

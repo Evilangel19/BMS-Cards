@@ -198,7 +198,34 @@ class Room {
     this.M = null; // the borrowed map {L, map, box, ...} while the tab is open
     this.built = false;
     this.squad = null;
+    // THE FLIGHT OF THE ROOM (1.4.0-beta.59): the flight the briefer selects (in the ATO or with a click on a flight of the package) is selected for every
+    // pilot in the room (room.fl, the key of its unit); a pilot may select another one for himself until the briefer changes his. Leaving the room
+    // brings back the flight one had when he came in (fl0) and its datacard map picture (snap0). Nothing is saved: the files change only on Save.
+    this.fl0 = null;
+    this.snap0 = null;
+    this.flGot = null; // the last flight of the briefer this pilot took
+    if (typeof window != 'undefined' && window.addEventListener)
+      window.addEventListener('bms:flight', () => {
+        if (this.me && this.isBriefer() && this.d.flightKey && this.room.fl !== this.d.flightKey()) this.setRoom({});
+      });
     setInterval(() => this.beat(), HEARTBEAT);
+  }
+  // the briefer's flight, taken by a pilot (a new one only: a pilot who chose another flight keeps it until the briefer changes his)
+  takeFlight() {
+    const k = this.room.fl;
+    if (!this.me || this.isBriefer() || !k || k === this.flGot || !this.d.selectKey) return;
+    this.flGot = k;
+    if (this.d.flightKey && this.d.flightKey() === k) return;
+    if (!this.d.selectKey(k)) this.toast('The flight of the briefer is not in your campaign.', 4000, true);
+  }
+  // back to the flight one had before the room, with its datacard map picture
+  giveFlightBack() {
+    const k = this.fl0,
+      sn = this.snap0;
+    this.fl0 = this.snap0 = this.flGot = null;
+    if (!k || !this.d.flightKey) return;
+    // back on one's flight (also when the room ended on it: a change of flight on the way cleared its picture)
+    if ((this.d.flightKey() === k || (this.d.selectKey && this.d.selectKey(k))) && this.d.unsnap) this.d.unsnap(sn);
   }
   // ------------------------------------------------------------------- helpers
   uid() {
@@ -296,6 +323,7 @@ class Room {
       return;
     }
     const { L, map } = o;
+    if (this.lgOn && this.me && this.d.legend) this.d.legend(true); // the legend stays on when the tab is shown again
     if (!map.getPane('brfP')) {
       const p = map.createPane('brfP');
       p.style.zIndex = 640;
@@ -392,6 +420,9 @@ class Room {
     if (this.me || !this.d.squad()) return;
     this.me = { uid: this.uid(), joined: Date.now() };
     this.closedMsg = null;
+    this.fl0 = this.d.flightKey ? this.d.flightKey() : null;
+    this.snap0 = this.d.snap ? this.d.snap() : null;
+    this.flGot = null;
     this.members.set(this.me.uid, { uid: this.me.uid, joined: this.me.joined, t: Date.now() });
     this.objs.clear();
     this.undoS = [];
@@ -407,6 +438,9 @@ class Room {
   leave(closed) {
     if (!this.me) return;
     this.send({ t: 'bye' });
+    this.giveFlightBack();
+    if (this.d.legend && this.lgOn) this.d.legend(false);
+    this.lgOn = false;
     this.me = null;
     this.members.delete(this.uid());
     this.objs.clear();
@@ -445,6 +479,7 @@ class Room {
     this.room.by = this.uid();
     this.room.mis = this.isBriefer() ? this.d.mission() || '' : this.room.mis;
     this.room.th = this.isBriefer() ? this.d.theater() || '' : this.room.th;
+    this.room.fl = this.isBriefer() && this.d.flightKey ? this.d.flightKey() || null : this.room.fl;
     this.send({ t: 'room', room: this.room });
     this.ui();
   }
@@ -455,7 +490,12 @@ class Room {
       this.members.set(this.me.uid, { uid: this.me.uid, joined: this.me.joined, t: now });
       this.send({ t: 'here', joined: this.me.joined, ...(this.isBriefer() ? { v: this.room.v } : {}) });
       // the briefer keeps the mission line up to date (he may choose another flight)
-      if (this.isBriefer() && (this.room.mis !== (this.d.mission() || '') || this.room.th !== (this.d.theater() || '')))
+      if (
+        this.isBriefer() &&
+        (this.room.mis !== (this.d.mission() || '') ||
+          this.room.th !== (this.d.theater() || '') ||
+          (this.d.flightKey && this.room.fl !== (this.d.flightKey() || null)))
+      )
         this.setRoom({});
     }
     let ch = false;
@@ -528,8 +568,14 @@ class Room {
     }
     switch (t) {
       case 'state': {
-        if (m.room && (from === m.room.briefer || roomNewer(this.room, m.room)))
-          this.room = { ...m.room, wx: cleanWx(m.room.wx) };
+        if (m.room && (from === m.room.briefer || roomNewer(this.room, m.room))) {
+          this.room = {
+            ...m.room,
+            wx: cleanWx(m.room.wx),
+            fl: typeof m.room.fl == 'string' && /^\d+:\d+$/.test(m.room.fl) ? m.room.fl : null,
+          };
+          this.takeFlight(); // a pilot who joins takes the flight of the briefer
+        }
         (Array.isArray(m.objs) ? m.objs : []).slice(0, MAX_OBJS).forEach(x => {
           const o = cleanObj(x);
           if (o) this.objs.set(o.id, o);
@@ -549,7 +595,12 @@ class Room {
           ((!this.brieferHere() || n.v > this.room.v) && this.info(from).lead && n.briefer === from);
         if (!ok) break;
         const old = this.room;
-        this.room = { ...n, pens: Array.isArray(n.pens) ? n.pens.slice(0, 64) : [], wx: cleanWx(n.wx) };
+        this.room = {
+          ...n,
+          pens: Array.isArray(n.pens) ? n.pens.slice(0, 64) : [],
+          wx: cleanWx(n.wx),
+          fl: typeof n.fl == 'string' && /^\d+:\d+$/.test(n.fl) ? n.fl : null,
+        };
         if (n.closed) return this.leave(this.d.name(from));
         const me = this.me.uid,
           had = (old.pens || []).includes(me),
@@ -568,6 +619,7 @@ class Room {
         }
         if (old.briefer === me && this.room.briefer !== me && !this.can()) this.setTool('pan');
         if (!old.follow && n.follow && !this.isBriefer()) this.free = false;
+        this.takeFlight();
         this.ui();
         break;
       }
@@ -736,7 +788,7 @@ class Room {
       A.innerHTML = '';
       return;
     }
-    const card = `<button class="btn g gn" data-a="card">Save a kneeboard card</button><button class="btn g" data-a="copy" title="Copy the map with the drawings to the clipboard, to paste it elsewhere">Copy the map</button>`;
+    const card = `<button class="btn g gn" data-a="card">Save a kneeboard card</button><button class="btn g" data-a="copy" title="Copy the map with the drawings to the clipboard, to paste it elsewhere">Copy the map</button><button class="btn g${this.lgOn ? ' on' : ''}" data-a="legend" title="Show the meaning of the symbols on the map">Legend</button>`;
     const note = `<div class="brnote">Drawings live only in the room: a card keeps them.</div>`;
     if (this.isBriefer()) {
       A.innerHTML = `<div class="brtog"><span>Everyone follows my view</span><button class="brsw ${this.room.follow ? 'on' : ''}" aria-label="Everyone follows my view"></button></div>${card}<button class="btn g brred" data-a="close">Close the room</button>${note}`;
@@ -751,6 +803,10 @@ class Room {
         (b.onclick = () => {
           const a = b.dataset.a;
           if (a == 'card') this.startCard();
+          if (a == 'legend' && this.d.legend) {
+            this.lgOn = !!this.d.legend(!this.lgOn);
+            b.classList.toggle('on', this.lgOn);
+          }
           if (a == 'copy' && this.d.copy) this.d.copy({ toast: (t, bad) => this.toast(t, 4000, bad), el: this.wrap }); // the map with the drawings and the cursors
           if (a == 'close')
             this.ask(
@@ -1310,7 +1366,9 @@ class Room {
       !this.map ||
       !this.me ||
       this.box.classList.contains('shoting') ||
-      (e.target.closest && e.target.closest('.leaflet-control,.brtx,.bred'));
+      (e.target.closest && e.target.closest('.leaflet-control,.brtx,.bred,#mpleg')) ||
+      // Select: a click on the label of a flight of the package selects that flight (the map does it: the flight of the room, beta.59)
+      (this.tool == 'sel' && e.target.closest && e.target.closest('.flb div[data-lb]'));
     // with a drawing tool the clicks are for the board: Leaflet (and the popups of the map) do not get them
     const block = e => {
       if (skip(e)) return;

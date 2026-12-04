@@ -166,6 +166,40 @@ try:
             A.wait_for_timeout(500)
             if A.locator('.brw #mpfr #mpcap').count() == 0 or not A.is_visible('.brw #mpfr #mpcap'): break
         check('the card goes to the kneeboard: the frame closes and the briefing map says so', (A.locator('.brw #mpfr').count() == 0 or not A.is_visible('.brw #mpfr #mpcap')) and A.locator('.brw .brtoast', has_text='kneeboard').count() == 1)
+        # the flight of the room (1.4.0-beta.59): the briefer's flight goes to every pilot; leaving the room brings one's own back (campaign EvilIron of the user)
+        CAMF = R + '/tests/fixtures/eviliron/EvilIron.cam'
+        if os.path.exists(CAMF):
+            import base64
+            cam = base64.b64encode(open(CAMF, 'rb').read()).decode()
+            LD = "async(b)=>{const f=new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],'EvilIron.cam');await __app.loadCam(f)}"
+            SEL = "n=>{const i=__app.CL.findIndex(x=>x.label.startsWith(n));document.getElementById('fsel').value=i;__app.apply(i);return i}"
+            CUR = "()=>(__app.CL[+document.getElementById('fsel').value]||{}).label||''"
+            B.click('.brw [data-a=leave]'); B.wait_for_timeout(200); B.click('.brmodal [data-a=ok]'); B.wait_for_timeout(500)
+            A.evaluate(LD, cam); B.evaluate(LD, cam); A.wait_for_timeout(2500)
+            B.evaluate(SEL, 'Lancer 3'); B.evaluate("()=>{const c=document.createElement('canvas');c.width=c.height=8;c.dataset.t='mine';__app.ST.MAPSHOT=c}")
+            A.evaluate(SEL, 'Hammer 5'); A.wait_for_timeout(600)
+            B.click('.brjoin [data-a=join]'); B.wait_for_timeout(2500)
+            check('a pilot who joins takes the flight of the briefer (%s)' % B.evaluate(CUR)[:30], B.evaluate(CUR).startswith('Hammer 5'))
+            B.evaluate(SEL, 'Spade 6'); B.wait_for_timeout(2500)
+            check('...a pilot may select another flight for himself (%s)' % B.evaluate(CUR)[:30], B.evaluate(CUR).startswith('Spade 6'))
+            A.evaluate(SEL, 'Rumble 4'); B.wait_for_timeout(1500)
+            check('...the briefer selects another flight: every pilot takes it at once (%s)' % B.evaluate(CUR)[:30], B.evaluate(CUR).startswith('Rumble 4'))
+            check('...the briefer keeps his choice: a pilot does not send his', A.evaluate(CUR).startswith('Rumble 4'))
+            A.click('.brtools [data-t=sel]'); A.wait_for_timeout(200)
+            lab = A.locator('.brw .leaflet-marker-icon', has_text='LANCER3').first.locator('div[data-lb]').first
+            if lab.count():
+                lab.dispatch_event('click'); A.wait_for_timeout(1500)
+                check('Select tool: a click on a flight of the package selects it, and the pilots follow (%s / %s)' % (A.evaluate(CUR)[:20], B.evaluate(CUR)[:20]), A.evaluate(CUR).startswith('Lancer 3') and B.evaluate(CUR).startswith('Lancer 3'))
+            else:
+                check('Select tool: the label of a flight of the package is on the map', False)
+            B.click('.brw [data-a=legend]'); B.wait_for_timeout(600)
+            lt = B.evaluate("()=>__app.mapV.legendText()")
+            check('Legend in the room: the legend on the map, with the flight of the room %r' % lt[:60], 'SELECTED FLIGHT' in lt.upper() and B.locator('.brw #mpleg.lent').count() == 1)
+            check('...out of the pictures of the map (ignored by the shots)', B.evaluate("()=>getComputedStyle(document.getElementById('mpleg')).bottom") == '10px')
+            B.click('.brw [data-a=leave]'); B.wait_for_timeout(200); B.click('.brmodal [data-a=ok]'); B.wait_for_timeout(800)
+            check('leaving the room: back to the flight one had, with its datacard map picture (%s)' % B.evaluate(CUR)[:30], B.evaluate(CUR).startswith('Lancer 3') and B.evaluate("()=>__app.ST.MAPSHOT&&__app.ST.MAPSHOT.dataset.t") == 'mine')
+            check('...and the legend goes off', B.evaluate("()=>__app.mapV.legendText()") == '')
+            B.click('.brjoin [data-a=join]'); B.wait_for_timeout(1500)
         # clear (with its question) and closing
         A.click('.brtools [data-t=clear]'); A.wait_for_timeout(200)
         check('Clear the board asks first', A.is_visible('.brmodal') and 'Clear the board for everyone' in A.inner_text('.brmodal'))

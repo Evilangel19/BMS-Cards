@@ -3948,6 +3948,11 @@ export function createSquadronPage(deps) {
       theater: () => (B.theater ? B.theater() : ''),
       wide: b => B.wide && B.wide(b),
       wx: B.wx || null,
+      flightKey: B.flightKey ? () => B.flightKey() : null,
+      selectKey: B.selectKey ? k => B.selectKey(k) : null,
+      snap: B.snap ? () => B.snap() : null,
+      unsnap: B.unsnap ? o => B.unsnap(o) : null,
+      legend: B.legend ? on => B.legend(on) : null,
       toast: (t, bad) => (deps.toast ? deps.toast(t, bad) : say(t)),
     });
   }

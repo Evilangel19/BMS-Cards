@@ -140,6 +140,16 @@ export let ocaPage; // A-A > OCA
 export let qraPage; // A-A > DCA for a QRA flight
 // the page of A-A > DCA for the flight chosen: the QRA page for a QRA flight, else the FAOR
 export const dcaPage = () => (qraPage && qraPage.usable() ? qraPage : faorPage);
+// a flight chosen from the map (a click on a flight of the package, the Briefing room): as a choice in the ATO
+function selectFlightOf(f) {
+  const e = ATOL.find(z => z.f === f);
+  if (!e || ST.VIEW != PLAYER || e.heli || msLocked(f)) return false;
+  const k = ST.CL.findIndex(x => x.f === f);
+  if (k < 0) return false;
+  $('fsel').value = k;
+  apply(k);
+  return true;
+}
 
 // run 6: statements that run when the program starts (in the order of the original file)
 export async function init6() {
@@ -186,15 +196,7 @@ export async function init6() {
         marks: a.marks.map(m => ({ ll: ll(m.p), label: m.label, color: m.color, r: m.r, perm: m.perm })),
       };
     },
-    selectFlight: f => {
-      const e = ATOL.find(z => z.f === f);
-      if (!e || ST.VIEW != PLAYER || e.heli || msLocked(f)) return false;
-      const k = ST.CL.findIndex(x => x.f === f);
-      if (k < 0) return false;
-      $('fsel').value = k;
-      apply(k);
-      return true;
-    },
+    selectFlight: f => selectFlightOf(f),
     // Link 16 of the DTC: a flight of the package put in a file from the map (app/l16link.js)
     l16: {
       mate: f => l16Mate(ATOL.find(z => z.f === f)),
@@ -1882,6 +1884,24 @@ export async function init11() {
         return e ? e.callsign + ' · ' + e.n + '× ' + e.ac + ' · ' + e.mission : '';
       },
       theater: () => (ST.TH ? ST.TH.name : ''),
+      // the flight of the room (1.4.0-beta.59): the briefer's choice goes to every pilot; leaving the room brings back the flight one had (and its
+      // datacard map picture, which a change of flight clears). A flight: the key of its unit in the campaign (the same for every pilot of the campaign)
+      flightKey: () => {
+        const x = ST.CL && ST.CL[+(document.getElementById('fsel') || {}).value || 0];
+        return x && x.f && x.f.id ? x.f.id.n + ':' + x.f.id.c : null;
+      },
+      selectKey: k => {
+        const x = ST.CL && ST.CL.find(z => z.f && z.f.id && z.f.id.n + ':' + z.f.id.c === k);
+        return !!x && selectFlightOf(x.f);
+      },
+      snap: () => ({ shot: ST.MAPSHOT }),
+      unsnap: o => {
+        if (o && o.shot && !ST.MAPSHOT) {
+          ST.MAPSHOT = o.shot;
+          draw();
+        }
+      },
+      legend: on => mapV.legend(on),
       // the wide page of the room; narrow again only while the Squadron is the page on screen (the Map and the others keep their width)
       wide: b => {
         if (b || !document.getElementById('sq').classList.contains('hide'))
