@@ -421,6 +421,7 @@ function colsLay(box) {
       return c;
     });
     g.replaceChildren(...cs);
+    g.classList.add('lay'); // side by side now (before, one under the other)
     if (!a) {
       // the heights in a column, read all together; the smallest highest column that keeps the order
       cards.forEach(c => cs[0].append(c));
@@ -477,6 +478,10 @@ function render() {
   const ANIM = '.rswarn,.rsdirty,.rsedit,.rpdot,.rplk,.rpmsn,.rpfa',
     seenKey = e => e.dataset.seen || e.className + '|' + e.textContent,
     seen = new Set([...box.querySelectorAll(ANIM)].map(seenKey));
+  // the page keeps its height while it is drawn again (beta.66): in between it was shorter, the window scrolled up to its end and, in the
+  // program, stayed there (a click on a topic low on the page took the view to the top)
+  const hold = box.offsetHeight;
+  box.style.minHeight = hold + 'px';
   try {
     render0(box);
     colsLay(box);
@@ -488,6 +493,7 @@ function render() {
       if (seen.has(seenKey(e))) e.style.animation = 'none';
     });
   } finally {
+    box.style.minHeight = '';
     BUSY = false;
   }
 }

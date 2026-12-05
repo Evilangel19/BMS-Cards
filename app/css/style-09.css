@@ -286,11 +286,17 @@
 }
 /* the SOP sections: up to three columns (four in Wide view), in the order of the flight down each column. The program puts the sections in the
    columns (colsLay in app/roepage.js): they do not move to another column while a section opens or closes (beta.64) */
+/* before the program puts them in columns the sections are one under the other (not side by side: the page was shorter for a moment) */
 .rsq .rspg {
+  margin-bottom: 12px;
+}
+.rsq .rspg > .rsk + .rsk {
+  margin-top: 12px;
+}
+.rsq .rspg.lay {
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  margin-bottom: 12px;
 }
 .rsq .rspc {
   flex: 1 1 0;

@@ -59,6 +59,13 @@ try:
           let ups=0; for(let k=1;k<H.length;k++) H[k].forEach((h,i)=>{ if(H[k-1][i]!==undefined && h>H[k-1][i]+1) ups++ }); return {frames:H.length, ups}; }""")
         check('Fold all: no section opens again while they roll up %s' % fu, fu['frames'] > 10 and fu['ups'] == 0)
         pg.click(B + '[data-a=fold]'); pg.wait_for_timeout(600)
+        # beta.66: a click on a topic low on the page keeps the view where it is (the page was shorter for a moment while drawn again)
+        sc = pg.evaluate("""async () => { const S=document.scrollingElement; S.scrollTop=99999; await new Promise(r=>setTimeout(r,200)); const t0=S.scrollTop; let lo=t0;
+          const f=()=>{lo=Math.min(lo,S.scrollTop)}; addEventListener('scroll',f,true);
+          const b=[...document.querySelectorAll('#sqroe .rsk[data-k="p:Emergencies"] .rpr .sps')].pop(); b.click(); await new Promise(r=>setTimeout(r,500));
+          removeEventListener('scroll',f,true); return [t0, lo, S.scrollTop]; }""")
+        check('a click on a topic at the bottom of the page: the view does not move up %s' % sc, sc[0] > 200 and sc[1] == sc[0] and sc[2] == sc[0])
+        pg.click(B + '.rsk[data-k="p:Emergencies"] .rpr.op .sps'); pg.wait_for_timeout(500)
         sub('roe')
         check('no squadron: no Flight / Squadron buttons, the Standard is the first preset', pg.locator(B + '.rssrc').count() == 0 and pg.get_attribute(B + '.rpqs .rpq', 'data-k') == 'std')
         pg.click(B + '.rpk[data-r=ws][data-v=tight]'); pg.click(B + '.rpk[data-r=id][data-v=awacs]'); pg.click(B + '.rpk[data-r=id][data-v=l16]')
