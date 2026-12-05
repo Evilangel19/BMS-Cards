@@ -210,3 +210,9 @@ export function cleanCol(c) {
     });
   return o;
 }
+
+// ---- the flight shown by the room (beta.62): {k: key n:c of its unit, cs: its callsign} or null
+export function cleanView(v) {
+  if (!v || typeof v != 'object' || typeof v.k != 'string' || !/^\d+:\d+$/.test(v.k)) return null;
+  return { k: v.k, cs: typeof v.cs == 'string' ? v.cs.slice(0, 40) : '' };
+}

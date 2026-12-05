@@ -149,35 +149,6 @@
   color: var(--mate, #fff);
   font-size: 11px;
 }
-/* the flight of the Briefing room that this pilot cannot select (a received mission): highlighted, with a short pulse when it comes (beta.60) */
-.flb.m.hl div {
-  border-color: #ffd23f;
-  opacity: 1;
-  box-shadow:
-    0 0 0 2px #ffd23f80,
-    0 0 12px #ffd23f;
-  animation: flbhl 1.2s ease-out 2;
-}
-.flb.m.hl b {
-  color: #ffd23f;
-}
-@keyframes flbhl {
-  0% {
-    box-shadow:
-      0 0 0 8px #ffd23f00,
-      0 0 22px #ffd23f;
-  }
-  100% {
-    box-shadow:
-      0 0 0 2px #ffd23f80,
-      0 0 12px #ffd23f;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .flb.m.hl div {
-    animation: none;
-  }
-}
 :is(#mpbody, .mpx).shoting .leaflet-marker-pane *,
 :is(#mpbody, .mpx).shoting .leaflet-overlay-pane *,
 :is(#mpbody, .mpx).shoting .leaflet-popup-pane,

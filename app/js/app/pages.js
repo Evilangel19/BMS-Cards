@@ -1884,21 +1884,28 @@ export async function init11() {
         return e ? e.callsign + ' · ' + e.n + '× ' + e.ac + ' · ' + e.mission : '';
       },
       theater: () => (ST.TH ? ST.TH.name : ''),
-      // the flight of the room (1.4.0-beta.59): the briefer's choice goes to every pilot; leaving the room brings back the flight one had (and its
-      // datacard map picture, which a change of flight clears). A flight: the key of its unit in the campaign (the same for every pilot of the campaign)
+      // the selected flight: the key of its unit in the campaign (the same for every pilot of the campaign)
       flightKey: () => {
         const x = ST.CL && ST.CL[+(document.getElementById('fsel') || {}).value || 0];
         return x && x.f && x.f.id ? x.f.id.n + ':' + x.f.id.c : null;
       },
-      // cs: the callsign the briefer sees (another campaign may have a unit with the same key)
-      selectKey: (k, cs) => {
+      // the flight shown by the room (1.4.0-beta.62): the map draws it as if it were selected; nothing else changes. Any flight of the campaign or
+      // of the mission file (also one a received mission cannot select). cs: the callsign the briefer sees (another campaign may have a unit with the
+      // same key). False: this pilot has no such flight. k null: the map as it is
+      viewKey: (k, cs) => {
+        if (!k) return (mapV.viewAs(null), true);
         const x = ST.CL && ST.CL.find(z => z.f && z.f.id && z.f.id.n + ':' + z.f.id.c === k),
           e = x && ATOL.find(z => z.f === x.f);
         if (!x || (cs && e && e.callsign !== cs)) return false;
-        return selectFlightOf(x.f);
+        mapV.viewAs(x.f);
+        return true;
       },
-      // the flight of the room that a received mission cannot select: highlighted on the map (beta.60)
-      highlight: k => mapV.highlight(k),
+      // the callsign of a flight (key n:c), for the room state
+      callsignOf: k => {
+        const x = ST.CL && ST.CL.find(z => z.f && z.f.id && z.f.id.n + ':' + z.f.id.c === k),
+          e = x && ATOL.find(z => z.f === x.f);
+        return e ? e.callsign : '';
+      },
       // the colours of the flights: the briefer's go to the room; the others see them while the room is on screen
       colours: () => mapV.colours(),
       setColour: (id, h) => {
@@ -1909,13 +1916,6 @@ export async function init11() {
         window.dispatchEvent(new Event('bms:mapstyle'));
       },
       roomCols: (c, set) => mapV.roomCols(c, set),
-      snap: () => ({ shot: ST.MAPSHOT }),
-      unsnap: o => {
-        if (o && o.shot && !ST.MAPSHOT) {
-          ST.MAPSHOT = o.shot;
-          draw();
-        }
-      },
       legend: on => mapV.legend(on),
       // the wide page of the room; narrow again only while the Squadron is the page on screen (the Map and the others keep their width)
       wide: b => {

@@ -17,6 +17,7 @@ import {
   shiftObj,
   pilotColour,
   cleanCol,
+  cleanView,
 } from '../app/js/core/briefroom.js';
 
 let n = 0,
@@ -117,6 +118,12 @@ ok(
     JSON.stringify(cleanCol([1])) === '{}' &&
     JSON.stringify(cleanCol(null)) === '{}',
   'the colours of the flights from the network: only a flight key and a colour RRGGBB'
+);
+ok(
+  JSON.stringify(cleanView({ k: '12:3', cs: 'Spade 6', x: 1 })) === '{"k":"12:3","cs":"Spade 6"}' &&
+    cleanView({ k: 'a:1' }) === null &&
+    cleanView(null) === null,
+  'the flight shown from the network: a key n:c and a callsign'
 );
 
 console.log(bad ? `run-briefing.mjs: ${bad} of ${n} FAILED` : `run-briefing.mjs: OK - ${n} checks`);

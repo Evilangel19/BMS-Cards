@@ -605,7 +605,7 @@ export function createMap(host, deps) {
     if (se && sx) {
       ltxt(se.querySelector('.lt'), SAMTXT.se[st.on.sx ? 1 : 0]);
       se.classList.toggle('fl', !!st.on.sx);
-      ltxt(sx.querySelector('.lt'), SAMTXT.sx + (st.on.sx && !deps.getSel() ? ' (select a flight)' : ''));
+      ltxt(sx.querySelector('.lt'), SAMTXT.sx + (st.on.sx && !shownSel() ? ' (select a flight)' : ''));
     }
     const uf = bar.querySelector('[data-row=uf]'),
       sj = bar.querySelector('[data-row=sj]');
@@ -615,7 +615,7 @@ export function createMap(host, deps) {
       ltxt(
         sj.querySelector('.lt'),
         SAMTXT.sj +
-          (st.on.sj && !jtacOf() ? (deps.getSel() ? ' (no JTAC for this flight)' : ' (select a CAS flight)') : '')
+          (st.on.sj && !jtacOf() ? (shownSel() ? ' (no JTAC for this flight)' : ' (select a CAS flight)') : '')
       );
     }
     if (ff && fs) {
@@ -1157,7 +1157,7 @@ export function createMap(host, deps) {
       $('mpfill').oninput = () => {
         st.on.ringfill = +$('mpfill').value;
         save();
-        sams(deps.getC(), deps.getSel());
+        sams(deps.getC(), shownSel());
         DT.forEach(e => e.it.group == 'ppt' && e.ring && e.ring.setStyle({ fillOpacity: st.on.ringfill / 100 }));
       };
     }
@@ -1187,18 +1187,18 @@ export function createMap(host, deps) {
           save();
           if (i.dataset.k == 'sx') {
             samRows();
-            sams(deps.getC(), deps.getSel());
+            sams(deps.getC(), shownSel());
           }
           if (i.dataset.k == 'sj') {
             samRows();
           }
           if (i.dataset.k == 'wz') {
-            sams(deps.getC(), deps.getSel());
-            plan(deps.getC(), deps.getSel());
+            sams(deps.getC(), shownSel());
+            plan(deps.getC(), shownSel());
           }
           if (i.dataset.k == 'fs') {
             samRows();
-            flights(deps.getC(), deps.getView(), deps.getSel());
+            flights(deps.getC(), deps.getView(), shownSel());
           }
           masters();
           sync();
@@ -1380,8 +1380,8 @@ export function createMap(host, deps) {
   // everything that depends on the "only" switches is drawn again
   function refilter() {
     samRows();
-    sams(deps.getC(), deps.getSel());
-    flights(deps.getC(), deps.getView(), deps.getSel());
+    sams(deps.getC(), shownSel());
+    flights(deps.getC(), deps.getView(), shownSel());
     sync();
   }
   // The DTC menu: bottom left of the map. Opens upward from its button. Filters and editing tools (only with an open DTC), then the function buttons.
@@ -2741,11 +2741,11 @@ export function createMap(host, deps) {
       }
     if (ch && map) {
       refresh();
-      plan(deps.getC(), deps.getSel());
+      plan(deps.getC(), shownSel());
       dtc();
       bull(deps.getC());
-      flights(deps.getC(), deps.getView(), deps.getSel());
-      sams(deps.getC(), deps.getSel());
+      flights(deps.getC(), deps.getView(), shownSel());
+      sams(deps.getC(), shownSel());
     }
   }
   async function setBase() {
@@ -3359,10 +3359,15 @@ export function createMap(host, deps) {
     if (nb) nb.classList.toggle('g', !st.on.names);
     host.classList.toggle('nofd', !st.on.fd);
     host.classList.toggle('ocol', !!st.on.ocol);
+    const vw = !!(VIEWF && VIEWC === deps.getC());
     MAP_LAYERS.forEach(([k]) => {
-      if (st.on[k]) G[k].addTo(map);
+      if (st.on[k] && !(vw && VIEWHIDE.includes(k))) G[k].addTo(map);
       else map.removeLayer(G[k]);
     });
+    if (G.off) {
+      if (vw) map.removeLayer(G.off);
+      else G.off.addTo(map);
+    }
     if (st.on.msa) G.msaS.addTo(map);
     else map.removeLayer(G.msaS);
     if (!!st.on.hm !== HMON) {
@@ -3520,7 +3525,7 @@ export function createMap(host, deps) {
   // the JTAC unit of the selected flight (CAS missions): the same rule as the datacard
   function jtacOf() {
     const C = deps.getC(),
-      f = deps.getSel();
+      f = shownSel();
     if (!C || !f) return null;
     try {
       const b = jtacPick(C, f);
@@ -3733,7 +3738,7 @@ export function createMap(host, deps) {
     const tk = ++MSAT,
       L = window.L,
       C = deps.getC(),
-      f = deps.getSel();
+      f = shownSel();
     G.msa.clearLayers();
     MSAHOME = null;
     msaSyms();
@@ -4321,8 +4326,14 @@ export function createMap(host, deps) {
   // THE COLOUR OF A FLIGHT (the selected one or one of its package): a row of a popup, the colour picker of the program under it
   // in the Briefing room a pilot sees the colours of the briefer (RCOL: flight id -> RRGGBB, beta.60); a change made there goes to the briefer (RCOLSET)
   let RCOL = null,
-    RCOLSET = null,
-    HLK = null; // the flight of the package highlighted (the flight of the room that a received mission cannot select)
+    RCOLSET = null;
+  // THE FLIGHT SHOWN (Briefing room, 1.4.0-beta.62): another flight drawn as if it were the selected one (yellow, its label, distances, MSA, SAMs on its
+  // route); the selected flight is drawn as a flight of its package. Nothing else changes (datacard, DTC, ATO). The drawings of the pages and the
+  // NAV OFFSETS belong to the selected flight: hidden meanwhile (VIEWHIDE)
+  let VIEWF = null,
+    VIEWC = null;
+  const VIEWHIDE = ['da', 'hm', 'fa', 'oc', 'ts', 'ar'];
+  const shownSel = () => (VIEWF && VIEWC === deps.getC() ? VIEWF : deps.getSel());
   const colHex = id => {
     const v = (RCOL || MSTY.col)[id];
     return /^[0-9A-F]{6}$/i.test(v || '') ? v.toUpperCase() : '';
@@ -4381,17 +4392,7 @@ export function createMap(host, deps) {
       info = deps.flightInfo(m),
       pick = ev => EDIT && mateOpen(m, ev && ev.latlng),
       ll = r.map(p => p.ll),
-      cc = colOf(m), // the colour the pilot gave it
-      hl = HLK === fid(m);
-    // the flight of the room that this pilot cannot select: a wide glow under its line
-    if (hl)
-      L.polyline(ll, {
-        renderer: PR,
-        color: pal.plan,
-        weight: 9,
-        opacity: 0.35,
-        interactive: false,
-      }).addTo(G.pk);
+      cc = colOf(m); // the colour the pilot gave it
     // solid up to the first landing steerpoint, dashed from there on (same rule as the selected flight)
     const li = r.findIndex(p => p.act == 7);
     (li > 0 && li < r.length - 1
@@ -4434,7 +4435,7 @@ export function createMap(host, deps) {
       G.pk,
       ll,
       `<b>${deps.esc(info.cs)}</b>`,
-      'm clk' + (hl ? ' hl' : ''),
+      'm clk',
       k,
       null,
       ev => mateOpen(m, ev && (ev.clientX || ev.clientY) ? map.mouseEventToLatLng(ev) : ll[0]),
@@ -4729,7 +4730,7 @@ export function createMap(host, deps) {
     faorDraw();
     const P = deps.dtc && deps.dtc.points();
     dtcInfo();
-    sams(deps.getC(), deps.getSel());
+    sams(deps.getC(), shownSel());
     autoRefresh();
     if (!P) return;
     ['prec', 'ppt', 'line', ...(sitOn() ? ['sit'] : [])].forEach(g =>
@@ -4944,7 +4945,7 @@ export function createMap(host, deps) {
       dtcInfo();
       G.da.clearLayers();
       attackDraw();
-      if (it.group == 'ppt') sams(deps.getC(), deps.getSel());
+      if (it.group == 'ppt') sams(deps.getC(), shownSel());
     });
     DT.push(e);
     dtcRing(e);
@@ -5150,7 +5151,7 @@ export function createMap(host, deps) {
         put({ name: en[0], rngNm: pptRng(en) });
         dtcRing(e);
         e.mk.setIcon(dtcIcon(it));
-        sams(deps.getC(), deps.getSel());
+        sams(deps.getC(), shownSel());
         autoRefresh();
       };
     if (f('pos'))
@@ -6148,7 +6149,7 @@ export function createMap(host, deps) {
   function refresh() {
     if (!map) return;
     const C = deps.getC(),
-      f = deps.getSel(),
+      f = shownSel(),
       L = window.L,
       view = deps.getView();
     ['ab', 'nav'].forEach(k => G[k].clearLayers());
@@ -6437,14 +6438,20 @@ export function createMap(host, deps) {
     },
     // the colours of one's flights (the briefer sends them to the room)
     colours: () => ({ ...MSTY.col }),
-    // a flight of the package highlighted (key n:c; null: none); true when that flight is drawn on the map
-    highlight: k => {
-      if (HLK !== (k || null)) {
-        HLK = k || null;
-        if (map) refresh();
+    // the Briefing room shows another flight as if it were selected (null, or the selected flight: the map as it is). True when it changed
+    viewAs: f => {
+      const C = deps.getC();
+      if (!f || f === deps.getSel() || !C) f = null;
+      if (f === VIEWF && (!f || VIEWC === C)) return false;
+      VIEWF = f;
+      VIEWC = f ? C : null;
+      if (map) {
+        sync();
+        refresh();
       }
-      return !!HLK && LBL.some(o => o.key == 'm:' + HLK);
+      return true;
     },
+    viewing: () => (VIEWF && VIEWC === deps.getC() ? VIEWF : null),
     legendText: () => {
       const g = $('mpleg');
       return g && g.style.display != 'none' ? g.innerText : '';
