@@ -98,7 +98,17 @@ export function collapse(els, cb, opt = {}) {
       LW.style.minHeight = '';
     }
   };
-  const H = els.map(e => e.offsetHeight);
+  const H = els.map(e => e.offsetHeight),
+    A = [];
+  // each element stays rolled up until cb (fill forwards; beta.65): with times that change with the height, the shorter ones ended first and
+  // showed open again until the last one ended and the page was drawn again (Fold all of the SOP). Their animations go away after cb
+  const done = () => {
+    cb();
+    A.forEach(a => {
+      a.onfinish = a.oncancel = null;
+      a.cancel();
+    });
+  };
   els.forEach((e, i) => {
     const h = H[i];
     e.style.overflow = 'hidden';
@@ -114,10 +124,11 @@ export function collapse(els, cb, opt = {}) {
           marginBottom: '0px',
         },
       ],
-      { duration: animTime(h, opt.tall), easing: opt.tall ? SOFT : 'ease-in' }
+      { duration: animTime(h, opt.tall), easing: opt.tall ? SOFT : 'ease-in', fill: 'forwards' }
     );
+    A.push(a);
     a.onfinish = a.oncancel = () => {
-      if (--n == 0) cb();
+      if (--n == 0) done();
     };
   });
 }

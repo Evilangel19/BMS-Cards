@@ -920,9 +920,12 @@
 .rsq .rsk .rsh {
   margin-bottom: 0;
 }
-/* the space under the title is in the body: it rolls up and unrolls with it (beta.64) */
-.rsq .rsk .rsbd {
-  padding-top: 12px;
+/* the space under the title is in the body: it rolls up and unrolls with it (beta.64). A block, not a padding: an animated padding moved the
+   rows down while they unrolled (they shook, beta.65); the rows stay in place and the body uncovers them */
+.rsq .rsk .rsbd::before {
+  content: '';
+  display: block;
+  height: 12px;
 }
 .rsq .rsed {
   margin-left: 6px;

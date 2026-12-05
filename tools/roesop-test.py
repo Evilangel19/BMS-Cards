@@ -48,6 +48,17 @@ try:
         c1 = pg.evaluate(COLX)
         check('...the sections in columns, in the order of the flight; folding one moves no section to another column %s' % [x[1] for x in c0], len({x[1] for x in c0}) > 1 and c0 == c1 and [x[1] for x in c0] == sorted(x[1] for x in c0))
         pg.click(B + '.rsk[data-k="p:Ground"] .rsh'); pg.wait_for_timeout(500)
+        # beta.65: a section unrolls under its title (the rows do not slide); Fold all rolls every section up once (none opens again before the end)
+        pg.click(B + '.rsk[data-k="p:Mission"] .rsh'); pg.wait_for_timeout(500)
+        sh = pg.evaluate("""async () => { const c=document.querySelector('#sqroe .rsk[data-k="p:Mission"]'); const D=[]; let run=true;
+          const f=()=>{const r=c.querySelector('.rsbd .rpr'); if(r) D.push(Math.round(r.getBoundingClientRect().top-c.querySelector('.rsh').getBoundingClientRect().bottom)); if(run) requestAnimationFrame(f)};
+          c.querySelector('.rsh').click(); requestAnimationFrame(f); await new Promise(r=>setTimeout(r,500)); run=false; return [...new Set(D)]; }""")
+        check('a section unrolls: its rows keep their place under the title %s' % sh, len(sh) == 1)
+        fu = pg.evaluate("""async () => { const H=[]; let run=true; const f=()=>{H.push([...document.querySelectorAll('#sqroe .rspg .rsk')].map(c=>Math.round(c.getBoundingClientRect().height))); if(run) requestAnimationFrame(f)};
+          document.querySelector('#sqroe [data-a=fold]').click(); requestAnimationFrame(f); await new Promise(r=>setTimeout(r,600)); run=false;
+          let ups=0; for(let k=1;k<H.length;k++) H[k].forEach((h,i)=>{ if(H[k-1][i]!==undefined && h>H[k-1][i]+1) ups++ }); return {frames:H.length, ups}; }""")
+        check('Fold all: no section opens again while they roll up %s' % fu, fu['frames'] > 10 and fu['ups'] == 0)
+        pg.click(B + '[data-a=fold]'); pg.wait_for_timeout(600)
         sub('roe')
         check('no squadron: no Flight / Squadron buttons, the Standard is the first preset', pg.locator(B + '.rssrc').count() == 0 and pg.get_attribute(B + '.rpqs .rpq', 'data-k') == 'std')
         pg.click(B + '.rpk[data-r=ws][data-v=tight]'); pg.click(B + '.rpk[data-r=id][data-v=awacs]'); pg.click(B + '.rpk[data-r=id][data-v=l16]')
