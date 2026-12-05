@@ -284,14 +284,20 @@
   gap: 12px;
   min-width: 0;
 }
-/* the SOP sections: up to three columns, in the order of the flight down each column */
+/* the SOP sections: up to three columns (four in Wide view), in the order of the flight down each column. The program puts the sections in the
+   columns (colsLay in app/roepage.js): they do not move to another column while a section opens or closes (beta.64) */
 .rsq .rspg {
-  columns: 3 270px;
-  column-gap: 12px;
-}
-.rsq .rspg > .wcard {
-  break-inside: avoid;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
   margin-bottom: 12px;
+}
+.rsq .rspc {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 .rsq .rspg2 {
   display: grid;
@@ -587,9 +593,6 @@
 .rsq.rwide .rsl,
 .rsq.rwide .rsr {
   display: none;
-}
-.rsq.rwide .rspg {
-  columns: 4 260px;
 }
 /* RULES: the table of the rules of the Smart card */
 /* the RULES sub-page takes the place of the column of the presets (Flight / Squadron go in its bar) */
@@ -914,8 +917,12 @@
 .rsq .rsk.shut .rsbd {
   display: none;
 }
-.rsq .rsk.shut .rsh {
+.rsq .rsk .rsh {
   margin-bottom: 0;
+}
+/* the space under the title is in the body: it rolls up and unrolls with it (beta.64) */
+.rsq .rsk .rsbd {
+  padding-top: 12px;
 }
 .rsq .rsed {
   margin-left: 6px;

@@ -391,6 +391,83 @@ function leaveGuard() {
 
 // ---- the page
 let BUSY = false;
+// THE COLUMNS OF THE SOP SECTIONS (1.4.0-beta.64): the program puts the sections in its columns (3 of at least 270 px; 4 of 260 px in Wide view),
+// in the order of the flight down each column, the columns as even as it can. The columns stay the same while a section or a topic opens or
+// closes (the CSS columns moved the sections from a column to another at each frame of the animation); they are made again when the sections
+// change, when the number of columns changes, at Unfold all (R.colForce) and when the page is shown again
+const COLS = { mem: new Map(), box: null };
+function colsLay(box) {
+  if (COLS.box !== box) {
+    COLS.box = box;
+    COLS.mem.clear();
+  }
+  const force = R.colForce;
+  R.colForce = false;
+  box.querySelectorAll('.rspg').forEach((g, gi) => {
+    const cards = [...g.querySelectorAll(':scope > .rsk, :scope > .rspc > .rsk')];
+    if (!cards.length || !g.clientWidth) return;
+    const wide = !!g.closest('.rwide'),
+      min = wide ? 260 : 270,
+      gap = 12,
+      n = Math.max(1, Math.min(wide ? 4 : 3, Math.floor((g.clientWidth + gap) / (min + gap)), cards.length)),
+      keys = cards.map(c => c.dataset.k).join('|'),
+      tag = n + '#' + keys,
+      m = COLS.mem.get(gi);
+    if (!force && g.dataset.lay === tag) return; // already in its columns
+    let a = !force && m && m.tag === tag ? m.a : null;
+    const cs = Array.from({ length: n }, () => {
+      const c = document.createElement('div');
+      c.className = 'rspc';
+      return c;
+    });
+    g.replaceChildren(...cs);
+    if (!a) {
+      // the heights in a column, read all together; the smallest highest column that keeps the order
+      cards.forEach(c => cs[0].append(c));
+      const H = cards.map(c => c.offsetHeight + gap),
+        cols = T => {
+          let k = 1,
+            s = 0;
+          H.forEach(h => {
+            if (s + h > T && s > 0) {
+              k++;
+              s = 0;
+            }
+            s += h;
+          });
+          return k;
+        };
+      let lo = Math.max(...H),
+        hi = H.reduce((x, y) => x + y, 0);
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cols(mid) <= n) hi = mid;
+        else lo = mid + 1;
+      }
+      a = [];
+      let k = 0,
+        s = 0;
+      H.forEach(h => {
+        if (s + h > lo && s > 0) {
+          k++;
+          s = 0;
+        }
+        s += h;
+        a.push(Math.min(k, n - 1));
+      });
+      COLS.mem.set(gi, { tag, a });
+    }
+    cards.forEach((c, i) => cs[a[i]].append(c));
+    g.dataset.lay = tag;
+  });
+}
+// the number of columns follows the width of the page
+let colsRO = null;
+function colsWatch(box) {
+  if (colsRO || typeof ResizeObserver == 'undefined') return;
+  colsRO = new ResizeObserver(() => R.box && colsLay(R.box));
+  colsRO.observe(box);
+}
 function render() {
   const box = R.box;
   if (!box || BUSY) return; // a field that loses the focus while the page is drawn again sends its change: it must not draw again inside
@@ -402,6 +479,8 @@ function render() {
     seen = new Set([...box.querySelectorAll(ANIM)].map(seenKey));
   try {
     render0(box);
+    colsLay(box);
+    colsWatch(box);
     const kb = /** @type {HTMLButtonElement|null} */ (document.getElementById('sqroekb')),
       n = counts();
     if (kb) kb.disabled = !(n.r || n.s); // Add card: dimmed while nothing is chosen
@@ -1275,15 +1354,23 @@ function wire(box) {
     const sp = e.target.closest('.rpr .sps');
     if (sp) {
       // a topic opens (its options unroll, as the ATO), the one open closes first
+      // (beta.64: at the same time, as one movement; the panel that closes is a copy put back in its strip after the page is drawn again)
       const id = sp.closest('.rpr').dataset.t,
-        old = box.querySelector('.rpr.op .spx');
-      const show = () => {
-        R.sopOpen = R.sopOpen === id ? null : id;
-        render();
-        const x = R.sopOpen && box.querySelector(`.rpr[data-t="${R.sopOpen}"] .spx`);
-        if (x) expand([x]);
-      };
-      return old ? collapse([old], show) : show();
+        old = box.querySelector('.rpr.op .spx'),
+        oldId = old && old.closest('.rpr').dataset.t,
+        ghost = old && animOn() ? old.cloneNode(true) : null;
+      R.sopOpen = R.sopOpen === id ? null : id;
+      render();
+      const x = R.sopOpen && box.querySelector(`.rpr[data-t="${R.sopOpen}"] .spx`);
+      if (x) expand([x], { tall: true });
+      const row = ghost && box.querySelector(`.rpr[data-t="${oldId}"]`);
+      if (row) {
+        ghost.inert = true;
+        ghost.style.pointerEvents = 'none';
+        row.append(ghost);
+        collapse([ghost], () => ghost.remove(), { tall: true });
+      }
+      return;
     }
     const so = e.target.closest('.rpr [data-o]');
     if (so && !so.disabled) return sopPick(so.closest('.rpr').dataset.t, so.dataset.o);
@@ -1343,10 +1430,10 @@ function wire(box) {
       LS.set(CKEY, [...S]);
       fold.querySelector('.rsar').textContent = shut ? '▸' : '▾';
       // the section rolls up or unrolls (the times of the ATO)
-      if (shut) collapse([bd], () => c.classList.add('shut'));
+      if (shut) collapse([bd], () => c.classList.add('shut'), { tall: true });
       else {
         c.classList.remove('shut');
-        expand([bd]);
+        expand([bd], { tall: true });
       }
       const fb = box.querySelector('[data-a=fold]'),
         op = sopAll().some(([ph, , , cid]) => !S.has(cid ? 'c:' + cid : 'p:' + ph));
@@ -1521,13 +1608,15 @@ function wire(box) {
         open0 = [...box.querySelectorAll('.rsk.php:not(.shut) .rsbd, .rscust .rsk:not(.shut) .rsbd')];
       K.forEach(k => (shut ? S.add(k) : S.delete(k)));
       LS.set(CKEY, [...S]);
-      if (shut) return collapse(open0, render);
+      if (shut) return collapse(open0, render, { tall: true }); // the columns stay as they are
       const was = new Set(open0.map(b => b.closest('.rsk').dataset.k));
+      R.colForce = true; // the columns made again for the open sections, before they unroll: nothing moves at the end
       render();
       expand(
         [...box.querySelectorAll('.rsk.php .rsbd, .rscust .rsk .rsbd')].filter(
           b => !was.has(b.closest('.rsk').dataset.k)
-        )
+        ),
+        { tall: true }
       );
       return;
     }

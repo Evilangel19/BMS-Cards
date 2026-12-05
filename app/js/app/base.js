@@ -39,8 +39,12 @@ export const osNoMotion = () => !!(window.matchMedia && matchMedia('(prefers-red
 export const animOn = () =>
   (!ST.CFG.ui || ST.CFG.ui.animations !== false) && (!osNoMotion() || (ST.CFG.ui && ST.CFG.ui.osMotion === 'on'));
 export const applyAnim = () => document.documentElement.classList.toggle('noanim', !animOn());
-// Expand animation: grow and fade in the given elements (same 150 ms as collapse).
-export function expand(els) {
+// Expand / collapse: grow (shrink) and fade the given elements. 150 ms (the rows of the ATO). opt.tall (beta.64): the time grows with the height,
+// 150 ms + 0.4 ms a pixel up to 300 ms, with a softer curve (the SOP sections: 150-400 px). The heights are read first, all together, then
+// the animations start: one layout of the page, not one an element
+const animTime = (h, tall) => (tall ? Math.min(300, Math.round(150 + 0.4 * h)) : 150);
+const SOFT = 'cubic-bezier(0.25, 0.8, 0.25, 1)';
+export function expand(els, opt = {}) {
   if (!animOn()) return;
   const LW = els[0] && els[0].closest && els[0].closest('#atolist');
   if (LW) {
@@ -49,8 +53,10 @@ export function expand(els) {
       LW.style.minHeight = '';
     }, 200);
   }
-  [...els].slice(0, 80).forEach(e => {
-    const h = e.offsetHeight;
+  const L = [...els].slice(0, 80),
+    H = L.map(e => e.offsetHeight);
+  L.forEach((e, i) => {
+    const h = H[i];
     e.style.overflow = 'hidden';
     const a = e.animate(
       [
@@ -64,7 +70,7 @@ export function expand(els) {
         },
         { opacity: 1, maxHeight: h + 'px' },
       ],
-      { duration: 150, easing: 'ease-out' }
+      { duration: animTime(h, opt.tall), easing: opt.tall ? SOFT : 'ease-out' }
     );
     a.onfinish = a.oncancel = () => {
       e.style.overflow = '';
@@ -73,7 +79,7 @@ export function expand(els) {
 }
 export let ddOpen, ddJustClosed;
 // Collapse animation: shrink and fade the given elements, then run cb.
-export function collapse(els, cb) {
+export function collapse(els, cb, opt = {}) {
   els = [...els];
   if (!animOn() || !els.length) {
     cb();
@@ -92,8 +98,9 @@ export function collapse(els, cb) {
       LW.style.minHeight = '';
     }
   };
-  els.forEach(e => {
-    const h = e.offsetHeight;
+  const H = els.map(e => e.offsetHeight);
+  els.forEach((e, i) => {
+    const h = H[i];
     e.style.overflow = 'hidden';
     const a = e.animate(
       [
@@ -107,7 +114,7 @@ export function collapse(els, cb) {
           marginBottom: '0px',
         },
       ],
-      { duration: 150, easing: 'ease-in' }
+      { duration: animTime(h, opt.tall), easing: opt.tall ? SOFT : 'ease-in' }
     );
     a.onfinish = a.oncancel = () => {
       if (--n == 0) cb();
