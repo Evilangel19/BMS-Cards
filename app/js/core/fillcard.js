@@ -21,7 +21,7 @@ import {
 } from './flight.js';
 import { tcnFor } from '../rules/airbase.js';
 import { geoLL } from '../rules/geo.js';
-import { pickTankers, survRows, svc } from '../rules/support.js';
+import { pickTankers, survRows, svc, onStation } from '../rules/support.js';
 import { ephem } from '../rules/ephemerides.js';
 import { mapUnits } from './mapdata.js';
 import { wezOf, wezText, wezSams } from './wez.js';
@@ -347,6 +347,8 @@ function fillCard(C, f, ld = 0) {
         F.__tkxy = az ? [az.x, az.y] : null; // the track of the tanker: TANK J/B (Performance, app/perf.js)
       }
       F[`sn${i}`] = opWin(u);
+      // a tanker that is not on station during the package of the flight (the tanker of the package, later): the pilot must stay longer to refuel
+      if (i < 2 && F[`sn${i}`] && !onStation(C, f, u)) F[`sn${i}`] += ' NOT ON STA';
     }
   };
   F.__tkxy = null;

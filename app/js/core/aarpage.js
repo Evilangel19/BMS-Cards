@@ -459,7 +459,7 @@ export function createAarPage(deps) {
 
   // ---- the page
   const seg = (k, opts, c) =>
-    `<span class="seg">${opts.map(([v, l, t, off]) => `<button type="button" class="${String(c) === String(v) ? 'on' : ''}"${off ? ' disabled' : ''} data-arset="${k}" data-v="${v}"${t ? ` title="${esc(t)}"` : ''}>${l}</button>`).join('')}</span>`;
+    `<span class="seg">${opts.map(([v, l, t, off, cl]) => `<button type="button" class="${[String(c) === String(v) ? 'on' : '', cl || ''].join(' ').trim()}"${off ? ' disabled' : ''} data-arset="${k}" data-v="${v}"${t ? ` title="${esc(t)}"` : ''}>${l}</button>`).join('')}</span>`;
   const kv = (a, b, c) => `<span>${a}</span><b${c ? ` class="${c}"` : ''}>${b}</b>`;
   const tile = (a, b, s) =>
     `<div class="tile"><span>${a}</span><b>${b}</b>${s ? `<small class="hint">${s}</small>` : ''}</div>`;
@@ -485,17 +485,36 @@ export function createAarPage(deps) {
     const t = tk(),
       m = method();
     // all the tankers on station during the flight (TANKER 1 / 2 of the datacard first): buttons for two, a list for more
-    const tkName = (q, i) =>
-      (i < 2 ? 'TANKER ' + (i + 1) + ' · ' : '') + esc(q.name) + (i < 2 ? '' : ' · ' + esc(q.type));
-    return `<h3>AAR · ${m == 'probe' ? 'PROBE' : 'BOOM'}</h3><div class="wrow"><label>Tanker</label>${
+    // (beta.67) the tanker of the package can be on station only later: orange, with a note at the Tanker label when it is the one chosen. To refuel from
+    // it the pilot must make the flight longer
+    const OFF = 'Not on station during the flight',
+      tkName = (q, i) =>
+        (i < 2 ? 'TANKER ' + (i + 1) + ' · ' : '') +
+        esc(q.name) +
+        (i < 2 ? '' : ' · ' + esc(q.type)) +
+        (q.off && X.tankers.length > 2 ? ' · NOT ON STATION' : '');
+    return `<h3>AAR · ${m == 'probe' ? 'PROBE' : 'BOOM'}</h3><div class="wrow"><label>Tanker${t.off ? ` <span class="aroff">${OFF}</span>` : ''}</label>${
       X.tankers.length > 2
-        ? `<select data-artk aria-label="Tanker" title="All the tankers on station during your flight. TANKER 1 and 2 are the tankers of the datacard.">${X.tankers.map((q, i) => `<option value="${i}"${i == S.tk ? ' selected' : ''}>${tkName(q, i)}</option>`).join('')}</select>`
+        ? `<select data-artk aria-label="Tanker"${t.off ? ' class="aroffs"' : ''} title="All the tankers on station during your flight, and the tanker of your package. TANKER 1 and 2 are the tankers of the datacard.">${X.tankers.map((q, i) => `<option value="${i}"${i == S.tk ? ' selected' : ''}>${tkName(q, i)}</option>`).join('')}</select>`
         : seg(
             'tk',
-            X.tankers.map((q, i) => [i, tkName(q, i), q.type]),
+            X.tankers.map((q, i) => [
+              i,
+              tkName(q, i),
+              q.off
+                ? q.type +
+                  ' · ' +
+                  OFF +
+                  ' (on station ' +
+                  (q.win || '--') +
+                  '). To refuel from it, make your flight longer.'
+                : q.type,
+              false,
+              q.off ? 'aroffb' : '',
+            ]),
             S.tk
           )
-    }</div><div class="kv">${kv('TYPE', esc(t.type) + ' · ' + (serves(t.type, m) === false ? 'no ' + (m == 'probe' ? 'drogue' : 'boom') : m == 'probe' ? 'drogue' : 'boom'), serves(t.type, m) === false ? 'wbad' : '')}${kv('A-A TACAN', esc(tcnTxt(t)))}${kv('UHF', esc(t.uhf || '--'))}${T ? kv('TRACK', flOf(T.alt) + ' · ' + T.kcas + ' KCAS · ' + Math.round(T.leg) + ' NM legs') : ''}${kv('ON STATION', esc(t.win || '--'))}</div>${
+    }</div><div class="kv">${kv('TYPE', esc(t.type) + ' · ' + (serves(t.type, m) === false ? 'no ' + (m == 'probe' ? 'drogue' : 'boom') : m == 'probe' ? 'drogue' : 'boom'), serves(t.type, m) === false ? 'wbad' : '')}${kv('A-A TACAN', esc(tcnTxt(t)))}${kv('UHF', esc(t.uhf || '--'))}${T ? kv('TRACK', flOf(T.alt) + ' · ' + T.kcas + ' KCAS · ' + Math.round(T.leg) + ' NM legs') : ''}${kv('ON STATION', esc(t.win || '--'), t.off ? 'aroffk' : '')}</div>${
       PU && !PU.fixed
         ? `<div class="wrow"><label>Join after</label><select data-arpush aria-label="Join after" title="The default: the steerpoint nearest to the track while the tanker is on station, else the first one after the target">${PU.list
             .map(

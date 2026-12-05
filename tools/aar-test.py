@@ -29,6 +29,8 @@ SETUP = r"""o => {
   }
   const plan = { rows: me.map((p, i) => ({ i, act: p.act, nm: i && min[i] != null ? Math.hypot(p.x - me[i-1].x, p.y - me[i-1].y) / K : 0, burn: burn[i], min: min[i], minExact: min[i] })), reserve: 1500 };
   // more tankers on station during the flight: a list
+  // beta.67: the tanker of the package on station only later
+  if (o.off) X.tankers[0].off = true;
   if (o.tks) for (let i = 2; i < 4; i++) X.tankers.push({ ...X.tankers[0], name: 'Shell' + i, type: 'KC-10A' });
   // the rendezvous chosen on the page goes on the SOP of the flight
   window.__sop = null;
@@ -52,6 +54,13 @@ try:
         check('Add card in the bar of the tabs, on the right', pg.locator('#pf .wtabs [data-aarcard]').count() == 1)
         L = pg.inner_text('#aarl')
         check('the left card: BOOM, the two tankers, the type and the A-A TACAN', 'AAR · BOOM' in L and 'TANKER 1 · Canteen1' in L and 'TANKER 2 · Camel1' in L and 'KC-135 · boom' in L and '28Y · distance only' in L)
+        check('a tanker on station during the flight: no note', pg.locator('#aarl .aroff').count() == 0 and pg.locator('#aarl .aroffb').count() == 0)
+        pg.evaluate(SETUP, {'off': True}); pg.click('[data-arset=tk][data-v="0"]'); pg.wait_for_timeout(800)  # (a click draws the page again)
+        check('beta.67: the tanker of the package not on station during the flight: an orange note at the Tanker label, its button and ON STATION orange',
+              'Not on station during the flight' in pg.inner_text('#aarl label') and pg.locator('#aarl [data-arset=tk][data-v="0"].aroffb').count() == 1 and pg.locator('#aarl [data-arset=tk][data-v="1"].aroffb').count() == 0 and pg.locator('#aarl .aroffk').count() == 1)
+        pg.click('[data-arset=tk][data-v="1"]'); pg.wait_for_timeout(500)
+        check('...the other tanker chosen: no note, the button of the first stays orange', pg.locator('#aarl .aroff').count() == 0 and pg.locator('#aarl .aroffb').count() == 1)
+        pg.evaluate(SETUP, {}); pg.click('[data-arset=tk][data-v="0"]'); pg.wait_for_timeout(800)
         check('the rendezvous by their ATP-56 names', pg.locator('#aarl [data-arset=mode]').all_inner_texts() == ['RV GOLF', 'RV ECHO', 'RV HEAD-ON'] and not pg.locator('[data-arset=mode][data-v=head]').is_disabled())
         P = plan()
         check('RV GOLF from the SOP: the ARCT at 09:18, the ARIP before it, no red check', P['S']['mode'] == 'golf' and abs(P['R']['arct'] - 9.3 * 3600000) < 1 and P['R']['tip'] < P['R']['arct'] and not any(w[1] for w in P['warn']))

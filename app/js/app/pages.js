@@ -61,7 +61,7 @@ import { nearAb, nearObj, csOf, acOf, tcnStr, rmf, opWin } from '../core/flight.
 import { createAarPage } from '../core/aarpage.js';
 import { createTasmoPage } from '../core/tasmopage.js';
 import { patrolBoat } from '../core/tasmo.js';
-import { pickTankers } from '../rules/support.js';
+import { pickTankers, onStation } from '../rules/support.js';
 import { sopPhase } from '../core/roesop.js';
 // name of the campaign object closest to a point (campaign km), '' when there is none: precision targets have no name of their own
 export const nearName = (x, y) => {
@@ -1420,6 +1420,7 @@ function aarCtx() {
       tcn: tcnStr(u.tcn && u.tcn[0], u.band && u.band[0]),
       uhf: rmf(C, csOf(C, u))[0],
       win: opWin(u),
+      off: !onStation(C, f, u), // not on station during the package of the flight (the tanker of the package, later)
       wps: u.wps,
     })),
     sop,

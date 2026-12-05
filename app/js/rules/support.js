@@ -56,17 +56,29 @@ function gndName(C, u) {
   const c = (C.D.gu && C.D.gu[u.c.i]) || (C.D.un && C.D.un[u.c.i] && C.D.un[u.c.i][0]) || '';
   return (ord(u.nameId) + ' ' + c + ' Battalion').replace(/\s+/g, ' ').trim();
 }
+// the time of the package of a flight (its elements: first arrival, last departure) and the time a tanker is on station (its FUEL waypoints)
+function pkgWin(C, f) {
+  const all = els0(C, f).flatMap(e => e.wps),
+    ts = all.map(p => p.arr).filter(Boolean);
+  return [ts.length ? Math.min(...ts) : -1e15, all.length ? Math.max(...all.map(p => p.dep || p.arr)) : 1e15];
+}
+function tkWin(u) {
+  let g = u.wps.filter(p => p.act == 24);
+  if (!g.length) g = u.wps.filter(p => p.arr);
+  return g.length ? [g[0].arr, g[g.length - 1].dep || g[g.length - 1].arr] : [0, 0];
+}
+// a tanker on station during the package of the flight (beta.67): the tanker the campaign assigns to the package can be on station only later (EvilIron:
+// Copper 7 for the package of Hammer 5, from 04:25, when the package has landed). The datacard and the AAR page keep it (it is TANKER 1, the tanker
+// BMS puts in preset 13) and say it is not on station; the TANKER list of the map shows only the tankers on station
+function onStation(C, f, u) {
+  const [a, b] = pkgWin(C, f),
+    w = tkWin(u);
+  return w[0] <= b && w[1] >= a;
+}
 function pickTankers(C, f, P, max = 2) {
   const el = els0(C, f),
-    all = el.flatMap(e => e.wps),
-    ts = all.map(p => p.arr).filter(Boolean),
-    a = ts.length ? Math.min(...ts) : -1e15,
-    b = all.length ? Math.max(...all.map(p => p.dep || p.arr)) : 1e15;
-  const win = u => {
-    let g = u.wps.filter(p => p.act == 24);
-    if (!g.length) g = u.wps.filter(p => p.arr);
-    return g.length ? [g[0].arr, g[g.length - 1].dep || g[g.length - 1].arr] : [0, 0];
-  };
+    [a, b] = pkgWin(C, f);
+  const win = tkWin;
   const asg = P && P.tanker && C.byId[P.tanker.n + ':' + P.tanker.c],
     ty = u => acOf(C, u),
     // the tankers made for the method of the flight first, then the others that refuel it (rules/tankers.js: since BMS 4.36 the KC-135 and the
@@ -171,4 +183,4 @@ function jtac(C, f, uhf6) {
   const b = jtacPick(C, f);
   return b && { cat: b.cat, name: b.name, d: b.d, loc: b.loc };
 }
-export { svc, pickTankers, pickSurv, survRows, jtac, jtacPick };
+export { svc, pickTankers, onStation, pickSurv, survRows, jtac, jtacPick };

@@ -661,6 +661,32 @@ textarea {
   font-size: 12px;
   margin: 4px 0 6px;
 }
+/* Performance > AAR: the tanker of the package that is not on station during the flight (beta.67), orange as the other warnings */
+.wpg .aroff {
+  color: #ffb347;
+  font-weight: 600;
+  margin-left: 6px;
+  animation: aroff 0.3s ease-out;
+}
+.wpg .seg button.aroffb,
+.wpg select.aroffs,
+.wpg .aroffk {
+  color: #ffb347;
+}
+.wpg .seg button.aroffb.on {
+  border-color: #ffb347;
+  box-shadow: inset 0 0 0 1px #ffb34780;
+}
+@keyframes aroff {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wpg .aroff {
+    animation: none;
+  }
+}
 .wpg label small {
   color: #8b98a8;
   font-weight: 400;
