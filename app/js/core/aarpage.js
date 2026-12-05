@@ -28,6 +28,8 @@ import {
   CYCLE_MIN,
 } from './aar.js';
 import { toMag } from './magvar.js';
+import D0 from '../data/index.js';
+import { pptAct } from './pageppt.js';
 import { tankerJB, jokerFor, BASIC } from './fuelplan.js';
 import { timed } from './sead.js';
 import { atmos, cas } from './airperf.js';
@@ -115,6 +117,7 @@ export function createAarPage(deps) {
       dist: Math.max(DIST[0], Math.min(DIST[1], +raw.dist || d.dist)),
       turn: raw.turn == 'R' ? 'R' : 'L',
       push: +raw.push || 0, // the steerpoint to go to the tanker from (the Refuel steerpoint with no time)
+      ppt: raw.ppt && typeof raw.ppt == 'object' ? raw.ppt : {}, // the slots of the RVP / TNK PPT written by the page
       at: +raw.at || 0, // the join time chosen with the slider (the Refuel steerpoint with no time); 0: the earliest
     };
     const tk = X.tankers[S.tk];
@@ -564,7 +567,66 @@ export function createAarPage(deps) {
             S.turn
           )}</div>`
         : ''
-    }${slr('dist', S.mode == 'head' ? 'ARIP to the turn' : 'ARIP to the ARCP', DIST, S.dist, S.dist + ' NM')}<div class="wbtns"><button class="btn g" type="button" data-aroa${R ? '' : ' disabled'} title="On ${PU && !PU.fixed ? 'the Join after steerpoint ' + PU.n : 'the Refuel steerpoint ' + (X.k + 1)}: OA1 = the ARCP (where you reach the tanker${S.mode == 'echo' ? ': the anchor' : ''}), OA2 = the ARIP (where the rendezvous starts), at the join altitude">Write OA1 / OA2 in the DTC</button></div>${why ? `<p class="wbad">${esc(why)}</p>` : ''}`;
+    }${slr('dist', S.mode == 'head' ? 'ARIP to the turn' : 'ARIP to the ARCP', DIST, S.dist, S.dist + ' NM')}<div class="wbtns"><button class="btn g" type="button" data-aroa${R ? '' : ' disabled'} title="On ${PU && !PU.fixed ? 'the Join after steerpoint ' + PU.n : 'the Refuel steerpoint ' + (X.k + 1)}: OA1 = the ARCP (where you reach the tanker${S.mode == 'echo' ? ': the anchor' : ''}), OA2 = the ARIP (where the rendezvous starts), at the join altitude">Write OA1 / OA2 in the DTC</button></div><div class="wbtns">${pptBtn('rvp')}${pptBtn('tnk')}</div>${why ? `<p class="wbad">${esc(why)}</p>` : ''}`;
+  }
+  // ---- the PPT of the rendezvous: RVP (Rendezvous Point) on the ARIP, TNK (TANKER) on the anchor of the track (the types of the Ppt.ini of BMS). The
+  // slot written is kept with the flight: the button then moves the PPT where the page puts it now, or removes it (core/pageppt.js).
+  const PP = {
+    rvp: { code: 'RVP', re: /rendezvous/i, lab: 'the ARIP', at: () => R && R.arip },
+    tnk: { code: 'TNK', re: /^tanker$/i, lab: 'the anchor', at: () => R && R.anchor },
+  };
+  const pptName = k => {
+    const L = (D0.ppt || []).filter(x => x && x[0]),
+      e = L.find(x => String(x[0]).toUpperCase() == PP[k].code) || L.find(x => PP[k].re.test(String(x[2] || '')));
+    return e ? String(e[0]) : '';
+  };
+  const pptOf = k => {
+    const at = PP[k].at();
+    return pptAct(deps.ppts ? deps.ppts() : [], ((S && S.ppt) || {})[k], pptName(k), at ? { x: at.x, y: at.y } : null);
+  };
+  const PPT_BTN = {
+    write: ['Write', (n, w) => 'Adds ' + w + ' to the DTC as a PPT named ' + n],
+    move: ['Move', (n, w) => 'Moves PPT ' + n + ' of the DTC to ' + w + ' shown now'],
+    remove: ['Remove', n => 'Removes PPT ' + n + ' from the DTC'],
+  };
+  const pptBtn = k => {
+    const n = pptName(k);
+    if (!n || !deps.addPpt)
+      return `<button class="btn g" type="button" data-arppt="${k}" disabled title="No ${PP[k].code} entry in the Ppt.ini of BMS">Write PPT ${PP[k].code}</button>`;
+    const a = R ? pptOf(k).act : 'write';
+    return `<button class="btn g${a == 'remove' ? ' rd' : ''}" type="button" data-arppt="${k}"${R ? '' : ' disabled'} title="${esc(PPT_BTN[a][1](n, PP[k].lab))}">${PPT_BTN[a][0]} PPT ${esc(n)}</button>`;
+  };
+  const pptSync = () => {
+    if (!host) return;
+    host.querySelectorAll('[data-arppt]').forEach(b => {
+      const k = /** @type {HTMLElement} */ (b).dataset.arppt,
+        n = pptName(k);
+      if (!n || !R || /** @type {HTMLButtonElement} */ (b).disabled) return;
+      const a = pptOf(k).act;
+      b.textContent = PPT_BTN[a][0] + ' PPT ' + n;
+      /** @type {HTMLElement} */ (b).title = PPT_BTN[a][1](n, PP[k].lab);
+      b.classList.toggle('rd', a == 'remove');
+    });
+  };
+  function pptDo(k) {
+    if (!X || !X.ok || !R || !deps.addPpt) return;
+    const n = pptName(k),
+      at = PP[k].at(),
+      a = pptOf(k),
+      slots = { ...((S && S.ppt) || {}) };
+    if (!n || !at) return;
+    if (a.act == 'write') {
+      const r = deps.addPpt({ x: at.x, y: at.y, name: n, label: k == 'rvp' ? 'Rendezvous (ARIP)' : 'Tanker (anchor)' });
+      if (r && r.slot != null && !r.bad) slots[k] = r.slot;
+      if (r) deps.toast(r.msg, r.bad);
+    } else if (deps.pagePpt && deps.pagePpt(slots[k], a.act == 'move' ? { x: at.x, y: at.y } : null)) {
+      deps.toast('PPT ' + a.p.stpt + ' (' + n + ') ' + (a.act == 'move' ? 'moved.' : 'removed from the DTC.'));
+      if (a.act == 'remove') delete slots[k];
+    }
+    st.f[X.me.key] = { ...S, ppt: slots };
+    save();
+    compute();
+    pptSync();
   }
   // the most the tanks take at the join; the Onload slider is red above it
   const maxOn = () => (FU ? Math.max(0, Math.round(FU.full - FU.fArct)) : Infinity);
@@ -744,6 +806,8 @@ export function createAarPage(deps) {
         update();
       }
       if (t.closest('[data-aroa]')) writeOA();
+      const pp = /** @type {HTMLButtonElement|null} */ (t.closest('[data-arppt]'));
+      if (pp && !pp.disabled) pptDo(pp.dataset.arppt);
       const pf = /** @type {HTMLElement|null} */ (t.closest('[data-arpf]'));
       if (pf && deps.cyclePlan) {
         pf.textContent = PFL[deps.cyclePlan()];
@@ -767,6 +831,7 @@ export function createAarPage(deps) {
         raf = requestAnimationFrame(() => {
           raf = 0;
           update(true);
+          pptSync();
           if (k == 'at' && i.isConnected && PU) {
             i.closest('.slr').classList.toggle('bad', !!PU.why);
             const w = l().querySelector('[data-arwhy]');

@@ -2,6 +2,7 @@
 // records what is drawn (no browser): the chart, the profile, the big H and L, the small h and l, the reports, the contrails. Small maps made here.
 import { decodeWx, tafParts, drawWxCard, WXC_W, WXC_H, WIND_LEVELS } from '../app/js/core/wxcard.js';
 import { D } from './wxdata.mjs';
+import { qnhIn } from '../app/js/core/smartwx.js';
 
 let n = 0,
   bad = 0;
@@ -25,6 +26,10 @@ const ok = (c, m) => {
     /heavy showers of rain/.test(decodeWx('+SHRA')) && /thunderstorm with rain/.test(decodeWx('TSRA')),
     'showers and storms'
   );
+  // the QNH of the Smart Weather card in inHg (1.4.0-beta.68): the A group of the METAR, else the Q group rounded down
+  ok(qnhIn('RKJK 010342Z 06005KT Q1032 A3047') === '30.47', 'Smart QNH from the A group');
+  ok(qnhIn('RKJK Q1004') === '29.64', 'Smart QNH from the Q group: ' + qnhIn('RKJK Q1004'));
+  ok(qnhIn('') === '--', 'Smart QNH without a report');
   ok(/temp -03 \/ dew -05/.test(decodeWx('M03/M05')), 'temperatures below zero');
   const p = tafParts(
     'TAF TGT 010115Z 0103/0107 30005KT 8000 -RA OVC027 FM010400 07003KT 2900 -RASN OVC027 TEMPO 0105/0106 4000 BR'

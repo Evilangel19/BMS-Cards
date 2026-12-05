@@ -947,20 +947,21 @@ export function createDtcPage(deps) {
                   [3, 'West of'],
                 ])
               ) +
-              st(
-                'Auto power steerpoint',
-                seg(
-                  'FCC_AGM',
-                  'Maverick_AutoPwrWpt',
-                  [0, 1, 2, 3, 4, 5, 6, 7].map(n => [n, n])
-                )
-              )
+              // a steerpoint 1-99, as the CNTL page takes it (Dash-34 BMS 4.2.4.1.5)
+              st('Auto power steerpoint', inp('FCC_AGM', 'Maverick_AutoPwrWpt', { t: 'stpt', w: 60 }))
           )
         : '';
       return h + '</div>';
     },
     nav() {
-      let h = head('Nav offsets', 'VIP / VRP and their pop-up data and the other offsets.');
+      const nClr = offHeld().length || mapOffs();
+      let h = head(
+        'Nav offsets',
+        'VIP / VRP and their pop-up data and the other offsets.',
+        secOn('NAV OFFSETS')
+          ? `<button type="button" class="btn g rd sm${nClr ? '' : ' nil'}" data-navclr title="Zero every offset (VIP, VRP, PUP, OA1, OA2) of the DTC, on every steerpoint and profile. The offsets placed on the Map go too.">Clear offsets</button>`
+          : ''
+      );
       if (!secOn('NAV OFFSETS')) return h + absent('The nav offsets', 'NAV OFFSETS');
       const tr = (k, n, lab) => {
         const v = val('NAV OFFSETS', k)
@@ -1014,6 +1015,10 @@ export function createDtcPage(deps) {
       const v = String(x).trim();
       return /^\d{1,4}$/.test(v) ? v.padStart(4, '0') : null;
     }
+    if (t == 'stpt') {
+      const n = num(x);
+      return n !== null && Number.isInteger(n) && n >= 1 && n <= 99 ? String(n) : null;
+    }
     if (t == 'int') {
       const n = num(x);
       return n === null ? null : like(old, n);
@@ -1054,6 +1059,21 @@ export function createDtcPage(deps) {
       return [m[1] == 'S' ? -m[2] : +m[2], m[3] == 'W' ? -m[4] : +m[4]];
     return null;
   }
+  // the offset rows that hold a value (the same rows as Clear offsets of the A-G page), and the offsets placed on the Map page
+  const OFFKEY = /^(VIP|VIPPUP|VRP|VRPPUP|OA[12]-\d+)$/;
+  const offHeld = () =>
+    [
+      ...new Set(
+        lines()
+          .filter(l => l.s == 'NAV OFFSETS' && OFFKEY.test(l.k))
+          .map(l => l.k)
+      ),
+    ].filter(k =>
+      val('NAV OFFSETS', k)
+        .split(',')
+        .some(x => +x)
+    );
+  const mapOffs = () => !!deps.offs && Object.keys(deps.offs.all()).length > 0;
   function commit(s, k, v) {
     if (String(val(s, k)) === String(v) && exists(s, k)) return;
     S(s, k, v);
@@ -1163,6 +1183,15 @@ export function createDtcPage(deps) {
           render();
         })
     );
+    const nc = root.querySelector('[data-navclr]');
+    if (nc)
+      nc.onclick = async () => {
+        if (!offHeld().length && !mapOffs()) return;
+        if (!(await deps.confirm('Clear every offset of the DTC?'))) return;
+        offHeld().forEach(k => commit('NAV OFFSETS', k, /^OA/.test(k) ? '0,0,0' : '0,0,0,0'));
+        if (mapOffs()) deps.offs.clearAll();
+        render();
+      };
     root.querySelectorAll('[data-tclear]').forEach(
       b =>
         (b.onclick = async () => {
@@ -1400,6 +1429,8 @@ export function createDtcPage(deps) {
           }
           v[+i.dataset.i] = String(n);
           commit('NAV OFFSETS', k, v.join(','));
+          const c = root.querySelector('[data-navclr]');
+          if (c) c.classList.toggle('nil', !offHeld().length && !mapOffs());
         })
     );
   }

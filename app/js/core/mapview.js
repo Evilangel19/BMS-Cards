@@ -2136,7 +2136,7 @@ export function createMap(host, deps) {
     if (!P) return { msg: 'Open a DTC first: the point is added to it.', bad: true };
     const same = P.ppt.find(p => !p.empty && Math.hypot(p.x - m.x, p.y - m.y) < 0.5);
     const lb = m.label || m.name;
-    if (same) return { msg: lb + ' is already PPT ' + same.stpt + ' of the DTC.' };
+    if (same) return { msg: lb + ' is already PPT ' + same.stpt + ' of the DTC.', slot: same.slot };
     const slot = freeSlot(P, 'ppt');
     if (slot < 0) return { msg: 'No free PPT slot in the DTC.', bad: true };
     deps.dtc.set('ppt', slot, { x: m.x, y: m.y, altFt: 0, name: String(m.name), rngNm: 0 });
@@ -2147,7 +2147,22 @@ export function createMap(host, deps) {
     }
     const Q = deps.dtc.points(),
       q = Q && Q.ppt.find(p => !p.empty && Math.hypot(p.x - m.x, p.y - m.y) < 0.5);
-    return { msg: lb + ' added to the DTC' + (q ? ' as PPT ' + q.stpt : '') + ' (' + m.name + ').' };
+    return {
+      msg: lb + ' added to the DTC' + (q ? ' as PPT ' + q.stpt : '') + ' (' + m.name + ').',
+      slot: q ? q.slot : slot,
+    };
+  }
+  // a PPT that a page wrote (the Boresight of the A-G page, the rendezvous and the anchor of the AAR page), by its slot: moved to {x, y} (km; its name,
+  // altitude and ring stay) or removed. false = no DTC.
+  function pagePpt(slot, m) {
+    if (!(deps.dtc && deps.dtc.points())) return false;
+    if (m) deps.dtc.set('ppt', slot, { x: m.x, y: m.y });
+    else deps.dtc.clear('ppt', slot);
+    if (map) {
+      sync();
+      dtc();
+    }
+    return true;
   }
   // CLEAR opens three buttons: PPT, TGT, LINES
   async function clearPoints(g) {
@@ -6292,6 +6307,12 @@ export function createMap(host, deps) {
     autoPptFor: list => autoPptFor(list),
     autoAA: (Fz, name) => autoAA(Fz, name),
     addPpt: m => addPpt(m),
+    // the PPT of the DTC ([] without a DTC), and one of them moved (m {x, y}) or removed (no m)
+    ppts: () => {
+      const P = deps.dtc && deps.dtc.points();
+      return P ? P.ppt.filter(p => !p.empty) : [];
+    },
+    pagePpt: (slot, m) => pagePpt(slot, m),
     isSamPpt: n => !(PPT.length > 0) || isSamPpt(n),
     samRng: (name, rng) => samRng(name, rng),
     // the PPT types of the threat list (Ppt.ini) that are not SAMs: [name]

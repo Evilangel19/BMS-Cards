@@ -285,6 +285,10 @@ try:
         check('the other offsets are in Nav offsets (%d rows of the file)' % len(oa), pg.locator('[data-card=navo] input').count() == 3 * len(oa))
         i = pg.locator('[data-card=navo] input').first; unlock('navo'); i.fill('5'); i.press('Tab'); pg.wait_for_timeout(150)
         k0 = i.get_attribute('data-nv'); check('an offset aimpoint keeps its 3 values (%s)' % k0, ln(k0).split(',')[0] == '5' and len(ln(k0).split(',')) == 3)
+        # beta.68: Clear offsets on the Nav offsets page, as on the A-G page
+        pg.once('dialog', lambda d: d.accept()); pg.click('[data-navclr]'); pg.wait_for_timeout(300)
+        held = pg.evaluate("()=>__app.lines.filter(l=>l.s=='NAV OFFSETS'&&/^(VIP|VIPPUP|VRP|VRPPUP|OA[12]-\\d+)$/.test(l.k)&&l.v.split(',').some(x=>+x)).map(l=>l.k)")
+        check('Clear offsets: every offset row zero (%s), the button dimmed' % held, not held and ln(k0) == '0,0,0' and nil('[data-navclr]'))
         go('mfd'); pg.evaluate("__app.parse(%r)" % open(FX + 'Evil19_2_.ini', encoding='latin1').read()); pg.wait_for_timeout(300); go('stpt'); go('mfd')
         check('MFD default buttons: Save is active, Load is not until a default exists', 'nil' not in pg.get_attribute('[data-def="mfd:save"]', 'class') and 'nil' in pg.get_attribute('[data-def="mfd:load"]', 'class'))
         pg.once('dialog', lambda d: d.accept()) if False else None
@@ -308,8 +312,11 @@ try:
         check('A-A missile values are buttons: Spot/Scan, BP/TD, Unkn..Large', pg.locator('[data-card=aim] .dseg').count() == 3 and pg.locator('[data-card=aim] .dseg button').all_inner_texts() == ['Spot', 'Scan', 'BP', 'TD', 'Unkn', 'Small', 'Medium', 'Large'])
         pg.locator('[data-card=aim] button', has_text='Large').click(); pg.locator('[data-card=aim] button', has_text='TD').click(); pg.wait_for_timeout(150)
         check('they write the numbers of the file', ln('AIM120_TargetSize') == '3' and ln('AIM-9_TD/BP') == '1')
-        check('A-G missile: OFF/ON, North/East/South/West of, steerpoint 0-7', pg.locator('[data-card=agm] .dseg button').all_inner_texts() == ['OFF', 'ON', 'North of', 'East of', 'South of', 'West of', '0', '1', '2', '3', '4', '5', '6', '7'])
-        pg.locator('[data-card=agm] button', has_text='West of').click(); pg.locator('[data-card=agm] button:text-is("5")').click(); pg.locator('[data-card=agm] button:text-is("ON")').click(); pg.wait_for_timeout(150)
+        check('A-G missile: OFF/ON, North/East/South/West of, a steerpoint box (1-99, beta.68)', pg.locator('[data-card=agm] .dseg button').all_inner_texts() == ['OFF', 'ON', 'North of', 'East of', 'South of', 'West of'] and pg.locator('[data-card=agm] input[data-k=Maverick_AutoPwrWpt]').count() == 1)
+        pg.locator('[data-card=agm] button', has_text='West of').click(); pg.locator('[data-card=agm] button:text-is("ON")').click()
+        w = pg.locator('[data-card=agm] input[data-k=Maverick_AutoPwrWpt]'); w.fill('150'); w.press('Tab'); pg.wait_for_timeout(150)
+        check('...a steerpoint over 99 is refused', ln('Maverick_AutoPwrWpt') != '150')
+        w.fill('5'); w.press('Tab'); pg.wait_for_timeout(150)
         check('they write the numbers of the file too', ln('Maverick_AutoPwrDir') == '3' and ln('Maverick_AutoPwrWpt') == '5' and ln('Maverick_AutoPwr') == '1')
         for g, k in (('ews', 'ews'),):
             go(k); check('%s page has the blue default buttons in the header' % g, pg.locator('#view .dtophead [data-def="%s:save"]' % g).count() == 1 and pg.locator('#view .dtophead [data-def="%s:load"]' % g).count() == 1 and 'bl' in pg.get_attribute('[data-def="%s:save"]' % g, 'class').split())

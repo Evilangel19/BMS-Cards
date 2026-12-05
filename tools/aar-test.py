@@ -116,6 +116,28 @@ try:
         v1 = pg.evaluate("()=>(__app.lines.find(l=>l.s=='NAV OFFSETS'&&l.k=='OA1-3')||{}).v")
         v2 = pg.evaluate("()=>(__app.lines.find(l=>l.s=='NAV OFFSETS'&&l.k=='OA2-3')||{}).v")
         check('Write OA1 / OA2: asked, then both on STPT 3 at 21,000 ft (%s, %s)' % (v1, v2), msgs and 'STPT 3' in msgs[0] and v1 and v1.endswith(',21000') and v2 and v2.endswith(',21000') and v1 != v2)
+        # beta.68: PPT RVP on the ARIP and TNK on the anchor: Write, Move (the ARIP moves with the slider), Remove
+        pg.evaluate("async()=>{const D=(await import('/app/js/data/index.js')).default;if(!D.ppt.some(x=>x[0]=='RVP'))D.ppt.push(['RVP',0.1,'Rendezvous Point']);if(!D.ppt.some(x=>x[0]=='TNK'))D.ppt.push(['TNK',0.1,'TANKER'])}")
+        pg.click('[data-arset=tk][data-v="0"]'); pg.wait_for_timeout(500)
+        ppt = lambda n: pg.evaluate("n=>__app.lines.filter(l=>l.s=='STPT'&&/^ppt_/.test(l.k)&&l.v.endsWith(n)).map(l=>l.v)", n)
+        bt = lambda k: pg.inner_text('[data-arppt=%s]' % k).strip()
+        check('beta.68: Write PPT RVP and Write PPT TNK beside Write OA1 / OA2', bt('rvp') == 'Write PPT RVP' and bt('tnk') == 'Write PPT TNK')
+        pg.click('[data-arppt=rvp]'); pg.wait_for_timeout(400); pg.click('[data-arppt=tnk]'); pg.wait_for_timeout(400)
+        r1, t1 = ppt('RVP'), ppt('TNK')
+        P = plan()
+        x = lambda v: [float(a) for a in v.split(',')[:2]]
+        FTK = 3280.84
+        okpos = r1 and t1 and abs(x(r1[0])[1] / FTK - P['R']['arip']['x']) < 0.05 and abs(x(r1[0])[0] / FTK - P['R']['arip']['y']) < 0.05 and abs(x(t1[0])[1] / FTK - P['R']['anchor']['x']) < 0.05
+        check('...written: RVP at the ARIP, TNK at the anchor; the buttons Remove (%s %s)' % (r1, t1), okpos and bt('rvp') == 'Remove PPT RVP' and bt('tnk') == 'Remove PPT TNK')
+        pg.evaluate("()=>{const e=document.querySelector('[data-arsl=dist]');e.value=30;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(500)
+        check('...ARIP 30 NM: Move PPT RVP, TNK stays Remove', bt('rvp') == 'Move PPT RVP' and bt('tnk') == 'Remove PPT TNK')
+        pg.click('[data-arppt=rvp]'); pg.wait_for_timeout(400)
+        r2 = ppt('RVP')
+        check('...moved: one RVP at the new ARIP (%s)' % r2, len(r2) == 1 and r2 != r1 and bt('rvp') == 'Remove PPT RVP')
+        pg.click('[data-arppt=rvp]'); pg.wait_for_timeout(400); pg.click('[data-arppt=tnk]'); pg.wait_for_timeout(400)
+        check('...Remove: both go, the buttons Write again', not ppt('RVP') and not ppt('TNK') and bt('rvp') == 'Write PPT RVP')
+        pg.evaluate("()=>{const e=document.querySelector('[data-arsl=dist]');e.value=40;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(400)
+        if OUT: pg.screenshot(path=os.path.join(OUT, 'aar-ppt.png'))
         # the cards
         sm = pg.evaluate("()=>{const d=__app.aarPage.smart();return d&&{key:d.key.map(k=>k[0]),sop:d.sop}}")
         check('Smart AAR: the key box and the SOP Tanker lines (the RV first)', sm and sm['key'] == ['TANKER', 'TACAN', 'UHF', 'ALT', 'ARCT', 'TYPE', 'ONLOAD', 'BINGO'] and sm['sop'][0] == 'RV GOLF')

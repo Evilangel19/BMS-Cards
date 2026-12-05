@@ -64,6 +64,7 @@ ok(
   'categoryOf',
   categoryOf('Config.json') === 'settings' &&
     categoryOf('mapprefs.json') === 'prefs' &&
+    ['bvrprefs.json', 'tgtprefs.json', 'cardlook.json', 'kbsaved.json'].every(x => categoryOf(x) === 'prefs') && // 1.4.0-beta.68
     categoryOf('missions/A/A.bcrd') === 'missions' &&
     categoryOf('cardmemory/cards.json') === 'kb' &&
     categoryOf('backup/dtc/x.ini') === 'backups' &&

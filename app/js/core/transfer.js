@@ -7,7 +7,19 @@ import { DEFAULTS, mergeConfig } from '../config/config.js';
 
 export const FORMAT = 'bms-cards-backup';
 export const MANIFEST = 'bms-cards-backup.json';
-export const PREF_FILES = ['mapprefs.json', 'perfprefs.json', 'dtcprefs.json', 'dtcdefaults.json', 'mfddefault.json'];
+// the page preferences: Map, Performance, Data Cartridge, MFD, A-A (bvrprefs), Target (tgtprefs), the light / dark cards (cardlook) and the kneeboard
+// missions already saved (kbsaved: so that a mission opened again is not "not saved")
+export const PREF_FILES = [
+  'mapprefs.json',
+  'perfprefs.json',
+  'dtcprefs.json',
+  'dtcdefaults.json',
+  'mfddefault.json',
+  'bvrprefs.json',
+  'tgtprefs.json',
+  'cardlook.json',
+  'kbsaved.json',
+];
 export const PATH_LABELS = {
   bmsInstall: 'BMS install folder',
   campaigns: 'Campaigns folder',
@@ -275,7 +287,7 @@ export function summarize(files, extra = {}) {
     out.push({
       k: 'prefs',
       title: 'Page preferences',
-      detail: 'Map, Performance, Data Cartridge and MFD choices',
+      detail: 'Map, Performance, Data Cartridge, MFD, A-A and Target choices, card look',
       size: sum(by.prefs),
     });
   if (by.squad.length) {

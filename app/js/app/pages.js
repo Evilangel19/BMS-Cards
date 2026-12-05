@@ -124,7 +124,7 @@ import {
 import { seatIdx, seatExists } from './seat.js';
 
 export let mapV;
-const OFFS = createOffsets(); // offsets placed on the Map page (route steerpoints 1-24), shown and written by the A-G page
+export const OFFS = createOffsets(); // offsets placed on the Map page (route steerpoints 1-24), shown and written by the A-G page
 export let harmRoot;
 export let harmPage;
 export let seadPage; // A-G > HARM > SEAD
@@ -1700,6 +1700,8 @@ export async function init9() {
     ...agDeps(),
     mis: misLoad, // the Misdata of the Maverick (its range)
     addPpt: m => mapV.addPpt(m), // the Boresight PPT of the Maverick
+    ppts: () => mapV.ppts(),
+    pagePpt: (slot, m) => mapV.pagePpt(slot, m),
     offs: OFFS,
     harm: harmTab,
     tasmo: tasmoPage,
@@ -2004,6 +2006,9 @@ export async function init11() {
     snap: scale => mapV.snap(scale),
     kbAdd: (blob, name, alt, dark) => kbAddPic(blob, name, alt, dark),
     sopSet: (id, o) => roeSopSet(id, o), // the rendezvous chosen on the page is the SOP of the flight
+    addPpt: m => mapV.addPpt(m), // the RVP (ARIP) and TNK (anchor) PPT of the rendezvous
+    ppts: () => mapV.ppts(),
+    pagePpt: (slot, m) => mapV.pagePpt(slot, m),
     dtc: {
       open: () => lines.length > 0,
       has: sec => lines.some(l => l.s == sec),

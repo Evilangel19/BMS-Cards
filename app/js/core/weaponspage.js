@@ -1,5 +1,6 @@
 // A-G page: pop-up calculator (map of the attack, side profile, sliders, results, NAV OFFSETS). The maths is in popup.js.
 // deps: {root, esc, G, S, lines, route, points, changed, confirm, alert, ll(n, e) -> [lat, lon], attach(el) -> {L, map}, detach()}  (route() -> steerpoints [{n, x: north ft, y: east ft, alt, t}])
+import { pptAct } from './pageppt.js';
 import { otherLook, cardDark } from './cardink.js';
 import D0 from '../data/index.js';
 import { busyRun } from './busy.js';
@@ -999,6 +1000,41 @@ export function createWeaponsPage(deps) {
   const bsPptName = () => {
     const e = PPTL.find(x => /boresight/i.test(x[0]) || /boresight/i.test(String(x[2] || '')));
     return e ? e[0] : '';
+  };
+  // the Boresight PPT the page wrote (st.bs.slot): the button writes it, moves it (the point moved after it was written) or removes it
+  const bsXY = () => {
+    const b = bsPoint();
+    return b ? { x: b.p.e / FT_KM, y: b.p.n / FT_KM } : null;
+  };
+  const bsAct = () => pptAct(deps.ppts ? deps.ppts() : [], st.bs.slot, bsPptName(), bsXY());
+  const BS_BTN = {
+    write: ['Write', n => 'Adds the point to the DTC as a PPT named ' + n],
+    move: ['Move', n => 'Moves PPT ' + n + ' of the DTC to the point shown'],
+    remove: ['Remove', n => 'Removes PPT ' + n + ' from the DTC'],
+  };
+  const bsBtn = () => {
+    const n = bsPptName();
+    if (!n)
+      return `<button class="btn g" type="button" data-bsppt disabled title="No Boresight entry in the Ppt.ini of BMS">Write PPT Boresight</button>`;
+    const a = bsAct().act;
+    return `<button class="btn g${a == 'remove' ? ' rd' : ''}" type="button" data-bsppt title="${esc(BS_BTN[a][1](n))}">${BS_BTN[a][0]} PPT ${esc(n)}</button>`;
+  };
+  const bsSync = root => {
+    const b = root && root.querySelector('[data-bsppt]'),
+      n = bsPptName();
+    if (!b || !n) return;
+    const a = bsAct().act;
+    b.textContent = BS_BTN[a][0] + ' PPT ' + n;
+    b.title = BS_BTN[a][1](n);
+    b.classList.toggle('rd', a == 'remove');
+  };
+  // Point Off: the Boresight PPT the page wrote goes (OA1 keeps it)
+  const bsDrop = () => {
+    const a = pptAct(deps.ppts ? deps.ppts() : [], st.bs.slot, bsPptName(), null);
+    if (a.p && deps.pagePpt && deps.pagePpt(st.bs.slot)) {
+      if (deps.toast) deps.toast('PPT ' + a.p.stpt + ' (' + bsPptName() + ') removed from the DTC.');
+    }
+    st.bs.slot = null;
   };
   // the drawing of the plan: the diamond of OA1 goes where the button says
   function oa1Plan(D, r) {
@@ -3487,7 +3523,30 @@ export function createWeaponsPage(deps) {
               i.mN
             )}<span class="hint">a pass</span></div>${+i.mN == 2 ? slider('mGap', 'Interval', ' s', 0) : ''}<p class="hint wnote">Two launches: two LOS stabilised before the first launch (1 and 2 on the HUD, MSL STEP between them), the second launch after the interval on the dive line.</p>`
           : '';
-      const weaponCard = `<div class="wcard"><h3>Weapon settings</h3>${selRow}${mavRows}${mav() ? `<div class="woff" title="${MOFF}">` : ''}
+      // the Maverick: the A-G missiles section of the DTC (the same controls as the Data Cartridge page, written at once) in place of the bomb rows,
+      // which stay hidden (their values are kept)
+      const agmOn = deps.lines().some(l => l.s == 'FCC_AGM'),
+        agm = (k, l, o) =>
+          `<div class="wrow"><label>${l}</label>${seg('agm:' + k, o, deps.G('FCC_AGM', 'Maverick_' + k, ''))}</div>`,
+        agmRows = mav()
+          ? `<h4 class="wsub">A-G missiles · DTC</h4>${
+              agmOn
+                ? agm('AutoPwr', 'Auto power', [
+                    [0, 'OFF'],
+                    [1, 'ON'],
+                  ]) +
+                  agm('AutoPwrDir', 'Direction', [
+                    [0, 'North of'],
+                    [1, 'East of'],
+                    [2, 'South of'],
+                    [3, 'West of'],
+                  ]) +
+                  `<div class="wrow"><label>Steerpoint</label><input data-agmn type="number" min="1" max="99" step="1" value="${esc(String(deps.G('FCC_AGM', 'Maverick_AutoPwrWpt', '')))}" title="A steerpoint 1-99, as the CNTL page takes it"></div>` +
+                  '<p class="hint wnote">Written into the DTC at once, as on the Data Cartridge page. Auto power turns the Maverick on when the aircraft is less than 2 NM north, east, south or west of the steerpoint (Dash-34 4.2.4.1.5). The POWER line of the Maverick results shows the planned steerpoint and side.</p>'
+                : `<p class="hint wnote">${deps.lines().length ? 'This DTC has no A-G missiles section (FCC_AGM).' : 'No DTC: open one first.'}</p>`
+            }`
+          : '';
+      const weaponCard = `<div class="wcard"><h3>Weapon settings</h3>${selRow}${mavRows}${agmRows}${mav() ? `<div class="woff" hidden title="${MOFF}">` : ''}
           <div class="wrow"><label>Pulses</label><input data-num="ripplePulses" type="number" min="1" max="12" value="${i.ripplePulses}"></div>
           ${slider('stickSpacing', 'Spacing', ' ft', 0)}
           <div class="wrow"><label>Release</label>${seg(
@@ -3560,9 +3619,7 @@ export function createWeaponsPage(deps) {
             )}</div>${
               st.bs.mode != 'off'
                 ? `<div class="wrow"><label>From STPT</label><select data-pick="bsstpt">${BL.map(x => `<option value="${x.stpt}"${(bsPoint() || {}).n == x.stpt ? ' selected' : ''}>STPT ${x.stpt}</option>`).join('') || '<option>no route steerpoint</option>'}</select></div><div class="slr"><label>Bearing</label><input type="range" min="0" max="359" step="1" value="${+st.bs.brg || 0}" data-bs="brg"><em data-bsem="brg">${String(+st.bs.brg || 0).padStart(3, '0')}° T</em></div><div class="slr"><label>Range</label><input type="range" min="0" max="${BS_NM}" step="0.1" value="${+st.bs.nm || 0}" data-bs="nm"><em data-bsem="nm">${(+st.bs.nm || 0).toFixed(1)} nm</em></div>${
-                    st.bs.mode == 'ppt'
-                      ? `<div class="wbtns"><button class="btn g" type="button" data-bsppt${bsPptName() ? '' : ' disabled'} title="${bsPptName() ? 'Adds the point to the DTC as a PPT named ' + esc(bsPptName()) : 'No Boresight entry in the Ppt.ini of BMS'}">Write PPT ${esc(bsPptName() || 'Boresight')}</button></div>`
-                      : ''
+                    st.bs.mode == 'ppt' ? `<div class="wbtns">${bsBtn()}</div>` : ''
                   }`
                 : ''
             }<p class="hint wnote">In flight (the dome covers): a point the TGP can track, before the push. With Edit points on, drag it on the map. OA1: written with the attack by Apply. Then PWR OFF, and on again by AUTO PWR.</p></div>`
@@ -3761,6 +3818,7 @@ export function createWeaponsPage(deps) {
           updRaf = 0;
           save();
           draw(true);
+          bsSync(root);
         });
     };
     const sb = root.querySelector('[data-split]');
@@ -3883,6 +3941,11 @@ export function createWeaponsPage(deps) {
         (b.onclick = () => {
           const f = b.dataset.set,
             v = b.dataset.v;
+          if (f.startsWith('agm:')) {
+            wr('FCC_AGM', 'Maverick_' + f.slice(4), v);
+            b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+            return;
+          }
           if (f == 'src') {
             st.src = v;
             st.applied = st.cleared = null;
@@ -3892,6 +3955,7 @@ export function createWeaponsPage(deps) {
             return;
           }
           if (f == 'bsmode') {
+            if (v == 'off') bsDrop();
             st.bs.mode = v;
             st.applied = st.cleared = null;
             save();
@@ -3967,14 +4031,32 @@ export function createWeaponsPage(deps) {
         upd();
       };
     });
+    const an = /** @type {HTMLInputElement|null} */ (root.querySelector('input[data-agmn]'));
+    if (an)
+      an.onchange = () => {
+        const n = +an.value;
+        if (Number.isInteger(n) && n >= 1 && n <= 99) wr('FCC_AGM', 'Maverick_AutoPwrWpt', n);
+        else an.value = String(deps.G('FCC_AGM', 'Maverick_AutoPwrWpt', ''));
+      };
     const bp = root.querySelector('[data-bsppt]');
     if (bp)
       bp.onclick = () => {
-        const b = bsPoint(),
-          nm = bsPptName();
-        if (!b || !nm || !deps.addPpt) return;
-        const r = deps.addPpt({ x: b.p.e / FT_KM, y: b.p.n / FT_KM, name: nm, label: 'Boresight' });
-        if (r && deps.toast) deps.toast(r.msg, r.bad);
+        const at = bsXY(),
+          nm = bsPptName(),
+          a = bsAct();
+        if (!at || !nm) return;
+        if (a.act == 'write') {
+          if (!deps.addPpt) return;
+          const r = deps.addPpt({ ...at, name: nm, label: 'Boresight' });
+          if (r && r.slot != null && !r.bad) st.bs.slot = r.slot;
+          if (r && deps.toast) deps.toast(r.msg, r.bad);
+        } else if (deps.pagePpt && deps.pagePpt(st.bs.slot, a.act == 'move' ? at : null)) {
+          if (deps.toast)
+            deps.toast('PPT ' + a.p.stpt + ' (' + nm + ') ' + (a.act == 'move' ? 'moved.' : 'removed from the DTC.'));
+          if (a.act == 'remove') st.bs.slot = null;
+        }
+        save();
+        bsSync(root);
       };
     root.querySelectorAll('input[data-sl]').forEach(inp => {
       inp.oninput = () => {

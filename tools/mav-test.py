@@ -15,7 +15,7 @@ def check(n, c):
 FT = 3280.84
 pt = lambda x, y: '%.6f, %.6f, 0.000000' % (y * FT, x * FT)
 INI = '\r\n'.join(['[MISSION]', 'title=x', '[STPT]'] + ['target_%d=%s, 0' % (i, pt(500, 400 + i * 30)) for i in range(5)] +
-                  ['ppt_%d=0.000000, 0.000000, 0.000000, 0.000000,' % i for i in range(15)] + ['[NAV OFFSETS]'] + ['OA%d-%d=0,0,0' % (a, n) for n in range(1, 25) for a in (1, 2)] + ['Modesel=vrp', ''])
+                  ['ppt_%d=0.000000, 0.000000, 0.000000, 0.000000,' % i for i in range(15)] + ['[NAV OFFSETS]'] + ['OA%d-%d=0,0,0' % (a, n) for n in range(1, 25) for a in (1, 2)] + ['Modesel=vrp', '[FCC_AGM]', 'Maverick_AutoPwr=0', 'Maverick_AutoPwrDir=1', 'Maverick_AutoPwrWpt=6', ''])
 # the flight plan of the campaign (km, ms): STPT 4 the target at 10:20; the load: four AGM-65D
 SETUP = r"""o => {
   const H = 3600000, M = 60000;
@@ -41,7 +41,7 @@ try:
         check('the Maverick: Launch alt. and Launch range, Lock time, the dive angle dark', pg.locator('input[data-sl=mAlt]').count() == 1 and pg.locator('input[data-sl=mRange]').count() == 1 and 'Lock time' in L and pg.locator('.woff [data-em=diveDim]').count() == 1)
         check('...the defaults 5,000 ft at 7 NM, the dive about 6.8°', pg.input_value('input[data-sl=mAlt]') == '5000' and pg.input_value('input[data-sl=mRange]') == '7' and '6.8°' in pg.inner_text('[data-em=diveDim]'))
         check('...no impact pattern of a stick, the missile in the legend', pg.locator('#wpic').is_hidden() and 'Missile' in pg.inner_text('#wpl1'))
-        check('...the bomb controls dark and off (fuze, stick, range model)', pg.locator('.woff [data-num=ripplePulses]').count() == 1 and pg.locator('.woff [data-num=ripplePulses]').is_disabled() and pg.locator('.woff [data-set=rangeModel]').count() == 2)
+        check('...the bomb controls hidden and off (fuze, stick, range model)', pg.locator('.woff [data-num=ripplePulses]').count() == 1 and pg.locator('.woff [data-num=ripplePulses]').is_disabled() and pg.locator('.woff [data-set=rangeModel]').count() == 2)
         rv = pg.inner_text('#wpr')
         check('the results: the Maverick card, the launch, the power, the acquisition', 'Maverick' in rv and 'LAUNCH' in rv and 'POWER' in rv and 'HANDOFF' in rv and 'TOF' in rv)
         check('AUTO PWR: STPT 3 (6 min before), from the SOUTH', 'AUTO PWR · STPT 3 · SOUTH' in rv)
@@ -86,6 +86,37 @@ try:
         check('Apply: OA1-2 the boresight point where it was dragged, %s° %s NM, 0 ft (%s)' % (bs['brg'], bs['nm'], o1), abs(float(v1[0]) - bs['brg']) <= 1 and abs(float(v1[1]) / 6076.12 - bs['nm']) < 0.06 and v1[2] == '0')
         agb = pg.evaluate("()=>__app.lines.some(l=>l.s=='FCC_AGB')")
         check('Apply: no bomb profile written (no FCC_AGB)', not agb)
+        # beta.68: the A-G missiles section of the DTC in place of the bomb rows, written at once
+        check('beta.68: Weapon settings: the A-G missiles of the DTC (auto power, direction, steerpoint 6), the bomb rows hidden',
+              pg.locator('#wp [data-set="agm:AutoPwr"]').count() == 2 and pg.locator('#wp [data-set="agm:AutoPwrDir"][data-v="1"].on').count() == 1 and pg.input_value('#wp input[data-agmn]') == '6' and pg.locator('#wp div.woff[hidden]').count() == 1 and pg.locator('#wp div.woff[hidden] [data-num=ripplePulses]').is_hidden())
+        pg.click('#wp [data-set="agm:AutoPwr"][data-v="1"]'); pg.wait_for_timeout(300)
+        pg.fill('#wp input[data-agmn]', '12'); pg.press('#wp input[data-agmn]', 'Enter'); pg.locator('#wp input[data-agmn]').blur(); pg.wait_for_timeout(300)
+        agm = pg.evaluate("()=>__app.lines.filter(l=>l.s=='FCC_AGM').map(l=>l.k+'='+l.v).join(' ')")
+        check('...AUTO PWR ON and steerpoint 12 written in the DTC at once (%s)' % agm, 'Maverick_AutoPwr=1' in agm and 'Maverick_AutoPwrWpt=12' in agm)
+        pg.fill('#wp input[data-agmn]', '150'); pg.locator('#wp input[data-agmn]').blur(); pg.wait_for_timeout(300)
+        check('...steerpoint 150 refused (1-99)', pg.input_value('#wp input[data-agmn]') == '12')
+        # beta.68: the Boresight PPT: Write, Move, Remove; OA1 keeps it, Off removes it
+        pg.evaluate("async()=>{const D=(await import('/app/js/data/index.js')).default;if(!D.ppt.some(x=>x[0]=='BST'))D.ppt.push(['BST',0.1,'BORESIGHT'])}")
+        bst = lambda: pg.evaluate("()=>__app.lines.filter(l=>l.s=='STPT'&&/^ppt_/.test(l.k)&&/BST/.test(l.v)).map(l=>l.v)")
+        pg.click('[data-set=bsmode][data-v=ppt]'); pg.wait_for_timeout(500)
+        btn = lambda: pg.inner_text('[data-bsppt]').strip()
+        check('Point PPT: Write PPT BST', btn() == 'Write PPT BST' and not bst())
+        pg.click('[data-bsppt]'); pg.wait_for_timeout(500)
+        b1 = bst()
+        check('...written: one PPT BST in the DTC, the button Remove (%s)' % b1, len(b1) == 1 and btn() == 'Remove PPT BST')
+        pg.evaluate("()=>{const e=document.querySelector('[data-bs=brg]');e.value=(+e.value+90)%360;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(500)
+        check('...the point moved: Move PPT BST', btn() == 'Move PPT BST')
+        pg.click('[data-bsppt]'); pg.wait_for_timeout(500)
+        b2 = bst()
+        check('...moved: still one PPT BST, at another place, the button Remove (%s)' % b2, len(b2) == 1 and b2 != b1 and btn() == 'Remove PPT BST')
+        pg.click('[data-set=bsmode][data-v=oa]'); pg.wait_for_timeout(500)
+        check('...Point OA1: the PPT stays', len(bst()) == 1)
+        pg.click('[data-set=bsmode][data-v=off]'); pg.wait_for_timeout(500)
+        check('...Point Off: the PPT goes', not bst())
+        pg.click('[data-set=bsmode][data-v=ppt]'); pg.wait_for_timeout(400); pg.click('[data-bsppt]'); pg.wait_for_timeout(400); pg.click('[data-bsppt]'); pg.wait_for_timeout(400)
+        check('...Remove: the PPT goes, the button Write again', not bst() and btn() == 'Write PPT BST')
+        if OUT: pg.screenshot(path=os.path.join(OUT, 'mav-agm.png'))
+        pg.click('[data-set=bsmode][data-v=oa]'); pg.wait_for_timeout(400)
         # the cards
         cards = pg.evaluate("()=>JSON.stringify(__app.wpPage.atkCards().map(c=>c.sm&&c.sm.foot))")
         check('the attack card: MSL · LAUNCH · TOF', 'MSL' in cards and 'LAUNCH 7.0 NM' in cards)
