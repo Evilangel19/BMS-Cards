@@ -231,8 +231,38 @@ try:
             A.click('.brtools [data-t=sel]'); A.wait_for_timeout(200)
             LAB(A, 'SPADE6').click(); B.wait_for_timeout(1500)
             check('a received mission shows the flight shown too, without an error (%s)' % B.evaluate(SELLAB), B.evaluate(SELLAB) == 'SPADE6' and B.evaluate(CUR).startswith('Lancer 3'))
+            NOTE = "()=>{const n=document.querySelector('.brw .brnt');return n?n.className+' | '+n.innerText:''}"
+            check('...a flight of its package: no note (%s)' % B.evaluate(NOTE), B.evaluate(NOTE) == '')
             LAB(A, 'SPADE6').click(); B.wait_for_timeout(1200)
+            # beta.63: notes of a received mission (its package and support; the flights near its route came only with it)
+            out = A.evaluate("()=>{const p=__app.CL.find(z=>z.label.startsWith('Lancer 3')).f.pkg;const x=__app.CL.find(z=>z.f.pkg&&(z.f.pkg.n!==p.n||z.f.pkg.c!==p.c)&&z.f.wps&&z.f.wps.length>1);return x.label.split(' · ')[0]}")
+            A.evaluate(SEL, out); A.wait_for_timeout(1500)
+            check('the briefer selects a flight outside the mission in the ATO: a red note for the pilot (%s)' % B.evaluate(NOTE), ' r' in B.evaluate(NOTE).split('|')[0] and 'outside your mission' in B.evaluate(NOTE))
+            A.evaluate(SEL, 'Lancer 3'); A.wait_for_timeout(1500)
+            check('...back on a flight of the mission: no note', B.evaluate(NOTE) == '')
+            A.evaluate("([k,cs])=>__app.sq.briefing()._r.setRoom({view:{k,cs}})", [A.evaluate(KEY, out), out]); B.wait_for_timeout(1500)
+            check('the briefer shows a flight outside the mission (it came with it): a yellow note, the flight drawn (%s)' % B.evaluate(NOTE), ' y' in B.evaluate(NOTE).split('|')[0] and B.evaluate(SELLAB) != 'LANCER3')
+            A.evaluate("()=>__app.sq.briefing()._r.setRoom({view:null})"); B.wait_for_timeout(1200)
             B.evaluate("()=>{__app.ST.MSFLOCK=null}")
+            # beta.63: the filters of the briefer, with "Everyone follows my view" on, only in the room
+            FL = "()=>__app.mapV.filters().rc"
+            b0 = B.evaluate(FL)
+            A.evaluate("()=>{const c=[...document.querySelectorAll('input[data-k=rc]')][0];c.click()}"); B.wait_for_timeout(1500)
+            check('the briefer changes a filter on the Map page: the pilots in the room get it (%s -> %s)' % (b0, B.evaluate(FL)), B.evaluate(FL) == A.evaluate(FL) and B.evaluate(FL) != b0)
+            B.click('[data-t=mp]'); B.wait_for_timeout(800)
+            check('...on the Map page the pilot has his own filters', B.evaluate(FL) == b0)
+            B.click('[data-t=sq]'); B.wait_for_timeout(1500)
+            check('...back in the room the filters of the briefer', B.evaluate(FL) == A.evaluate(FL))
+            A.evaluate("()=>{const c=[...document.querySelectorAll('input[data-k=rc]')][0];c.click()}"); B.wait_for_timeout(1200)
+            # beta.63: the colour of the selected flight with Select (the window takes the clicks, a click outside closes it)
+            A.click('.brtools [data-t=sel]'); A.wait_for_timeout(200)
+            LAB(A, 'LANCER3').click(); A.wait_for_timeout(600)
+            ok1 = A.locator('.brw .leaflet-popup .dtp').count() == 1
+            if ok1:
+                A.locator('.brw .leaflet-popup [data-a=col]').click(); A.wait_for_timeout(300)
+            check('Select: a click on the label of the selected flight opens its colour, and the window takes the clicks', ok1 and A.locator('.brw .leaflet-popup [data-a=colpk]:not([hidden])').count() == 1)
+            m = mapbox(A); A.mouse.click(m['x'] + 40, m['y'] + m['height'] - 60); A.wait_for_timeout(500)
+            check('...a click outside closes it', A.locator('.brw .leaflet-popup').count() == 0)
         # clear (with its question) and closing
         A.click('.brtools [data-t=clear]'); A.wait_for_timeout(200)
         check('Clear the board asks first', A.is_visible('.brmodal') and 'Clear the board for everyone' in A.inner_text('.brmodal'))

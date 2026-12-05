@@ -180,7 +180,7 @@ export function createMap(host, deps) {
     Object.assign(PREF, {
       base: st.base,
       coastLight: st.cl,
-      on: PLANMODE && PLANSAVE ? { ...st.on, ...PLANSAVE } : st.on,
+      on: OWNON ? ownOn() : PLANMODE && PLANSAVE ? { ...st.on, ...PLANSAVE } : st.on,
       closed: st.closed,
       dtcOpen: st.dtcOpen,
       dtcFilOpen: st.dtcFilOpen,
@@ -189,7 +189,25 @@ export function createMap(host, deps) {
       filOpen: st.filOpen,
     });
     persist();
+    // the Briefing room sends the filters of its briefer
+    if (!OWNON)
+      try {
+        window.dispatchEvent(new Event('bms:mapfilters'));
+      } catch (e) {}
   };
+  // THE FILTERS OF THE BRIEFER (Briefing room, 1.4.0-beta.63): while the room is on screen and the briefer has "Everyone follows my view" on,
+  // a pilot sees the filters of the briefer (layers, their "only" switches, Display, objects, Ring fill, band opacity, radar altitude); his own
+  // come back after (OWNON, kept on disk meanwhile). Not the DTC filters (each pilot has his own DTC) nor the opacity of the base map
+  let OWNON = null;
+  const ROOM_NO = ['bgop'],
+    dtcKeys = () => MAP_LAYERS.filter(l => l[3] == 'DTC steerpoints').map(l => l[0]),
+    roomKey = k => !dtcKeys().includes(k) && !ROOM_NO.includes(k),
+    // one's own filters with the DTC filters as they are now
+    ownOn = () => {
+      const o = { ...OWNON };
+      dtcKeys().forEach(k => (o[k] = st.on[k]));
+      return o;
+    };
   // the map (and its frame) may be borrowed by another page, the LEVELS menu by the Target tab (LEVW, declared below)
   const $ = id =>
     host.querySelector('#' + id) || (away && away.querySelector('#' + id)) || (LEVW && LEVW.querySelector('#' + id));
@@ -6452,6 +6470,35 @@ export function createMap(host, deps) {
       return true;
     },
     viewing: () => (VIEWF && VIEWC === deps.getC() ? VIEWF : null),
+    // the filters the briefer sends to his room
+    filters: () => Object.fromEntries(Object.entries(st.on).filter(([k]) => roomKey(k))),
+    // the filters of the briefer on this map (null: one's own again)
+    roomFilters: on => {
+      if (on && typeof on == 'object') {
+        if (!OWNON) OWNON = { ...st.on };
+        const n = { ...st.on };
+        Object.keys(on).forEach(k => {
+          if (roomKey(k)) n[k] = on[k];
+        });
+        if (JSON.stringify(n) === JSON.stringify(st.on)) return;
+        st.on = n;
+      } else {
+        if (!OWNON) return;
+        st.on = ownOn();
+        OWNON = null;
+      }
+      if (!map) return;
+      // the controls of the Filters menu show the filters on the map
+      host.querySelectorAll('input[type=checkbox][data-k]').forEach(c => (c.checked = !!st.on[c.dataset.k]));
+      const v = (id, x) => $(id) && ($(id).value = String(x));
+      v('mpfill', st.on.ringfill == null ? 8 : st.on.ringfill);
+      v('mpmsao', st.on.msaop == null ? 14 : st.on.msaop);
+      v('mprca', RC_LEVELS.indexOf(rcAlt()));
+      if ($('mprcv')) $('mprcv').textContent = 'Altitude ' + rcAlt().toLocaleString('en-US') + ' ft';
+      masters();
+      refilter();
+      refresh();
+    },
     legendText: () => {
       const g = $('mpleg');
       return g && g.style.display != 'none' ? g.innerText : '';

@@ -27,6 +27,7 @@ import {
   cleanWx,
   cleanCol,
   cleanView,
+  cleanFlt,
 } from './briefroom.js';
 import { WX_MODES, legend as wxLegend, drawWx } from './wxlayer.js';
 import { WX_ALT, wxLevel } from '../parsers/fmap.js';
@@ -209,11 +210,16 @@ class Room {
     if (typeof window != 'undefined' && window.addEventListener) {
       window.addEventListener('bms:flight', () => {
         if (!this.me) return;
-        if (this.isBriefer() && this.room.view) this.setRoom({ view: null });
+        if (this.isBriefer())
+          this.setRoom({ view: null }); // his flight goes to the room (room.fl, for the notes of a received mission)
         else this.flightShow();
       });
       window.addEventListener('bms:mapstyle', () => {
         if (this.me && this.isBriefer() && this.colsChanged()) this.setRoom({});
+      });
+      // the filters of the briefer (beta.63): to the room when he changes them on the Map page
+      window.addEventListener('bms:mapfilters', () => {
+        if (this.me && this.isBriefer() && this.fltChanged()) this.setRoom({});
       });
     }
     setInterval(() => this.beat(), HEARTBEAT);
@@ -221,6 +227,23 @@ class Room {
   // the colours of the briefer's flights changed since the room state was sent
   colsChanged() {
     return !!this.d.colours && JSON.stringify(this.d.colours() || {}) !== JSON.stringify(this.room.col || {});
+  }
+  fltChanged() {
+    return !!this.d.filters && JSON.stringify(this.d.filters() || {}) !== JSON.stringify(this.room.flt || {});
+  }
+  // a pilot with a received mission (beta.63): a note when the briefer is on a flight outside the mission (red; it wins) or shows one (yellow).
+  // The mission: the package of its flight and its support; the other flights came with it only because they fly near its route
+  flNote() {
+    if (!this.me || this.isBriefer() || !this.d.missionScope) return null;
+    const sc = this.d.missionScope();
+    if (!sc) return null;
+    const fl = this.room.fl,
+      v = this.room.view;
+    if (fl && !sc.includes(fl.k))
+      return ['r', 'The briefer selected a flight outside your mission' + (fl.cs ? ': ' + fl.cs : '') + '.'];
+    if (v && this.viewTried !== v.k && !sc.includes(v.k))
+      return ['y', 'The flight shown is outside your mission' + (v.cs ? ': ' + v.cs : '') + '.'];
+    return null;
   }
   // the room on screen: the flight shown and the colours of the briefer on this map
   flightShow() {
@@ -230,12 +253,14 @@ class Room {
         this.isBriefer() ? null : this.room.col || {},
         (id, h) => this.can() && this.toBriefer({ t: 'pcol', id, h })
       );
+    if (this.d.roomFilters)
+      this.d.roomFilters(!this.isBriefer() && this.room.follow && this.room.flt ? this.room.flt : null);
     if (!this.d.viewKey) return;
     const v = this.room.view;
     if (!v || this.d.viewKey(v.k, v.cs)) {
       if (!v) this.d.viewKey(null);
       this.viewTried = null;
-      return;
+      return this.renderTop();
     }
     this.d.viewKey(null);
     if (this.viewTried !== v.k) {
@@ -246,10 +271,12 @@ class Room {
         true
       );
     }
+    this.renderTop();
   }
   // the room off the screen: the map as it is, with one's own colours
   flightOff() {
     if (this.d.roomCols) this.d.roomCols(null);
+    if (this.d.roomFilters) this.d.roomFilters(null);
     if (this.d.viewKey) this.d.viewKey(null);
     this.viewTried = null;
   }
@@ -510,6 +537,11 @@ class Room {
     this.room.mis = this.isBriefer() ? this.d.mission() || '' : this.room.mis;
     this.room.th = this.isBriefer() ? this.d.theater() || '' : this.room.th;
     this.room.col = this.isBriefer() && this.d.colours ? this.d.colours() || {} : this.room.col;
+    if (this.isBriefer()) {
+      const k = this.d.flightKey ? this.d.flightKey() : null;
+      this.room.fl = k ? { k, cs: (this.d.callsignOf && this.d.callsignOf(k)) || '' } : null;
+      this.room.flt = this.d.filters ? this.d.filters() || {} : null;
+    }
     this.send({ t: 'room', room: this.room });
     if ('view' in ch) this.flightShow();
     this.ui();
@@ -523,7 +555,10 @@ class Room {
       // the briefer keeps the mission line up to date (he may choose another flight)
       if (
         this.isBriefer() &&
-        (this.room.mis !== (this.d.mission() || '') || this.room.th !== (this.d.theater() || '') || this.colsChanged())
+        (this.room.mis !== (this.d.mission() || '') ||
+          this.room.th !== (this.d.theater() || '') ||
+          this.colsChanged() ||
+          this.fltChanged())
       )
         this.setRoom({});
     }
@@ -602,6 +637,8 @@ class Room {
             ...m.room,
             wx: cleanWx(m.room.wx),
             view: cleanView(m.room.view),
+            fl: cleanView(m.room.fl),
+            flt: cleanFlt(m.room.flt),
             col: cleanCol(m.room.col),
           };
           this.flightShow(); // a pilot who joins sees the flight shown
@@ -630,6 +667,8 @@ class Room {
           pens: Array.isArray(n.pens) ? n.pens.slice(0, 64) : [],
           wx: cleanWx(n.wx),
           view: cleanView(n.view),
+          fl: cleanView(n.fl),
+          flt: cleanFlt(n.flt),
           col: cleanCol(n.col),
         };
         if (n.closed) return this.leave(this.d.name(from));
@@ -767,9 +806,13 @@ class Room {
       el = this.$('.brmis'),
       mis = this.room.mis,
       mine = this.d.theater() || '';
-    const b = this.room.briefer && this.members.has(this.room.briefer) ? this.d.name(this.room.briefer) : '';
+    if (!el) return;
+    const b = this.room.briefer && this.members.has(this.room.briefer) ? this.d.name(this.room.briefer) : '',
+      nt = this.flNote(),
+      ntNew = !!nt && nt[1] !== this.ntLast; // the note slides in only when it changes
+    this.ntLast = nt ? nt[1] : null;
     el.innerHTML = b
-      ? `Briefer <b>${e(b)}</b>${mis ? '<br>' + e(mis) : ''}${this.me && this.room.th && mine && this.room.th !== mine ? `<br><span class="brwarn">The briefer is on the theater ${e(this.room.th)}: choose it to see the drawings in place.</span>` : ''}`
+      ? `Briefer <b>${e(b)}</b>${mis ? '<br>' + e(mis) : ''}${nt ? `<span class="brnt ${nt[0]}${ntNew ? ' fx' : ''}">${e(nt[1])}</span>` : ''}${this.me && this.room.th && mine && this.room.th !== mine ? `<br><span class="brwarn">The briefer is on the theater ${e(this.room.th)}: choose it to see the drawings in place.</span>` : ''}`
       : this.me
         ? 'Waiting for a leader to open the room'
         : 'Nobody is briefing now';
@@ -1413,7 +1456,7 @@ class Room {
       !this.map ||
       !this.me ||
       this.box.classList.contains('shoting') ||
-      (e.target.closest && e.target.closest('.leaflet-control,.brtx,.bred,#mpleg')) ||
+      (e.target.closest && e.target.closest('.leaflet-control,.leaflet-popup,.brtx,.bred,#mpleg')) ||
       // Select: a click on the label of a flight shows that flight (the listener below)
       (this.tool == 'sel' && e.target.closest && e.target.closest('.flb div[data-lb]'));
     // the labels of the flights (beta.62): the briefer and the pilots with the pen show a flight to the room (a pilot with the pen asks the briefer);
@@ -1443,6 +1486,14 @@ class Room {
     );
     // with a drawing tool the clicks are for the board: Leaflet (and the popups of the map) do not get them
     const block = e => {
+      // a window of the map (the colour of a flight) closes with a click outside it, as with Move map (beta.63)
+      if (
+        e.type == 'click' &&
+        this.map &&
+        this.tool != 'pan' &&
+        !(e.target.closest && e.target.closest('.leaflet-popup'))
+      )
+        this.map.closePopup();
       if (skip(e)) return;
       if (this.tool != 'pan' || e.button == 2) e.stopPropagation();
     };

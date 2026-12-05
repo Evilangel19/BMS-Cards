@@ -45,6 +45,39 @@
 .brw .brwarn {
   color: var(--br-warn);
 }
+/* a received mission: the briefer is on a flight outside it (red) or shows one (yellow) (beta.63) */
+.brw .brnt {
+  display: block;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.brw .brnt.fx {
+  animation: brnt 0.35s ease-out;
+}
+.brw .brnt.r {
+  color: #ffb4b4;
+  background: #e5484d26;
+  border: 1px solid #e5484d80;
+}
+.brw .brnt.y {
+  color: #ffe08a;
+  background: #ffc53d1f;
+  border: 1px solid #ffc53d80;
+}
+@keyframes brnt {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brw .brnt.fx {
+    animation: none;
+  }
+}
 .brw .brlh {
   display: flex;
   align-items: center;

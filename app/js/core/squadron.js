@@ -3954,6 +3954,9 @@ export function createSquadronPage(deps) {
       colours: B.colours ? () => B.colours() : null,
       setColour: B.setColour ? (id, h) => B.setColour(id, h) : null,
       roomCols: B.roomCols ? (c, set) => B.roomCols(c, set) : null,
+      filters: B.filters ? () => B.filters() : null,
+      roomFilters: B.roomFilters ? on => B.roomFilters(on) : null,
+      missionScope: B.missionScope ? () => B.missionScope() : null,
       legend: B.legend ? on => B.legend(on) : null,
       toast: (t, bad) => (deps.toast ? deps.toast(t, bad) : say(t)),
     });

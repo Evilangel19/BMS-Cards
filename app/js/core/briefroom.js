@@ -216,3 +216,17 @@ export function cleanView(v) {
   if (!v || typeof v != 'object' || typeof v.k != 'string' || !/^\d+:\d+$/.test(v.k)) return null;
   return { k: v.k, cs: typeof v.cs == 'string' ? v.cs.slice(0, 40) : '' };
 }
+
+// ---- the filters of the briefer (beta.63): switch -> true / false, slider -> a number; at most 160 of them
+export function cleanFlt(o) {
+  const r = {};
+  if (!o || typeof o != 'object' || Array.isArray(o)) return null;
+  Object.keys(o)
+    .slice(0, 160)
+    .forEach(k => {
+      const v = o[k];
+      if (/^[a-z][a-z0-9]{0,11}$/i.test(k) && (typeof v == 'boolean' || (typeof v == 'number' && isFinite(v))))
+        r[k] = v;
+    });
+  return r;
+}

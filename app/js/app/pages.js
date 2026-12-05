@@ -1916,6 +1916,25 @@ export async function init11() {
         window.dispatchEvent(new Event('bms:mapstyle'));
       },
       roomCols: (c, set) => mapV.roomCols(c, set),
+      // the filters of the map: the briefer's go to the room (beta.63)
+      filters: () => mapV.filters(),
+      roomFilters: on => mapV.roomFilters(on),
+      // a received mission: the flights of its package and its support (beta.63; the other flights came only because they fly near its route).
+      // null: not a received mission
+      missionScope: () => {
+        const L = ST.MSFLOCK,
+          C = ST.C;
+        if (!L || L.C !== C || !C || !C.byId) return null;
+        const k = id => (id && (id.n || id.c) ? id.n + ':' + id.c : ''),
+          f = C.byId[L.key],
+          out = new Set([L.key]),
+          P = f && C.byId[k(f.pkg)];
+        if (P) {
+          (P.els || []).forEach(e => k(e) && out.add(k(e)));
+          ['awacs', 'jstar', 'ecm', 'tanker'].forEach(t => k(P[t]) && out.add(k(P[t])));
+        }
+        return [...out];
+      },
       legend: on => mapV.legend(on),
       // the wide page of the room; narrow again only while the Squadron is the page on screen (the Map and the others keep their width)
       wide: b => {
