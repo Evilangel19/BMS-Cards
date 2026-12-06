@@ -73,7 +73,9 @@ try:
         pg.click('[data-arpf]'); pg.click('[data-arpf]'); pg.click('[data-arpf]'); pg.wait_for_timeout(300)
         check('the turns: both sides on the map legend, the line of the track', 'LEFT OR RIGHT' in pg.inner_text('#aarleg'))
         check('the map: the lent map with the track, the ARIP and the join', pg.locator('#aarmap .leaflet-container, #aarmap.leaflet-container').count() >= 1 and 'ARIP · OA2' in pg.inner_text('#aarmap') and 'ARCT' in pg.inner_text('#aarmap'))
-        check('the Smart card preview', pg.locator('#pf .aarpv').is_visible())
+        check('no Smart card preview on the page (1.4.0-beta.69)', pg.locator('#pf .aarpv').count() == 0)
+        check('the calls in a column at the right of the Procedure table', pg.evaluate("()=>{const t=document.querySelector('#aartb .arproc > .wtbl'),c=document.querySelector('#aartb .arcalls');if(!t||!c)return false;const a=t.getBoundingClientRect(),b=c.getBoundingClientRect();return b.left>=a.right-1&&/Request Air Flight Refueling/.test(c.innerText)&&/Vector to Tanker/.test(c.innerText)}"))
+        check('the right column: the Times card, with a gap from the Checks above it', pg.evaluate("()=>{const r=[...document.querySelectorAll('#aartt > .wcard')];const t=document.querySelector('#aartt > #aartm');if(!t)return false;const i=r.indexOf(t);if(i==0)return true;const a=r[i-1].getBoundingClientRect(),b=t.getBoundingClientRect();return /Checks/.test(r[i-1].innerText)&&b.top-a.bottom>=10}"))
         # the other tanker: a KC-130H has no boom
         pg.click('[data-arset=tk][data-v="1"]'); pg.wait_for_timeout(500)
         check('KC-130H for a boom receiver: red check', 'has no boom' in pg.inner_text('#pfr2 #aartt') and any(w[1] and 'no boom' in w[0] for w in plan()['warn']))

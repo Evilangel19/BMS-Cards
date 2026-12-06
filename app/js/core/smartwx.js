@@ -5,6 +5,7 @@
 // D: the data of the Weather card of the Weather page (cardData): {title, sub, dep, tot, route [{x, y, alt, t, n, d}], tgt, depId, ldgId, prof [samples],
 // at(t) -> weather {at(x, y) -> {t}, wind(x, y, alt) -> {hdg, spd}}, contrail, reports [{lab, text, col}]}
 import { scFrame, scKey, scSec, scEnd, scText, scLine, scTri, scWidth, wrap, fmt } from './smartcard.js';
+import { rains } from '../rules/weather.js';
 
 const RED = '#cc0000',
   COV = d => (d >= 12 ? 'OVC' : d >= 8 ? 'BKN' : d >= 5 ? 'SCT' : d >= 1 ? 'FEW' : ''),
@@ -138,7 +139,7 @@ export function drawSmartWeather(x, D) {
         ],
         { close: true, fill: p.dens >= 8 ? '#d6d6d6' : '#eaeaea', w: 0 }
       );
-      if (p.cond >= 2 && p.dens > 7 && k % 2 == 0)
+      if (rains(p) && k % 2 == 0)
         scLine(
           x,
           [

@@ -3356,7 +3356,7 @@ export function createMap(host, deps) {
     const d = document.createElement('div');
     d.className = 'dtp';
     const nm = (short && String(short) !== name ? String(short) + WT_SEP + name : name).slice(0, NAME_MAX);
-    d.innerHTML = `<div><b>${deps.esc(nm)}</b></div><div class="hint" style="min-height:0">${deps.esc(sub)} · ${fmtLL(...toLL(e / FT_KM, n / FT_KM))}</div><div class="bar" style="margin:6px 0 0"><button type="button" class="btn g" data-a="wt">Add as weapon target</button><button type="button" class="btn g gn" data-a="st" title="Keep it as a TGT steerpoint (STPT ${STPT_RANGE.prec})">＋ TGT STPT</button></div><div class="hint err" style="color:#ff6b6b;min-height:0"></div>`;
+    d.innerHTML = `<div><b>${deps.esc(nm)}</b></div><div class="hint" style="min-height:0">${deps.esc(sub)} · ${fmtLL(...toLL(e / FT_KM, n / FT_KM))}</div><div class="bar" style="margin:6px 0 0"><button type="button" class="btn" data-a="wt">Add as weapon target</button><button type="button" class="btn" data-a="st" title="Keep it as a TGT steerpoint (STPT ${STPT_RANGE.prec})">＋ TGT STPT</button></div><div class="hint err" style="color:#ff6b6b;min-height:0"></div>`;
     const err = t => {
       d.querySelector('.err').textContent = t;
     };
@@ -4797,7 +4797,7 @@ export function createMap(host, deps) {
   function wtPopup(w) {
     const d = document.createElement('div');
     d.className = 'dtp';
-    d.innerHTML = `<div><b>Wpn TGT ${w.n + 1}</b> · ${deps.esc(w.name)}</div><div class="hint">${fmtLL(...toLL(w.x, w.y))} · ${w.altFt} ft</div><div class="bar" style="margin:6px 0 0"><button class="btn g gn" data-a="tgt"${EDIT ? '' : ' disabled'} title="Keep this target as a TGT steerpoint (STPT ${STPT_RANGE.prec})">＋ Add to TGT STPTs</button><button class="btn g rd" data-a="wdel"${EDIT ? '' : ' disabled'} title="Remove this weapon target from the DTC">− Remove</button></div><div class="err"></div>`;
+    d.innerHTML = `<div><b>Wpn TGT ${w.n + 1}</b> · ${deps.esc(w.name)}</div><div class="hint">${fmtLL(...toLL(w.x, w.y))} · ${w.altFt} ft</div><div class="bar" style="margin:6px 0 0"><button class="btn" data-a="tgt"${EDIT ? '' : ' disabled'} title="Keep this target as a TGT steerpoint (STPT ${STPT_RANGE.prec})">＋ Add to TGT STPTs</button><button class="btn g rd" data-a="wdel"${EDIT ? '' : ' disabled'} title="Remove this weapon target from the DTC">− Remove</button></div><div class="err"></div>`;
     d.querySelector('[data-a=tgt]').onclick = () => {
       const P = deps.dtc.points(),
         slot = P ? freeSlot(P, 'prec') : -1,
@@ -5121,11 +5121,9 @@ export function createMap(host, deps) {
       '<div class="bar' +
       (isLn ? ' bar3' + (it.group == 'sit' ? ' barw' : '') : '') +
       '" style="margin:6px 0 0">' +
-      (more
-        ? '<button class="btn g gn" data-a="addn" title="Add the next point of this line">＋ Add point</button>'
-        : '') +
+      (more ? '<button class="btn" data-a="addn" title="Add the next point of this line">＋ Add point</button>' : '') +
       (it.group == 'sit'
-        ? '<button class="btn g" data-a="ins" title="A new point between this one and the next (half way)">＋ Insert after</button><button class="btn g" data-a="brk" title="A break after this point: the line goes on in a new piece">⌇ Break after</button>'
+        ? '<button class="btn" data-a="ins" title="A new point between this one and the next (half way)">＋ Insert after</button><button class="btn g" data-a="brk" title="A break after this point: the line goes on in a new piece">⌇ Break after</button>'
         : '') +
       (isLn
         ? ''

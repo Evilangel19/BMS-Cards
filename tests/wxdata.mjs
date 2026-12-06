@@ -17,7 +17,7 @@ const cellAt = (i, j) => {
     dens: wet ? 13 : 0,
     size: 2,
     tcu: wet && dw < 3 ? 1 : 0,
-    shower: 0,
+    shower: wet && dw < 3 ? 1 : 0, // the storm: Inclement with shower cumulus (the METAR says TSRA)
     fogEnd: 60,
     spd: 20,
     hdg: 270,

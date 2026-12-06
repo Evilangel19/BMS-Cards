@@ -567,7 +567,7 @@ export function createAarPage(deps) {
             S.turn
           )}</div>`
         : ''
-    }${slr('dist', S.mode == 'head' ? 'ARIP to the turn' : 'ARIP to the ARCP', DIST, S.dist, S.dist + ' NM')}<div class="wbtns"><button class="btn g" type="button" data-aroa${R ? '' : ' disabled'} title="On ${PU && !PU.fixed ? 'the Join after steerpoint ' + PU.n : 'the Refuel steerpoint ' + (X.k + 1)}: OA1 = the ARCP (where you reach the tanker${S.mode == 'echo' ? ': the anchor' : ''}), OA2 = the ARIP (where the rendezvous starts), at the join altitude">Write OA1 / OA2 in the DTC</button></div><div class="wbtns">${pptBtn('rvp')}${pptBtn('tnk')}</div>${why ? `<p class="wbad">${esc(why)}</p>` : ''}`;
+    }${slr('dist', S.mode == 'head' ? 'ARIP to the turn' : 'ARIP to the ARCP', DIST, S.dist, S.dist + ' NM')}<div class="wbtns"><button class="btn" type="button" data-aroa${R ? '' : ' disabled'} title="On ${PU && !PU.fixed ? 'the Join after steerpoint ' + PU.n : 'the Refuel steerpoint ' + (X.k + 1)}: OA1 = the ARCP (where you reach the tanker${S.mode == 'echo' ? ': the anchor' : ''}), OA2 = the ARIP (where the rendezvous starts), at the join altitude">Write OA1 / OA2 in the DTC</button></div><div class="wbtns">${pptBtn('rvp')}${pptBtn('tnk')}</div>${why ? `<p class="wbad">${esc(why)}</p>` : ''}`;
   }
   // ---- the PPT of the rendezvous: RVP (Rendezvous Point) on the ARIP, TNK (TANKER) on the anchor of the track (the types of the Ppt.ini of BMS). The
   // slot written is kept with the flight: the button then moves the PPT where the page puts it now, or removes it (core/pageppt.js).
@@ -592,9 +592,9 @@ export function createAarPage(deps) {
   const pptBtn = k => {
     const n = pptName(k);
     if (!n || !deps.addPpt)
-      return `<button class="btn g" type="button" data-arppt="${k}" disabled title="No ${PP[k].code} entry in the Ppt.ini of BMS">Write PPT ${PP[k].code}</button>`;
+      return `<button class="btn" type="button" data-arppt="${k}" disabled title="No ${PP[k].code} entry in the Ppt.ini of BMS">Write PPT ${PP[k].code}</button>`;
     const a = R ? pptOf(k).act : 'write';
-    return `<button class="btn g${a == 'remove' ? ' rd' : ''}" type="button" data-arppt="${k}"${R ? '' : ' disabled'} title="${esc(PPT_BTN[a][1](n, PP[k].lab))}">${PPT_BTN[a][0]} PPT ${esc(n)}</button>`;
+    return `<button class="btn${a == 'remove' ? ' g rd' : ''}" type="button" data-arppt="${k}"${R ? '' : ' disabled'} title="${esc(PPT_BTN[a][1](n, PP[k].lab))}">${PPT_BTN[a][0]} PPT ${esc(n)}</button>`;
   };
   const pptSync = () => {
     if (!host) return;
@@ -707,11 +707,11 @@ export function createAarPage(deps) {
       proc = procedure(method(), (sopOf('obs') || {}).o, R.turn).map(r => [r[0], esc(r[1])]),
       W = warns();
     return {
-      mid: `<div class="wcard"><h3>Procedure · ${method() == 'probe' ? 'PROBE' : 'BOOM'}<span class="wtip" title="BMS Training Manual 4.38 (mission 4D) and the Comms &amp; Nav Book: the calls by their names, as each pilot sends them his own way.">ⓘ</span></h3>${tbl(['When', 'What'], proc, 2)}<p class="hint wnote">Calls to the tanker: ${CALLS.tanker.map(esc).join(' · ')}. To the AWACS: ${CALLS.awacs.map(esc).join(' · ')}.</p></div>`,
-      times: `<div class="wcard" id="aartm"><h3>Times<span class="wtip" title="Rear aspect: you join from behind, inside the 2-10 line of the tanker. The gap closes at ${OVERTAKE} kt to 10,000 ft, then 10 kt per 1,000 ft, 10 kt inside 1,000 ft. Fuel: the fuel plan of the Performance page to the steerpoint before, then its burn per NM (≈). Transfer ${fmt(T.rate)} lb a minute${T.est ? ' (an estimate)' : ''}. Tanker speed ${T.kcas} KCAS${T.est ? ' (an estimate)' : ''}. The flight: one aircraft at a time. A wingman waits at the observation position and burns fuel. He gets to contact ${CYCLE_MIN} min after the aircraft before him disconnects (an estimate). Headings magnetic.">ⓘ</span></h3>${tbl(['Point', 'Time', 'nm', 'Alt (ft)', 'Speed', 'Fuel (lb)'], times)}${tbl(
+      mid: `<div class="wcard"><h3>Procedure · ${method() == 'probe' ? 'PROBE' : 'BOOM'}<span class="wtip" title="BMS Training Manual 4.38 (mission 4D) and the Comms &amp; Nav Book: the calls by their names, as each pilot sends them his own way.">ⓘ</span></h3><div class="arproc">${tbl(['When', 'What'], proc, 2)}<div class="arcalls"><h4>Calls to the tanker</h4><ul>${CALLS.tanker.map(c => `<li>${esc(c)}</li>`).join('')}</ul><h4>To the AWACS</h4><ul>${CALLS.awacs.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div></div></div>`,
+      times: `${W.length ? `<div class="wcard"><h3>Checks</h3>${W.map(([t, red]) => `<div class="${red ? 'wbad' : 'hint'}">${esc(t)}</div>`).join('')}</div>` : ''}<div class="wcard" id="aartm"><h3>Times<span class="wtip" title="Rear aspect: you join from behind, inside the 2-10 line of the tanker. The gap closes at ${OVERTAKE} kt to 10,000 ft, then 10 kt per 1,000 ft, 10 kt inside 1,000 ft. Fuel: the fuel plan of the Performance page to the steerpoint before, then its burn per NM (≈). Transfer ${fmt(T.rate)} lb a minute${T.est ? ' (an estimate)' : ''}. Tanker speed ${T.kcas} KCAS${T.est ? ' (an estimate)' : ''}. The flight: one aircraft at a time. A wingman waits at the observation position and burns fuel. He gets to contact ${CYCLE_MIN} min after the aircraft before him disconnects (an estimate). Headings magnetic.">ⓘ</span></h3>${tbl(['Point', 'Time', 'nm', 'Alt (ft)', 'Speed', 'Fuel (lb)'], times)}${tbl(
         ['Leg', 'Heading', ''],
         legs().map(l => [l.leg, l.hdg, esc(l.note)])
-      )}</div>${W.length ? `<div class="wcard"><h3>Checks</h3>${W.map(([t, red]) => `<div class="${red ? 'wbad' : 'hint'}">${esc(t)}</div>`).join('')}</div>` : ''}`,
+      )}</div>`,
     };
   }
   /** the middle and right columns, in the Performance page (#pfr, #pfr2) */
@@ -724,7 +724,8 @@ export function createAarPage(deps) {
     failed = false;
     pend = null;
     c.innerHTML = `<div id="aartl"></div><div class="wcard" id="aarmc"><div class="wh"><h3 id="aarmh">Map</h3><span style="flex:1"></span><button class="btn g" type="button" data-arfit>Fit view</button><button class="btn g" type="button" style="min-width:104px" data-arpf>${PFL[deps.planMode ? deps.planMode() : 0]}</button></div><div id="aarmap" class="wmapbox"></div><div class="wleg" id="aarleg"></div></div><div id="aartb"></div>`;
-    r.innerHTML = `<div class="wcard"><h3>Smart card<span class="wtip" title="Add card (top right) puts it on the Kneeboard, with the classic card">ⓘ</span></h3><canvas class="aarpv" width="520" height="780" aria-label="The Smart AAR card"></canvas></div><div id="aartt"></div>`;
+    // the right column: the Checks, then the Times (the preview of the Smart card was taken away in 1.4.0-beta.69: Add card shows it)
+    r.innerHTML = `<div id="aartt"></div>`;
     wire(root);
     update();
   }
@@ -743,8 +744,6 @@ export function createAarPage(deps) {
       if (q('#aartl')) q('#aartl').innerHTML = '';
       if (q('#aartb')) q('#aartb').innerHTML = '';
       if (q('#aartt')) q('#aartt').innerHTML = '';
-      const cv = q('.aarpv');
-      if (cv) cv.hidden = true;
       detachMap(true);
       return;
     }
@@ -756,7 +755,7 @@ export function createAarPage(deps) {
     q('#aartl').innerHTML = tiles();
     const tb = tables();
     q('#aartb').innerHTML = tb.mid;
-    q('#aartt').innerHTML = tb.times; // the Times under the Smart card
+    q('#aartt').innerHTML = tb.times; // the Checks and the Times, at the right
     q('#aarmh').textContent =
       'Map · ' + (PU.fixed ? 'STPT ' + (X.k + 1) + ' Refuel' : 'join after STPT ' + PU.n) + ' · ' + tk().name;
     const it = (c, t, dash) =>
@@ -766,28 +765,7 @@ export function createAarPage(deps) {
       it(COL.trk, 'TURNS LEFT OR RIGHT (as the tanker comes)', true),
       it(COL.me, 'YOU: STPT ' + PU.n + ' > ARIP > JOIN'),
     ].join(' ');
-    const cv = /** @type {HTMLCanvasElement|null} */ (q('.aarpv'));
-    if (cv) {
-      cv.hidden = false;
-      preview(cv);
-    }
     paint();
-  }
-  let PV = null;
-  function preview(cv) {
-    if (!PV) {
-      PV = document.createElement('canvas');
-      PV.width = SC_W;
-      PV.height = SC_H;
-    }
-    const x = /** @type {CanvasRenderingContext2D} */ (PV.getContext('2d'));
-    x.setTransform(1, 0, 0, 1, 0, 0);
-    x.clearRect(0, 0, SC_W, SC_H);
-    drawSmartAar(x, smartData());
-    const y = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d'));
-    y.imageSmoothingQuality = 'high';
-    y.clearRect(0, 0, cv.width, cv.height);
-    y.drawImage(PV, 0, 0, cv.width, cv.height);
   }
   function wire(root) {
     const l = () => root.querySelector('#aarl'),

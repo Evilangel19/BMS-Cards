@@ -1015,9 +1015,9 @@ export function createWeaponsPage(deps) {
   const bsBtn = () => {
     const n = bsPptName();
     if (!n)
-      return `<button class="btn g" type="button" data-bsppt disabled title="No Boresight entry in the Ppt.ini of BMS">Write PPT Boresight</button>`;
+      return `<button class="btn" type="button" data-bsppt disabled title="No Boresight entry in the Ppt.ini of BMS">Write PPT Boresight</button>`;
     const a = bsAct().act;
-    return `<button class="btn g${a == 'remove' ? ' rd' : ''}" type="button" data-bsppt title="${esc(BS_BTN[a][1](n))}">${BS_BTN[a][0]} PPT ${esc(n)}</button>`;
+    return `<button class="btn${a == 'remove' ? ' g rd' : ''}" type="button" data-bsppt title="${esc(BS_BTN[a][1](n))}">${BS_BTN[a][0]} PPT ${esc(n)}</button>`;
   };
   const bsSync = root => {
     const b = root && root.querySelector('[data-bsppt]'),
@@ -1036,6 +1036,13 @@ export function createWeaponsPage(deps) {
     }
     st.bs.slot = null;
   };
+  // the second Maverick of a pass (Missiles 2): on the dive line, the interval after the first launch (core/maverick.js mavShot);
+  // {h: ft from the target on the ground, alt: ft AGL} or null. The envelopes show it as Launch 2 / L2 (1.4.0-beta.69)
+  const mav2 = r => {
+    const q = mav() && r && r.mav && r.mav.second;
+    if (!q || !(q.range > 0)) return null;
+    return { h: Math.sqrt(Math.max(0, q.range ** 2 - (q.alt / FT_NM) ** 2)) * FT_NM, alt: Math.max(0, q.alt) };
+  };
   // the drawing of the plan: the diamond of OA1 goes where the button says
   function oa1Plan(D, r) {
     let marks = D.marks.filter(m => m[1] !== 'OA1'),
@@ -1050,6 +1057,20 @@ export function createWeaponsPage(deps) {
     } else marks.push([r.oa, 'OA1', '#a78bfa', 'dia']);
     if (mav()) {
       marks = marks.map(m => (m[1] == 'Release' ? [m[0], 'Launch', ...m.slice(2)] : m));
+      const m2 = mav2(r),
+        h1 = r.release && r.target ? dist(r.release, r.target) : 0;
+      if (m2 && h1 > 1) {
+        const f = Math.min(1, m2.h / h1);
+        marks.push([
+          { n: r.target.n + (r.release.n - r.target.n) * f, e: r.target.e + (r.release.e - r.target.e) * f },
+          'Launch 2',
+          '#4aa3ff',
+          'small5',
+          'right',
+          [8, -18], // above the label of the first launch (the two points are close)
+          'The second Maverick: ' + (r.mav.second.range || 0).toFixed(1) + ' NM, ' + fmt(m2.alt) + ' ft AGL',
+        ]);
+      }
       const b = bsPoint();
       if (b)
         marks.push([b.p, 'Boresight', '#f0b040', 'dia', 'right', [8, 0], 'Boresight of the Maverick · STPT ' + b.n]);
@@ -2327,6 +2348,13 @@ export function createWeaponsPage(deps) {
   }
   function profile(r) {
     const spec = r.vert ? { ...r.vert, tgt: 'TGT' } : popVert(r);
+    // the second Maverick: its launch point L2 on the dive line and its missile to the target
+    const m2 = mav2(r);
+    if (m2) {
+      const p2 = [-m2.h, m2.alt];
+      spec.segs = [...spec.segs, ['fall', [p2, [0, 0]]]];
+      spec.marks = [...spec.marks, [p2, 'L2 ' + fmt(m2.alt), '#4aa3ff', 6, 14]];
+    }
     if (r.kind == 'toss') {
       // the long level ingress is cut to a short stub (the pull-up and the fall are what matters)
       const ig = spec.segs.find(z => z[0] == 'ingress'),
@@ -2985,7 +3013,8 @@ export function createWeaponsPage(deps) {
   }
 
   // the Maverick: the launch(es), the limits of the Dash-34 (4.2.4.1), the power, the acquisition, the boresight, the escape
-  function mavCard(v, MV, turn) {
+  // out: the Results of the attack (kv), put beside the turn data in the empty space of the card (1.4.0-beta.69; a card of its own before)
+  function mavCard(v, MV, turn, out) {
     const i = cur(),
       k = (a, b, bad) => `<span>${a}</span><b class="${bad ? 'wbad' : ''}">${b}</b>`,
       L = isLaserMav(MV.name),
@@ -3065,7 +3094,7 @@ export function createWeaponsPage(deps) {
         : '') +
       notes.map(t => k('NOTE', esc(t))).join('') +
       safetyRows(v).replace(/<span>BOMB<\/span><b[^>]*>.*?<\/b>/, '');
-    return `<div class="wcard"><h3>${st.mode == 'popup' ? 'Turn' : 'Heading'} data and Maverick</h3><div class="kv wkv1">${turn}</div><div class="kv wkv1 wsub">${h}</div></div>`;
+    return `<div class="wcard"><h3>${st.mode == 'popup' ? 'Turn' : 'Heading'} data and Maverick</h3>${out ? `<div class="wduo"><div class="kv wkv1">${turn}</div><div class="wres"><h4 class="wsubh">Results</h4><div class="kv">${out}</div></div></div>` : `<div class="kv wkv1">${turn}</div>`}<div class="kv wkv1 wsub">${h}</div></div>`;
   }
   // the designator of a buddy lasing: where and how long it lases, the laser basket, the code, the calls
   function laseCard(v, LZ, turn) {
@@ -3254,13 +3283,13 @@ export function createWeaponsPage(deps) {
         .replace('<span>RALT</span>', '<span>LAUNCH ALT</span>');
       kv += k('TOF', MV.tof.toFixed(0) + ' s');
     }
-    const fzc = r.lase ? laseCard(v, r.lase, turn) : MV ? mavCard(v, MV, turn) : fuzeCard(v, r.fuze, turn);
+    const fzc = r.lase ? laseCard(v, r.lase, turn) : MV ? mavCard(v, MV, turn, kv) : fuzeCard(v, r.fuze, turn);
     return `${AGC.list.length ? `<div class="wcard"><h3>Checks</h3>${AGC.list.map(t => `<div class="wbad">${esc(t)}</div>`).join('')}</div>` : ''}<div class="wpt">${tiles}</div>${matResult(r)}
     <div class="wcard"><div class="wh"><h3>Vertical envelope</h3><span class="hint">altitudes AGL · distances to scale</span></div>${profile(r)}</div>
     <div class="wcard"><h3>NAV OFFSETS</h3><table class="dt"><tr><th></th><th>Bearing</th><th>Range ft</th><th>Elev.</th></tr>${rowsH}</table>
     <p class="hint wnote">${doneText() || (st.src == 'man' ? 'Manual entry: Apply writes the weapon settings only and clears the offsets of the DTC. Type these rows in the DED.' : 'Apply to the DTC (top right) writes these rows and the weapon settings, and clears the other offsets. Missing rows are created.')}</p></div>
     ${st.src == 'man' ? dedCard(O) : ''}${fzc}
-    <div class="wcard"><h3>Results</h3><div class="kv">${kv}</div></div>`;
+    ${MV && !r.lase ? '' : `<div class="wcard"><h3>Results</h3><div class="kv">${kv}</div></div>`}`;
   }
 
   // Manual entry: the offsets are typed in the DED in flight (the DTC cannot carry them on a steerpoint outside the route)
@@ -3546,7 +3575,26 @@ export function createWeaponsPage(deps) {
                 : `<p class="hint wnote">${deps.lines().length ? 'This DTC has no A-G missiles section (FCC_AGM).' : 'No DTC: open one first.'}</p>`
             }`
           : '';
-      const weaponCard = `<div class="wcard"><h3>Weapon settings</h3>${selRow}${mavRows}${agmRows}${mav() ? `<div class="woff" hidden title="${MOFF}">` : ''}
+      // the boresight of the Maverick to the TGP (Dash-34 4.2.4.1.9), a part of Weapon settings (1.4.0-beta.69; a card of its own before): in flight, once a launcher; on a point of the route
+      const BL = mav() ? bsStpts() : [],
+        bsRows = mav()
+          ? `<h4 class="wsub">Boresight · TGP</h4><div class="wrow"><label>Point</label>${seg(
+              'bsmode',
+              [
+                ['off', 'Off'],
+                ['oa', 'OA1'],
+                ['ppt', 'PPT'],
+              ],
+              st.bs.mode
+            )}</div>${
+              st.bs.mode != 'off'
+                ? `<div class="wrow"><label>From STPT</label><select data-pick="bsstpt">${BL.map(x => `<option value="${x.stpt}"${(bsPoint() || {}).n == x.stpt ? ' selected' : ''}>STPT ${x.stpt}</option>`).join('') || '<option>no route steerpoint</option>'}</select></div><div class="slr"><label>Bearing</label><input type="range" min="0" max="359" step="1" value="${+st.bs.brg || 0}" data-bs="brg"><em data-bsem="brg">${String(+st.bs.brg || 0).padStart(3, '0')}° T</em></div><div class="slr"><label>Range</label><input type="range" min="0" max="${BS_NM}" step="0.1" value="${+st.bs.nm || 0}" data-bs="nm"><em data-bsem="nm">${(+st.bs.nm || 0).toFixed(1)} nm</em></div>${
+                    st.bs.mode == 'ppt' ? `<div class="wbtns">${bsBtn()}</div>` : ''
+                  }`
+                : ''
+            }<p class="hint wnote">In flight (the dome covers): a point the TGP can track, before the push. With Edit points on, drag it on the map. OA1: written with the attack by Apply. Then PWR OFF, and on again by AUTO PWR.</p>`
+          : '';
+      const weaponCard = `<div class="wcard"><h3>Weapon settings</h3>${selRow}${mavRows}${agmRows}${bsRows}${mav() ? `<div class="woff" hidden title="${MOFF}">` : ''}
           <div class="wrow"><label>Pulses</label><input data-num="ripplePulses" type="number" min="1" max="12" value="${i.ripplePulses}"></div>
           ${slider('stickSpacing', 'Spacing', ' ft', 0)}
           <div class="wrow"><label>Release</label>${seg(
@@ -3605,25 +3653,6 @@ export function createWeaponsPage(deps) {
             .map(k => `<option${k === st.fz.cbu ? ' selected' : ''}>${esc(k)}</option>`)
             .join('')}</select></div>${fzSlider('c2ad', 'AD1')}${fzSlider('c2ba', 'Burst alt.')}</div>
           <p class="hint wnote">Arming delay: seconds after release. AD1 is used with the NOSE fuze, AD2 with TAIL or NSTL (TO 4.2.7.6.10). Burst altitude: ft above the target.</p>${mav() ? '</div>' : ''}</div>`;
-      // the boresight of the Maverick to the TGP (Dash-34 4.2.4.1.9): in flight, once a launcher; on a point of the route
-      const BL = mav() ? bsStpts() : [],
-        bsCard = mav()
-          ? `<div class="wcard"><h3>Boresight · TGP</h3><div class="wrow"><label>Point</label>${seg(
-              'bsmode',
-              [
-                ['off', 'Off'],
-                ['oa', 'OA1'],
-                ['ppt', 'PPT'],
-              ],
-              st.bs.mode
-            )}</div>${
-              st.bs.mode != 'off'
-                ? `<div class="wrow"><label>From STPT</label><select data-pick="bsstpt">${BL.map(x => `<option value="${x.stpt}"${(bsPoint() || {}).n == x.stpt ? ' selected' : ''}>STPT ${x.stpt}</option>`).join('') || '<option>no route steerpoint</option>'}</select></div><div class="slr"><label>Bearing</label><input type="range" min="0" max="359" step="1" value="${+st.bs.brg || 0}" data-bs="brg"><em data-bsem="brg">${String(+st.bs.brg || 0).padStart(3, '0')}° T</em></div><div class="slr"><label>Range</label><input type="range" min="0" max="${BS_NM}" step="0.1" value="${+st.bs.nm || 0}" data-bs="nm"><em data-bsem="nm">${(+st.bs.nm || 0).toFixed(1)} nm</em></div>${
-                    st.bs.mode == 'ppt' ? `<div class="wbtns">${bsBtn()}</div>` : ''
-                  }`
-                : ''
-            }<p class="hint wnote">In flight (the dome covers): a point the TGP can track, before the push. With Edit points on, drag it on the map. OA1: written with the attack by Apply. Then PWR OFF, and on again by AUTO PWR.</p></div>`
-          : '';
       const PL = ctx.TA.filter(x => x.v.startsWith('ppt:')),
         pDef = PL.find(x => x.ringFt > 0);
       const matCard = `<div class="wcard"><h3>MAT · SAM standoff</h3><div class="wrow"><label>MAT</label><span class="seg">${[
@@ -3653,7 +3682,7 @@ export function createWeaponsPage(deps) {
       if (md == 'hadb')
         mid = mav()
           ? `<div class="wcard"><h3>Launch</h3>${diveDim()}${sl(['mAlt', 'mRange', 'releaseSpeed'])}${slider('timeOnFinal', 'Lock time', ' s', 0)}<p class="hint wnote">The Maverick from a high altitude dive: roll in at the VIP, dive on the line to the target, lock, launch at the slant range. The dive angle comes from the launch altitude and range. Speeds are true airspeed.</p></div>
-        <div class="wcard"><h3>Ingress and turn</h3>${sl(['ingressSpeed', 'heading'])}${sideRow('Turn to target')}${sl(['angleOff'])}${gRow('Turn G')}${sl(['oa1ToVip'])}${oa1Row}</div>${egressCard}${bsCard}${weaponCard}`
+        <div class="wcard"><h3>Ingress and turn</h3>${sl(['ingressSpeed', 'heading'])}${sideRow('Turn to target')}${sl(['angleOff'])}${gRow('Turn G')}${sl(['oa1ToVip'])}${oa1Row}</div>${egressCard}${weaponCard}`
           : `<div class="wcard"><h3>Release</h3>${sl(['diveAngle', 'releaseAltitude', 'releaseSpeed', 'timeOnFinal'])}<p class="hint wnote">High altitude dive bombing: roll in at the VIP, turn and dive onto the target. The ingress altitude is not chosen: release altitude, dive angle and tracking time give it. Speeds are true airspeed.</p></div>
         <div class="wcard"><h3>Ingress and turn</h3>${sl(['ingressSpeed', 'heading'])}${sideRow('Turn to target')}${sl(['angleOff'])}${gRow('Turn G')}${sl(['oa1ToVip'])}${oa1Row}<p class="hint wnote">The ingress heading is the attack heading turned away by the angle off. Fly over OA1 and the VIP, at the VIP turn in with the chosen G.</p></div>${egressCard}${weaponCard}`;
       else if (md == 'toss')
@@ -3679,7 +3708,7 @@ export function createWeaponsPage(deps) {
             i.headingMode
           )}</div>${slider('heading', 'Heading', '°', 0)}
           ${oa1Row}
-          <p class="hint wnote">${mav() ? 'Lock time: seconds after rolling out on the dive line to lock and launch (bank under 30°). The dive angle comes from the launch altitude and range.' : 'Tracking time: seconds to aim after rolling out of the turn, until release.'} Heading, attack run: the heading of the dive over the target; climb: the heading flown up from the PUP (the attack run is then that heading turned by the angle off).</p></div>${egressCard}${mav() ? bsCard : ''}${weaponCard}`;
+          <p class="hint wnote">${mav() ? 'Lock time: seconds after rolling out on the dive line to lock and launch (bank under 30°). The dive angle comes from the launch altitude and range.' : 'Tracking time: seconds to aim after rolling out of the turn, until release.'} Heading, attack run: the heading of the dive over the target; climb: the heading flown up from the PUP (the attack run is then that heading turned by the angle off).</p></div>${egressCard}${weaponCard}`;
       root.innerHTML = `${tabs}<div class="wpg"><div class="wpl">${refCard}${tipNotes(mid)}</div>
         <div class="wpc"><div class="wcard" id="wpmc"><div class="wh"><h3>Horizontal envelope</h3><button class="btn g${deps.isEdit && deps.isEdit() ? ' on' : ''}" type="button" data-edit title="Edit points: the DTC points of the map (PPT, targets, lines) can be dragged only when this is on. Off by default, so a point is not moved by mistake.">Edit points: ${deps.isEdit && deps.isEdit() ? 'On' : 'Off'}</button><span style="flex:1"></span><button class="btn g" type="button" data-fit>Fit view</button><button class="btn g" type="button" style="min-width:104px" data-planonly title="Map filters: as chosen on the Map page, none, only the flight plan, or the flight plan with the PPT rings. Press to change.">All filters</button></div>
           <div class="wrow wmap"><label>Map layer</label>${seg(

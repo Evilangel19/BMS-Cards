@@ -575,9 +575,13 @@ dialog[open]::backdrop {
 .btn:not(.g):not(:disabled):hover {
   filter: brightness(1.12);
 }
-.btn.g:not(.rd):not(.bl):not(.gn):not(.nil):not(.used):not(.lnr):not(.lng):not(.lnw):not(:disabled):hover {
+.btn.g:not(.rd):not(.bl):not(.gn):not(.on):not(.nil):not(.used):not(.lnr):not(.lng):not(.lnw):not(:disabled):hover {
   background: #2a3442;
   border-color: #4a586b;
+}
+/* a switch that is on (Edit points, Wide view, Chosen only): dark green, a little lighter under the pointer */
+.btn.g.on:not(.rd):not(.bl):not(.gn):not(:disabled):hover {
+  background: #27935a;
 }
 .tab:not(.on):hover,
 .st:not(.on):hover {

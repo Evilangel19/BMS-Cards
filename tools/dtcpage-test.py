@@ -41,6 +41,10 @@ try:
         check('a locked card ignores its buttons', ln('Reqjam') == '1')
         unlock('ewsp'); check('Edit unlocks the card and turns into Done', 'Done' in pg.inner_text('[data-card=ewsp] [data-edit]') and pg.evaluate("getComputedStyle(document.querySelector('[data-card=ewsp] input')).pointerEvents") != 'none')
         i = pg.locator('[data-card=ewsp] input[data-k="PGM 1 Chaff BQ"]'); i.fill('7'); i.press('Tab'); pg.wait_for_timeout(200)
+        # the limits of the Dash-34 (2.7.2.3; 1.4.0-beta.69): BI up to 10,000 ms, a higher value is refused
+        b0 = ln('PGM 1 Chaff BI'); j = pg.locator('[data-card=ewsp] input[data-k="PGM 1 Chaff BI"]'); j.fill('12000'); j.press('Tab'); pg.wait_for_timeout(200)
+        b1 = ln('PGM 1 Chaff BI'); j.fill('9000'); j.press('Tab'); pg.wait_for_timeout(200)
+        check('EWS: BI above 10,000 ms refused, 9,000 taken (Dash-34 limits) %s' % [b0, b1, ln('PGM 1 Chaff BI')], b1 == b0 and ln('PGM 1 Chaff BI') == '9000' and pg.get_attribute('[data-card=ewsp] input[data-k="PGM 1 Chaff BI"]', 'data-max') == '10000')
         check('typing writes the ini line', ln('PGM 1 Chaff BQ') == '7')
         check('the section is marked as changed, Save and Reset light up', pg.evaluate("document.querySelector('#dnav [data-k=ews] i').classList.contains('m')") and not nil('#saveow') and not nil('#dtcrev'))
         unlock('ewsc'); pg.locator('[data-card=ewsc] .dseg button[data-k=Reqjam][data-v="0"]').click(); pg.wait_for_timeout(150)

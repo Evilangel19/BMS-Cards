@@ -29,6 +29,11 @@ let GUST = [2, 9, 13, 16];
 export function setGusts(g) {
   GUST = Array.isArray(g) && g.length == 4 && g.every(v => v >= 0 && v <= 60) ? g.slice() : [2, 9, 13, 16];
 }
+// rain and storms of a cell as the METAR below says them (F4Wx: rain only in Inclement, 2 mm/h or more; Poor is cloud without rain): rain in every
+// Inclement cell, a storm (CB, TSRA) where Inclement has shower cumulus. The cards draw them so (wxcard, smartwx); before 1.4.0-beta.69 they drew rain
+// in Poor and a CB on tower cumulus.
+export const rains = c => !!c && c.cond == 3;
+export const storm = c => rains(c) && !!c.shower;
 const trunc = v => Math.max(0, Math.floor(v - 1e-3)); // as BMS: 15.0 -> 14
 function wxCore(W, x, y, elev) {
   const w = W.at(x, y),

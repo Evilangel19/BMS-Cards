@@ -877,7 +877,7 @@ class Room {
       A.innerHTML = '';
       return;
     }
-    const card = `<button class="btn g gn" data-a="card">Save a kneeboard card</button><button class="btn g" data-a="copy" title="Copy the map with the drawings to the clipboard, to paste it elsewhere">Copy the map</button><button class="btn g${this.lgOn ? ' on' : ''}" data-a="legend" title="Show the meaning of the symbols on the map">Legend</button>`;
+    const card = `<button class="btn" data-a="card">Save a kneeboard card</button><button class="btn g" data-a="copy" title="Copy the map with the drawings to the clipboard, to paste it elsewhere">Copy the map</button><button class="btn g${this.lgOn ? ' on' : ''}" data-a="legend" title="Show the meaning of the symbols on the map">Legend</button>`;
     const note = `<div class="brnote">Drawings live only in the room: a card keeps them.</div>`;
     if (this.isBriefer()) {
       A.innerHTML = `<div class="brtog"><span>Everyone follows my view</span><button class="brsw ${this.room.follow ? 'on' : ''}" aria-label="Everyone follows my view"></button></div>${card}<button class="btn g brred" data-a="close">Close the room</button>${note}`;

@@ -386,7 +386,7 @@ export function createOcaPage(deps) {
               'PLAN LEAD',
               pl == null ? 'no steerpoint near the target' : (pl >= 0 ? '+' : '') + Math.round(pl * 2) / 2 + ' min'
             )
-      }</div><div class="wbtns"><button class="btn g" type="button" data-ocdtc title="The sweep area (its outline, two lines) or, for an escort, the area of the target at the TOT (a box open on the side of arrival, touching the STOP and COMMIT circles, its sides bent back to the push), as lines of the DTC (LINE1-4 of the F-16; the SIT line MISC of the F-15). Lines this page wrote before are replaced, after asking.">DTC lines</button><button class="btn g" type="button" data-ocreset title="The values of the NATO manual for this mission">Reset profile</button></div>`;
+      }</div><div class="wbtns"><button class="btn" type="button" data-ocdtc title="The sweep area (its outline, two lines) or, for an escort, the area of the target at the TOT (a box open on the side of arrival, touching the STOP and COMMIT circles, its sides bent back to the push), as lines of the DTC (LINE1-4 of the F-16; the SIT line MISC of the F-15). Lines this page wrote before are replaced, after asking.">DTC lines</button><button class="btn g" type="button" data-ocreset title="The values of the NATO manual for this mission">Reset profile</button></div>`;
     const sn = q('#ocsun'),
       su = sun();
     if (sn)

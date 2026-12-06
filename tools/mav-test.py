@@ -56,6 +56,7 @@ try:
         # two launches
         pg.click('[data-set=mN][data-v="2"]'); pg.wait_for_timeout(500)
         check('two launches: the interval slider, the 2nd launch in the results', pg.locator('input[data-sl=mGap]').count() == 1 and '2ND LAUNCH' in pg.inner_text('#wpr'))
+        check('...the 2nd launch in both envelopes: L2 on the vertical one, Launch 2 on the map (1.4.0-beta.69)', pg.evaluate("()=>[...document.querySelectorAll('#wpr svg text')].some(t=>/^L2 /.test(t.textContent))") and 'Launch 2' in pg.inner_text('#wph'))
         pg.evaluate("()=>{const e=document.querySelector('[data-sl=mGap]');e.value=15;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(400)
         pg.evaluate("()=>{const e=document.querySelector('[data-sl=mRange]');e.value=2;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(500)
         check('...a 2nd launch too near: the interval red', pg.locator('.slr.bad input[data-sl=mGap]').count() == 1)
@@ -67,7 +68,8 @@ try:
         pg.evaluate("()=>{const e=document.querySelector('[data-bs=brg]');e.value=90;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(200)
         pg.evaluate("()=>{const e=document.querySelector('[data-bs=nm]');e.value=1;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(500)
         check('the boresight: OA1 of STPT 2 in the NAV OFFSETS and on the map', 'OA1 · STPT 2 · boresight' in pg.inner_text('#wpr') and pg.locator('.wpbsg').count() == 1)
-        check('the Boresight card above the Weapon settings, under the Egress', pg.evaluate("()=>{const h=[...document.querySelectorAll('#wp .wpl .wcard h3, #wp .wpl .wcard .wh h3')].map(e=>e.textContent.toUpperCase());const b=h.findIndex(t=>t.startsWith('BORESIGHT')),w=h.findIndex(t=>t.startsWith('WEAPON')),e=h.findIndex(t=>t.startsWith('EGRESS'));return e>=0&&e<b&&b<w}"))
+        check('Boresight · TGP inside the Weapon settings, after the A-G missiles (1.4.0-beta.69)', pg.evaluate("()=>{const c=[...document.querySelectorAll('#wp .wpl .wcard')].find(c=>/^WEAPON/i.test(c.querySelector('h3').textContent));if(!c)return false;const h=[...c.querySelectorAll('h4')].map(e=>e.textContent.toUpperCase());return h.length==2&&h[0].startsWith('A-G MISSILES')&&h[1].startsWith('BORESIGHT')&&![...document.querySelectorAll('#wp .wpl .wcard > h3')].some(e=>/^BORESIGHT/i.test(e.textContent))}"))
+        check('the Results beside the turn data, in the Maverick card; no Results card of its own', pg.evaluate("()=>{const c=[...document.querySelectorAll('#wpr .wcard')];const m=c.find(x=>/Maverick$/i.test(x.querySelector('h3').textContent));if(!m)return false;const a=m.querySelector('.wduo > .kv'),r=m.querySelector('.wduo > .wres');return !!a&&!!r&&r.getBoundingClientRect().left>a.getBoundingClientRect().right-1&&/LAUNCH ALT/.test(r.innerText)&&!c.some(x=>x.querySelector('h3').textContent=='Results')}"))
         # drag the boresight point with Edit points on
         if pg.locator('[data-edit]').inner_text().endswith('Off'): pg.click('[data-edit]'); pg.wait_for_timeout(400)
         mk = pg.locator('.wpbsg').first

@@ -653,6 +653,27 @@ textarea {
 .wpg .kv.wkv1 {
   grid-template-columns: 72px 1fr;
 }
+/* A-G > Maverick: the turn data and the Results side by side in the card (1.4.0-beta.69) */
+.wpg .wduo {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 14px;
+  align-items: start;
+}
+.wpg .wduo .wres {
+  border-left: 1px solid var(--line);
+  padding-left: 12px;
+}
+.wpg .wduo .wres .wsubh {
+  margin-top: 0;
+}
+.wpg .wduo .wres .kv {
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+}
+.wpg .wduo .wres .kv b {
+  white-space: nowrap;
+}
 .wbad {
   color: #ff6b6b !important;
 }

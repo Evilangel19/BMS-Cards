@@ -202,7 +202,7 @@ export function createQraPage(deps) {
       me = X.me,
       al = mode == 'ALERT';
     q('#qrfl').innerHTML =
-      `<h3>${esc(me.name)} · QRA${al ? '' : ' · INTERCEPT'}</h3><div class="kv">${kv('FLIGHT', esc(me.n + '× ' + me.ac + ' · PKG ' + me.pkgNo))}${kv('BASE', esc(X.base.name || '--'))}${kv('TAKE-OFF', X.t0 ? hm(X.t0) : '--')}${kv('STATE', al ? 'ALERT: no Intercept steerpoint yet' : 'LAUNCHED: STPT ' + X.ic.n + ' Intercept')}</div><div class="wbtns"><button class="btn g" type="button" data-qrdtc title="${al ? 'The scramble line and the intercept line' : 'The vector and the track of the target'} as lines of the DTC (the SIT line FEZ of the F-15). Lines this page wrote before are replaced, after asking.">DTC lines</button><button class="btn g" type="button" data-qrreset title="The default values">Reset</button></div>`;
+      `<h3>${esc(me.name)} · QRA${al ? '' : ' · INTERCEPT'}</h3><div class="kv">${kv('FLIGHT', esc(me.n + '× ' + me.ac + ' · PKG ' + me.pkgNo))}${kv('BASE', esc(X.base.name || '--'))}${kv('TAKE-OFF', X.t0 ? hm(X.t0) : '--')}${kv('STATE', al ? 'ALERT: no Intercept steerpoint yet' : 'LAUNCHED: STPT ' + X.ic.n + ' Intercept')}</div><div class="wbtns"><button class="btn" type="button" data-qrdtc title="${al ? 'The scramble line and the intercept line' : 'The vector and the track of the target'} as lines of the DTC (the SIT line FEZ of the F-15). Lines this page wrote before are replaced, after asking.">DTC lines</button><button class="btn g" type="button" data-qrreset title="The default values">Reset</button></div>`;
     const ax = q('#qrax');
     if (ax && A) ax.textContent = 'Threat ' + h3(toMag(A.brg)) + '° magnetic, from the nearest enemy (as the DCA).';
     Object.entries(val).forEach(([k, f]) => {

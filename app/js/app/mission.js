@@ -397,7 +397,7 @@ function askBlock(g, diff, warns, dtcName, author) {
  ${warns.map(w => `<div style="margin:6px 0;padding:6px 9px;border:1px solid #c90;border-radius:6px;color:#fc6">⚠ ${esc(w)}</div>`).join('')}
  ${miss.length ? `<label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;padding:6px 9px;border:1px solid var(--line);border-radius:6px;cursor:pointer"><input type="checkbox" data-add checked style="width:auto;margin-top:2px"><span><b>Add the missing sections</b> ${esc(miss.map(x => '[' + x + ']').join(', '))}: your DTC does not have them yet (a new DTC), they are added with the values of the mission (${diff.lost} lines). Off: those lines are not applied.</span></label>` : ''}
  <div class="hint" style="margin-top:8px">It stays in the program until you write the DTC (Write button of the DTC page): nothing in BMS changes before that.</div>
- <div class="bar" style="margin-top:14px;justify-content:flex-end;gap:8px"><button class="btn g" data-x>Do not apply</button><button class="btn g gn" data-ok>Apply to my DTC</button></div></div>`;
+ <div class="bar" style="margin-top:14px;justify-content:flex-end;gap:8px"><button class="btn g" data-x>Do not apply</button><button class="btn" data-ok>Apply to my DTC</button></div></div>`;
     const done = v => {
       o.remove();
       res(v);

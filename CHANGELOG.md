@@ -4,6 +4,11 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
+- Fixed: the weather cards (SIGWX, RADAR, the profiles of the classic and Smart cards) drew rain where the weather is Poor (cloud without rain) and a CB on tower cumulus without showers. Now rain only in Inclement weather and a storm only with shower cumulus, as the METAR says.
+- Changed: the buttons that write or add into the DTC, the datacard or the Kneeboard are light green; the buttons that save a file stay blue. Wide view and Chosen only (Squadron > ROE / SOP) are dark green when on.
+- Changed: A-G > Maverick: Boresight · TGP is a part of Weapon settings; the Results sit beside the turn data; the second launch of a pass is on the vertical and horizontal envelopes (L2, Launch 2).
+- Changed: Performance > AAR: no Smart card preview (Add card shows it); the Checks, then the Times, at the right; the calls at the right of the Procedure.
+- Changed: Data Cartridge > EWS: the limits of the manual (Dash-34 2.7.2.3): burst and salvo quantity 0-99, burst interval up to 10,000 ms, salvo interval up to 150,000 ms, bingo 0-99. A higher value is refused; one in the file is red.
 - Changed: A-G > Pop-up, HADB and TOSS: the target to start with is the first steerpoint of an action of the flight plan (not the take-off or a plain waypoint); the choice stays. With a Maverick, the boresight point is dragged on the map with **Edit points: On** (its bearing and range from its steerpoint follow, 1° and 0.1 NM; up to 20 NM), and the Boresight card is above the Weapon settings, under the Egress.
 - Fixed: choosing a flight in the ATO and moving the mouse over the datacard were slower than needed: the program read a pixel of the card (a wait for the graphics card) at each flight chosen and at each move of the mouse. It now knows the card is drawn.
 - Fixed: A-G > Pop-up / HADB / TOSS, the sliders stopped for a third of a second at many steps (most with a Maverick): the A-G block of the ROE wrote the datacard each time the minimum altitude changed. It is written when the sliders stop.

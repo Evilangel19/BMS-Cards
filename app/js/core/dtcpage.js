@@ -40,6 +40,13 @@ import { readTarget, targetLine } from './targets.js';
 import { openTargetPicker } from './targetpicker.js';
 import { THREATS } from './harmcodes.js';
 import { toMag } from './magvar.js';
+// the limits of a CMDS program (TO 1F-16CMAM-34-1-1 BMS 2.7.2.3, Change 4.38.2): burst quantity 0-99, burst interval 0.020-10.000 s, salvo quantity
+// 0-99, salvo interval 0.50-150.00 s; the bingo of the chaff and of the flares 0-99 (2.7.2.3; the same in 2.2.1.2.5.6). The DTC holds the intervals in ms;
+// 0 stays allowed (the files of BMS hold 0 for a part of a program that is not used). The UI of BMS takes less (5,000 ms, bingo 30): the manual is the rule
+// (the user, 2026-12-06)
+const EWS_MAX = { BQ: 99, BI: 10000, SQ: 99, SI: 150000 },
+  EWS_UNIT = { BQ: '', BI: ' ms', SQ: '', SI: ' ms' },
+  EWS_BINGO_MAX = 99;
 export const pageOf = s => SEC_OF[s] || 'raw';
 const STPT_TYPES = {
   0: 'Nav',
@@ -136,10 +143,12 @@ export function createDtcPage(deps) {
     sec: v => (v === '' ? '' : (+v / 100).toFixed(2)),
   };
   const disp = (t, v) => (FMT[t] && v !== '' ? FMT[t](v) : v);
+  // o.max: the highest value the field takes (data-max; a value of the file above it is marked red, a typed one is refused)
   const inp = (s, k, o = {}) => {
     const v = val(s, k),
-      sh = disp(o.t, v);
-    return `<input ${attrs(s, k)} data-t="${o.t || 'txt'}" data-o="${esc(sh)}" value="${esc(sh)}"${o.w ? ` style="width:${o.w}px"` : ''}${exists(s, k) || o.make ? '' : ' placeholder="—"'}>`;
+      sh = disp(o.t, v),
+      over = o.max != null && +v > o.max;
+    return `<input ${attrs(s, k)} data-t="${o.t || 'txt'}" data-o="${esc(sh)}" value="${esc(sh)}"${o.max != null ? ` data-max="${o.max}" title="${over ? 'Too high: ' : ''}0 to ${o.max}${o.unit || ''} (Dash-34)"` : ''}${over ? ' class="over"' : ''}${o.w ? ` style="width:${o.w}px"` : ''}${exists(s, k) || o.make ? '' : ' placeholder="—"'}>`;
   };
   const seg = (s, k, opts) => {
     const v = String(val(s, k)).trim();
@@ -360,7 +369,7 @@ export function createDtcPage(deps) {
       }
       const can = !!deps.targetData(),
         nxt = free[0];
-      const add = `<div class="tadd"><button type="button" class="btn g sm${can && nxt !== undefined ? '' : ' nil'}" data-tpick="${nxt === undefined ? '' : nxt}">+ Add target</button>${can ? '' : '<span class="hint">Needs the BMS install folder (desktop app, Settings): the objectives are read from it.</span>'}${nxt === undefined ? '<span class="hint">All 100 slots are used.</span>' : ''}</div>`;
+      const add = `<div class="tadd"><button type="button" class="btn sm${can && nxt !== undefined ? '' : ' nil'}" data-tpick="${nxt === undefined ? '' : nxt}">+ Add target</button>${can ? '' : '<span class="hint">Needs the BMS install folder (desktop app, Settings): the objectives are read from it.</span>'}${nxt === undefined ? '<span class="hint">All 100 slots are used.</span>' : ''}</div>`;
       const body =
         (rows.length
           ? `<table class="dt tgt"><tr><th>Wpn TGT</th><th>Name</th><th>Position</th><th>Elv (ft)</th><th></th></tr>${rows.join('')}</table>`
@@ -386,13 +395,14 @@ export function createDtcPage(deps) {
         defBtn('ews')
       );
       if (!secOn('EWS')) return h + absent('The EWS setup', 'EWS');
-      const cell = (p, t, f) => `<td>${inp('EWS', `PGM ${p} ${t} ${f}`, { t: 'int', w: 58 })}</td>`;
+      const cell = (p, t, f) =>
+        `<td>${inp('EWS', `PGM ${p} ${t} ${f}`, { t: 'int', w: 58, max: EWS_MAX[f], unit: EWS_UNIT[f] })}</td>`;
       const t = `<table class="dt"><tr><th rowspan="2">PGM</th><th colspan="4" class="gc">Chaff</th><th colspan="4" class="gf">Flare</th><th rowspan="2">Note</th></tr><tr>${['BQ', 'BI', 'SQ', 'SI', 'BQ', 'BI', 'SQ', 'SI'].map((x, i) => `<th class="${i < 4 ? 'gc' : 'gf'}">${x}</th>`).join('')}</tr>${[0, 1, 2, 3, 4, 5].map(p => `<tr><td class="pg"><button type="button" class="eplay" data-eplay="${p}" title="Play this program in the preview">▶</button>${p + 1}${p == 4 ? ' <span class="du">slap</span>' : ''}</td>${['Chaff', 'Flare'].map(tt => ['BQ', 'BI', 'SQ', 'SI'].map(f => cell(p, tt, f)).join('')).join('')}<td>${inp('EWS', `PGM ${p} Comment`, { w: 110 })}</td></tr>`).join('')}</table>`;
       const SL = {
-        BQ: ['Pieces (BQ)', 30, 1],
-        BI: ['Between pieces (BI ms)', 6000, 50],
-        SQ: ['Sequences (SQ)', 20, 1],
-        SI: ['Between sequences (SI ms)', 10000, 50],
+        BQ: ['Pieces (BQ)', EWS_MAX.BQ, 1],
+        BI: ['Between pieces (BI ms)', EWS_MAX.BI, 10],
+        SQ: ['Sequences (SQ)', EWS_MAX.SQ, 1],
+        SI: ['Between sequences (SI ms)', EWS_MAX.SI, 50],
       };
       const blk = (tt, c) =>
         `<div class="slb ${c}"><h4>${tt}</h4>${['BQ', 'BI', 'SQ', 'SI']
@@ -400,7 +410,7 @@ export function createDtcPage(deps) {
             const k = `PGM ${EWSP} ${tt} ${f}`,
               v = +val('EWS', k) || 0,
               [lb, mx, st] = SL[f];
-            return `<div class="slr"><label>${lb}</label><input type="range" data-s="EWS" data-k="${k}" data-t="int" data-sl="1" min="0" max="${Math.max(mx, v)}" step="${st}" value="${v}">${inp('EWS', k, { t: 'int', w: 62 }).replace('<input', '<input data-sl="1"')}</div>`;
+            return `<div class="slr"><label>${lb}</label><input type="range" data-s="EWS" data-k="${k}" data-t="int" data-sl="1" min="0" max="${Math.max(mx, v)}" step="${st}" value="${v}">${inp('EWS', k, { t: 'int', w: 62, max: EWS_MAX[f], unit: EWS_UNIT[f] }).replace('<input', '<input data-sl="1"')}</div>`;
           })
           .join('')}</div>`;
       const sl = `<div class="slv" style="min-height:${EWSH}px"><div class="slh"><span class="tgls">${[0, 1, 2, 3, 4, 5].map(n => `<button type="button" class="tgl${n == EWSP ? ' on' : ''}" data-sp="${n}">${n + 1}</button>`).join('')}</span><label class="slnote">Note ${inp('EWS', `PGM ${EWSP} Comment`, { w: 130 })}</label></div><div class="slg">${blk('Chaff', 'c')}${blk('Flare', 'f')}</div></div>`;
@@ -438,8 +448,8 @@ export function createDtcPage(deps) {
             .join('') +
           '</div><div>' +
           row('Bingo', onoff('EWS', 'Bingo')) +
-          row('Chaff bingo', inp('EWS', 'Chaff Bingo', { t: 'int', w: 70 })) +
-          row('Flare bingo', inp('EWS', 'Flare Bingo', { t: 'int', w: 70 })) +
+          row('Chaff bingo', inp('EWS', 'Chaff Bingo', { t: 'int', w: 70, max: EWS_BINGO_MAX })) +
+          row('Flare bingo', inp('EWS', 'Flare Bingo', { t: 'int', w: 70, max: EWS_BINGO_MAX })) +
           '</div></div>',
         { cls: 's2' }
       );
@@ -1095,7 +1105,7 @@ export function createDtcPage(deps) {
             k = i.dataset.k,
             old = val(s, k),
             v = parse(i.dataset.t, i.value, old);
-          if (v === null) {
+          if (v === null || (i.dataset.max && (+v < 0 || +v > +i.dataset.max))) {
             i.classList.add('bad');
             setTimeout(() => i.classList.remove('bad'), 700);
             i.value = i.dataset.o;
@@ -1103,6 +1113,7 @@ export function createDtcPage(deps) {
           }
           commit(s, k, v);
           i.value = i.dataset.o = disp(i.dataset.t, val(s, k));
+          if (i.dataset.max) i.classList.remove('over');
           if (s == 'HARM' || i.dataset.sl) render();
           if (i.dataset.t == 'mhz') {
             const c = i.closest('tr') && i.closest('tr').querySelector('td.own');
