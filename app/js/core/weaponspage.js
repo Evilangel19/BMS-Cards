@@ -742,22 +742,31 @@ export function createWeaponsPage(deps) {
     const want = (+i.ripplePulses || 1) * (i.releaseMode == 'pair' ? 2 : 1);
     return want > n ? want + ' bombs set, ' + n + ' in the loadout' : null;
   }
-  // the warning on the page: the Weapon settings card and the TOSS tab (orange when the loadout has no bomb)
+  // the warning on the page: the Weapon settings card, and the tabs (tabWarn)
   function loadWarn() {
     const root = deps.root,
       w = loadCheck(),
-      c = root.querySelector('[data-wload]'),
-      t = root.querySelector('.wtabs [data-mode=toss]');
+      c = root.querySelector('[data-wload]');
     if (c) {
       c.hidden = !w;
       c.textContent = w || '';
       c.closest('.wcard').classList.toggle('wlow', !!w);
     }
-    if (t) {
+    root.querySelectorAll('.wtabs [data-mode]').forEach(b => {
+      const w = tabWarn(b.dataset.mode);
+      b.classList.toggle('warn', !!w);
+      b.title = w;
+    });
+  }
+  // a tab orange (still usable): TOSS with no bomb in the loadout; HARM and TASMO when the flight flies another mission (1.4.0-beta.73)
+  function tabWarn(k) {
+    if (k == 'toss') {
       const tw = loadCheck('toss');
-      t.classList.toggle('warn', !!tw && /^No /.test(tw));
-      t.title = t.classList.contains('warn') ? 'No bomb in the loadout: practice only.' : '';
+      return tw && /^No /.test(tw) ? 'No bomb in the loadout: practice only.' : '';
     }
+    if ((k == 'harm' || k == 'tasmo') && deps.misFit && !deps.misFit(k))
+      return k == 'harm' ? 'The flight is not a SEAD or DEAD flight.' : 'The flight is not a TASMO flight.';
+    return '';
   }
   const guided = () => st.fz.mode == 'c1' && !!bombSel().guided; // a guided bomb of the loadout: the C1 arming delays are not set here
   const GUIDED_NOTE =
@@ -3436,7 +3445,12 @@ export function createWeaponsPage(deps) {
       if (deps.applyBtn) deps.applyBtn.classList.add('nil');
       const root = deps.root;
       if (!keepLeft || !root.contains(sub.root)) {
-        root.innerHTML = `<div class="wtabs" role="tablist">${MODES.map(([k, l]) => `<button type="button" role="tab" class="${st.mode == k ? 'on' : ''}" data-mode="${k}">${l}</button>`).join('')}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
+        root.innerHTML = `<div class="wtabs" role="tablist">${MODES.map(([k, l]) => {
+          const w = tabWarn(k);
+          return `<button type="button" role="tab" class="${st.mode == k ? 'on' : ''}${w ? ' warn' : ''}" data-mode="${k}"${w ? ` title="${w}"` : ''}>${l}</button>`;
+        }).join(
+          ''
+        )}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
         root.appendChild(sub.root);
         root.querySelectorAll('[data-mode]').forEach(
           b =>
@@ -3497,7 +3511,12 @@ export function createWeaponsPage(deps) {
         )
         .join('');
       const md = st.mode,
-        tabs = `<div class="wtabs" role="tablist">${MODES.map(([k, l]) => `<button type="button" role="tab" class="${md == k ? 'on' : ''}" data-mode="${k}">${l}</button>`).join('')}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
+        tabs = `<div class="wtabs" role="tablist">${MODES.map(([k, l]) => {
+          const w = tabWarn(k);
+          return `<button type="button" role="tab" class="${md == k ? 'on' : ''}${w ? ' warn' : ''}" data-mode="${k}"${w ? ` title="${w}"` : ''}>${l}</button>`;
+        }).join(
+          ''
+        )}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
       const gq = grpOf(st.inMode),
         one = seatInfo().size <= 1,
         // the rows and buttons of the split fade in when they appear, not each time the panel is drawn again (a click on them would be lost)
@@ -4636,7 +4655,7 @@ export function createWeaponsPage(deps) {
     },
     // the tests (tools/agrules-test.py): the A-G block, the night and the weather made up
     _test: o => {
-      ['roeAg', 'night', 'wxBase', 'loadout', 'loadKnown', 'fplan', 'mis', 'addPpt'].forEach(
+      ['roeAg', 'night', 'wxBase', 'loadout', 'loadKnown', 'misFit', 'fplan', 'mis', 'addPpt'].forEach(
         k => o[k] && (deps[k] = o[k])
       );
       if (o.mis) MIS = undefined;

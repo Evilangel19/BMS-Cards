@@ -45,6 +45,18 @@ try:
         b = fl(atkF[0]['i'])
         b2 = popup()
         check('%s (no ARM): Pop-up writes its block, as before (%s -> %s)' % (atkF[0]['label'], b and b['kind'], b2 and b2['kind']), b2 and b2['kind'] == 'POP-UP')
+        # the mission of the flight against the tabs (1.4.0-beta.73): an attack flight on HARM / TASMO / DCA / OCA: the tabs orange, the card says why
+        tw = lambda: pg.evaluate("()=>[...document.querySelectorAll('#wp .wtabs [data-mode].warn')].map(b=>b.dataset.mode)")
+        check('%s (attack): HARM and TASMO tabs orange (%s)' % (atkF[0]['label'], tw()), 'harm' in tw() and 'tasmo' in tw() and 'popup' not in tw())
+        pg.click('#wp [data-mode=tasmo]'); pg.wait_for_timeout(1200)
+        check('...TASMO: the card that says why is orange', pg.locator('#wp .sdnone.wlow').count() >= 1 and 'TASMO' in pg.inner_text('#wp .sdnone.wlow'))
+        pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(800)
+        a3 = fl(armF[0]['i']); pg.click('[data-t=wp]'); pg.wait_for_timeout(800)
+        check('%s (SEAD / DEAD): the HARM tab not orange (%s)' % (armF[0]['label'], tw()), 'harm' not in tw() and 'tasmo' in tw())
+        pg.click('[data-t=ms]'); pg.wait_for_timeout(1200)
+        aw = pg.evaluate("()=>[...document.querySelectorAll('#bvrtabs [data-bsub].warn')].map(b=>b.dataset.bsub)")
+        check('A-A: DCA and OCA tabs orange for an A-G flight (%s)' % aw, 'faor' in aw and 'oca' in aw)
+        check('...the DCA card that says why is orange', pg.locator('#ms .sdnone.wlow').count() >= 1)
         check('no page errors %s' % errs, not errs)
         br.close()
 finally:

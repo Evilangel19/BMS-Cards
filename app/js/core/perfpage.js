@@ -5,6 +5,7 @@ import * as P from './airperf.js';
 import { resolveAcName } from '../bmsdata/bmsdata.js';
 import { fuelPlan, climbAltitude } from './fuelplan.js';
 import { isStovl } from './flight.js';
+import { rollTrim } from './trim.js';
 
 const MODES = [
   ['field', 'Take-off & landing'],
@@ -560,6 +561,21 @@ export function createPerfPage(deps) {
       H = a.h + 8 + b.h;
     return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Take-off and landing distances on the runway, to scale" font-family="system-ui,sans-serif">${a.g}${b.g}</svg>`;
   }
+  // the roll trim of an asymmetric take-off (F-16, core/trim.js): the stores of the flight, at the lift-off speed of the Take-off card
+  function trimCard(t) {
+    const S = deps.stations && deps.stations();
+    if (!S || !/^F-16/.test(ac.name) || t.stuck) return '';
+    const r = rollTrim(S.w, t.vlof),
+      side = r && (r.side == 'R' ? 'right' : 'left');
+    const body = !r
+      ? '<p class="hint">The stores are symmetric: no roll trim.</p>'
+      : `<div class="wpt">${tile('Roll trim', r.full ? 'more than FULL' : r.dots.toFixed(1) + ' dots ' + side, 'away from the heavy wing')}${tile('Take-off speed', '+' + r.kt + ' kt', 'lift-off ' + fmt(t.vlof + r.kt) + ' kt')}</div><div class="wtbl"><table><tr><th>Stations</th><th>Left − right</th></tr>${r.pairs
+          .map(p => `<tr><td>${p.l} / ${p.r}</td><td>${p.diff ? fmt(p.diff) + ' lb' : '—'}</td></tr>`)
+          .join(
+            ''
+          )}</table></div>${r.full ? '<p class="wperr">The roll trim cannot hold this load. Change the load before the take-off.</p>' : ''}`;
+    return `<div class="wcard"><h3>Roll trim · asymmetric stores</h3>${body}</div>`;
+  }
   function fieldTab() {
     const hw = V('hw'),
       o = { W: gw(), elev: V('elev'), dIsa: V('isa'), hw, slope: st.slope / 100, power: pwr(), di: st.di },
@@ -579,6 +595,7 @@ export function createPerfPage(deps) {
       tiles: '',
       body: `<div class="wcard"><h3>Take-off · ${fmt(gw())} lb · ${pwr() == 'ab' ? 'afterburner' : 'military'}</h3>${tTiles}<p class="hint wnote">Model: thrust and drag from the BMS tables with the gear down, wheel friction ${ac.ground.roll}, rotation at the optimum pitch of the file; the distance to 50 ft assumes a constant climb. A guide, not a figure of the simulator.</p></div>
       <div class="wcard"><h3>Landing · ${fmt(wl)} lb</h3>${lTiles}<p class="hint wnote">Approach at ${/^F-16/.test(ac.name) ? '13°, the alpha flown by the F-16' : ac.cat3Aoa ? '90% of the gear-down alpha limit of the file (' + fmt(ac.cat3Aoa) + '°)' : 'half of the maximum alpha'}, touchdown at 97% of the approach speed, two seconds of free roll, then brakes (friction ${ac.ground.brake}). Landing weight = empty + stores + landing fuel.</p>${shipNote()}</div>
+      ${trimCard(t)}
       <div class="wcard"><h3>${isShip() ? 'Ship deck' : 'Runway'}<span class="wtip" title="The distances of the two cards drawn to scale on the runway length of the page (the Runway box); without a length they are drawn to scale only against each other. Red: beyond the runway. A guide, like the figures above.">ⓘ</span></h3>${isShip() && !stovl() ? shipChart(shipKindNow()) : runwayChart(t, l, rw)}</div>`,
     };
   }

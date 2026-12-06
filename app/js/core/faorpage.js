@@ -190,7 +190,7 @@ export function createFaorPage(deps) {
   };
   function build() {
     if (!X || !X.ok) {
-      root.innerHTML = `<div class="wcard sdnone fx"><h3>DCA</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a CAP flight.')}</p><p class="hint">The FAOR is planned for the CAP flights: BARCAP, CAP, AMBUSHCAP, TARCAP, DCA, HAVCAP and RESCAP. Choose one in the ATO.</p></div>`;
+      root.innerHTML = `<div class="wcard sdnone fx${X && X.mis ? ' wlow' : ''}"><h3>DCA</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a CAP flight.')}</p><p class="hint">The FAOR is planned for the CAP flights: BARCAP, CAP, AMBUSHCAP, TARCAP, DCA, HAVCAP and RESCAP. Choose one in the ATO.</p></div>`;
       return;
     }
     const L = limits(X.me.kind, planned());

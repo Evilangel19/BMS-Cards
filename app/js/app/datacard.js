@@ -520,6 +520,7 @@ export async function init4() {
     ['drag', 'Drag idx', 1190, 122, 70],
     ['alow', 'ALOW', 1190, 150, 70],
     ['msl', 'MSL', 1190, 178, 70],
+    ['trim', 'Roll trim', 1111, 67, 147], // the two empty cells right of Config, one cell (1.4.0-beta.73)
     ['tospec', 'TO Spec', 1350, 67, 70],
     ['rot', 'Rotation', 1350, 94, 70],
     ['ref', 'Refusal', 1350, 122, 70],

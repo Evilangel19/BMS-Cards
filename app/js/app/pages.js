@@ -81,7 +81,8 @@ import { PERFP, RLI, baseName, bvrCells, perfEnv, perfFill, perfSave, rwyAuto, r
 import { targetData, wtAdd, wtList, wtPut } from './dtctargets.js';
 import { ATOL, PLAYER, msLocked, atoSearch, flightTag } from './ato.js';
 import { l16Add, l16Can, l16Has, l16Mate, l16Plan, l16Preview, l16Remove } from './l16link.js';
-import { apply } from './selection.js';
+import { apply, fkey } from './selection.js';
+import { stationLoads } from '../core/fillcard.js';
 import { F, dtcChanged, setField } from './datacard.js';
 import { applyDTC, dtcClear, dtcSet, sitOn, sitSetMeta } from './dtcapply.js';
 import { kbAddShot, kbAddTray, kbAddPic, KBX } from './kneeboard.js';
@@ -619,6 +620,19 @@ function tgtDeps() {
   };
 }
 
+// the mission of the flight chosen against a tab of a mission page (1.4.0-beta.73: the tab is orange when they do not fit; it stays usable):
+// harm (SEAD or DEAD), tasmo, dca (CAP or QRA), oca. True with no campaign or no flight chosen
+export function misFit(k) {
+  const x = ST.C && ST.CL && ST.CL[+(document.getElementById('fsel') || {}).value || 0],
+    e = x && ATOL.find(z => z.f === x.f);
+  if (!e) return true;
+  const m = e.mission;
+  if (k == 'harm') return isSeadM(m) || isDeadM(m);
+  if (k == 'tasmo') return m == 'TASMO' || categoryOf(m) == 'Countersea';
+  if (k == 'dca') return !!(capKind(m) || qraKind(m));
+  if (k == 'oca') return !!ocaKind(m);
+  return true;
+}
 // ---- A-G > HARM > SEAD: the package of the flight chosen in the datacard, the SAMs of the map, the HARMs of the loadout, the DTC
 const isSeadM = m => /^SEAD/.test(String(m || ''));
 function seadCtx() {
@@ -627,7 +641,7 @@ function seadCtx() {
     e = x && ATOL.find(z => z.f === x.f);
   if (!e) return { ok: false, why: 'Choose a flight in the ATO.' };
   if (!isSeadM(e.mission))
-    return { ok: false, why: e.callsign + ' flies ' + e.mission + ': SEAD is planned for a SEAD flight.' };
+    return { ok: false, mis: true, why: e.callsign + ' flies ' + e.mission + ': SEAD is planned for a SEAD flight.' };
   const pk = ATOL.filter(z => z.pkg == e.pkg && z.f !== e.f && z.f.wps && z.f.wps.length >= 2);
   if (!pk.some(z => !isSeadM(z.mission)))
     return { ok: false, why: 'Package ' + e.pkgNo + ' has no other flight to protect.' };
@@ -846,7 +860,7 @@ function deadCtx() {
     e = x && ATOL.find(z => z.f === x.f);
   if (!e) return { ok: false, why: 'Choose a flight in the ATO.' };
   if (!isDeadM(e.mission))
-    return { ok: false, why: e.callsign + ' flies ' + e.mission + ': DEAD is planned for a DEAD flight.' };
+    return { ok: false, mis: true, why: e.callsign + ' flies ' + e.mission + ': DEAD is planned for a DEAD flight.' };
   const tk = taskOf(e.f.wps);
   if (!tk) return { ok: false, why: e.callsign + ' has no task steerpoint.' };
   const D = ST.C.D,
@@ -911,6 +925,7 @@ function tasmoCtx() {
   if (e.mission != 'TASMO' && categoryOf(e.mission) != 'Countersea')
     return {
       ok: false,
+      mis: true,
       why: e.callsign + ' flies ' + e.mission + ': TASMO is planned for a TASMO (Countersea) flight.',
     };
   const tk = taskOf(e.f.wps);
@@ -1225,6 +1240,7 @@ function faorCtx() {
   if (!kind)
     return {
       ok: false,
+      mis: true,
       why:
         e.callsign +
         ' flies ' +
@@ -1308,6 +1324,7 @@ function ocaCtx() {
   if (!kind)
     return {
       ok: false,
+      mis: true,
       why:
         e.callsign +
         ' flies ' +
@@ -1432,7 +1449,7 @@ function qraCtx() {
   if (!ST.C) return { ok: false, why: 'Open a campaign: the QRA is planned for the QRA flights of its ATO.' };
   const e = atoFlight();
   if (!e) return { ok: false, why: 'Choose a flight in the ATO.' };
-  if (!qraKind(e.mission)) return { ok: false, why: e.callsign + ' flies ' + e.mission + ': not a QRA.' };
+  if (!qraKind(e.mission)) return { ok: false, mis: true, why: e.callsign + ' flies ' + e.mission + ': not a QRA.' };
   const C = ST.C,
     w = timed(e.f.wps),
     t0 = w.length ? w[0].dep || w[0].arr : 0,
@@ -1697,6 +1714,7 @@ export async function init9() {
   // the desktop program takes the files dropped on its window: a picture dropped on A-G > Target is its screenshot
   if (isDesktop()) onFilesDropped(files => ST.tgPage.drop(files));
   ST.wpPage = createWeaponsPage({
+    misFit,
     ...agDeps(),
     mis: misLoad, // the Misdata of the Maverick (its range)
     addPpt: m => mapV.addPpt(m), // the Boresight PPT of the Maverick
@@ -2066,6 +2084,19 @@ export async function init11() {
       }
       return { ac: ST.C.D.ac[x.f.c.i], gw: +F.gw || 0, fuel: +F.fuel || 0, drag: +F.drag || 0, tank };
     },
+    // the weight on each station of the loadout chosen for the flight (the roll trim of an asymmetric take-off): {ac, w} or null
+    stations: () => {
+      const x = ST.C && ST.CL[+$('fsel').value];
+      if (!x) return null;
+      try {
+        const ac = ST.C.D.ac[x.f.c.i],
+          G = CAM.loadGroups(x.f),
+          L0 = G[Math.max(0, Math.min((ST.LDX && ST.LDX.get(fkey(x.f))) | 0, G.length - 1))];
+        return L0 ? { ac, w: stationLoads(ST.C.D, L0, String(ac).replace(/\s*ROK\w*$/, '')) } : null;
+      } catch (e) {
+        return null;
+      }
+    },
     flightPlan: () => {
       const x = ST.C && ST.CL[+$('fsel').value];
       if (!x || !x.f.wps) return null;
@@ -2154,6 +2185,18 @@ export async function init13() {
   host.append(faorPage.root, qraPage.root, ocaPage.root, tlRoot);
   const show = () => {
     host.querySelectorAll('[data-bsub]').forEach(b => b.classList.toggle('on', b.dataset.bsub == sub));
+    // a tab orange (still usable) when the flight flies another mission (1.4.0-beta.73)
+    host.querySelectorAll('[data-bsub]').forEach(b => {
+      const k = b.dataset.bsub,
+        w =
+          k == 'faor' && !misFit('dca')
+            ? 'The flight is not a CAP or QRA flight.'
+            : k == 'oca' && !misFit('oca')
+              ? 'The flight is not a SWEEP or ESCORT flight.'
+              : '';
+      b.classList.toggle('warn', !!w);
+      b.title = w;
+    });
     SUBS.forEach(([k]) => k != 'faor' && rootOf(k).classList.toggle('hide', k != sub));
     const d = dcaPage(); // DCA: the QRA page or the FAOR, for the flight chosen
     faorPage.root.classList.toggle('hide', sub != 'faor' || d != faorPage);

@@ -221,7 +221,7 @@ export function createSeadPage(deps) {
   function build() {
     const r = root;
     if (!X || !X.ok) {
-      r.innerHTML = `<div class="wcard sdnone fx"><h3>SEAD</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a SEAD flight.')}</p><p class="hint">SEAD works for a package with a SEAD flight and other flights to protect: choose the SEAD flight in the ATO. Without a DEAD flight, DEAD plans one HARM standoff shot at a PPT of the DTC.</p></div>`;
+      r.innerHTML = `<div class="wcard sdnone fx${X && X.mis ? ' wlow' : ''}"><h3>SEAD</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a SEAD flight.')}</p><p class="hint">SEAD works for a package with a SEAD flight and other flights to protect: choose the SEAD flight in the ATO. Without a DEAD flight, DEAD plans one HARM standoff shot at a PPT of the DTC.</p></div>`;
       acts.innerHTML = '';
       return;
     }

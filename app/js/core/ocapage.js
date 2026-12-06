@@ -301,7 +301,7 @@ export function createOcaPage(deps) {
   const valOf = k => (k == 'a0' ? S.alt[0] : k == 'a1' ? S.alt[1] : k == 'cur' ? (now() - WIN.t0) / 60000 : S[k]);
   function build() {
     if (!X || !X.ok) {
-      root.innerHTML = `<div class="wcard sdnone fx"><h3>OCA</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a SWEEP or ESCORT flight.')}</p><p class="hint">OCA plans the SWEEP and the ESCORT of a package: where to fly ahead or beside it, the commit, the stop, the target area. Choose a SWEEP or ESCORT flight in the ATO.</p></div>`;
+      root.innerHTML = `<div class="wcard sdnone fx${X && X.mis ? ' wlow' : ''}"><h3>OCA</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a SWEEP or ESCORT flight.')}</p><p class="hint">OCA plans the SWEEP and the ESCORT of a package: where to fly ahead or beside it, the commit, the stop, the target area. Choose a SWEEP or ESCORT flight in the ATO.</p></div>`;
       return;
     }
     const sw = X.me.kind == 'SWEEP',

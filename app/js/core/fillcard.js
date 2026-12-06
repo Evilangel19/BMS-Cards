@@ -42,6 +42,24 @@ const tgtShort = t =>
     .replace(/\bHeadquarters\b/g, 'HQ')
     .replace(/\bBase Defense\b/g, 'Base Def')
     .replace(/\bAir Defense\b/g, 'AD');
+// the weight (lb) on each station of a loadout, index = station (0 the gun, 1-9 the wing and centre stations, then the pods): the stores, the fuel of
+// the tanks and the pylon and rack of the station (as the Gross Wgt below). For the roll trim of an asymmetric take-off (core/trim.js)
+export function stationLoads(D, L0, ty) {
+  const w = (L0 && L0.ids ? L0.ids : []).map(() => 0),
+    hp = D.hp && D.hp[ty];
+  (L0 && L0.ids ? L0.ids : []).forEach((id, k) => {
+    const c = L0.cn[k],
+      q = D.wt[id];
+    if (!id || !c || id == 492) return;
+    if (q) w[k] += q[0] * c;
+    if (D.tf[id]) w[k] += D.tf[id] * c;
+    if (D.rk && hp && hp[k] && hp[k] != '0') {
+      const r = rackLoad(D.rk, hp[k], id, weaponClass(D.wn[id], !!D.tf[id]));
+      if (r) w[k] += r.w;
+    }
+  });
+  return w;
+}
 function fillCard(C, f, ld = 0) {
   const D = C.D,
     F = {},

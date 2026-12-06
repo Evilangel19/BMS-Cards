@@ -15,6 +15,9 @@ import { perfAcGet, terrain, heightsOf } from './gamefiles.js';
 import { markMan } from './selection.js';
 import { draw } from './cardview.js';
 import { lines } from './dtcfile.js';
+import { fkey } from './selection.js';
+import { stationLoads } from '../core/fillcard.js';
+import { rollTrim, trimText } from '../core/trim.js';
 
 /* Datacard fields from the performance data: TO Spec, Rotation, Refusal, Mil Power, Mil Climb, TO Fuel, Joker, Bingo and the Min.Fuel of every steerpoint. Fields the user typed are left alone. */
 export const TAXIMIN = 10; // minutes of engine start and taxi at idle between the parking spot and the take-off roll (estimate)
@@ -257,10 +260,18 @@ export async function perfCalc(i) {
     const id = PA.engine(ac, elev, 0, 'idle');
     if (id && id.ff > 0) taxi = (id.ff * TAXIMIN) / 60;
   } catch (e) {}
+  // the roll trim of an asymmetric take-off (F-16 chart, core/trim.js): the loadout chosen for the flight, at the lift-off speed
+  let trim = null;
+  if (/^F-16/.test(an) && !to.stuck) {
+    const LG0 = CAM.loadGroups(f),
+      L0 = LG0[Math.max(0, Math.min((ST.LDX && ST.LDX.get(fkey(f))) | 0, LG0.length - 1))];
+    trim = L0 ? rollTrim(stationLoads(ST.C.D, L0, ty), to.vlof) : null;
+  }
   return {
     ac,
     ew,
     stores,
+    trim,
     to,
     taxi,
     rpm: PA.milRpm(ac),
@@ -346,6 +357,7 @@ export async function perfFill(i) {
     put('tospec', (TOPOWER == 'mil' || r.ac.hasAb === false ? 'MIL ' : 'AB ') + Math.round(r.to.aLO) + '°');
     put('rot', Math.round(r.to.vr));
   }
+  put('trim', trimText(r.trim)); // empty with symmetric stores
   if (r.rpm) put('mp', r.rpm + '%');
   if (r.ship) put('ref', '---');
   else if (r.refusal != null) put('ref', r.refusal >= 224.5 ? '225+' : Math.round(r.refusal));

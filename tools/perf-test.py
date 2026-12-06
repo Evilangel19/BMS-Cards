@@ -50,6 +50,23 @@ try:
         st = pg.evaluate("()=>__app.pfPage.state()"); print('  perf state', {k: st[k] for k in ('ac','fuel','stores','di')})
         check('the page took the aircraft of the datacard flight', st['ac'] != 'F-16CM-50' or dc['fuel'])
         if dc['fuel']: check('the fuel of the datacard is in the page', abs(st['fuel'] - int(dc['fuel'])) <= 1)
+        fi = pg.evaluate("()=>+document.querySelector('#fsel').value")
+        pg.evaluate("(i)=>{const s=document.querySelector('#fsel');s.value=i;s.onchange()}", fi); pg.wait_for_timeout(2500)
+        # the roll trim (1.4.0-beta.73): symmetric stores, no trim; the store of station 7 taken away, the left wing heavy: a trim to the right and a card on the page
+        check('symmetric stores: no roll trim on the datacard (%r)' % pg.evaluate("()=>__app.F.trim"), not pg.evaluate("()=>__app.F.trim"))
+        w7c = pg.evaluate("(i)=>{const f=__app.CL[i].f;let c=0;(f.loads||[]).forEach(L=>{if(L.cn[7])c=L.cn[7]});return c}", fi)
+        w7 = pg.evaluate("(i)=>{const f=__app.CL[i].f;let n=0;(f.loads||[]).forEach(L=>{if(L.cn[7]){n=L.ids[7];L.cn[7]=0}});return __app.C.D.wn[n]||n}", fi)
+        pg.evaluate("(i)=>{const s=document.querySelector('#fsel');s.value=i;s.onchange()}", fi); pg.wait_for_timeout(2500)
+        tr = pg.evaluate("()=>__app.F.trim")
+        check('station 7 empty (%s taken away): the datacard says %r' % (w7, tr), bool(tr) and tr.startswith('TRIM ') and ' R' in tr)
+        pg.click('[data-t=pf]'); pg.wait_for_timeout(600); pg.click('#pf [data-mode=field]'); pg.wait_for_timeout(600)
+        tt = pg.inner_text('#pf')
+        check('Take-off & landing: the Roll trim card, right, and the take-off speed to add', 'ROLL TRIM' in tt.upper() and 'right' in tt and '3 / 7' in tt)
+        if os.environ.get('SHOTS'): pg.locator('#pf .wcard', has_text='Roll trim').screenshot(path=os.environ['SHOTS'] + '/trimcard.png')
+        # the loadout back as it was
+        pg.evaluate("(a)=>{const f=__app.CL[a[0]].f;(f.loads||[]).forEach(L=>{if(L.ids[7]&&!L.cn[7])L.cn[7]=a[1]})}", [fi, w7c])
+        pg.evaluate("(i)=>{const s=document.querySelector('#fsel');s.value=i;s.onchange()}", fi); pg.wait_for_timeout(2500)
+        pg.click('[data-t=pf]'); pg.wait_for_timeout(800)
         pg.screenshot(path='/tmp/pf4.png', full_page=True)
         # the datacard is filled from the performance data: pick an F-16 flight and give the program the weights it would read from the BMS folder
         idx = pg.evaluate("()=>{const o=[...document.querySelectorAll('#fsel option')].findIndex(o=>/F-16C-52 ROK/.test(o.textContent)&&/CAS|SWEEP|TASMO/.test(o.textContent));return o}")

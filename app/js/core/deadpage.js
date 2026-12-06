@@ -335,7 +335,7 @@ export function createDeadPage(deps) {
     const r = root;
     seen.clear();
     if (!X || !X.ok || !sam()) {
-      r.innerHTML = `<div class="wcard sdnone fx"><h3>DEAD</h3><p class="hint">${esc(X && !X.ok ? X.why : 'No enemy SAM near the task of the flight.')}</p></div>`;
+      r.innerHTML = `<div class="wcard sdnone fx${X && X.mis ? ' wlow' : ''}"><h3>DEAD</h3><p class="hint">${esc(X && !X.ok ? X.why : 'No enemy SAM near the task of the flight.')}</p></div>`;
       acts.innerHTML = '';
       return;
     }

@@ -4,6 +4,8 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
+- New: F-16 roll trim for a take-off with asymmetric stores, from the chart of the flight manual: on the datacard (right of Config, for example TRIM 1.4 R +3KT) and on Performance > Take-off & landing.
+- Changed: the HARM, TASMO, DCA and OCA tabs are orange when the flight flies another mission; they stay usable for practice.
 - New: A-G and DEAD pages check the loadout. When the weapon set is not on board, or more bombs or missiles are set than the aircraft carries, the weapon card turns orange and tells why. The page stays usable for practice. The TOSS tab is orange when the loadout has no bomb.
 - Changed: one tooltip a title at most; the texts of the program no longer name the manuals.
 - Changed: A-G > Maverick: the ⓘ of a note sits next to its own title (A-G missiles, Boresight); A-G missiles · DTC is red without a DTC; the Mavericks come right under Auto in the Weapon list, and Auto takes the Maverick when the loadout has no bomb. The texts of the vertical envelope have a dark halo.

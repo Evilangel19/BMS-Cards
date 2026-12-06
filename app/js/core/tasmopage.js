@@ -568,7 +568,7 @@ export function createTasmoPage(deps) {
     `<div class="slr${bad ? ' bad' : ''}"><label>${lab}</label><input type="range" min="${r[0]}" max="${r[1]}" step="${r[2]}" value="${v}" data-tssl="${k}"><em data-tse="${k}">${txt}</em></div>`;
   function build() {
     if (!X || !X.ok || !ship) {
-      root.innerHTML = `<div class="wcard sdnone fx"><h3>TASMO</h3><p class="hint">${esc(X && !X.ok ? X.why : 'No enemy ship near the task of the flight.')}</p></div>`;
+      root.innerHTML = `<div class="wcard sdnone fx${X && X.mis ? ' wlow' : ''}"><h3>TASMO</h3><p class="hint">${esc(X && !X.ok ? X.why : 'No enemy ship near the task of the flight.')}</p></div>`;
       return;
     }
     root.innerHTML = `<div class="wpg sdg dg ts"><div class="wpl sdl"><div class="wcard" id="tstg"></div><div class="wcard" id="tswp"></div><div class="wcard" id="tsal"></div></div>

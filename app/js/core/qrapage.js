@@ -169,7 +169,7 @@ export function createQraPage(deps) {
   function build() {
     built = X && X.ok ? mode + (vid() ? 'v' : '') : '';
     if (!X || !X.ok) {
-      root.innerHTML = `<div class="wcard sdnone fx"><h3>QRA</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a QRA flight.')}</p></div>`;
+      root.innerHTML = `<div class="wcard sdnone fx${X && X.mis ? ' wlow' : ''}"><h3>QRA</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a QRA flight.')}</p></div>`;
       return;
     }
     const al = mode == 'ALERT';
