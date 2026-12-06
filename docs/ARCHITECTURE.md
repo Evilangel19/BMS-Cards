@@ -181,6 +181,14 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
    - a browser test `tools/<page>-test.py` with a made-up context, screenshots looked at before the commit.
 6. **Then** the docs (this file: the names in the code; BETALOG, CHANGELOG, the guide) and the version.
 
+## Kneeboard: the unused cards and their folders
+
+- `KBTR` (app/kneeboard.js) is what the tray shows: the loose unused cards (`kbTray`, folder members left out) or the cards of the open folder (`KBOPENF`).
+- `KBFOLD`: theater → `[{name, m}]`; a member is a picture of `KBLIB` or `'dcl'` / `'dcr'`. Saved in `cards.json` (`folders`, the file names).
+  `kbFoldClean` (each `kbRender`): members on the kneeboard or gone leave; a folder with fewer than 2 members is dissolved; A-Z.
+- `kbFoldOpen(f, how)` opens or closes (null) a folder, with the animation `KBFANIM`; `kbFoldOut` (a click outside the tray) closes it.
+- Drag: a loose card on a loose card makes a folder; a card on a folder tile goes in; a card on `#kbfback` is loose again; a folder only goes to the bin.
+
 ## OpenKneeboard
 
 - Only files are written: Save to OpenKneeboard (`okbSave` in app/kneeboard.js) puts one PNG for each page into `Left\` and `Right\` of the folder
