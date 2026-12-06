@@ -544,7 +544,7 @@ export function createAarPage(deps) {
         [
           'head',
           'RV HEAD-ON',
-          'Head-on (BMS Training Manual): fly the reciprocal of the first leg, offset 8 NM, turn 180° behind the tanker, roll out 2.5 NM in trail',
+          'Head-on: fly the reciprocal of the first leg, offset 8 NM, turn 180° behind the tanker, roll out 2.5 NM in trail',
         ],
       ],
       S.mode
@@ -707,7 +707,7 @@ export function createAarPage(deps) {
       proc = procedure(method(), (sopOf('obs') || {}).o, R.turn).map(r => [r[0], esc(r[1])]),
       W = warns();
     return {
-      mid: `<div class="wcard"><h3>Procedure · ${method() == 'probe' ? 'PROBE' : 'BOOM'}<span class="wtip" title="BMS Training Manual 4.38 (mission 4D) and the Comms &amp; Nav Book: the calls by their names, as each pilot sends them his own way.">ⓘ</span></h3><div class="arproc">${tbl(['When', 'What'], proc, 2)}<div class="arcalls"><h4>Calls to the tanker</h4><ul>${CALLS.tanker.map(c => `<li>${esc(c)}</li>`).join('')}</ul><h4>To the AWACS</h4><ul>${CALLS.awacs.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div></div></div>`,
+      mid: `<div class="wcard"><h3>Procedure · ${method() == 'probe' ? 'PROBE' : 'BOOM'}<span class="wtip" title="The calls by their names. Each pilot says them his own way.">ⓘ</span></h3><div class="arproc">${tbl(['When', 'What'], proc, 2)}<div class="arcalls"><h4>Calls to the tanker</h4><ul>${CALLS.tanker.map(c => `<li>${esc(c)}</li>`).join('')}</ul><h4>To the AWACS</h4><ul>${CALLS.awacs.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div></div></div>`,
       times: `${W.length ? `<div class="wcard"><h3>Checks</h3>${W.map(([t, red]) => `<div class="${red ? 'wbad' : 'hint'}">${esc(t)}</div>`).join('')}</div>` : ''}<div class="wcard" id="aartm"><h3>Times<span class="wtip" title="Rear aspect: you join from behind, inside the 2-10 line of the tanker. The gap closes at ${OVERTAKE} kt to 10,000 ft, then 10 kt per 1,000 ft, 10 kt inside 1,000 ft. Fuel: the fuel plan of the Performance page to the steerpoint before, then its burn per NM (≈). Transfer ${fmt(T.rate)} lb a minute${T.est ? ' (an estimate)' : ''}. Tanker speed ${T.kcas} KCAS${T.est ? ' (an estimate)' : ''}. The flight: one aircraft at a time. A wingman waits at the observation position and burns fuel. He gets to contact ${CYCLE_MIN} min after the aircraft before him disconnects (an estimate). Headings magnetic.">ⓘ</span></h3>${tbl(['Point', 'Time', 'nm', 'Alt (ft)', 'Speed', 'Fuel (lb)'], times)}${tbl(
         ['Leg', 'Heading', ''],
         legs().map(l => [l.leg, l.hdg, esc(l.note)])

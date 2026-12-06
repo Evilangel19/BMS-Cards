@@ -422,7 +422,7 @@
             NM to start with; the dive angle comes from them). The controls of the bombs (fuze, stick, range model) are
             hidden; <span class="ui">Weapon settings</span> shows the A-G missiles of the DTC in their place (auto
             power, its direction and its steerpoint, 1-99). These are written into the DTC at once. The sliders are red
-            for the limits of the Dash-34: the range of the Misdata of BMS, a dive over 60°, 600 KIAS or Mach 0.95
+            for the limits of the missile: the range of the Misdata of BMS, a dive over 60°, 600 KIAS or Mach 0.95
             carried. One or two missiles a pass (the second after the interval). AUTO PWR names the steerpoint 3 minutes
             before the launch and its side. The boresight point of the TGP is OA1 of a route steerpoint (written by
             Apply) or a PPT named Boresight from the Ppt.ini of BMS; with Edit points on, drag it on the map. The PPT
@@ -450,20 +450,20 @@
                 the descent) on the steerpoint of the route nearest to the ship;
                 <span class="ui">Write HPN STPT 90</span> puts the ship on the Harpoon steerpoint 90. The patrol boats
                 have a MANPADS ring under 15 000 ft. With a Maverick or bombs,
-                <span class="ui">Attack in A-G > Pop-up</span> plans the attack there. From the Dash-34: in RBL the
+                <span class="ui">Attack in A-G > Pop-up</span> plans the attack there. In RBL the
                 <span class="ui">Waypoint</span> (TGT-TO-WPT: the true bearing and the range from the ship, typed in the
                 DED on STPT 90) sends the missile to it first, and the range counts the flight through it; the priority
                 is for the LARGE area only. In BOL you set the enable and destruct ranges (ENBL, DSTR, 99 NM at most).
                 In LOS you fly wings level to the ship for 40 s after the power on, and the seeker turns on shortly
                 after the launch. The sliders are red for the alerts of the WPN page (OUT OF RANGE, TGT TO WPT RANGE TOO
                 SMALL, WPT TOO CLOSE, ACTIVE / DSTR RANGE TOO SMALL) and for a launch too near for the missile to
-                descend and search; the limits that the Dash-34 does not give are estimates. The Harpoon is launched
-                above 1 000 ft AGL, between Mach 0.45 and 0.95 and between a 22° dive and a 13° climb (AIRCRAFT TOO LOW,
-                MACH NUMBER OUT OF RANGE and PITCH TOO GREAT, seen in BMS). The checks are in one card: red, yellow (a
-                risk to know, as the SAM ring of a ship not spotted) or grey. The Launch speed (the speed of the route
-                to start with) sets the Mach and the range. Each missile keeps its own choices. A ship, friendly or not,
-                on the line of the missile in LOS or BOL is a check. The power of the Harpoon is for 20 minutes at most:
-                the steps turn it on 5 minutes before the launch.
+                descend and search; some limits are estimates. The Harpoon is launched above 1 000 ft AGL, between Mach
+                0.45 and 0.95 and between a 22° dive and a 13° climb (AIRCRAFT TOO LOW, MACH NUMBER OUT OF RANGE and
+                PITCH TOO GREAT, seen in BMS). The checks are in one card: red, yellow (a risk to know, as the SAM ring
+                of a ship not spotted) or grey. The Launch speed (the speed of the route to start with) sets the Mach
+                and the range. Each missile keeps its own choices. A ship, friendly or not, on the line of the missile
+                in LOS or BOL is a check. The power of the Harpoon is for 20 minutes at most: the steps turn it on 5
+                minutes before the launch.
               </li>
               <li>
                 <span class="ui">Target</span>: the target picture (Basic Target Graphic). The plan of the objective, a
@@ -809,8 +809,8 @@
         margin is 2,000 ft. Terrain is mountainous when its height changes by 500 ft or more in 0.5 NM.
       </li>
       <li>
-        <b>MSA and ERAA are for information only.</b> They use the criteria of AFMAN 11-202V3. They are not an official
-        IFR procedure.
+        <b>MSA and ERAA are for information only.</b> They use the USAF criteria. They are not an official IFR
+        procedure.
       </li>
       <li>
         <b>Fuel.</b> The plan includes 10 minutes of start and taxi. Joker is Bingo plus the margin of the Performance
@@ -827,20 +827,20 @@
         show both sides and the times use the line of the track. It does not turn to meet you. The rendezvous have their
         ATP-56 names. The ARIP is where the rendezvous starts, the ARCP where you reach the tanker, at the ARCT. RV GOLF
         (en route): you join the tanker from behind, on its path, where it is at the time of your Refuel steerpoint. RV
-        ECHO (anchor): you reach the anchor behind the tanker as it passes it. RV HEAD-ON (BMS Training Manual): you fly
-        the reciprocal of the first leg, offset by about 8 NM, and turn 180° at 30° of bank (400 kt) behind the tanker,
-        to roll out 2.5 NM in trail. The gap closes at 100 kt, then 10 kt for each 1,000 ft. A note says when the ARCT
-        is more than 1 minute from your Refuel steerpoint (ATP-56). The flow of fuel (1,000 lb a minute) is an estimate.
-        FULL fills the tanks (the internal fuel and the drop tanks of the load), and the Onload slider is red above what
-        the tanks take at the join, after the fuel burned to the tanker. The Fuel and Landing fuel sliders of the
-        Performance pages are red above the internal fuel and the drop tanks of the load of the datacard (the internal
-        fuel only for an aircraft chosen by hand). BMS often puts the Refuel steerpoint after the landing, with no time:
-        then you choose the route steerpoint you go to the tanker from (Join after, a menu with the times), and the join
-        is the first time you can reach the ARIP from it at 420 kt. The checks are red when the fuel at the join is less
-        than 1,000 lb (with the TANK Bingo: the fuel at the push to reach the join), and they tell you when the fuel at
-        the join does not take you home without the tanker. The tanker of your package can be on station only after your
-        flight: its button is orange and the page shows "Not on station during the flight". To refuel from it, make your
-        flight longer. On the datacard its time shows "NOT ON STA". The TANKER list of the map shows only the tankers on
+        ECHO (anchor): you reach the anchor behind the tanker as it passes it. RV HEAD-ON: you fly the reciprocal of the
+        first leg, offset by about 8 NM, and turn 180° at 30° of bank (400 kt) behind the tanker, to roll out 2.5 NM in
+        trail. The gap closes at 100 kt, then 10 kt for each 1,000 ft. A note says when the ARCT is more than 1 minute
+        from your Refuel steerpoint (ATP-56). The flow of fuel (1,000 lb a minute) is an estimate. FULL fills the tanks
+        (the internal fuel and the drop tanks of the load), and the Onload slider is red above what the tanks take at
+        the join, after the fuel burned to the tanker. The Fuel and Landing fuel sliders of the Performance pages are
+        red above the internal fuel and the drop tanks of the load of the datacard (the internal fuel only for an
+        aircraft chosen by hand). BMS often puts the Refuel steerpoint after the landing, with no time: then you choose
+        the route steerpoint you go to the tanker from (Join after, a menu with the times), and the join is the first
+        time you can reach the ARIP from it at 420 kt. The checks are red when the fuel at the join is less than 1,000
+        lb (with the TANK Bingo: the fuel at the push to reach the join), and they tell you when the fuel at the join
+        does not take you home without the tanker. The tanker of your package can be on station only after your flight:
+        its button is orange and the page shows "Not on station during the flight". To refuel from it, make your flight
+        longer. On the datacard its time shows "NOT ON STA". The TANKER list of the map shows only the tankers on
         station during your flight. <span class="ui">Write PPT RVP</span> puts a PPT on the ARIP and
         <span class="ui">Write PPT TNK</span> puts a PPT on the anchor of the track, so you see them on the HSD. When
         the ARIP moves, the button moves the PPT; else it removes the PPT.

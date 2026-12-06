@@ -4,6 +4,8 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
+- New: A-G and DEAD pages check the loadout. When the weapon set is not on board, or more bombs or missiles are set than the aircraft carries, the weapon card turns orange and tells why. The page stays usable for practice. The TOSS tab is orange when the loadout has no bomb.
+- Changed: one tooltip a title at most; the texts of the program no longer name the manuals.
 - Changed: A-G > Maverick: the ⓘ of a note sits next to its own title (A-G missiles, Boresight); A-G missiles · DTC is red without a DTC; the Mavericks come right under Auto in the Weapon list, and Auto takes the Maverick when the loadout has no bomb. The texts of the vertical envelope have a dark halo.
 - Fixed: the weather cards (SIGWX, RADAR, the profiles of the classic and Smart cards) drew rain where the weather is Poor (cloud without rain) and a CB on tower cumulus without showers. Now rain only in Inclement weather and a storm only with shower cumulus, as the METAR says.
 - Changed: the buttons that write or add into the DTC, the datacard or the Kneeboard are light green; the buttons that save a file stay blue. Wide view and Chosen only (Squadron > ROE / SOP) are dark green when on.

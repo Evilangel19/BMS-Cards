@@ -30,8 +30,7 @@ export function agChecks(o) {
       lim = agl > HIGH_AGL ? POPUP_KCAS_HIGH : POPUP_KCAS,
       cas = casOf(+v.releaseSpeed, agl + elev);
     if (cas < lim) {
-      const m =
-        'Pop-up at ' + Math.round(cas) + ' KCAS: under ' + lim + ' KCAS the attack is aborted (AFMAN 11-2F-16V3 6.6).';
+      const m = 'Pop-up at ' + Math.round(cas) + ' KCAS: under ' + lim + ' KCAS the attack is aborted.';
       flags.releaseSpeed = m;
       list.push(m);
     }
@@ -50,7 +49,7 @@ export function agChecks(o) {
         Math.round(ms) +
         ' ms between bombs, under the ' +
         RACK_MS +
-        ' ms of the racks (TO 4.2.7.6).';
+        ' ms of the racks.';
       flags.stickSpacing = m;
       list.push(m);
     }
@@ -63,7 +62,7 @@ export function agChecks(o) {
         Math.max(0, Math.round(b / 100) * 100) +
         ' ft AGL over the target: no climbing or diving delivery under ' +
         CEIL_AGL +
-        ' ft (AFMAN 11-2F-16V3 6.5).';
+        ' ft.';
       list.push(m);
     }
   }

@@ -7,7 +7,7 @@ import { busyRun } from './busy.js';
 import { mapKeep } from './mapkeep.js';
 const PPTL = new Proxy([], { get: (_, k) => D0.ppt[k], has: (_, k) => k in D0.ppt }); // the threat list is read from the BMS installation (Ppt.ini)
 import { cbuFootprint } from '../bmsdata/bombdata.js';
-import { analyse, envelope, pickBomb, isGuided, maneuvers, PULL_G, PULL_DELAY } from './lethal.js';
+import { analyse, envelope, pickBomb, isGuided, maneuvers, bombClass, PULL_G, PULL_DELAY } from './lethal.js';
 import { computePopup, DEFAULTS, LIMITS, FT_NM, FT_KT, bearing, dist, project, offsetRow, norm } from './popup.js';
 import { attackTrack, fragZone, deconflict, fromSplit } from './deconf.js';
 import { fragOutline } from './frag.js';
@@ -714,6 +714,50 @@ export function createWeaponsPage(deps) {
           env: null,
           label: 'no covered bomb in the loadout' + (names.length ? ' (' + names.slice(0, 4).join(', ') + ')' : ''),
         };
+  }
+  // the loadout against the weapon of the page (1.4.0-beta.72): the page stays usable for practice, the Weapon settings card turns orange and says why.
+  // null when the loadout is not known (no campaign, no flight) or when it is enough; else a short text. Mode m (the TOSS tab asks for 'toss').
+  const isBomb = n => !!bombClass(n) || BOMB_RE.test(n);
+  function loadCheck(m = st.mode) {
+    const L = (deps.loadout && deps.loadout(acOf())) || [];
+    if (!(deps.loadKnown ? deps.loadKnown() : L.length)) return null;
+    const cnt = f => L.filter(w => f(w.name)).reduce((a, w) => a + (w.n || 1), 0),
+      i = m == 'hadb' ? st.hadb : m == 'toss' ? st.toss : st.inp,
+      mn = mavOf(m);
+    if (mn) {
+      const n = cnt(x => x == mn),
+        want = +(i.mN || 1);
+      if (!n) return mn + ' not in the loadout: practice only';
+      return n < want ? want + ' missiles set, ' + n + ' in the loadout' : null;
+    }
+    const b = String(st.bomb || 'auto'),
+      p = pickBomb(L),
+      cls = /^\d+$/.test(b) ? +b : 0,
+      n = cls
+        ? cnt(x => (bombClass(x) || {}).lb == cls)
+        : b == 'auto' && p && st.fz.mode != 'c2'
+          ? cnt(x => x == p.name)
+          : cnt(isBomb);
+    if (!n) return (cls ? 'No ' + cls + ' lb class bomb' : 'No bomb') + ' in the loadout: practice only';
+    const want = (+i.ripplePulses || 1) * (i.releaseMode == 'pair' ? 2 : 1);
+    return want > n ? want + ' bombs set, ' + n + ' in the loadout' : null;
+  }
+  // the warning on the page: the Weapon settings card and the TOSS tab (orange when the loadout has no bomb)
+  function loadWarn() {
+    const root = deps.root,
+      w = loadCheck(),
+      c = root.querySelector('[data-wload]'),
+      t = root.querySelector('.wtabs [data-mode=toss]');
+    if (c) {
+      c.hidden = !w;
+      c.textContent = w || '';
+      c.closest('.wcard').classList.toggle('wlow', !!w);
+    }
+    if (t) {
+      const tw = loadCheck('toss');
+      t.classList.toggle('warn', !!tw && /^No /.test(tw));
+      t.title = t.classList.contains('warn') ? 'No bomb in the loadout: practice only.' : '';
+    }
   }
   const guided = () => st.fz.mode == 'c1' && !!bombSel().guided; // a guided bomb of the loadout: the C1 arming delays are not set here
   const GUIDED_NOTE =
@@ -2242,6 +2286,7 @@ export function createWeaponsPage(deps) {
     }
   }
   function paint() {
+    loadWarn();
     const root = deps.root,
       ok = res && !res.error,
       hid = (id, h) => {
@@ -3149,7 +3194,7 @@ export function createWeaponsPage(deps) {
       k('RANGE', 'Within ' + LASE_NM + ' NM of the target (an estimate)') +
       k(
         'CALLS',
-        'TEN SECONDS · LASER ON · SPOT · TERMINATE (common use, not in the Dash-34)<br>the lead: launch on SPOT, the impact at the time of flight'
+        'TEN SECONDS · LASER ON · SPOT · TERMINATE (common use)<br>the lead: launch on SPOT, the impact at the time of flight'
       ) +
       safetyRows(v).replace(/<span>BOMB<\/span><b[^>]*>.*?<\/b>/, '');
     return `<div class="wcard"><h3>${st.mode == 'popup' ? 'Turn' : 'Heading'} data and LASE (buddy)</h3><div class="kv wkv1">${turn}</div><div class="kv wkv1 wsub">${h}</div></div>`;
@@ -3322,15 +3367,26 @@ export function createWeaponsPage(deps) {
   }
 
   // the explanations sit in a hover tip beside the card title instead of taking room in the card
+  // the notes of a card become one ⓘ for each title: next to the nearest title before them (the h3 of the card or the h4 of a part of it), the texts of
+  // the notes of the same title joined in one tooltip (one tooltip a menu at most, 1.4.0-beta.72)
   function tipNotes(h) {
-    const re = /<p class="hint wnote">([\s\S]*?)<\/p>/;
-    for (let m; (m = re.exec(h));) {
-      // next to the nearest title before the note: the h3 of the card or the h4 of a part of it (A-G missiles, Boresight)
-      const k = Math.max(h.lastIndexOf('</h3>', m.index), h.lastIndexOf('</h4>', m.index)),
-        tip = `<span class="wtip" title="${m[1].replace(/"/g, '&quot;')}">ⓘ</span>`;
-      h = h.slice(0, m.index) + h.slice(m.index + m[0].length);
-      if (k >= 0) h = h.slice(0, k) + tip + h.slice(k);
+    const by = new Map(),
+      cut = [];
+    for (const m of h.matchAll(/<p class="hint wnote">([\s\S]*?)<\/p>/g)) {
+      const k = Math.max(h.lastIndexOf('</h3>', m.index), h.lastIndexOf('</h4>', m.index));
+      cut.push([m.index, m.index + m[0].length]);
+      if (k >= 0) by.set(k, [...(by.get(k) || []), m[1]]);
     }
+    const ed = [
+      ...cut.map(([a, b]) => [a, b, '']),
+      ...[...by].map(([k, t]) => [
+        k,
+        k,
+        `<span class="wtip" title="${t.join('\n\n').replace(/"/g, '&quot;')}">ⓘ</span>`,
+      ]),
+    ];
+    ed.sort((x, y) => y[0] - x[0]);
+    for (const [a, b, t] of ed) h = h.slice(0, a) + t + h.slice(b);
     return h;
   }
 
@@ -3588,7 +3644,7 @@ export function createWeaponsPage(deps) {
                     [3, 'West of'],
                   ]) +
                   `<div class="wrow"><label>Steerpoint</label><input data-agmn type="number" min="1" max="99" step="1" value="${esc(String(deps.G('FCC_AGM', 'Maverick_AutoPwrWpt', '')))}" title="A steerpoint 1-99, as the CNTL page takes it"></div>` +
-                  '<p class="hint wnote">Written into the DTC at once, as on the Data Cartridge page. Auto power turns the Maverick on when the aircraft is less than 2 NM north, east, south or west of the steerpoint (Dash-34 4.2.4.1.5). The POWER line of the Maverick results shows the planned steerpoint and side.</p>'
+                  '<p class="hint wnote">Written into the DTC at once, as on the Data Cartridge page. Auto power turns the Maverick on when the aircraft is less than 2 NM north, east, south or west of the steerpoint. The POWER line of the Maverick results shows the planned steerpoint and side.</p>'
                 : `<p class="hint wnote">${deps.lines().length ? 'This DTC has no A-G missiles section (FCC_AGM).' : 'No DTC: open one first.'}</p>`
             }`
           : '';
@@ -3611,7 +3667,7 @@ export function createWeaponsPage(deps) {
                 : ''
             }<p class="hint wnote">In flight (the dome covers): a point the TGP can track, before the push. With Edit points on, drag it on the map. OA1: written with the attack by Apply. Then PWR OFF, and on again by AUTO PWR.</p>`
           : '';
-      const weaponCard = `<div class="wcard"><h3>Weapon settings</h3>${selRow}${mavRows}${agmRows}${bsRows}${mav() ? `<div class="woff" hidden title="${MOFF}">` : ''}
+      const weaponCard = `<div class="wcard"><h3>Weapon settings</h3><p class="wload" data-wload hidden></p>${selRow}${mavRows}${agmRows}${bsRows}${mav() ? `<div class="woff" hidden title="${MOFF}">` : ''}
           <div class="wrow"><label>Pulses</label><input data-num="ripplePulses" type="number" min="1" max="12" value="${i.ripplePulses}"></div>
           ${slider('stickSpacing', 'Spacing', ' ft', 0)}
           <div class="wrow"><label>Release</label>${seg(
@@ -3669,7 +3725,7 @@ export function createWeaponsPage(deps) {
           )
             .map(k => `<option${k === st.fz.cbu ? ' selected' : ''}>${esc(k)}</option>`)
             .join('')}</select></div>${fzSlider('c2ad', 'AD1')}${fzSlider('c2ba', 'Burst alt.')}</div>
-          ${mav() ? '' : '<p class="hint wnote">Arming delay: seconds after release. AD1 is used with the NOSE fuze, AD2 with TAIL or NSTL (TO 4.2.7.6.10). Burst altitude: ft above the target.</p>'}${mav() ? '</div>' : ''}</div>`;
+          ${mav() ? '' : '<p class="hint wnote">Arming delay: seconds after release. AD1 is used with the NOSE fuze, AD2 with TAIL or NSTL. Burst altitude: ft above the target.</p>'}${mav() ? '</div>' : ''}</div>`;
       const PL = ctx.TA.filter(x => x.v.startsWith('ppt:')),
         pDef = PL.find(x => x.ringFt > 0);
       const matCard = `<div class="wcard"><h3>MAT · SAM standoff</h3><div class="wrow"><label>MAT</label><span class="seg">${[
@@ -3688,7 +3744,7 @@ export function createWeaponsPage(deps) {
         <div class="slr"><label>SAM min alt.</label><input type="range" min="0" max="10000" step="100" value="${st.mat.samMin}" data-mat="samMin"><em data-em="samMin">${fmt(st.mat.samMin)} ft</em></div>`
             : ''
         }
-        <p class="hint wnote">SAM altitudes start from the BMS Threat Guide values of the chosen threat (SA-2, SA-3...); move the sliders to set your own.</p><p class="hint wnote">Medium altitude toss: the release is planned outside the SAM's range ring, or above its top, so that the loft carries the bomb to the target. It needs a PPT of the DTC with a range ring (the steerpoint references stay as they are). SAM altitudes are above the target. While MAT is on the ingress altitude goes up to 50 000 ft.</p></div>`;
+        <p class="hint wnote">SAM altitudes start from the values of the chosen threat (SA-2, SA-3...). Move the sliders to set your own.</p><p class="hint wnote">Medium altitude toss: the release is planned outside the SAM's range ring, or above its top, so that the loft carries the bomb to the target. It needs a PPT of the DTC with a range ring (the steerpoint references stay as they are). SAM altitudes are above the target. While MAT is on the ingress altitude goes up to 50 000 ft.</p></div>`;
       const oa1Row = `<div class="wrow"><label>OA1</label><span class="seg">${oa1Names()
         .map(
           ([v, l]) =>
@@ -4580,7 +4636,9 @@ export function createWeaponsPage(deps) {
     },
     // the tests (tools/agrules-test.py): the A-G block, the night and the weather made up
     _test: o => {
-      ['roeAg', 'night', 'wxBase', 'loadout', 'fplan', 'mis', 'addPpt'].forEach(k => o[k] && (deps[k] = o[k]));
+      ['roeAg', 'night', 'wxBase', 'loadout', 'loadKnown', 'fplan', 'mis', 'addPpt'].forEach(
+        k => o[k] && (deps[k] = o[k])
+      );
       if (o.mis) MIS = undefined;
       WXB = null;
       refresh();

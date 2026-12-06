@@ -1760,6 +1760,8 @@ export async function init9() {
         return [];
       }
     },
+    // a flight is chosen in a campaign: its loadout is known (an empty loadout then means no weapon, the gun only)
+    loadKnown: () => !!(ST.C && ST.CL.length && ST.CL[+$('fsel').value || 0]),
     // the loadout of aircraft k of the flight (0 the lead; the element's is 2): the first one's when the flight has no other
     loadout: (k = 0) => {
       try {

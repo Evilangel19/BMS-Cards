@@ -834,7 +834,7 @@ export function createTasmoPage(deps) {
         After: P.tLaunch + P.tof,
       },
       L = tasmoSteps(W.name, stepOpt(), P, launchTxt());
-    return `<h3>Steps · ${esc(W.name)}${hpn() ? ' · ' + S.mode.toUpperCase() : ''}<span class="wtip" title="TO 1F-16CMAM-34-1-1 BMS 4.2.6.1 (AGM-84)">ⓘ</span></h3><ol class="ddsteps">${L.map(([a, b]) => `<li><b>${T[a] ? hm(T[a]) + ' ' : ''}${esc(a)}</b> · ${esc(b)}</li>`).join('')}</ol>`;
+    return `<h3>Steps · ${esc(W.name)}${hpn() ? ' · ' + S.mode.toUpperCase() : ''}</h3><ol class="ddsteps">${L.map(([a, b]) => `<li><b>${T[a] ? hm(T[a]) + ' ' : ''}${esc(a)}</b> · ${esc(b)}</li>`).join('')}</ol>`;
   }
   function shot() {
     if (!P) return `<h3>Shot</h3><p class="hint">No anti-ship missile chosen.</p>`;

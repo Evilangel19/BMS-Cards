@@ -148,7 +148,7 @@ export function createDtcPage(deps) {
     const v = val(s, k),
       sh = disp(o.t, v),
       over = o.max != null && +v > o.max;
-    return `<input ${attrs(s, k)} data-t="${o.t || 'txt'}" data-o="${esc(sh)}" value="${esc(sh)}"${o.max != null ? ` data-max="${o.max}" title="${over ? 'Too high: ' : ''}0 to ${o.max}${o.unit || ''} (Dash-34)"` : ''}${over ? ' class="over"' : ''}${o.w ? ` style="width:${o.w}px"` : ''}${exists(s, k) || o.make ? '' : ' placeholder="—"'}>`;
+    return `<input ${attrs(s, k)} data-t="${o.t || 'txt'}" data-o="${esc(sh)}" value="${esc(sh)}"${o.max != null ? ` data-max="${o.max}" title="${over ? 'Too high: ' : ''}0 to ${o.max}${o.unit || ''}"` : ''}${over ? ' class="over"' : ''}${o.w ? ` style="width:${o.w}px"` : ''}${exists(s, k) || o.make ? '' : ' placeholder="—"'}>`;
   };
   const seg = (s, k, opts) => {
     const v = String(val(s, k)).trim();

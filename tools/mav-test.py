@@ -20,7 +20,7 @@ INI = '\r\n'.join(['[MISSION]', 'title=x', '[STPT]'] + ['target_%d=%s, 0' % (i, 
 SETUP = r"""o => {
   const H = 3600000, M = 60000;
   const fp = [[1, 500, 400, 9.5 * H], [2, 500, 430, 10 * H], [3, 500, 460, 10 * H + 14 * M], [4, 500, 490, 10 * H + 20 * M], [5, 500, 520, 10.8 * H]].map(([n, x, y, arr]) => ({ n, x, y, arr, act: n == 1 ? 1 : n == 4 ? 15 : n == 5 ? 7 : 0 }));
-  __app.wpPage._test({ loadout: () => [{ name: o.name || 'AGM-65D Maverick', n: 4 }, ...(o.only ? [] : [{ name: 'MK-82', n: 6 }])], fplan: () => fp, roeAg: () => true, night: () => false, wxBase: async () => null });
+  __app.wpPage._test({ loadKnown: () => true, loadout: () => [{ name: o.name || 'AGM-65D Maverick', n: 4 }, ...(o.only ? [] : [{ name: 'MK-82', n: 6 }])], fplan: () => fp, roeAg: () => true, night: () => false, wxBase: async () => null });
 }"""
 try:
     with sync_playwright() as p:
@@ -37,6 +37,16 @@ try:
         opts = pg.evaluate("()=>[...document.querySelectorAll('select[data-pick=bomb] option')].map(o=>o.value)")
         check('the Weapon list: the bombs, then the Maverick of the load (%s)' % opts, 'msl:AGM-65D Maverick' in opts and 'auto' in opts)
         check('Auto with a bomb in the loadout: the bomb, no Maverick panel', pg.locator('input[data-sl=mAlt]').count() == 0)
+        # the loadout against the weapon (1.4.0-beta.72): 6 MK-82 on board
+        W = "()=>{const c=document.querySelector('#wp [data-wload]');return [c&&!c.hidden?c.textContent:'',!!(c&&c.closest('.wcard').classList.contains('wlow'))]}"
+        check('6 MK-82, 1 pulse single: no warning', pg.evaluate(W) == ['', False])
+        n = pg.locator('#wp input[data-num=ripplePulses]'); n.fill('4'); n.press('Tab'); pg.wait_for_timeout(300)
+        pg.click('#wp [data-set=releaseMode][data-v=pair]'); pg.wait_for_timeout(400)
+        check('one ⓘ at most for each title of the page', pg.evaluate("()=>[...document.querySelectorAll('#wp h3, #wp h4')].every(h=>h.querySelectorAll('.wtip').length<=1)"))
+        check('4 pulses × pair = 8 bombs, 6 on board: the card orange %s' % pg.evaluate(W), pg.evaluate(W) == ['8 bombs set, 6 in the loadout', True])
+        pg.click('#wp [data-set=releaseMode][data-v=single]'); pg.wait_for_timeout(300)
+        n = pg.locator('#wp input[data-num=ripplePulses]'); n.fill('1'); n.press('Tab'); pg.wait_for_timeout(300)
+        check('back to 1 single: no warning', pg.evaluate(W) == ['', False])
         pg.select_option('select[data-pick=bomb]', 'msl:AGM-65D Maverick'); pg.wait_for_timeout(800)
         L = pg.inner_text('#wp .wpl')
         check('the Maverick: Launch alt. and Launch range, Lock time, the dive angle dark', pg.locator('input[data-sl=mAlt]').count() == 1 and pg.locator('input[data-sl=mRange]').count() == 1 and 'Lock time' in L and pg.locator('.woff [data-em=diveDim]').count() == 1)
@@ -138,6 +148,10 @@ try:
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',bomb:'auto'})"); pg.wait_for_timeout(800)
         sel = pg.evaluate("()=>{const s=document.querySelector('select[data-pick=bomb]');return [s.value,s.options[s.selectedIndex].text]}")
         check('Auto with only Mavericks: the Maverick panel, Auto names it (%s)' % sel, pg.locator('input[data-sl=mAlt]').count() == 1 and sel[0] == 'auto' and 'AGM-65D' in sel[1])
+        check('only Mavericks: the TOSS tab orange (no bomb)', pg.locator('#wp .wtabs [data-mode=toss].warn').count() == 1)
+        pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',bomb:'500'})"); pg.wait_for_timeout(600)
+        check('a 500 lb bomb set by hand, none on board: practice only %s' % pg.evaluate(W), pg.evaluate(W) == ['No 500 lb class bomb in the loadout: practice only', True])
+        pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',bomb:'auto'})"); pg.wait_for_timeout(600)
         pg.evaluate(SETUP, {})
         # the laser Maverick: no handoff
         pg.evaluate(SETUP, {'name': 'AGM-65L Maverick'}); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(600)

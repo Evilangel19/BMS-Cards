@@ -153,11 +153,7 @@ export const SOP = [
           ['move', 'Flash as soon as the aircraft moves', 'FLASH MOVING'],
           ['hold', 'Flash at the end of the runway / holding position', 'FLASH EOR/HOLD'],
           ['rwy', 'Steady while taxiing, flash on the runway', 'FLASH RWY'],
-          [
-            'steady',
-            'Night: strobe off and position lights steady while taxiing when they distract (AFMAN)',
-            'STEADY TAXI',
-          ],
+          ['steady', 'Night: strobe off and position lights steady while taxiing when they distract', 'STEADY TAXI'],
         ],
       ],
       [
@@ -178,7 +174,7 @@ export const SOP = [
           ['single', 'Single file, 300 ft; 25 kt max, 10 kt in turns', 'SINGLE 300FT'],
           [
             'afman',
-            'AFMAN: 150 ft staggered or 300 ft in trail; 30 kt max, 15 kt over a raised cable, 10 kt in turns',
+            '150 ft staggered or 300 ft in trail; 30 kt max, 15 kt over a raised cable, 10 kt in turns',
             '150/300FT 30KT',
           ],
           ['night', 'Night: single file 300 ft on the centerline, taxi light on', 'NIGHT 300FT CL'],
@@ -225,7 +221,7 @@ export const SOP = [
         [
           ['form', 'Formation take-off (element)', 'FORM'],
           ['s10', 'Single ship, 10 s interval (MIL)', '10S'],
-          ['s15', 'Single ship, 15 s interval (the AFMAN minimum in AB)', '15S'],
+          ['s15', 'Single ship, 15 s interval (the minimum in AB)', '15S'],
           ['s20', 'Single ship, 20 s interval (live A-G ordnance or join-up on top)', '20S'],
           ['s30', 'Single ship, 30 s interval', '30S'],
         ],
@@ -274,7 +270,7 @@ export const SOP = [
           ['hightac', 'High tactical: spiral climb within 3 NM of the field, up to 6,500 ft MSL', 'HIGH TAC'],
           [
             'trail3',
-            'Trail departure (AFMAN): 20 s, 350 KCAS, 30° of bank, 2-3 NM, 1,000 ft stack until "Tied", calls every 5,000 ft',
+            'Trail departure: 20 s, 350 KCAS, 30° of bank, 2-3 NM, 1,000 ft stack until "Tied", calls every 5,000 ft',
             'TRAIL 20S/350',
           ],
         ],
@@ -576,7 +572,7 @@ export const SOP = [
           ],
           [
             'afman',
-            'AFMAN: 3,000 ft same type; 6,000 ft behind another type, a 13° approach, or with a crosswind below 8 kt (wake)',
+            '3,000 ft same type; 6,000 ft behind another type, a 13° approach, or with a crosswind below 8 kt (wake)',
             '3000/6000 WAKE',
           ],
         ],
@@ -737,7 +733,7 @@ export const SOP = [
           ],
           [
             'afman',
-            'AFMAN: up above 2,000 ft AGL in VMC after take-off; stowed 5 min before landing; stowed from the stern to the disconnect at the tanker',
+            'Up above 2,000 ft AGL in VMC after take-off; stowed 5 min before landing; stowed from the stern to the disconnect at the tanker',
             '>2000AGL, STOW 5MIN',
           ],
         ],
@@ -788,7 +784,7 @@ export const SOP = [
         'ntolt',
         'Night take-off lights',
         'T/O LTS',
-        [['afman', 'Anti-collision light on, position lights flash for the take-off (AFMAN)', 'AC ON, POS FLASH']],
+        [['afman', 'Anti-collision light on, position lights flash for the take-off', 'AC ON, POS FLASH']],
       ],
     ],
   ],
@@ -870,7 +866,7 @@ export const SOP = [
           ['std', "Change altitude by 1,000 ft or more from the lead's last altitude, and call", '±1000FT + CALL'],
           [
             'afman',
-            'AFMAN: away 15° of bank for 15 s (#4 30° for 30 s) and call; outside the turn reverse, inside it power back; separate clearance, rejoin when cleared',
+            'Away 15° of bank for 15 s (#4 30° for 30 s) and call; outside the turn reverse, inside it power back; separate clearance, rejoin when cleared',
             '15°/15S, #4 30/30',
           ],
         ],

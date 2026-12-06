@@ -183,7 +183,7 @@ export function analyse(r, env, ads) {
     top = list.reduce((m, x) => (x[1] > m[1] ? x : m), list[0]);
   res.mra = { frag, recovery, arming, value: top[1], by: top[0] };
   res.below = ralt < top[1];
-  if (v.diveAngle > 60) flags.diveAngle = 'No planned safe escape above a 60° dive (TO 4.2.16).';
+  if (v.diveAngle > 60) flags.diveAngle = 'No planned safe escape above a 60° dive.';
   if (ralt < recovery) {
     const m = `Release altitude ${Math.round(ralt)} ft is below the dive recovery altitude (${Math.round(recovery)} ft: 5 G in 2 s plus ${BUFFER} ft).`;
     flags.releaseAltitude = m;

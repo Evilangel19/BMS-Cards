@@ -76,7 +76,7 @@ export function mavShot(o) {
   if (o.range < MAV_RMIN_NM)
     bad('mRange', 'Nearer than ' + MAV_RMIN_NM + ' NM: too close for the missile to guide (an estimate).');
   if (dive > MAX_DIVE)
-    bad('mAlt', 'A dive of ' + Math.round(dive) + '°: more than the ' + MAX_DIVE + '° of the AGM-65 (Dash-34).');
+    bad('mAlt', 'A dive of ' + Math.round(dive) + '°: more than the ' + MAX_DIVE + '° of the AGM-65.');
   if (o.speed > CARRY_KIAS || mach > CARRY_MACH)
     bad(
       'releaseSpeed',

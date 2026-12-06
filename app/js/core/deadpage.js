@@ -339,7 +339,7 @@ export function createDeadPage(deps) {
       acts.innerHTML = '';
       return;
     }
-    r.innerHTML = `<div class="wpg sdg dg"><div class="wpl sdl"><div class="wcard" id="ddtg"><div class="wh"><h3 id="ddtgh"></h3><span style="flex:1"></span><select data-ddtgt aria-label="Target"></select></div><div id="ddtgk"></div><div class="slr"><label>ECM on WEZ</label><input type="range" min="30" max="100" step="5" value="${st.ecm}" data-ddecm><em data-ddecme>${st.ecm}%</em></div></div><div class="wcard" id="ddtc"></div><div class="wcard" id="ddro"></div><div class="wcard" id="ddal"><div class="wh"><h3>Altitude · speed</h3><button type="button" class="ddinfo" aria-label="The altitude blocks of the manual" data-ddinfo>!</button></div><div id="ddalt"></div><div class="ddpop" hidden>${ALT_BLOCKS.map(([a, b, c]) => `<div style="background:${c}">${a}</div><div style="background:${c}">${b}</div>`).join('')}<p class="hint">BMS Training Manual 28.4 (the flight plan gives MSL)</p></div></div></div>
+    r.innerHTML = `<div class="wpg sdg dg"><div class="wpl sdl"><div class="wcard" id="ddtg"><div class="wh"><h3 id="ddtgh"></h3><span style="flex:1"></span><select data-ddtgt aria-label="Target"></select></div><div id="ddtgk"></div><div class="slr"><label>ECM on WEZ</label><input type="range" min="30" max="100" step="5" value="${st.ecm}" data-ddecm><em data-ddecme>${st.ecm}%</em></div></div><div class="wcard" id="ddtc"></div><div class="wcard" id="ddro"></div><div class="wcard" id="ddal"><div class="wh"><h3>Altitude · speed</h3><button type="button" class="ddinfo" aria-label="The altitude blocks of the manual" data-ddinfo>!</button></div><div id="ddalt"></div><div class="ddpop" hidden>${ALT_BLOCKS.map(([a, b, c]) => `<div style="background:${c}">${a}</div><div style="background:${c}">${b}</div>`).join('')}<p class="hint">The flight plan gives MSL altitudes.</p></div></div></div>
       <div class="wpc"><div class="wcard"><div class="wh"><h3>Horizontal plan</h3><span class="seg sdvw">${[
         ['map', 'Map'],
         ['sch', 'Scheme'],
@@ -401,9 +401,12 @@ export function createDeadPage(deps) {
     const ec = q('[data-ddecm]');
     if (ec && document.activeElement !== ec) ec.value = st.ecm;
     put(q('[data-ddecme]'), st.ecm + '%');
+    // a HARM tactic with no HARM in the loadout: the card orange, the page stays usable for practice (1.4.0-beta.72)
+    const noHarm = t != 'bomb' && !!X.harms && !X.harms.some(h => h > 0);
+    if (q('#ddtc')) q('#ddtc').classList.toggle('wlow', noHarm);
     put(
       q('#ddtc'),
-      `<h3>Tactic</h3><span class="seg">${[
+      `<h3>Tactic</h3>${noHarm ? '<p class="wload">No HARM in the loadout: practice only</p>' : ''}<span class="seg">${[
         ['hs', 'HARM standoff'],
         ['hk', 'Hunter-Killer'],
         ['bomb', 'Bombs / Maverick'],
