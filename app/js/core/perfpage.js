@@ -565,16 +565,16 @@ export function createPerfPage(deps) {
   function trimCard(t) {
     const S = deps.stations && deps.stations();
     if (!S || !/^F-16/.test(ac.name) || t.stuck) return '';
-    const r = rollTrim(S.w, t.vlof),
-      side = r && (r.side == 'R' ? 'right' : 'left');
-    const body = !r
-      ? '<p class="hint">The stores are symmetric: no roll trim.</p>'
-      : `<div class="wpt">${tile('Roll trim', r.full ? 'more than FULL' : r.dots.toFixed(1) + ' dots ' + side, 'away from the heavy wing')}${tile('Take-off speed', '+' + r.kt + ' kt', 'lift-off ' + fmt(t.vlof + r.kt) + ' kt')}</div><div class="wtbl"><table><tr><th>Stations</th><th>Left − right</th></tr>${r.pairs
-          .map(p => `<tr><td>${p.l} / ${p.r}</td><td>${p.diff ? fmt(p.diff) + ' lb' : '—'}</td></tr>`)
-          .join(
-            ''
-          )}</table></div>${r.full ? '<p class="wperr">The roll trim cannot hold this load. Change the load before the take-off.</p>' : ''}`;
-    return `<div class="wcard"><h3>Roll trim · asymmetric stores</h3>${body}</div>`;
+    const r = rollTrim(S.w, t.vlof);
+    if (!r) return ''; // symmetric stores: no card (1.4.0-beta.74)
+    // compact (1.4.0-beta.74): two tiles and the pairs that are not balanced; it goes to the right column (splitSide)
+    const body = `<div class="wpt">${tile('Roll trim', r.full ? '> FULL ' + r.side : r.dots.toFixed(1) + ' ' + r.side, 'dots, away from the heavy wing')}${tile('Take-off speed', '+' + r.kt + ' kt', 'lift-off ' + fmt(t.vlof + r.kt) + ' kt')}</div><div class="kv">${r.pairs
+      .filter(p => p.diff)
+      .map(p => `<span>STA ${p.l} / ${p.r}</span><b>${p.diff > 0 ? 'left' : 'right'} +${fmt(Math.abs(p.diff))} lb</b>`)
+      .join(
+        ''
+      )}</div>${r.full ? '<p class="wperr">The roll trim cannot hold this load. Change the load before the take-off.</p>' : ''}`;
+    return `<div class="wcard trimc"><h3>Roll trim</h3>${body}</div>`;
   }
   function fieldTab() {
     const hw = V('hw'),
@@ -799,14 +799,16 @@ export function createPerfPage(deps) {
     const old = grid.querySelector('#pfr2');
     if (old) old.remove();
     const two = st.mode == 'turn' || st.mode == 'cruise',
-      cards = root.querySelectorAll('#pfr > .wcard');
-    grid.classList.toggle('w3', two && cards.length > 1);
-    grid.classList.toggle('w2', !(two && cards.length > 1));
-    if (!two || cards.length < 2) return;
+      cards = root.querySelectorAll('#pfr > .wcard'),
+      trim = st.mode == 'field' && root.querySelector('#pfr > .wcard.trimc'), // Take-off & landing: the Roll trim card at the right (1.4.0-beta.74)
+      to = trim || (two && cards.length > 1 && cards[cards.length - 1]);
+    grid.classList.toggle('w3', !!to);
+    grid.classList.toggle('w2', !to);
+    if (!to) return;
     const side = document.createElement('div');
     side.id = 'pfr2';
     side.className = 'wpr';
-    side.append(cards[cards.length - 1]);
+    side.append(to);
     grid.append(side);
   }
   const prefs = () => ({

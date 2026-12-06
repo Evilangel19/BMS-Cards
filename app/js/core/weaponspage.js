@@ -3066,12 +3066,19 @@ export function createWeaponsPage(deps) {
     return h;
   }
   // what the fuze delays mean for this drop: has the bomb fallen long enough to be armed, and where / how high is it then
-  function fuzeCard(v, f, turn) {
+  // the turn (or heading) data at the left and the Results at the right, side by side at the top of the card (1.4.0-beta.74: one card, no title for
+  // the Results)
+  const duo = (turn, out) =>
+    out
+      ? `<div class="wduo"><div class="kv wkv1">${turn}</div><div class="wres"><div class="kv">${out}</div></div></div>`
+      : `<div class="kv wkv1">${turn}</div>`;
+  const dataT = () => (st.mode == 'popup' ? 'Turn' : 'Heading');
+  function fuzeCard(v, f, turn, out) {
     const row = (lab, a) =>
       `<span>${lab}</span><b class="${a.armed ? '' : 'wbad'}">${a.armed ? 'armed after ' + a.delay.toFixed(2) + ' s<br>' + fmt(a.alt) + ' ft AGL<br>' + nm2(a.x) + ' from release' : 'NOT ARMED: ' + a.delay.toFixed(2) + ' s is more than the ' + f.tof.toFixed(1) + ' s fall'}</b>`;
     const gd = f.mode != 'c2' && res && res.an && res.an.sel && res.an.sel.guided;
     let h =
-      `<span>FALL TIME</span><b>${f.tof.toFixed(1)} s</b>` +
+      `<span>FUZE</span><b>${f.mode == 'c2' ? 'C2 (CBU)' : 'C1'}</b><span>FALL TIME</span><b>${f.tof.toFixed(1)} s</b>` +
       (gd ? `<span>GUIDED</span><b>${GUIDED_NOTE}</b>` : row('AD1', f.ad1) + (f.ad2 ? row('AD2', f.ad2) : ''));
     const cb = f.burst && ctx && res ? cbuInfo(res) : null;
     if (f.burst)
@@ -3079,7 +3086,7 @@ export function createWeaponsPage(deps) {
     if (cb)
       h += `<span>FOOTPRINT</span><b>${fmt(cb.diameter)} ft across (${nm2(cb.diameter)})<br>${Math.round(cb.effect * 100)}% effect<br>${st.fz.cbu}: full effect up to ${fmt(cb.d.lethalHeight)} ft AGL, none above ${fmt(cb.d.ineffectiveHeight)} ft AGL</b>`;
     h += safetyRows(v);
-    return `<div class="wcard"><h3>${st.mode == 'popup' ? 'Turn' : 'Heading'} data and fuze ${f.mode == 'c2' ? 'C2 (CBU)' : 'C1'}</h3><div class="kv wkv1">${turn}</div><div class="kv wkv1 wsub">${h}</div></div>`;
+    return `<div class="wcard"><h3>${dataT()} data, fuze and results</h3>${duo(turn, out)}<div class="kv wkv1 wsub">${h}</div></div>`;
   }
 
   // the Maverick: the launch(es), the limits of the Dash-34 (4.2.4.1), the power, the acquisition, the boresight, the escape
@@ -3164,10 +3171,10 @@ export function createWeaponsPage(deps) {
         : '') +
       notes.map(t => k('NOTE', esc(t))).join('') +
       safetyRows(v).replace(/<span>BOMB<\/span><b[^>]*>.*?<\/b>/, '');
-    return `<div class="wcard"><h3>${st.mode == 'popup' ? 'Turn' : 'Heading'} data and Maverick</h3>${out ? `<div class="wduo"><div class="kv wkv1">${turn}</div><div class="wres"><h4 class="wsubh">Results</h4><div class="kv">${out}</div></div></div>` : `<div class="kv wkv1">${turn}</div>`}<div class="kv wkv1 wsub">${h}</div></div>`;
+    return `<div class="wcard"><h3>${dataT()} data and results</h3>${duo(turn, out)}<div class="kv wkv1 wsub">${h}</div></div>`;
   }
   // the designator of a buddy lasing: where and how long it lases, the laser basket, the code, the calls
-  function laseCard(v, LZ, turn) {
+  function laseCard(v, LZ, turn, out) {
     const k = (a, b, bad) => `<span>${a}</span><b class="${bad ? 'wbad' : ''}">${b}</b>`,
       L = GHO.r;
     const h =
@@ -3206,7 +3213,7 @@ export function createWeaponsPage(deps) {
         'TEN SECONDS · LASER ON · SPOT · TERMINATE (common use)<br>the lead: launch on SPOT, the impact at the time of flight'
       ) +
       safetyRows(v).replace(/<span>BOMB<\/span><b[^>]*>.*?<\/b>/, '');
-    return `<div class="wcard"><h3>${st.mode == 'popup' ? 'Turn' : 'Heading'} data and LASE (buddy)</h3><div class="kv wkv1">${turn}</div><div class="kv wkv1 wsub">${h}</div></div>`;
+    return `<div class="wcard"><h3>${dataT()} data, LASE (buddy) and results</h3>${duo(turn, out)}<div class="kv wkv1 wsub">${h}</div></div>`;
   }
   // MAT: what the flight path does against the SAM's WEZ
   function matResult(r) {
@@ -3353,13 +3360,13 @@ export function createWeaponsPage(deps) {
         .replace('<span>RALT</span>', '<span>LAUNCH ALT</span>');
       kv += k('TOF', MV.tof.toFixed(0) + ' s');
     }
-    const fzc = r.lase ? laseCard(v, r.lase, turn) : MV ? mavCard(v, MV, turn, kv) : fuzeCard(v, r.fuze, turn);
+    const fzc = r.lase ? laseCard(v, r.lase, turn, kv) : MV ? mavCard(v, MV, turn, kv) : fuzeCard(v, r.fuze, turn, kv);
     return `${AGC.list.length ? `<div class="wcard"><h3>Checks</h3>${AGC.list.map(t => `<div class="wbad">${esc(t)}</div>`).join('')}</div>` : ''}<div class="wpt">${tiles}</div>${matResult(r)}
     <div class="wcard"><div class="wh"><h3>Vertical envelope</h3><span class="hint">altitudes AGL · distances to scale</span></div>${profile(r)}</div>
     <div class="wcard"><h3>NAV OFFSETS</h3><table class="dt"><tr><th></th><th>Bearing</th><th>Range ft</th><th>Elev.</th></tr>${rowsH}</table>
     <p class="hint wnote">${doneText() || (st.src == 'man' ? 'Manual entry: Apply writes the weapon settings only and clears the offsets of the DTC. Type these rows in the DED.' : 'Apply to the DTC (top right) writes these rows and the weapon settings, and clears the other offsets. Missing rows are created.')}</p></div>
     ${st.src == 'man' ? dedCard(O) : ''}${fzc}
-    ${MV && !r.lase ? '' : `<div class="wcard"><h3>Results</h3><div class="kv">${kv}</div></div>`}`;
+`;
   }
 
   // Manual entry: the offsets are typed in the DED in flight (the DTC cannot carry them on a steerpoint outside the route)

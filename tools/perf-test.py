@@ -61,8 +61,8 @@ try:
         check('station 7 empty (%s taken away): the datacard says %r' % (w7, tr), bool(tr) and tr.startswith('TRIM ') and ' R' in tr)
         pg.click('[data-t=pf]'); pg.wait_for_timeout(600); pg.click('#pf [data-mode=field]'); pg.wait_for_timeout(600)
         tt = pg.inner_text('#pf')
-        check('Take-off & landing: the Roll trim card, right, and the take-off speed to add', 'ROLL TRIM' in tt.upper() and 'right' in tt and '3 / 7' in tt)
-        if os.environ.get('SHOTS'): pg.locator('#pf .wcard', has_text='Roll trim').screenshot(path=os.environ['SHOTS'] + '/trimcard.png')
+        check('Take-off & landing: the Roll trim card in the right column, R, the take-off speed to add, the pair 3 / 7', pg.locator('#pfr2 .wcard.trimc').count() == 1 and ' R' in pg.inner_text('#pfr2') and 'STA 3 / 7' in pg.inner_text('#pfr2') and '+7 kt' in pg.inner_text('#pfr2'))
+        if os.environ.get('SHOTS'): pg.locator('#pf').screenshot(path=os.environ['SHOTS'] + '/trimpage.png')
         # the loadout back as it was
         pg.evaluate("(a)=>{const f=__app.CL[a[0]].f;(f.loads||[]).forEach(L=>{if(L.ids[7]&&!L.cn[7])L.cn[7]=a[1]})}", [fi, w7c])
         pg.evaluate("(i)=>{const s=document.querySelector('#fsel');s.value=i;s.onchange()}", fi); pg.wait_for_timeout(2500)

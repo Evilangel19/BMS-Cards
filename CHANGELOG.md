@@ -4,6 +4,7 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
+- Changed: A-G: the turn data and the results are in one card (Turn data, fuze and results). Performance: the Roll trim card is compact, in the right column, and only with asymmetric stores.
 - New: F-16 roll trim for a take-off with asymmetric stores, from the chart of the flight manual: on the datacard (right of Config, for example TRIM 1.4 R +3KT) and on Performance > Take-off & landing.
 - Changed: the HARM, TASMO, DCA and OCA tabs are orange when the flight flies another mission; they stay usable for practice.
 - New: A-G and DEAD pages check the loadout. When the weapon set is not on board, or more bombs or missiles are set than the aircraft carries, the weapon card turns orange and tells why. The page stays usable for practice. The TOSS tab is orange when the loadout has no bomb.
