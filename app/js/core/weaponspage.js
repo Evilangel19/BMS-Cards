@@ -201,9 +201,22 @@ export function createWeaponsPage(deps) {
 
   const cur = () => (st.mode == 'hadb' ? st.hadb : st.mode == 'toss' ? st.toss : st.inp);
   const ENG = m => (m == 'hadb' ? computeHadb : m == 'toss' ? computeToss : computePopup);
-  // the Maverick chosen in the Weapon list (Pop-up and HADB only): its name, else null
-  const mavOf = m =>
-    (m == 'popup' || m == 'hadb') && String(st.bomb || '').startsWith('msl:') ? st.bomb.slice(4) : null;
+  // a bomb of the loadout of any kind (general purpose, guided, cluster, practice), for Auto; the classes of lethal.js and the usual names
+  const BOMB_RE =
+    /\b(MK-?\d{2}|BLU|BDU|GBU|CBU|JDAM|JSOW|AGM-?154|KAB|FAB|OFAB|RBK|BETAB|ZAB|BL ?755|SUU|Durandal|Rockeye|bomb)/i;
+  // Auto with a Maverick in the loadout and no bomb: the Maverick (the first of the load), else null (1.4.0-beta.71)
+  const autoMav = () => {
+    const L = (deps.loadout && deps.loadout(acOf())) || [];
+    if (L.some(w => BOMB_RE.test(w.name) || pickBomb([w]))) return null;
+    const w = L.find(w => isMav(w.name));
+    return w ? w.name : null;
+  };
+  // the Maverick of the Weapon list (Pop-up and HADB only): the one chosen, or the one of Auto; its name, else null
+  const mavOf = m => {
+    if (m != 'popup' && m != 'hadb') return null;
+    const b = String(st.bomb || 'auto');
+    return b.startsWith('msl:') ? b.slice(4) : b == 'auto' ? autoMav() : null;
+  };
   const mav = () => mavOf(st.mode);
   // buddy lasing: the lead launches an AGM-65L, the element (or the wingman) lases its target
   const laseSplit = () => {
@@ -716,12 +729,13 @@ export function createWeaponsPage(deps) {
       cur0 = mav();
     // Auto first, then the Mavericks of the load, then the bombs (1.4.0-beta.70: the Mavericks under Auto)
     const bombs = `<optgroup label="Bombs">${BOMBS.map(([v, l]) => `<option value="${v}"${st.bomb == v ? ' selected' : ''}>${l}</option>`).join('')}</optgroup>`;
-    return `<option value="auto"${(st.bomb || 'auto') == 'auto' || (String(st.bomb).startsWith('msl:') && !cur0) ? ' selected' : ''}>Auto · ${esc(cur0 ? 'from the loadout' : bombSel().label)}</option>${
+    const auto = (st.bomb || 'auto') == 'auto';
+    return `<option value="auto"${auto || (String(st.bomb).startsWith('msl:') && !cur0) ? ' selected' : ''}>Auto · ${esc(auto && cur0 ? cur0 + ' (no bomb in the loadout)' : cur0 ? 'from the loadout' : bombSel().label)}</option>${
       M.length || cur0
         ? `<optgroup label="Maverick">${[...M.map(w => w.name), ...(cur0 && !M.some(w => w.name == cur0) ? [cur0] : [])]
             .map(
               nm =>
-                `<option value="msl:${esc(nm)}"${cur0 == nm ? ' selected' : ''}>${esc(nm)}${(M.find(w => w.name == nm) || {}).n ? ' × ' + M.find(w => w.name == nm).n : ''}</option>`
+                `<option value="msl:${esc(nm)}"${!auto && cur0 == nm ? ' selected' : ''}>${esc(nm)}${(M.find(w => w.name == nm) || {}).n ? ' × ' + M.find(w => w.name == nm).n : ''}</option>`
             )
             .join('')}</optgroup>`
         : ''
@@ -938,11 +952,6 @@ export function createWeaponsPage(deps) {
       o.map._wpR = o.L.canvas({ pane: 'wpP' });
     }
     M = { ...o, WL: o.L.layerGroup().addTo(o.map), box };
-    if (!o.map._wpLab) {
-      // the labels of the attack keep off each other after a zoom (the map is the one of the Map page: only while this page has it)
-      o.map._wpLab = true;
-      o.map.on('zoomend', () => M && M.map === o.map && M.box.isConnected && labFree());
-    }
     fit = !VK.restore(o.map, viewKey()); // back from another tab: the view as it was left
     const eb = deps.root.querySelector('[data-edit]');
     if (eb) {
@@ -1074,7 +1083,7 @@ export function createWeaponsPage(deps) {
           '#4aa3ff',
           'small5',
           'right',
-          [8, 0], // labFree moves it off the label of the first launch
+          [8, -18], // above the label of the first launch (the two points are close)
           'The second Maverick: ' + (r.mav.second.range || 0).toFixed(1) + ' NM, ' + fmt(m2.alt) + ' ft AGL',
         ]);
       }
@@ -2231,51 +2240,6 @@ export function createWeaponsPage(deps) {
       map.invalidateSize();
       map.fitBounds(L.latLngBounds(all.map(ll)), { padding: [60, 60], maxZoom: 12, animate: false });
     }
-    labFree();
-    // again once the page has its layout (the map may have been drawn hidden, or moved by the Map page just after)
-    clearTimeout(labT);
-    labT = setTimeout(labFree, 80);
-  }
-  // the labels of the plan that cover another label (PDP / MAP, Launch / its heading…): moved up or down by one line, then two, … six, to the
-  // nearest free place; the labels of the map (steerpoints) stay and count as taken (1.4.0-beta.70)
-  let labT = 0;
-  // the labels of the plan that cover another label (PDP / MAP, Launch / its heading…): moved to the nearest free place beside their point: one
-  // line down or up, the other side of the point, two lines; a label with no free place stays where it is. The labels that are not of the plan
-  // (the steerpoints of the Map page) stay and count as taken (1.4.0-beta.70)
-  function labFree() {
-    if (!M || !M.box) return;
-    const tips = [...M.box.querySelectorAll('.leaflet-tooltip')],
-      mine = tips.filter(e => e.classList.contains('wplab'));
-    mine.forEach(e => {
-      e.style.marginTop = '';
-      e.style.marginLeft = '';
-    });
-    const box = r => ({ l: r.left, r: r.right, t: r.top, b: r.bottom }),
-      taken = tips.filter(e => !e.classList.contains('wplab')).map(e => box(e.getBoundingClientRect())),
-      hit = q => taken.some(o => q.l < o.r && q.r > o.l && q.t < o.b && q.b > o.t),
-      rects = mine.map(e => box(e.getBoundingClientRect()));
-    mine.forEach((e, i) => {
-      const q = rects[i],
-        h = q.b - q.t + 2,
-        w = q.r - q.l + 20, // to the other side of the point
-        at = ([x, y]) => ({ l: q.l + x, r: q.r + x, t: q.t + y, b: q.b + y });
-      let mv = [0, 0];
-      if (hit(q))
-        mv = [
-          [0, h],
-          [0, -h],
-          [-w, 0],
-          [-w, h],
-          [-w, -h],
-          [0, 2 * h],
-          [0, -2 * h],
-          [-w, 2 * h],
-          [-w, -2 * h],
-        ].find(m => !hit(at(m))) || [0, 0];
-      if (mv[1]) e.style.marginTop = mv[1] + 'px';
-      if (mv[0]) e.style.marginLeft = mv[0] + 'px';
-      taken.push(at(mv));
-    });
   }
   function paint() {
     const root = deps.root,
@@ -2397,20 +2361,6 @@ export function createWeaponsPage(deps) {
       ],
       tgt: 'TGT · DA ' + v.diveAngle + '°',
     };
-  }
-  // the labels of the side view without overlaps (PDWN / Apex / RALT / OA1 close together): each label in its asked place, else moved down or up by
-  // one line, two, three, to the nearest free place, kept in the picture; font 10 px: about 5.6 px a character (1.4.0-beta.70)
-  function sideLabels(L, px, py, W) {
-    const taken = [],
-      hit = q => taken.some(o => q.l < o.r && q.r > o.l && q.t < o.b && q.b > o.t);
-    return L.map(([p, t, dx, dy]) => {
-      const x = Math.max(0, Math.min(W - String(t).length * 5.6, px(p[0]) + dx)),
-        y = py(p[1]) + dy,
-        q = { l: x, r: x + String(t).length * 5.6, t: y - 9, b: y + 2 };
-      const d = hit(q) ? [1, -1, 2, -2, 3, -3].find(k => !hit({ ...q, t: q.t + k * 12, b: q.b + k * 12 })) || 0 : 0;
-      taken.push({ ...q, t: q.t + d * 12, b: q.b + d * 12 });
-      return `<text x="${x.toFixed(1)}" y="${(y + d * 12).toFixed(1)}">${esc(t)}</text>`;
-    }).join('');
   }
   function profile(r) {
     const spec = r.vert ? { ...r.vert, tgt: 'TGT' } : popVert(r);
@@ -2572,16 +2522,7 @@ export function createWeaponsPage(deps) {
     return `<div class="wpvs"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="wpv"${r.kind == 'toss' && W > 360 ? ' data-wide' : ''} role="img" aria-label="Side profile of the attack">
       <rect width="${W}" height="${H}" rx="6" fill="#0f1419"/><path d="M0 ${py(0)} H${W}" stroke="#2a3441"/><g stroke="#2a3441" stroke-dasharray="2 4" fill="#8b98a8" font-size="9" font-family="system-ui,sans-serif">${grid}</g>
       ${bubble}${gdome}${dome}${spec.segs.map(([k, a]) => seg4(path(a), k)).join('')}${epath.length > 1 ? seg4(path(epath.map(q => [q.x, q.alt])), 'escape') : ''}${an && an.viol && !an.viol.ground ? `<circle cx="${px(an.viol.x).toFixed(1)}" cy="${py(an.viol.alt).toFixed(1)}" r="7" fill="none" stroke="#ff5d5d" stroke-width="2.2"><title>Inside the lethal zone ${an.viol.t.toFixed(1)} s after the release</title></circle>` : ''}${gin}${spec.marks.map(m => dot(m[0], m[2])).join('')}${oa1 ? `<path d="M${px(oa1[0]).toFixed(1)} ${(py(oa1[1]) - 7).toFixed(1)} l5.5 12 h-11z" fill="#a78bfa" stroke="#111" stroke-width="1.5"><title>OA1</title></path>` : ''}<path d="M${px(0)} ${py(0) - 6} l6 6 l-6 6 l-6 -6z" fill="#fff" stroke="#111" stroke-width="1.5"/>
-      <g fill="#9aa8b8" font-size="10" font-family="system-ui,sans-serif" stroke="#10151c" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${sideLabels(
-        [
-          [[0, 0], spec.tgt, -70, -8],
-          ...(oa1 ? [[oa1, 'OA1', 8, 14]] : []),
-          ...spec.marks.map(m => [m[0], m[1], m[3] === undefined ? 6 : m[3], m[4] === undefined ? -6 : m[4]]),
-        ],
-        px,
-        py,
-        W
-      )}</g></svg></div>${legend(legendKeys(false))}`;
+      <g fill="#9aa8b8" font-size="10" font-family="system-ui,sans-serif" stroke="#10151c" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${spec.marks.map(m => tx(m[0], m[1], m[3] === undefined ? 6 : m[3], m[4] === undefined ? -6 : m[4])).join('')}${oa1 ? tx(oa1, 'OA1', 8, 14) : ''}${tx([0, 0], spec.tgt, -70, -8)}</g></svg></div>${legend(legendKeys(false))}`;
   }
 
   // ---------- NAV OFFSETS ----------

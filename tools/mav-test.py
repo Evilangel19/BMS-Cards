@@ -20,7 +20,7 @@ INI = '\r\n'.join(['[MISSION]', 'title=x', '[STPT]'] + ['target_%d=%s, 0' % (i, 
 SETUP = r"""o => {
   const H = 3600000, M = 60000;
   const fp = [[1, 500, 400, 9.5 * H], [2, 500, 430, 10 * H], [3, 500, 460, 10 * H + 14 * M], [4, 500, 490, 10 * H + 20 * M], [5, 500, 520, 10.8 * H]].map(([n, x, y, arr]) => ({ n, x, y, arr, act: n == 1 ? 1 : n == 4 ? 15 : n == 5 ? 7 : 0 }));
-  __app.wpPage._test({ loadout: () => [{ name: o.name || 'AGM-65D Maverick', n: 4 }, { name: 'MK-82', n: 6 }], fplan: () => fp, roeAg: () => true, night: () => false, wxBase: async () => null });
+  __app.wpPage._test({ loadout: () => [{ name: o.name || 'AGM-65D Maverick', n: 4 }, ...(o.only ? [] : [{ name: 'MK-82', n: 6 }])], fplan: () => fp, roeAg: () => true, night: () => false, wxBase: async () => null });
 }"""
 try:
     with sync_playwright() as p:
@@ -36,6 +36,7 @@ try:
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',src:'dtc',bomb:'auto'})"); pg.wait_for_timeout(600)
         opts = pg.evaluate("()=>[...document.querySelectorAll('select[data-pick=bomb] option')].map(o=>o.value)")
         check('the Weapon list: the bombs, then the Maverick of the load (%s)' % opts, 'msl:AGM-65D Maverick' in opts and 'auto' in opts)
+        check('Auto with a bomb in the loadout: the bomb, no Maverick panel', pg.locator('input[data-sl=mAlt]').count() == 0)
         pg.select_option('select[data-pick=bomb]', 'msl:AGM-65D Maverick'); pg.wait_for_timeout(800)
         L = pg.inner_text('#wp .wpl')
         check('the Maverick: Launch alt. and Launch range, Lock time, the dive angle dark', pg.locator('input[data-sl=mAlt]').count() == 1 and pg.locator('input[data-sl=mRange]').count() == 1 and 'Lock time' in L and pg.locator('.woff [data-em=diveDim]').count() == 1)
@@ -70,7 +71,6 @@ try:
         check('the boresight: OA1 of STPT 2 in the NAV OFFSETS and on the map', 'OA1 · STPT 2 · boresight' in pg.inner_text('#wpr') and pg.locator('.wpbsg').count() == 1)
         check('the tips next to their titles: Weapon settings (two launches), A-G missiles (written at once), Boresight (in flight); none for the hidden bomb rows (1.4.0-beta.70)', pg.evaluate("()=>{const c=[...document.querySelectorAll('#wp .wpl .wcard')].find(c=>/^WEAPON/i.test(c.querySelector('h3').textContent));const t=e=>[...e.querySelectorAll('.wtip')].map(x=>x.title);const h=c.querySelectorAll('h4');const a=t(c.querySelector('h3')),g=t(h[0]),b=t(h[1]);return a.length==1&&/Two launches/.test(a[0])&&g.length==1&&/Written into the DTC/.test(g[0])&&b.length==1&&/In flight/.test(b[0])&&!t(c).some(x=>/Arming delay/.test(x))}"))
         check('the Weapon list: Auto, then the Mavericks, then the bombs', pg.evaluate("()=>{const s=document.querySelector('select[data-pick=bomb]');const k=[...s.children].map(e=>e.tagName=='OPTION'?e.value:e.label);return k[0]=='auto'&&k[1]=='Maverick'&&k[2]=='Bombs'}"))
-        check('no label of the plan on another one (map and side view)', pg.evaluate("()=>{const ov=(a,b)=>a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1;const m=[...document.querySelectorAll('#wph .leaflet-tooltip.wplab')].map(e=>e.getBoundingClientRect());const v=[...document.querySelectorAll('#wpr svg g text')].map(e=>e.getBoundingClientRect());const bad=a=>a.some((x,i)=>a.some((y,j)=>j>i&&ov(x,y)));return !bad(m)&&!bad(v)}"))
         check('Boresight · TGP inside the Weapon settings, after the A-G missiles (1.4.0-beta.69)', pg.evaluate("()=>{const c=[...document.querySelectorAll('#wp .wpl .wcard')].find(c=>/^WEAPON/i.test(c.querySelector('h3').textContent));if(!c)return false;const h=[...c.querySelectorAll('h4')].map(e=>e.textContent.toUpperCase());return h.length==2&&h[0].startsWith('A-G MISSILES')&&h[1].startsWith('BORESIGHT')&&![...document.querySelectorAll('#wp .wpl .wcard > h3')].some(e=>/^BORESIGHT/i.test(e.textContent))}"))
         check('the Results beside the turn data, in the Maverick card; no Results card of its own', pg.evaluate("()=>{const c=[...document.querySelectorAll('#wpr .wcard')];const m=c.find(x=>/Maverick$/i.test(x.querySelector('h3').textContent));if(!m)return false;const a=m.querySelector('.wduo > .kv'),r=m.querySelector('.wduo > .wres');return !!a&&!!r&&r.getBoundingClientRect().left>a.getBoundingClientRect().right-1&&/LAUNCH ALT/.test(r.innerText)&&!c.some(x=>x.querySelector('h3').textContent=='Results')}"))
         # drag the boresight point with Edit points on
@@ -83,8 +83,6 @@ try:
         bs = pg.evaluate("()=>__app.wpPage.state().bs")
         check('...dragged on the map: its bearing and range from STPT 2 follow (%s)' % bs, bs['mode'] == 'oa' and (bs['brg'] != 90 or abs(bs['nm'] - 1) > 0.05) and abs(float(pg.input_value('[data-bs=nm]')) - bs['nm']) < 0.01)
         pg.click('[data-edit]'); pg.wait_for_timeout(300)
-        pg.wait_for_timeout(200)
-        check('...after a drag too: no label of the plan on another one', pg.evaluate("()=>{const ov=(a,b)=>a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1;const m=[...document.querySelectorAll('#wph .leaflet-tooltip.wplab')].map(e=>e.getBoundingClientRect());return !m.some((x,i)=>m.some((y,j)=>j>i&&ov(x,y)))}"))
         if OUT: pg.screenshot(path=os.path.join(OUT, 'mav-popup.png'))
         pg.on('dialog', lambda d: d.accept())
         pg.evaluate("()=>__app.wpPage.apply()"); pg.wait_for_timeout(700)
@@ -135,6 +133,12 @@ try:
         pg.click('#wp [data-mode=toss]'); pg.wait_for_timeout(800)
         opts = pg.evaluate("()=>[...document.querySelectorAll('select[data-pick=bomb] option')].map(o=>o.value)")
         check('TOSS: no Maverick in the list, a bomb planned', not any(v.startswith('msl:') for v in opts) and pg.locator('.woff').count() == 0)
+        # Auto with only Mavericks in the loadout: the Maverick (1.4.0-beta.71)
+        pg.evaluate(SETUP, {'only': True}); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(600)
+        pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',bomb:'auto'})"); pg.wait_for_timeout(800)
+        sel = pg.evaluate("()=>{const s=document.querySelector('select[data-pick=bomb]');return [s.value,s.options[s.selectedIndex].text]}")
+        check('Auto with only Mavericks: the Maverick panel, Auto names it (%s)' % sel, pg.locator('input[data-sl=mAlt]').count() == 1 and sel[0] == 'auto' and 'AGM-65D' in sel[1])
+        pg.evaluate(SETUP, {})
         # the laser Maverick: no handoff
         pg.evaluate(SETUP, {'name': 'AGM-65L Maverick'}); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(600)
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',bomb:'msl:AGM-65L Maverick'})"); pg.wait_for_timeout(600)

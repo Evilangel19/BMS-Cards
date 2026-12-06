@@ -4,7 +4,7 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
-- Changed: A-G > Maverick: the ⓘ of a note sits next to its own title (A-G missiles, Boresight); A-G missiles · DTC is red without a DTC; the Mavericks come right under Auto in the Weapon list. The labels of the envelopes no longer cover each other.
+- Changed: A-G > Maverick: the ⓘ of a note sits next to its own title (A-G missiles, Boresight); A-G missiles · DTC is red without a DTC; the Mavericks come right under Auto in the Weapon list, and Auto takes the Maverick when the loadout has no bomb. The texts of the vertical envelope have a dark halo.
 - Fixed: the weather cards (SIGWX, RADAR, the profiles of the classic and Smart cards) drew rain where the weather is Poor (cloud without rain) and a CB on tower cumulus without showers. Now rain only in Inclement weather and a storm only with shower cumulus, as the METAR says.
 - Changed: the buttons that write or add into the DTC, the datacard or the Kneeboard are light green; the buttons that save a file stay blue. Wide view and Chosen only (Squadron > ROE / SOP) are dark green when on.
 - Changed: A-G > Maverick: Boresight · TGP is a part of Weapon settings; the Results sit beside the turn data; the second launch of a pass is on the vertical and horizontal envelopes (L2, Launch 2).
