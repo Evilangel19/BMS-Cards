@@ -480,6 +480,7 @@ export function createOcaPage(deps) {
     }
   }
   function paint() {
+    dtcSync();
     if (!X || !X.ok) return;
     if (!M) {
       if (!failed && !pend)
@@ -590,23 +591,33 @@ export function createOcaPage(deps) {
   async function dtc() {
     const r = await dtcAuto();
     if (r && r.msg) deps.toast(r.msg, !!r.bad);
+    dtcSync();
+  }
+  // DTC lines: dimmed when the DTC already holds the plan as this page writes it (1.4.0-beta.78; deps.dtcSame, mapview autoSame)
+  function dtcSync() {
+    const b = root.querySelector('[data-ocdtc]');
+    if (!b) return;
+    let same = false;
+    try {
+      const F = X && X.ok && deps.dtcSame ? linesOf() : null;
+      same = !!F && deps.dtcSame(F);
+    } catch (e) {
+      same = false;
+    }
+    b.classList.toggle('nil', same);
   }
   // the lines of the plan into the DTC (also the AUTO menu of the Map page): {msg, bad} or null
   async function dtcAuto() {
     compute();
     if (!X || !X.ok) return { msg: 'OCA: ' + (X ? X.why : 'no SWEEP or ESCORT flight'), bad: true };
     if (!deps.dtcLines) return null;
+    const F = linesOf();
+    if (!F) return { msg: 'OCA: nothing to write as lines.', bad: true };
+    return deps.dtcLines(F, X.me.name);
+  }
+  function linesOf() {
     const parts = ocaDtcLines(T, X.main.w, X.main.tgt, S, mode() == 'sweep', WIN.t0);
-    if (!parts.length) return { msg: 'OCA: nothing to write as lines.', bad: true };
-    return deps.dtcLines(
-      {
-        parts,
-        sit: 9,
-        sitName: 'MISC',
-        key: 'oca',
-      },
-      X.me.name
-    );
+    return parts.length ? { parts, sit: 9, sitName: 'MISC', key: 'oca' } : null;
   }
 
   // ---- the cards

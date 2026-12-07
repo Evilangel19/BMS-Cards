@@ -5,6 +5,7 @@
 // (OA1 from the target steerpoint, written to the DTC; the anchor as a PPT). Buttons that ask before they write: HARM tables, Auto PPT, Add card.
 // deps: {esc, toast, confirm, ctx() -> {ok, why} | {ok, me, sams, target, seat, harms, hts}, harm(), toLL, attach, detach, cyclePlan, planMode, layerOn,
 //   pal, dtc: {harm(), setHarm(t, n, code), has(sec), setOA(key, value)}, ppt([{x, y, rng, name}]), addPpt({x, y, name}), planLines(mode, {x, y}), pptTypes(), snap, kbAdd}
+import { oaHeld } from './pageppt.js';
 import { otherLook, cardDark } from './cardink.js';
 import { pickAll } from './tgdlg.js';
 import { deadPlan, defaultRoles, rolesOf, partnerRole, ALT_BLOCKS, at } from './dead.js';
@@ -604,6 +605,7 @@ export function createDeadPage(deps) {
           : `<button type="button" class="btn g ddman" disabled title="STPT ${o.n} is not in the flight plan (1-24): BMS does not take its offsets from the DTC">Manual</button>`
       }</div><p class="hint wnote">${route ? 'BMS takes the offsets of a flight plan steerpoint from the DTC. ' : 'Type OA1 in the DED. '}Offsets from a PPT or a markpoint are not taken from the DTC: type them on board (DED).</p>`
     );
+    oaSync();
   }
   const sw = (c, d, w = 3) =>
     `<svg width="26" height="8" aria-hidden="true"><path d="M0 4H26" stroke="${c}" stroke-width="${w}"${d ? ` stroke-dasharray="${d}"` : ''}/></svg>`;
@@ -1357,6 +1359,16 @@ export function createDeadPage(deps) {
     const r = deps.addPpt({ x: p.x, y: p.y, name: e.name, label: an });
     deps.toast(r.msg, r.bad);
   }
+  // Write OA1: dimmed when the DTC already holds the row (1.4.0-beta.78)
+  function oaSync() {
+    const b = root && root.querySelector('[data-ddoaw]'),
+      o = P && P.oa;
+    if (b && o)
+      b.classList.toggle(
+        'nil',
+        !!deps.dtc.getOA && oaHeld(deps.dtc.getOA, [['OA1-' + o.n, [o.oa1.brg, o.oa1.rngFt, elOf('oa1')].join(',')]])
+      );
+  }
   async function writeOA() {
     const o = P.oa;
     if (!o || !(o.n >= 1 && o.n <= 24)) return;
@@ -1370,6 +1382,7 @@ export function createDeadPage(deps) {
       return;
     deps.dtc.setOA('OA1-' + o.n, [o.oa1.brg, o.oa1.rngFt, elOf('oa1')].join(','));
     deps.toast('OA1 of STPT ' + o.n + ' written to the DTC.');
+    oaSync();
   }
   async function tables() {
     const T = deps.dtc.harm(),

@@ -56,6 +56,7 @@ try:
         check('the left card: BOOM, the two tankers, the type and the A-A TACAN', 'AAR · BOOM' in L and 'TANKER 1 · Canteen1' in L and 'TANKER 2 · Camel1' in L and 'KC-135 · boom' in L and '28Y · distance only' in L)
         check('a tanker on station during the flight: no note', pg.locator('#aarl .aroff').count() == 0 and pg.locator('#aarl .aroffb').count() == 0)
         pg.evaluate(SETUP, {'off': True}); pg.click('[data-arset=tk][data-v="0"]'); pg.wait_for_timeout(800)  # (a click draws the page again)
+        if OUT: pg.locator('#aarl').screenshot(path=os.path.join(OUT, 'aar-off.png'))
         check('beta.67: the tanker of the package not on station during the flight: an orange note at the Tanker label, its button and ON STATION orange',
               'Not on station during the flight' in pg.inner_text('#aarl label') and pg.locator('#aarl [data-arset=tk][data-v="0"].aroffb').count() == 1 and pg.locator('#aarl [data-arset=tk][data-v="1"].aroffb').count() == 0 and pg.locator('#aarl .aroffk').count() == 1)
         pg.click('[data-arset=tk][data-v="1"]'); pg.wait_for_timeout(500)
@@ -118,6 +119,13 @@ try:
         v1 = pg.evaluate("()=>(__app.lines.find(l=>l.s=='NAV OFFSETS'&&l.k=='OA1-3')||{}).v")
         v2 = pg.evaluate("()=>(__app.lines.find(l=>l.s=='NAV OFFSETS'&&l.k=='OA2-3')||{}).v")
         check('Write OA1 / OA2: asked, then both on STPT 3 at 21,000 ft (%s, %s)' % (v1, v2), msgs and 'STPT 3' in msgs[0] and v1 and v1.endswith(',21000') and v2 and v2.endswith(',21000') and v1 != v2)
+        cl = lambda s: (pg.get_attribute(s, 'class') or '').split()
+        check('beta.78: Write OA1 / OA2 dimmed once the DTC holds the two rows', 'nil' in cl('[data-aroa]'))
+        pg.evaluate("()=>{const e=document.querySelector('[data-arsl=dist]');e.value=+e.value+5;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(500)
+        check('...and bright again when the plan moves the points', 'nil' not in cl('[data-aroa]'))
+        pg.evaluate("()=>{const e=document.querySelector('[data-arsl=dist]');e.value=+e.value-5;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(500)
+        bw = pg.evaluate("()=>[...document.querySelectorAll('.aarbt > .btn')].map(b=>{const r=b.getBoundingClientRect();return [Math.round(r.top),Math.round(r.width)]})")
+        check('beta.78: Write OA1 / OA2, PPT RVP, PPT TNK in one row, the same width %s' % bw, len(bw) == 3 and len(set(t for t, w in bw)) == 1 and max(w for t, w in bw) - min(w for t, w in bw) <= 1)
         # beta.68: PPT RVP on the ARIP and TNK on the anchor: Write, Move (the ARIP moves with the slider), Remove
         pg.evaluate("async()=>{const D=(await import('/app/js/data/index.js')).default;if(!D.ppt.some(x=>x[0]=='RVP'))D.ppt.push(['RVP',0.1,'Rendezvous Point']);if(!D.ppt.some(x=>x[0]=='TNK'))D.ppt.push(['TNK',0.1,'TANKER'])}")
         pg.click('[data-arset=tk][data-v="0"]'); pg.wait_for_timeout(500)
@@ -131,6 +139,7 @@ try:
         FTK = 3280.84
         okpos = r1 and t1 and abs(x(r1[0])[1] / FTK - P['R']['arip']['x']) < 0.05 and abs(x(r1[0])[0] / FTK - P['R']['arip']['y']) < 0.05 and abs(x(t1[0])[1] / FTK - P['R']['anchor']['x']) < 0.05
         check('...written: RVP at the ARIP, TNK at the anchor; the buttons Remove (%s %s)' % (r1, t1), okpos and bt('rvp') == 'Remove PPT RVP' and bt('tnk') == 'Remove PPT TNK')
+        check('beta.78: Remove is red (classes %s)' % cl('[data-arppt=rvp]'), {'g', 'rd'} <= set(cl('[data-arppt=rvp]')))
         pg.evaluate("()=>{const e=document.querySelector('[data-arsl=dist]');e.value=30;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(500)
         check('...ARIP 30 NM: Move PPT RVP, TNK stays Remove', bt('rvp') == 'Move PPT RVP' and bt('tnk') == 'Remove PPT TNK')
         pg.click('[data-arppt=rvp]'); pg.wait_for_timeout(400)
@@ -138,6 +147,7 @@ try:
         check('...moved: one RVP at the new ARIP (%s)' % r2, len(r2) == 1 and r2 != r1 and bt('rvp') == 'Remove PPT RVP')
         pg.click('[data-arppt=rvp]'); pg.wait_for_timeout(400); pg.click('[data-arppt=tnk]'); pg.wait_for_timeout(400)
         check('...Remove: both go, the buttons Write again', not ppt('RVP') and not ppt('TNK') and bt('rvp') == 'Write PPT RVP')
+        check('beta.78: Write is light green again, not dark (classes %s)' % cl('[data-arppt=rvp]'), not {'g', 'rd'} & set(cl('[data-arppt=rvp]')))
         pg.evaluate("()=>{const e=document.querySelector('[data-arsl=dist]');e.value=40;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(400)
         if OUT: pg.screenshot(path=os.path.join(OUT, 'aar-ppt.png'))
         # the cards

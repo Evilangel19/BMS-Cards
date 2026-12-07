@@ -270,6 +270,12 @@ textarea {
   flex-direction: column;
   gap: 12px;
 }
+/* A-G > Pop-up, HADB, TOSS: the map and the impact pattern follow the page (top set by weaponspage stickPlace) */
+.wpc.wstick {
+  position: sticky;
+  top: 8px;
+  align-self: start;
+}
 .wpg.w2 {
   grid-template-columns: 340px minmax(0, 760px);
 }
@@ -694,9 +700,31 @@ textarea {
 .wpg .aroffk {
   color: #ffb347;
 }
+/* the whole button orange (1.4.0-beta.78): chosen, orange fill; not chosen, an orange tint */
+.wpg .seg button.aroffb {
+  background: #ffb34722;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
 .wpg .seg button.aroffb.on {
+  background: #ffb347;
+  color: #1a1206;
   border-color: #ffb347;
-  box-shadow: inset 0 0 0 1px #ffb34780;
+}
+/* Performance > AAR: Write OA1 / OA2, Write PPT RVP, Write PPT TNK in one row, the same width (1.4.0-beta.78) */
+.wpg .wbtns.aarbt {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.wpg .wbtns.aarbt {
+  gap: 6px;
+}
+.wpg .wbtns.aarbt .btn {
+  padding: 6px 4px;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: normal;
 }
 /* A-G: the loadout is not enough for the weapon set (beta.72): the Weapon settings card and the TOSS tab orange, the page stays usable for practice */
 .wcard.wlow {
@@ -774,6 +802,9 @@ textarea {
   .wpr {
     grid-column: 1;
     grid-row: auto;
+  }
+  .wpc.wstick {
+    position: static;
   }
 }
 .sec,

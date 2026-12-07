@@ -82,9 +82,11 @@ try:
         pg.evaluate("t=>__app.parse(t)", INI); pg.wait_for_timeout(400)
         pg.click('#bvrtabs [data-bsub=faor]'); pg.wait_for_timeout(300)
         used = lambda pre, a, n: pg.evaluate("([p,a,n])=>{let k=0;for(let i=a;i<a+n;i++){const l=__app.lines.find(l=>l.k==p+i);if(l&&!/^0\\.000000, 0\\.000000/.test(l.v))k++}return k}", [pre, a, n])
+        check('beta.78: DTC lines bright while the DTC does not hold the plan', 'nil' not in (pg.get_attribute('#fapage [data-fadtc]', 'class') or '').split())
         pg.click('#fapage [data-fadtc]'); pg.wait_for_timeout(1500)
         cnt = [used('lineSTPT_', 6 * i, 6) for i in range(4)]
         check('F-16: LINE1 kept, LINE2 the FEZ (5), LINE3 COMMIT / STOP (4), LINE4 the HARDWALL (2) %s' % cnt, cnt == [2, 5, 4, 2])
+        check('beta.78: DTC lines dimmed once the DTC holds the plan', 'nil' in (pg.get_attribute('#fapage [data-fadtc]', 'class') or '').split())
         msgs = []
         pg.once('dialog', lambda d: (msgs.append(d.message), d.accept()))
         pg.click('#fapage [data-fadtc]'); pg.wait_for_timeout(1500)

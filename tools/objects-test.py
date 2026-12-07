@@ -61,7 +61,7 @@ try:
         check('a Political block in the side panel of the Objects (Cities, Towns, Villages), all off; no section of its own in the menu %s' % pol(), pol() == [False] * 3 and 'Political' not in secs and 'Places' not in secs and pg.evaluate("()=>document.querySelector('#mpobj .mpps b').textContent") == 'Political')
         check('one all / none button that says what it does (all)', pg.evaluate("()=>document.querySelector('#mpobj a[data-a=tog]').textContent") == 'all')
         pg.evaluate("()=>{const m=document.querySelector('#mpbar input.mst[data-sec=Objects]');m.checked=true;m.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(500)
-        check('the Objects switch (all) takes the Political layer too (1.3.0-beta.24)', pol() == [True] * 3)
+        check('beta.78: the Objects switch (all) leaves the Political layer alone (its own button)', pol() == [False] * 3)
         pg.evaluate("()=>{const m=document.querySelector('#mpbar input.mst[data-sec=Objects]');m.checked=false;m.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(300)
         pg.evaluate("()=>document.querySelector('#mpobj a[data-a=tog]').click()"); pg.wait_for_timeout(300)
         check('the all / none button turns the objects on and says none; the Political layer stays off', pg.evaluate("()=>document.querySelector('#mpobj a[data-a=tog]').textContent") == 'none' and pol() == [False] * 3 and pg.evaluate("()=>['o20','o1','o2'].every(k=>document.querySelector('#mpfilw input[data-k='+k+']').checked)"))

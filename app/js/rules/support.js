@@ -67,11 +67,17 @@ function tkWin(u) {
   if (!g.length) g = u.wps.filter(p => p.arr);
   return g.length ? [g[0].arr, g[g.length - 1].dep || g[g.length - 1].arr] : [0, 0];
 }
-// a tanker on station during the package of the flight (beta.67): the tanker the campaign assigns to the package can be on station only later (EvilIron:
+// a tanker on station during the flight (beta.67; beta.78: the flight, no longer its package): the tanker the campaign assigns to the package can be on station only later (EvilIron:
 // Copper 7 for the package of Hammer 5, from 04:25, when the package has landed). The datacard and the AAR page keep it (it is TANKER 1, the tanker
 // BMS puts in preset 13) and say it is not on station; the TANKER list of the map shows only the tankers on station
+// 1.4.0-beta.78: the time of the flight itself (take-off to landing), not of its package: a package with a late element (EvilIron Pkg 2897: Vandal 4
+// takes off at 05:10) kept Copper 5 (on station from 04:35) "on station" for Warhawk 2, landed at 03:34
+function fltWin(f) {
+  const ts = f.wps.map(p => p.arr).filter(Boolean);
+  return ts.length ? [Math.min(...ts), Math.max(...f.wps.map(p => p.dep || p.arr))] : [-1e15, 1e15];
+}
 function onStation(C, f, u) {
-  const [a, b] = pkgWin(C, f),
+  const [a, b] = fltWin(f),
     w = tkWin(u);
   return w[0] <= b && w[1] >= a;
 }

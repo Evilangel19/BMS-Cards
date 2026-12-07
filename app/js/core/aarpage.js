@@ -29,7 +29,7 @@ import {
 } from './aar.js';
 import { toMag } from './magvar.js';
 import D0 from '../data/index.js';
-import { pptAct } from './pageppt.js';
+import { pptAct, pptCls, pptLook, oaHeld } from './pageppt.js';
 import { tankerJB, jokerFor, BASIC } from './fuelplan.js';
 import { timed } from './sead.js';
 import { atmos, cas } from './airperf.js';
@@ -567,7 +567,7 @@ export function createAarPage(deps) {
             S.turn
           )}</div>`
         : ''
-    }${slr('dist', S.mode == 'head' ? 'ARIP to the turn' : 'ARIP to the ARCP', DIST, S.dist, S.dist + ' NM')}<div class="wbtns"><button class="btn" type="button" data-aroa${R ? '' : ' disabled'} title="On ${PU && !PU.fixed ? 'the Join after steerpoint ' + PU.n : 'the Refuel steerpoint ' + (X.k + 1)}: OA1 = the ARCP (where you reach the tanker${S.mode == 'echo' ? ': the anchor' : ''}), OA2 = the ARIP (where the rendezvous starts), at the join altitude">Write OA1 / OA2 in the DTC</button></div><div class="wbtns">${pptBtn('rvp')}${pptBtn('tnk')}</div>${why ? `<p class="wbad">${esc(why)}</p>` : ''}`;
+    }${slr('dist', S.mode == 'head' ? 'ARIP to the turn' : 'ARIP to the ARCP', DIST, S.dist, S.dist + ' NM')}<div class="wbtns aarbt"><button class="btn" type="button" data-aroa${R ? '' : ' disabled'} title="On ${PU && !PU.fixed ? 'the Join after steerpoint ' + PU.n : 'the Refuel steerpoint ' + (X.k + 1)}: OA1 = the ARCP (where you reach the tanker${S.mode == 'echo' ? ': the anchor' : ''}), OA2 = the ARIP (where the rendezvous starts), at the join altitude">Write OA1/OA2</button>${pptBtn('rvp')}${pptBtn('tnk')}</div>${why ? `<p class="wbad">${esc(why)}</p>` : ''}`;
   }
   // ---- the PPT of the rendezvous: RVP (Rendezvous Point) on the ARIP, TNK (TANKER) on the anchor of the track (the types of the Ppt.ini of BMS). The
   // slot written is kept with the flight: the button then moves the PPT where the page puts it now, or removes it (core/pageppt.js).
@@ -594,7 +594,7 @@ export function createAarPage(deps) {
     if (!n || !deps.addPpt)
       return `<button class="btn" type="button" data-arppt="${k}" disabled title="No ${PP[k].code} entry in the Ppt.ini of BMS">Write PPT ${PP[k].code}</button>`;
     const a = R ? pptOf(k).act : 'write';
-    return `<button class="btn${a == 'remove' ? ' g rd' : ''}" type="button" data-arppt="${k}"${R ? '' : ' disabled'} title="${esc(PPT_BTN[a][1](n, PP[k].lab))}">${PPT_BTN[a][0]} PPT ${esc(n)}</button>`;
+    return `<button class="${pptCls(a)}" type="button" data-arppt="${k}"${R ? '' : ' disabled'} title="${esc(PPT_BTN[a][1](n, PP[k].lab))}">${PPT_BTN[a][0]} PPT ${esc(n)}</button>`;
   };
   const pptSync = () => {
     if (!host) return;
@@ -605,8 +605,20 @@ export function createAarPage(deps) {
       const a = pptOf(k).act;
       b.textContent = PPT_BTN[a][0] + ' PPT ' + n;
       /** @type {HTMLElement} */ (b).title = PPT_BTN[a][1](n, PP[k].lab);
-      b.classList.toggle('rd', a == 'remove');
+      pptLook(b, a);
     });
+    // Write OA1 / OA2: dimmed when the DTC already holds the two rows (1.4.0-beta.78)
+    const ob = host.querySelector('[data-aroa]');
+    if (ob) {
+      let held = false;
+      try {
+        const rw = oaRows();
+        held = !!rw && !!deps.dtc.getOA && oaHeld(deps.dtc.getOA, rw);
+      } catch (e) {
+        held = false;
+      }
+      ob.classList.toggle('nil', held);
+    }
   };
   function pptDo(k) {
     if (!X || !X.ok || !R || !deps.addPpt) return;
@@ -766,6 +778,7 @@ export function createAarPage(deps) {
       it(COL.me, 'YOU: STPT ' + PU.n + ' > ARIP > JOIN'),
     ].join(' ');
     paint();
+    pptSync();
   }
   function wire(root) {
     const l = () => root.querySelector('#aarl'),
@@ -893,6 +906,17 @@ export function createAarPage(deps) {
   }
 
   // ---- OA1 / OA2 of the Refuel steerpoint
+  // the two rows Write OA1 / OA2 puts in the DTC: [[key, "brg,rng,elev"], ...], null without a plan or beyond STPT 24
+  const oaRows = () => {
+    if (!X || !X.ok || !R || R.oaN > 24) return null;
+    const o1 = offset(R.at, R.arcp),
+      o2 = offset(R.at, R.arip),
+      el = joinAlt();
+    return [
+      ['OA1-' + R.oaN, [o1.brg, o1.rngFt, el].join(',')],
+      ['OA2-' + R.oaN, [o2.brg, o2.rngFt, el].join(',')],
+    ];
+  };
   async function writeOA() {
     if (!X || !X.ok || !R) return;
     const n = R.oaN,
@@ -914,6 +938,7 @@ export function createAarPage(deps) {
     deps.dtc.setOA('OA1-' + n, [o1.brg, o1.rngFt, el].join(','));
     deps.dtc.setOA('OA2-' + n, [o2.brg, o2.rngFt, el].join(','));
     deps.toast('OA1 and OA2 of STPT ' + n + ' written to the DTC.');
+    pptSync();
   }
 
   // the points of the rendezvous for the cards: ARIP, ARCP and the anchor of the track (lat / long), and OA1 / OA2 from the steerpoint they go on

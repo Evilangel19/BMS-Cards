@@ -122,6 +122,7 @@ try:
         v1 = pg.evaluate("()=>(__app.lines.find(l=>l.s=='NAV OFFSETS'&&l.k=='OA1-4')||{}).v")
         v2 = pg.evaluate("()=>(__app.lines.find(l=>l.s=='NAV OFFSETS'&&l.k=='OA2-4')||{}).v")
         check('Write OA1 / OA2 on STPT 4 (%s, %s)' % (v1, v2), v1 and v1 == '180,364567,500' and v2 and v2.endswith(',22000'))
+        check('beta.78: Write OA dimmed once the DTC holds the rows', 'nil' in (pg.get_attribute('[data-tsoa]', 'class') or '').split())
         pg.click('[data-tshpn]'); pg.wait_for_timeout(500)
         t90 = pg.evaluate("()=>(__app.lines.find(l=>l.s=='STPT'&&l.k=='target_89')||{}).v")
         t99 = pg.evaluate("()=>(__app.lines.find(l=>l.s=='STPT'&&l.k=='target_98')||{}).v")

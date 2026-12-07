@@ -144,7 +144,7 @@ dependencies = [
 
 [[package]]
 name = "bms-cards"
-version = "1.4.0-beta.77"
+version = "1.4.0-beta.78"
 dependencies = [
  "tauri",
  "tauri-build",

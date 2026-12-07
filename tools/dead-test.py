@@ -115,6 +115,7 @@ try:
         check('the OA1 elevation slider (500 ft steps): its block follows it', '1,500 FT' in pg.inner_text('#ddoa1v') and pg.locator('#ddoa input[data-ddel=oa1]').input_value() == '1500' and pg.locator('#ddoa input[data-ddel=oa1]').get_attribute('step') == '500')
         msgs.clear(); pg.click('#ddoa [data-ddoaw]'); pg.wait_for_timeout(800)
         v1 = pg.evaluate("()=>(__app.lines.find(l=>l.s=='NAV OFFSETS'&&l.k=='OA1-3')||{}).v")
+        check('beta.78: Write OA1 dimmed once the DTC holds the row', 'nil' in (pg.get_attribute('#ddoa [data-ddoaw]', 'class') or '').split())
         v2 = pg.evaluate("()=>(__app.lines.find(l=>l.s=='NAV OFFSETS'&&l.k=='OA2-3')||{}).v")
         b1 = C['oa']['oa1']
         check('Write OA1: asked, then OA1-3 = bearing, range ft, elevation ft, OA2-3 untouched (%s, %s)' % (v1, v2), msgs and 'STPT 3' in msgs[0] and v1 == '%d,%d,1500' % (b1['brg'], b1['rngFt']) and v2 == '0,0,0')

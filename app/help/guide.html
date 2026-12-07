@@ -415,22 +415,23 @@
           <li>
             <b>A-G</b> (air-to-ground): plan the attack on <span class="ui">Pop-up</span>,
             <span class="ui">HADB</span> or <span class="ui">TOSS</span> (VRP or VIP, offsets, fuzes). Then click
-            <span class="ui">Apply to the DTC</span>. The limits of the manuals are shown in red (a pop-up under 350
-            KCAS, a cloud base under 2 000 ft over the target); the page writes an A-G block in the ROE of the flight.
-            On Pop-up and HADB the <span class="ui">Weapon</span> list also has the Mavericks of the load: the missile
-            is launched on the dive line at the launch altitude and range (Pop-up 5 000 ft at 7 NM, HADB 15 000 ft at 9
-            NM to start with; the dive angle comes from them). The controls of the bombs (fuze, stick, range model) are
-            hidden; <span class="ui">Weapon settings</span> shows the A-G missiles of the DTC in their place (auto
-            power, its direction and its steerpoint, 1-99). These are written into the DTC at once. The sliders are red
-            for the limits of the missile: the range of the Misdata of BMS, a dive over 60°, 600 KIAS or Mach 0.95
-            carried. One or two missiles a pass (the second after the interval). AUTO PWR names the steerpoint 3 minutes
-            before the launch and its side. The boresight point of the TGP is OA1 of a route steerpoint (written by
-            Apply) or a PPT named Boresight from the Ppt.ini of BMS; with Edit points on, drag it on the map. The PPT
-            button writes the PPT. When you move the point, the button moves the PPT; else it removes the PPT. Point Off
-            also removes the PPT; OA1 keeps it. The target of these pages starts on the first steerpoint of an action of
-            the flight plan. With an AGM-65L and the flight split, the element (or the wingman) can
-            <span class="ui">LASE (buddy)</span>: its card gives the laser point, the time to hold the laser, the laser
-            basket (within 60° of the lead's attack heading) and the code.
+            <span class="ui">Apply to the DTC</span>. The map and the impact pattern stay in view when you scroll the
+            page. A write button is dimmed when the DTC already holds what it writes. The limits of the manuals are
+            shown in red (a pop-up under 350 KCAS, a cloud base under 2 000 ft over the target); the page writes an A-G
+            block in the ROE of the flight. On Pop-up and HADB the <span class="ui">Weapon</span> list also has the
+            Mavericks of the load: the missile is launched on the dive line at the launch altitude and range (Pop-up 5
+            000 ft at 7 NM, HADB 15 000 ft at 9 NM to start with; the dive angle comes from them). The controls of the
+            bombs (fuze, stick, range model) are hidden; <span class="ui">Weapon settings</span> shows the A-G missiles
+            of the DTC in their place (auto power, its direction and its steerpoint, 1-99). These are written into the
+            DTC at once. The sliders are red for the limits of the missile: the range of the Misdata of BMS, a dive over
+            60°, 600 KIAS or Mach 0.95 carried. One or two missiles a pass (the second after the interval). AUTO PWR
+            names the steerpoint 3 minutes before the launch and its side. The boresight point of the TGP is OA1 of a
+            route steerpoint (written by Apply) or a PPT named Boresight from the Ppt.ini of BMS; with Edit points on,
+            drag it on the map. The PPT button writes the PPT. When you move the point, the button moves the PPT; else
+            it removes the PPT. Point Off also removes the PPT; OA1 keeps it. The target of these pages starts on the
+            first steerpoint of an action of the flight plan. With an AGM-65L and the flight split, the element (or the
+            wingman) can <span class="ui">LASE (buddy)</span>: its card gives the laser point, the time to hold the
+            laser, the laser basket (within 60° of the lead's attack heading) and the code.
             <ul>
               <li>
                 <span class="ui">HARM</span>: <b>SEAD</b>, the HARM shots of your flight that protect its package;
@@ -617,7 +618,8 @@
         <td><b>Map</b></td>
         <td>
           The campaign map: flights, objectives, SAM and radar rings, the political layer, the DTC points. You can set
-          NAV OFFSETS and Link 16 on the map.
+          NAV OFFSETS and Link 16 on the map. The Objects box switches the objectives; the
+          <span class="ui">political</span> button of the Objects panel switches the cities, towns and villages.
         </td>
       </tr>
       <tr>
@@ -857,9 +859,9 @@
         the route steerpoint you go to the tanker from (Join after, a menu with the times), and the join is the first
         time you can reach the ARIP from it at 420 kt. The checks are red when the fuel at the join is less than 1,000
         lb (with the TANK Bingo: the fuel at the push to reach the join), and they tell you when the fuel at the join
-        does not take you home without the tanker. The tanker of your package can be on station only after your flight:
-        its button is orange and the page shows "Not on station during the flight". To refuel from it, make your flight
-        longer. On the datacard its time shows "NOT ON STA". The TANKER list of the map shows only the tankers on
+        does not take you home without the tanker. The tanker of your package can be on station only after your flight
+        lands: its button is orange and the page shows "Not on station during the flight". To refuel from it, make your
+        flight longer. On the datacard its time shows "NOT ON STA". The TANKER list of the map shows only the tankers on
         station during your flight. <span class="ui">Write PPT RVP</span> puts a PPT on the ARIP and
         <span class="ui">Write PPT TNK</span> puts a PPT on the anchor of the track, so you see them on the HSD. When
         the ARIP moves, the button moves the PPT; else it removes the PPT.

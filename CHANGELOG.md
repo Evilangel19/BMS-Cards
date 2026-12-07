@@ -4,6 +4,11 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
+- Changed: A-G Pop-up, HADB, TOSS: the map and the impact pattern stay in view when you scroll the page. The Written note sits left of Apply to the DTC.
+- Changed: write buttons are dimmed when the DTC already holds what they write (DTC lines of DCA, OCA, QRA; Write OA of TASMO, DEAD, AAR). AAR: the three write buttons in one row; the tanker button all orange when the tanker is not on station.
+- Changed: Map: the Objects box no longer switches the political places; use their political button.
+- Fixed: Write / Remove PPT buttons (A-G Boresight, AAR) took the wrong colour after a write.
+- Fixed: NOT ON STA uses the time of the flight, not of its whole package.
 - New: Settings > General > One card of each kind (off by default): a new card made by the program replaces the last card of the same kind (of any flight), on the same kneeboard page.
 - Changed: Kneeboard: the bin sits outside the unused cards (more cards a row), with animations; it asks before it deletes and names the folders. ‹ Back puts the page back where it was.
 - New: Kneeboard: folders for the unused cards. Drop a card on another to make a folder, type its name, click it to open it. Each theater has its own folders. The bin is red.

@@ -1028,6 +1028,7 @@ function deadDeps() {
         S('NAV OFFSETS', key, v);
         dtcChanged('NAV OFFSETS', key);
       },
+      getOA: key => G('NAV OFFSETS', key, ''),
     },
     addPpt: m => mapV.addPpt(m),
     pptTypes: () => mapV.otherPpt(),
@@ -1531,6 +1532,7 @@ function faorDeps() {
       await mapV.ensure();
       return mapV.autoAA(L, name);
     },
+    dtcSame: L => !!lines.length && !!mapV.autoSame && mapV.autoSame(L),
     timeline: () => (ST.msPage && ST.msPage.rowsReady ? ST.msPage.rowsReady() : []),
     combo: () => comboBase(),
     snap: scale => mapV.snap(scale),
@@ -1608,6 +1610,7 @@ export async function init9() {
         open: () => lines.length > 0,
         has: d.dtc.has,
         setOA: d.dtc.setOA,
+        getOA: d.dtc.getOA,
         setTarget: (key, t) => {
           S('STPT', key, targetLine(t, G('STPT', key, '')));
           dtcChanged('STPT', key);
@@ -2036,6 +2039,7 @@ export async function init11() {
         S('NAV OFFSETS', key, v);
         dtcChanged('NAV OFFSETS', key);
       },
+      getOA: key => G('NAV OFFSETS', key, ''),
     },
   });
   // Add all cards: the classic card takes the picture of the map of the page, so Performance > AAR is shown while it is made, then the page as it was

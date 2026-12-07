@@ -26,6 +26,7 @@ const NEEDS = {
   'run-squadron.mjs': [BEAR, TABLES],
   'run-carriers.mjs': ['tests/fixtures/psikorea/PSIKorea.cam', 'tests/fixtures/koreau2/KoreaU2.cam', TABLES],
   'run-parsers.mjs': ['tests/golden/parsers.json'],
+  'run-tankerstation.mjs': [TABLES],
 };
 const only = process.argv.slice(2);
 const files = fs

@@ -685,8 +685,9 @@ export function createMap(host, deps) {
     'Objects',
   ]; // sections with a switch for all their layers
   const secKeys = n => MAP_LAYERS.filter(l => l[3] == n).map(l => l[0]); // the "only ..." switches are not part of a section's master switch
-  // the box of a section: the Objects panel holds the political places too, so its box switches them as well
-  const mstKeys = n => (n == 'Objects' ? secKeys('Objects').concat(secKeys('Political')) : secKeys(n));
+  // the box of a section switches its layers. Objects: the objectives only; the political places (cities, towns, villages) only with their own
+  // political button of the Objects panel (user request, 1.4.0-beta.78; before, the box switched them as well)
+  const mstKeys = n => secKeys(n);
   // the all / none button of the Objects panel says what its next click does; the political button is lit while its three layers are on
   function objBtns() {
     const t = $('mpobj') && $('mpobj').querySelector('a[data-a=tog]'),
@@ -2537,6 +2538,43 @@ export function createMap(host, deps) {
   // A-A (DCA, OCA): the lines of the plan of a page into the DTC. Fz: {parts [[key, label, pts]], sit (the SIT line of the F-15), sitName, key}.
   // F-16: a whole LINE each part, the lines written before by the same page taken back first; F-15: the SIT line given, the parts with a break between
   // them. -> {msg, bad} or null (not wanted)
+  // does the DTC already hold the plan of a page, as autoAA would write it? Then its button has nothing new to write and is dimmed (1.4.0-beta.78).
+  // The points are compared within 10 m; SIT line: the same points in the same slots; LINE1-4: each part is a whole line of the DTC.
+  function autoSame(Fz) {
+    const P = deps.dtc && deps.dtc.points();
+    if (!P || !Fz || !Fz.parts || !Fz.parts.length) return false;
+    const at = (a, b) => !!a && !!b && Math.hypot(a.x - b.x, a.y - b.y) < 0.01;
+    const full = n =>
+      lnPts(P, n)
+        .filter(q => !q.empty)
+        .sort((a, b) => a.slot - b.slot);
+    if (sitOn()) {
+      const { a } = lineSpec(Fz.sit),
+        seq = [];
+      Fz.parts.forEach(([, , q], k) => {
+        if (k) seq.push(null);
+        q.forEach(p => seq.push(p));
+      });
+      const have = full(Fz.sit);
+      return (
+        have.length == seq.filter(Boolean).length &&
+        seq.every(
+          (p, k) =>
+            !p ||
+            at(
+              p,
+              have.find(z => z.slot == a + k)
+            )
+        )
+      );
+    }
+    return Fz.parts.every(([, , q]) =>
+      LNS().some(n => {
+        const h = full(n);
+        return h.length == q.length && q.every((p, i) => at(p, h[i]));
+      })
+    );
+  }
   async function autoAA(Fz, name) {
     let P = deps.dtc && deps.dtc.points();
     if (!P) return { msg: 'Open a DTC first: the lines are added to it.', bad: true };
@@ -6304,6 +6342,7 @@ export function createMap(host, deps) {
     },
     autoPptFor: list => autoPptFor(list),
     autoAA: (Fz, name) => autoAA(Fz, name),
+    autoSame: Fz => autoSame(Fz),
     addPpt: m => addPpt(m),
     // the PPT of the DTC ([] without a DTC), and one of them moved (m {x, y}) or removed (no m)
     ppts: () => {
@@ -6390,7 +6429,8 @@ export function createMap(host, deps) {
     state: () => st,
     // number of objects drawn in a layer (0 when the layer is off); picture overlay (for tests)
     objectsAll: on => {
-      OBJ_ALL.forEach(([t]) => {
+      // the Objects switch of the pages (A-G, HARM): the objectives, not the political places (1.4.0-beta.78)
+      OBJ_LAYERS.forEach(([t]) => {
         st.on['o' + t] = !!on;
         const c = host.querySelector(`input[data-k=o${t}]`);
         if (c) c.checked = !!on;

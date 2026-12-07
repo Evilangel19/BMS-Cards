@@ -10,6 +10,7 @@
 // X: {ok, why, me {key, name, n, ac, pkgNo, tag}, wps, task {n, x, y, t0}, ships [{id, x, y, name, cat, rng, low, det, detAir, spotted, boat, d, grp}],
 //   friends [{x, y, name}] (the friendly ships),
 //   weapons [{id, name, n, rngKm, kind: 'asm' | 'mav' | 'bomb'}], radar (NM), target (ship id)}
+import { oaHeld } from './pageppt.js';
 import {
   tasmoPlan,
   defaultDist,
@@ -618,6 +619,7 @@ export function createTasmoPage(deps) {
     q('#tsstp').innerHTML = stepsHtml();
     q('#tssh').innerHTML = shot();
     q('#tsoa').innerHTML = oaHtml();
+    oaSync();
     q('#tswn').innerHTML = checksHtml();
     q('#tsprof').innerHTML = P ? profile() : '<p class="hint">The profile needs an anti-ship missile.</p>';
     if (P) {
@@ -860,6 +862,21 @@ export function createTasmoPage(deps) {
       el: Math.round(el),
     }));
   }
+  // Write OA: dimmed when the DTC already holds the rows (1.4.0-beta.78)
+  function oaSync() {
+    const b = root && root.querySelector('[data-tsoa]'),
+      O = b ? oas() : [];
+    if (b)
+      b.classList.toggle(
+        'nil',
+        !!O.length &&
+          !!deps.dtc.getOA &&
+          oaHeld(
+            deps.dtc.getOA,
+            O.map(o => [o.k, [o.brg, o.rngFt, o.el].join(',')])
+          )
+      );
+  }
   function oaHtml() {
     const O = oas();
     return `<h3>Nav offsets · STPT ${G.near ? G.near.n : '--'}</h3>${O.length ? `<table class="oat"><tr><th>OA</th><th>Point</th><th>Bearing</th><th>Range</th><th>Elev</th></tr>${O.map(o => `<tr><td>${o.k}</td><td>${o.l}</td><td>${h3(o.brg)}° T</td><td>${o.nm.toFixed(1)} nm</td><td>${fmt(o.el)}</td></tr>`).join('')}</table>` : '<p class="hint">No point for an offset.</p>'}<div class="ddbtns"><button class="btn" type="button" data-tsoa${O.length ? '' : ' disabled'}>Write OA1 / OA2</button><button class="btn" type="button" data-tshpn title="The ship (the centre of its area) as the Harpoon target, steerpoint 90 of the DTC">Write HPN STPT 90</button></div>`;
@@ -1003,6 +1020,7 @@ export function createTasmoPage(deps) {
       return;
     O.forEach(o => deps.dtc.setOA(o.k, [o.brg, o.rngFt, o.el].join(',')));
     deps.toast(O.map(o => o.k).join(' and ') + ' written to the DTC.');
+    oaSync();
   }
   async function writeHpn() {
     if (deps.dtc.open && !deps.dtc.open()) return deps.toast('No DTC: open one first.', true);

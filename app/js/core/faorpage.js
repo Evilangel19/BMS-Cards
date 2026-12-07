@@ -385,6 +385,7 @@ export function createFaorPage(deps) {
   }
   const layers = (L, map, WL) => drawLeaflet(L, map._faR, WL, deps.toLL, spec(), esc);
   function paint() {
+    dtcSync();
     if (!X || !X.ok) return;
     if (!M) {
       if (!failed && !pend)
@@ -485,22 +486,36 @@ export function createFaorPage(deps) {
   async function dtc() {
     const r = await dtcAuto();
     if (r && r.msg) deps.toast(r.msg, !!r.bad);
+    dtcSync();
+  }
+  // DTC lines: dimmed when the DTC already holds the plan as this page writes it (1.4.0-beta.78; deps.dtcSame, mapview autoSame)
+  function dtcSync() {
+    const b = root.querySelector('[data-fadtc]');
+    if (!b) return;
+    let same = false;
+    try {
+      const F = X && X.ok && deps.dtcSame ? linesOf() : null;
+      same = !!F && deps.dtcSame(F);
+    } catch (e) {
+      same = false;
+    }
+    b.classList.toggle('nil', same);
   }
   // the lines of the FAOR into the DTC (also AUTO > FEZ of the Map page): {msg, bad} or null
   async function dtcAuto() {
     compute();
     if (!X || !X.ok) return { msg: 'FEZ: ' + (X ? X.why : 'no CAP flight'), bad: true };
     if (!deps.dtcLines) return null;
+    return deps.dtcLines(linesOf(), X.me.name);
+  }
+  function linesOf() {
     const L = faorDtcLines(G, HW);
-    return deps.dtcLines(
-      {
-        parts: [['fez', 'FEZ', L.fez], ['cs', 'COMMIT / STOP', L.cs], ...(L.hw ? [['hw', 'HARDWALL', L.hw]] : [])],
-        sit: 8,
-        sitName: 'FEZ',
-        key: 'dca',
-      },
-      X.me.name
-    );
+    return {
+      parts: [['fez', 'FEZ', L.fez], ['cs', 'COMMIT / STOP', L.cs], ...(L.hw ? [['hw', 'HARDWALL', L.hw]] : [])],
+      sit: 8,
+      sitName: 'FEZ',
+      key: 'dca',
+    };
   }
 
   // ---- the cards
