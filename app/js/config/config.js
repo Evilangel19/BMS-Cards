@@ -18,6 +18,7 @@ export const DEFAULTS = {
     wxTaf: 'TGT', // the forecast of the Weather page and of the datacard: 'TGT' = the target airfield, 'LDG' = the landing one
     checkUpdates: true, // true = once a day the program asks GitHub whether a newer version exists (only a notice: nothing is downloaded)
     oneMapShot: false, // true = one map screenshot on the kneeboard: a new one takes the place (and the page) of the previous one
+    oneCard: false, // true = a card made by the program (classic or Smart) takes the place (and the page) of the card of the same name (user request, 1.4.0-beta.76)
     osMotion: '', // Windows without animations: '' not asked yet, 'on' = the animations anyway (the answer Yes at start), 'off' = No
     editTraining: false, // true = Write DTC may change the DTC of a training mission (the .ini next to its .tac or .trn), after a warning
   },

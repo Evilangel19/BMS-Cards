@@ -17,6 +17,7 @@
     "wxTaf": "TGT",
     "checkUpdates": true,
     "oneMapShot": false,
+    "oneCard": false,
     "osMotion": "",
     "editTraining": false
   },

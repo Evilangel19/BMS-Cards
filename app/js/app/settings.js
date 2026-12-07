@@ -71,7 +71,7 @@ export async function autoLoadLast() {
 // The sections of the window. The switches and boxes of a section tell which section has unsaved changes (a dot on its entry).
 const SECTIONS = ['folders', 'diag', 'general', 'datacard', 'kneeboard', 'mission', 'map', 'data', 'help'];
 const SW_OF = {
-  general: ['autoLoad', 'anim', 'upd', 'oneShot', 'editTrain'],
+  general: ['autoLoad', 'anim', 'upd', 'oneShot', 'oneCard', 'editTrain'],
   datacard: ['form', 'others', 'mfd'],
   kneeboard: ['toneOn', 'toneDark'],
   mission: ['rulesEdit'],
@@ -112,7 +112,7 @@ function readForm(dlg) {
 // the part of the values that belongs to a section
 const OF = {
   folders: v => v.paths,
-  general: v => [v.sw.autoLoad, v.sw.anim, v.sw.upd, v.sw.oneShot, v.sw.editTrain],
+  general: v => [v.sw.autoLoad, v.sw.anim, v.sw.upd, v.sw.oneShot, v.sw.oneCard, v.sw.editTrain],
   datacard: v => [v.sw.form, v.sw.others, v.sw.mfd],
   kneeboard: v => [v.sw.toneOn, v.sw.toneDark, v.tone, v.okb],
   mission: v => [v.radius, v.trackers, v.sw.rulesEdit],
@@ -222,6 +222,12 @@ export async function openSettings() {
       'One map screenshot',
       'A new map screenshot replaces the last one, on the same kneeboard page. Off: each screenshot is a new card.',
       !!ui.oneMapShot
+    ) +
+    sw(
+      'oneCard',
+      'One card of each kind',
+      'A new card made by the program (classic or Smart) replaces the card with the same name, on the same kneeboard page. Off: each card is a new card.',
+      !!ui.oneCard
     ) +
     sw(
       'editTrain',
@@ -579,6 +585,7 @@ export async function openSettings() {
       showMfd34: v.sw.mfd,
       autoLoad: v.sw.autoLoad,
       oneMapShot: v.sw.oneShot,
+      oneCard: v.sw.oneCard,
       checkUpdates: v.sw.upd,
       editTraining: v.sw.editTrain,
     };

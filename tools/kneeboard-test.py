@@ -107,8 +107,18 @@ try:
         pg.click('#kbfback'); pg.wait_for_timeout(300); check('Back closes the folder', pg.locator('#kbtray.fopen').count() == 0 and pg.locator(TR).count() == n - 3)
         if shots: pg.locator('#kbtray').screenshot(path=shots + '/kb-folders.png')
         drag(pg, FO, S('left', 7)); check('a folder does not go onto the kneeboard', pg.locator(FO).count() == 1)
-        drag(pg, FO, '#kbtrash'); check('a folder dropped on the bin is deleted with its imported cards', pg.locator(FO).count() == 0 and pg.locator(TR).count() == n - 3)
+        drag(pg, FO, '#kbtrash'); pg.wait_for_timeout(600); check('a folder dropped on the bin is deleted with its imported cards', pg.locator(FO).count() == 0 and pg.locator(TR).count() == n - 3)
         drag(pg, TR + ' >> nth=3', TR + ' >> nth=4'); pg.click('#kbpv'); pg.wait_for_timeout(300); check('a second folder', pg.locator(FO).count() == 1)
+        # 1.4.0-beta.76: the box as wide as the middle column, the bin outside at its right, the ⓘ outside at its left
+        g = pg.evaluate("()=>{const r=s=>document.querySelector(s).getBoundingClientRect();return [r('.kbm').left,r('.kbm').right,r('#kbtray').left,r('#kbtray').right,r('#kbtrash').left,r('.kbtinfo').right,r('#kbtrash').top,r('#kbtray .kbtw').top]}")
+        check('unused cards as wide as the middle column; bin outside at the right, at the height of the cards; ⓘ outside at the left %s' % g, abs(g[0] - g[2]) < 2 and abs(g[1] - g[3]) < 2 and g[4] > g[3] and g[5] <= g[2] and abs(g[6] - g[7]) < 10)
+        DISMISS[0] = True; drag(pg, FO, '#kbtrash'); pg.wait_for_timeout(400); DISMISS[0] = False; check('a folder dropped on the bin: Cancel keeps it', pg.locator(FO).count() == 1)
+        msgs = []; pg.once('dialog', lambda d: (msgs.append(d.message), d.dismiss())); pg.click('#kbtrash'); pg.wait_for_timeout(400)
+        check('the bin asks first and names the folders: ' + (msgs[0] if msgs else ''), msgs and '"Folder 1"' in msgs[0] and pg.locator(FO).count() == 1)
+        pg.set_viewport_size({'width': 1700, 'height': 900}); pg.evaluate("()=>window.scrollTo(0,300)"); y0 = pg.evaluate("()=>scrollY"); pg.click(FO); pg.wait_for_timeout(300); pg.evaluate("()=>window.scrollTo(0,0)"); pg.click('#kbfback'); pg.wait_for_timeout(900)
+        check('‹ Back puts the page back where it was (%d, %d)' % (y0, pg.evaluate("()=>scrollY")), y0 > 100 and abs(pg.evaluate("()=>scrollY") - y0) < 4); pg.set_viewport_size({'width': 1700, 'height': 1800})
+        n = pg.locator(TR).count(); pg.click('#kbtrash'); pg.wait_for_timeout(500); pg.click('#kbtrash'); pg.wait_for_timeout(400)
+        check('nothing to delete: a red message', 'No imported cards' in pg.inner_text('#apptoast') and pg.locator(FO).count() == 0)
         pg.click('#kbtrash'); pg.wait_for_timeout(500); check('clicking the bin empties the unused imported cards (datacard pages stay)', pg.locator('#kbtray div.kbtr').count() <= 2 and pg.locator(FO).count() == 0)
         DISMISS[0] = True; pg.click('#kbclr'); pg.wait_for_timeout(300); pg.click(S('right', 0)); DISMISS[0] = False
         check('Clear kneeboard: Cancel leaves the cards where they are', 'Right: Datacard Right' in cap(pg))
@@ -145,6 +155,10 @@ try:
         gd = {d.suggested_filename: d.path() for d in got}; im = Image.open(gd['%d.dds' % (base + 7)]).convert('RGB'); px = im.getpixel((6, 1000))
         check('row 8 DDS holds the red-bordered JPG on its left page (pixel %s)' % (px,), px[0] > 180 and px[1] < 90 and px[2] < 90)
         check('DXT1 2048x2048 size', all(os.path.getsize(d.path()) == 128 + 2048 * 2048 // 2 for d in got))
+        mk = "async(on)=>{__app.CFG.ui.oneCard=on;const c=document.createElement('canvas');c.width=60;c.height=90;const b=await new Promise(r=>c.toBlob(r,'image/png'));await __app.kbAddPic(b,'Smart · DCA · Test 1',b,false);await __app.kbAddPic(b,'Smart · DCA · Test 1',b,false);await __app.kbAddPic(b,'Map shot copy',null,false);await __app.kbAddPic(b,'Map shot copy',null,false);const n=__app.kbNames();return [n.filter(x=>x=='Smart · DCA · Test 1').length,n.filter(x=>x=='Map shot copy').length]}"
+        check('One card of each kind off: a card made again is a new card', pg.evaluate(mk, False) == [2, 2])
+        check('One card of each kind on: it replaces the card of the same name (pictures without a second look are not touched)', pg.evaluate(mk, True) == [2, 4])
+        pg.evaluate("()=>{__app.CFG.ui.oneCard=false}")
         check('no page errors %s' % errs, not errs); pg.close()
         # ---------------- animations off: menu mode ----------------
         pg, errs = start(br, 'reduce')

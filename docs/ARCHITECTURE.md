@@ -188,6 +188,8 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
   `kbFoldClean` (each `kbRender`): members on the kneeboard or gone leave; a folder with fewer than 2 members is dissolved; A-Z.
 - `kbFoldOpen(f, how)` opens or closes (null) a folder, with the animation `KBFANIM`; `kbFoldOut` (a click outside the tray) closes it.
 - Drag: a loose card on a loose card makes a folder; a card on a folder tile goes in; a card on `#kbfback` is loose again; a folder only goes to the bin.
+- The bin (`#kbtrash`) and the ⓘ sit outside the box (`kbTrayPlace`: under the card grid of their side). ‹ Back puts the page back where it was (`KBFSCR`).
+- `ui.oneCard` (Settings > General > One card of each kind): `kbAddPic` with a second look replaces the program card of the same name (`kbReplace`, also used by One map screenshot).
 
 ## OpenKneeboard
 

@@ -3,7 +3,7 @@ import { toDDS, toDDS5 } from '../core/dds.js';
 import { CAM } from '../core/cam-core.js';
 import { ST } from './state.js';
 import { MFD, draw, gapless } from './cardview.js';
-import { KBLIB, KBS, KBTH, dcPage, kbKept } from './kneeboard.js';
+import { KBLIB, KBS, KBTH, dcPage, kbKept, kbAddPic } from './kneeboard.js';
 import {
   harmPage,
   seadPage,
@@ -51,6 +51,8 @@ export async function init19() {
     dcSync,
     MFD,
     kbKept,
+    kbAddPic, // tests: a card made by the program (two looks)
+    kbNames: () => KBLIB.map(i => i.name),
     get KBTH() {
       return KBTH;
     },
