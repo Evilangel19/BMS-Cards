@@ -4,7 +4,7 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
-- New: Settings > General > One card of each kind (off by default): a new card made by the program replaces the card with the same name, on the same kneeboard page.
+- New: Settings > General > One card of each kind (off by default): a new card made by the program replaces the last card of the same kind (of any flight), on the same kneeboard page.
 - Changed: Kneeboard: the bin sits outside the unused cards (more cards a row), with animations; it asks before it deletes and names the folders. ‹ Back puts the page back where it was.
 - New: Kneeboard: folders for the unused cards. Drop a card on another to make a folder, type its name, click it to open it. Each theater has its own folders. The bin is red.
 - Changed: A-G: the turn data and the results are in one card (Turn data, fuze and results). Performance: the Roll trim card is compact, in the right column, and only with asymmetric stores.

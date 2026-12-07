@@ -226,7 +226,7 @@ export async function openSettings() {
     sw(
       'oneCard',
       'One card of each kind',
-      'A new card made by the program (classic or Smart) replaces the card with the same name, on the same kneeboard page. Off: each card is a new card.',
+      'A new card made by the program (classic or Smart) replaces the last card of the same kind, of any flight, on the same kneeboard page. Each target keeps its own cards. Off: each card is a new card.',
       !!ui.oneCard
     ) +
     sw(

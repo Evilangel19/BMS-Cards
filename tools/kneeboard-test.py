@@ -155,7 +155,7 @@ try:
         gd = {d.suggested_filename: d.path() for d in got}; im = Image.open(gd['%d.dds' % (base + 7)]).convert('RGB'); px = im.getpixel((6, 1000))
         check('row 8 DDS holds the red-bordered JPG on its left page (pixel %s)' % (px,), px[0] > 180 and px[1] < 90 and px[2] < 90)
         check('DXT1 2048x2048 size', all(os.path.getsize(d.path()) == 128 + 2048 * 2048 // 2 for d in got))
-        mk = "async(on)=>{__app.CFG.ui.oneCard=on;const c=document.createElement('canvas');c.width=60;c.height=90;const b=await new Promise(r=>c.toBlob(r,'image/png'));await __app.kbAddPic(b,'Smart · DCA · Test 1',b,false);await __app.kbAddPic(b,'Smart · DCA · Test 1',b,false);await __app.kbAddPic(b,'Map shot copy',null,false);await __app.kbAddPic(b,'Map shot copy',null,false);const n=__app.kbNames();return [n.filter(x=>x=='Smart · DCA · Test 1').length,n.filter(x=>x=='Map shot copy').length]}"
+        mk = "async(on)=>{__app.CFG.ui.oneCard=on;const c=document.createElement('canvas');c.width=60;c.height=90;const b=await new Promise(r=>c.toBlob(r,'image/png'));await __app.kbAddPic(b,'Smart · DCA · Test 1 · 01:40:03',b,false);await __app.kbAddPic(b,'Smart · DCA · Test 2 · 01:46:04',b,false);await __app.kbAddPic(b,'Map shot copy',null,false);await __app.kbAddPic(b,'Map shot copy',null,false);const n=__app.kbNames();return [n.filter(x=>/^Smart · DCA · Test/.test(x)).length,n.filter(x=>x=='Map shot copy').length]}"
         check('One card of each kind off: a card made again is a new card', pg.evaluate(mk, False) == [2, 2])
         check('One card of each kind on: it replaces the card of the same name (pictures without a second look are not touched)', pg.evaluate(mk, True) == [2, 4])
         pg.evaluate("()=>{__app.CFG.ui.oneCard=false}")

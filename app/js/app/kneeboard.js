@@ -9,6 +9,7 @@ import {
   rowUsed,
   parsePages,
   cycleNext,
+  cardKind,
 } from '../core/kneeboard.js';
 import { pickAll } from '../core/tgdlg.js';
 import { createDocsPage } from '../core/docspage.js';
@@ -583,6 +584,8 @@ export async function kbMakeItem(blob, name) {
 }
 // A map screenshot (a canvas of one card, 1024 x 2048) becomes a new card and goes by itself into the first free slot (left column first)
 // alt: the same card in the other look (light / dark), dark: the look of blob; the kneeboard shows the look chosen (kbLook)
+// the cards added together by Add all cards: they never replace each other
+let KBBATCH = null;
 export async function kbAddPic(blob, name, alt, dark) {
   const it = await kbMakeItem(blob, name);
   if (alt) {
@@ -590,15 +593,20 @@ export async function kbAddPic(blob, name, alt, dark) {
     it.dark = !!dark;
   }
   if (it.other && it.dark != cardDark()) await kbSwapLook(it);
-  // "One card of each kind" (Settings > General): a card made by the program replaces the card of the same name (made by the program too), where it is
+  // "One card of each kind" (Settings > General): a card made by the program replaces the last card of the same kind (cardKind: not the flight, not
+  // the time), made by the program too, where it is
   const old =
-    alt && ST.CFG && ST.CFG.ui && ST.CFG.ui.oneCard ? [...KBLIB].reverse().find(i => i.other && i.name == name) : null;
+    alt && ST.CFG && ST.CFG.ui && ST.CFG.ui.oneCard
+      ? [...KBLIB].reverse().find(i => i.other && !(KBBATCH && KBBATCH.has(i)) && cardKind(i.name) == cardKind(name))
+      : null;
   if (old) {
+    if (KBBATCH) KBBATCH.add(it);
     const at = kbReplace(old, it);
     kbRender();
     return at.tray ? null : at;
   }
   KBLIB.push(it);
+  if (KBBATCH) KBBATCH.add(it);
   let side = null,
     row = -1;
   for (const sd of ['left', 'right']) {
@@ -716,6 +724,7 @@ export async function kbAddAll(kind = 'classic') {
     close();
     let slots = 0;
     const ab = busyStart('Adding the cards…', true);
+    KBBATCH = new Set();
     try {
       for (const c of pick) {
         const b = await new Promise(r => c.c.toBlob(r, 'image/png')),
@@ -725,6 +734,7 @@ export async function kbAddAll(kind = 'classic') {
       }
     } finally {
       busyEnd(ab);
+      KBBATCH = null;
     }
     kbRender();
     kbMemLater();
@@ -1219,7 +1229,7 @@ export function kbRender(keepMenu) {
   );
   $('kbinfo').onclick = () =>
     alert(
-      `${DM ? 'Drag a card onto another to swap them (on the left or right edge of a card it is inserted there: a free slot beside it is filled first, otherwise the cards move on), to the unused cards to take it off (or onto a folder to put it there), or to the bin to delete it. Drop an unused card on another to make a folder; click a folder to open it. You can also drop image or PDF files here.' : 'Click a card to cycle it or import images (animations are off, so dragging is off too).'} Each row becomes one DDS: row 1 = ${rowFile(0)} … row ${ROWS} = ${rowFile(ROWS - 1)} in ${kbDir() || '(set the BMS install folder in Settings)'}. "Not saved: Kneeboard" (tab bar) shows when the cards or the datacard changed since the last Save. Settings > General > One map screenshot: a new map screenshot replaces the last one. One card of each kind: a new card made by the program replaces the card with the same name.`
+      `${DM ? 'Drag a card onto another to swap them (on the left or right edge of a card it is inserted there: a free slot beside it is filled first, otherwise the cards move on), to the unused cards to take it off (or onto a folder to put it there), or to the bin to delete it. Drop an unused card on another to make a folder; click a folder to open it. You can also drop image or PDF files here.' : 'Click a card to cycle it or import images (animations are off, so dragging is off too).'} Each row becomes one DDS: row 1 = ${rowFile(0)} … row ${ROWS} = ${rowFile(ROWS - 1)} in ${kbDir() || '(set the BMS install folder in Settings)'}. "Not saved: Kneeboard" (tab bar) shows when the cards or the datacard changed since the last Save. Settings > General > One map screenshot: a new map screenshot replaces the last one. One card of each kind: a new card made by the program replaces the last card of the same kind.`
     );
   $('kbdef').onclick = () => {
     KBDEF = kbCopy(KBS);

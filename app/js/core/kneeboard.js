@@ -68,3 +68,23 @@ export function parsePages(text, total, max = 40) {
   if (out.length > max) return { error: `at most ${max} pages at a time (you typed ${out.length})` };
   return { pages: out };
 }
+// "One card of each kind" (Settings > General, 1.4.0-beta.77): the kind of a card made by the program, from its name. The flight and its time are not part of
+// the kind (the name of a weather card holds the flight title, with its time): a new Smart Weather card replaces the last one, of any flight. A target keeps
+// its own cards (several targets in one mission); the variants of a page (SIGWX / RADAR, scheme) are kinds of their own. Names: the pages (cardName,
+// weatherpage KINDS, tgtpage, weaponspage, seadpage, deadpage, roepage).
+export function cardKind(name) {
+  const s = String(name || '').split(' · '),
+    last = s[s.length - 1],
+    sch = s.length > 2 && last == 'scheme' ? ' · scheme' : '';
+  if (s[0] == 'Smart') {
+    if (s[1] == 'Target') return s.slice(0, 3).join(' · ');
+    if (s[1] == 'Attack') return 'Smart · Attack · ' + (s[3] || '');
+    if (s[1] == 'Mission') return 'Smart · Mission';
+    return 'Smart · ' + s[1] + sch;
+  }
+  if (s[0] == 'Target') return 'Target · ' + s.slice(1, -1).join(' · ') + ' · ' + last;
+  if (s[0] == 'Attack') return 'Attack · ' + (s[2] || '');
+  if (s[0] == 'Weather' || s[0] == 'Winds') return s[0] + ' · ' + last;
+  if (s[0] == 'Picture') return name; // a picture of the Target page: each one is its own
+  return s[0] + sch;
+}
