@@ -12,6 +12,19 @@ import { busyRun } from './busy.js';
 import { WX_MODES as MODES, prOf, legend, drawWx } from './wxlayer.js';
 import { drawWxCard as drawWxClassic, WXC_W, WXC_H } from './wxcard.js';
 import { drawSmartWeather } from './smartwx.js';
+import {
+  GEO,
+  profileData,
+  profileSvg,
+  profileAt,
+  profileText,
+  skyDay,
+  sunIcon,
+  moonIcon,
+  phaseName,
+  COND_COL,
+} from './wxprofile.js';
+import { skyAt } from '../rules/ephemerides.js';
 // the Weather card of a kind: SIGWX, RADAR, WIND (core/wxcard.js) or Smart (core/smartwx.js)
 const drawWxCard = (x, D, k) => (k == 'smart' ? drawSmartWeather(x, D) : drawWxClassic(x, D, k));
 
@@ -26,6 +39,7 @@ const z2 = v => String(v).padStart(2, '0'),
     return z2(((s % 86400) / 3600) | 0) + ':' + z2(((s % 3600) / 60) | 0);
   };
 const dayOf = ms => Math.floor(ms / 86400000) + 1;
+
 const wind = (h, s) => String(Math.round(h) % 360 || 360).padStart(3, '0') + '/' + Math.round(s);
 
 export function createWeatherPage(deps) {
@@ -238,7 +252,7 @@ export function createWeatherPage(deps) {
         : '<p class="hint">No flight selected.</p>';
     const al = alofts(s, W);
     root.innerHTML = `${tabs}<div class="wxtop"><span class="hint" id="wxtop">${topText(s)}</span><span style="flex:1"></span>${fillBtn}</div>
-<div class="wxg"><div class="wxl"><div class="wcard"><h3 id="wxh">Map · ${MODES.find(m => m[0] == st.mode)[1]}</h3><div class="wxmapbox" id="wxbox"></div><div class="wxleg" id="wxleg">${legend(st.mode, W, lv)}</div><div class="hint wxinfo" id="wxinfo">Move over the map for the data of a cell. Scroll to zoom, drag to move.</div></div></div>
+<div class="wxg"><div class="wxl"><div class="wcard"><h3 id="wxh">Map · ${MODES.find(m => m[0] == st.mode)[1]}</h3><div class="wxmapbox" id="wxbox"></div><div class="wxleg" id="wxleg">${legend(st.mode, W, lv)}</div><div class="hint wxinfo" id="wxinfo">Move over the map for the data of a cell. Scroll to zoom, drag to move.</div></div>${profHtml(fl)}</div>
 <div class="wxr"><div class="wcard"><h3>Airbases</h3>${bases}</div><div class="wcard"><h3>Along the route</h3>${rte}</div><div class="wcard"><h3>Winds aloft${al.tg ? ' · ' + esc(((fl.labels && fl.labels[fl.wps.indexOf(al.tg)]) || 'target') + ' (STPT ' + (fl.wps.indexOf(al.tg) + 1) + ')') : ''}</h3><div id="wxal">${al.html}</div><div class="hint wxnote">Layers at 0, 3, 6, 9, 12, 18, 24, 30, 40 and 50 thousand feet. Direction is where the wind comes from.</div></div></div></div>`;
     // the panel sits on the map (like the filters of the Map page): the map is put in the box first, the panel over it
     const box = root.querySelector('#wxbox');
@@ -247,7 +261,81 @@ export function createWeatherPage(deps) {
       `<div class="wxpan"><button class="btn" id="wxpb">TIME &amp; ALTITUDE <i>${st.open ? '▴' : '▾'}</i></button><div id="wxpp" class="mpp" style="${st.open ? '' : 'display:none'}">${panelHtml(s)}</div></div>`
     );
     wire();
+    profWire();
     mapUp();
+  }
+  // ---- Vertical profile (1.4.0-beta.80): the weather along the route at the time the flight passes (core/wxprofile.js), the Sun and the Moon
+  let PD = null;
+  function profHtml(fl) {
+    PD = fl ? profileData(fl, deps.at, (x, y, ms) => skyAt(x, y, ms)) : null;
+    if (!PD) return '';
+    const s0 = PD.S[0],
+      day = s0.sun ? skyDay((x, y, ms) => skyAt(x, y, ms), s0.x, s0.y, s0.t) : null,
+      tz = t => (t == null ? '--' : hhmm(t) + 'Z'),
+      leg = [
+        ['<i style="height:3px;background:#ffd23f"></i>', 'Flight plan'],
+        [
+          '<i style="height:10px;background:linear-gradient(0deg,#e6edf3cc,#e6edf300);border-bottom:1px dashed #e6edf3"></i>',
+          'Cloud base (cumulus)',
+        ],
+        ['<i style="border-top:2px dashed #5ec8ff"></i>', '0 °C (estimated)'],
+        ['<i style="border-top:2px dotted #b39ddb"></i>', 'Contrails'],
+        [
+          '<i style="height:10px;background:repeating-linear-gradient(45deg,#c9a86a88 0 2px,transparent 2px 6px)"></i>',
+          'Visibility under 30 km',
+        ],
+        [
+          '<i style="height:10px;background:repeating-linear-gradient(100deg,#5ec8ffaa 0 1px,transparent 1px 5px)"></i>',
+          'Rain',
+        ],
+        ['<i style="width:12px;height:12px;border-radius:6px;background:#e5484d"></i>', 'CB'],
+        ['<i style="height:3px;background:#ffb347"></i>', 'Sun'],
+        ['<i style="border-top:2px dashed #d9dce8"></i>', 'Moon'],
+        ...COND_COL.map((c, i) => [`<i style="height:6px;background:${c}"></i>`, WX_COND[i]]),
+      ];
+    return `<div class="wcard wxprof" id="wxprof"><h3>Vertical profile<span class="wtip" tabindex="0" title="The weather along the route at the time the flight passes each point, from the weather maps of those hours. The maps give the base of the cumulus, not their tops. 0 °C: the surface temperature less 2 °C every 1 000 ft. Wind barbs at 3 000 to 24 000 ft over each steerpoint. Sun and Moon: their height above the horizon where you are, from the date of Day 1 of the Datacard.">ⓘ</span></h3>${
+      day
+        ? `<div class="wxpday"><span>Sunrise <b>${tz(day.Sunrise)}</b></span><span>Sunset <b>${tz(day.Sunset)}</b></span><span>Moonrise <b>${tz(day.Moonrise)}</b></span><span>Moonset <b>${tz(day.Moonset)}</b></span><span>Moon <b>${Math.round(s0.ill)}% · ${phaseName(s0.ill, s0.wax)}</b></span><span class="hint">at STPT 1, day ${dayOf(s0.t)}</span></div>`
+        : '<div class="hint">Sun and Moon: set the date of Day 1 on the Datacard.</div>'
+    }<div class="wxpbox">${profileSvg(PD)}</div><div class="wxpleg">${leg.map(([i, t]) => `<span>${i}${esc(t)}</span>`).join('')}</div><div class="wxpread hint" id="wxpread">Move over the profile for the weather at that point of the route.</div></div>`;
+  }
+  function profWire() {
+    const box = deps.root.querySelector('#wxprof .wxpsvg');
+    if (!box || !PD) return;
+    const cur = box.querySelector('.wxpcur'),
+      rd = deps.root.querySelector('#wxpread'),
+      sunG = box.querySelector('.wxpsun'),
+      moonG = box.querySelector('.wxpmoon'),
+      me = box.querySelector('.wxpme'),
+      hint = rd.innerHTML;
+    let last = null;
+    box.onmousemove = e => {
+      const r = box.getBoundingClientRect(),
+        k = r.width / GEO.W,
+        p = profileAt(PD, (e.clientX - r.left) / k);
+      if (!p) return box.onmouseleave();
+      cur.style.display = '';
+      cur.querySelector('line').setAttribute('x1', String(p.x));
+      cur.querySelector('line').setAttribute('x2', String(p.x));
+      me.setAttribute('cx', String(p.x));
+      me.setAttribute('cy', String(p.y));
+      if (p.s === last) return;
+      last = p.s;
+      // the Sun and the Moon where you are, bigger, on their lines (the Moon lit as it is)
+      sunG.innerHTML = p.sunY != null ? sunIcon(p.x, p.sunY, 8) : '';
+      moonG.innerHTML =
+        p.moonY != null
+          ? moonIcon(p.x + (Math.abs(p.moonY - (p.sunY || -99)) < 24 ? 26 : 0), p.moonY, 10, p.s.ill, p.s.wax)
+          : '';
+      rd.classList.remove('hint');
+      rd.innerHTML = profileText(p.s, esc);
+    };
+    box.onmouseleave = () => {
+      cur.style.display = 'none';
+      last = null;
+      rd.classList.add('hint');
+      rd.innerHTML = hint;
+    };
   }
   // mode, altitude, time: the map and the small parts change, the page is not drawn again
   function upd(panel) {

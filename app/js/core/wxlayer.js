@@ -102,7 +102,7 @@ export const prOf = W => {
 // the legend of a filter (HTML)
 export const legend = (mode, W, lv) => {
   const bar = (sts, a, b, u) =>
-    `<span class="wxlg"><i style="background:linear-gradient(90deg,${sts.map(s => rgba(s[1])).join(',')})"></i><span>${a}</span><span style="margin-left:auto">${b} ${u}</span></span>`;
+    `<span class="wxlg"><span>${a}</span><i style="background:linear-gradient(90deg,${sts.map(s => rgba(s[1])).join(',')})"></i><span>${b} ${u}</span></span>`; // lowest · bar · highest: each number at its own end of the bar (1.4.0-beta.80; the numbers sat after the bar)
   if (mode == 'cond')
     return WX_COND.map(
       (n, i) =>

@@ -772,6 +772,95 @@ input[type='number'] + .nst {
   height: 10px;
   border-radius: 5px;
 }
+/* Weather > Vertical profile (1.4.0-beta.80) */
+.wxprof h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wxprof {
+  animation: wxpin 0.25s ease-out;
+}
+@keyframes wxpin {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.wxpday {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 12px;
+  color: var(--mu);
+  margin-bottom: 6px;
+}
+.wxpday b {
+  color: var(--tx);
+}
+.wxpbox {
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0b1016;
+}
+.wxpsvg {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+  font-family: inherit;
+}
+.wxpsvg .wxpax {
+  fill: #8b98a8;
+  font-size: 11px;
+}
+.wxpsvg .wxpstn {
+  fill: #e6e9ee;
+  font-size: 11px;
+  font-weight: 600;
+}
+.wxpsvg .wxpevt {
+  font-size: 11px;
+  font-weight: 600;
+}
+.wxpsvg .wxpcb {
+  fill: #fff;
+  font-size: 7px;
+  font-weight: 700;
+}
+.wxpsvg .wxpcur {
+  pointer-events: none;
+}
+.wxpleg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  margin-top: 8px;
+  color: var(--mu);
+}
+.wxpleg span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.wxpleg i {
+  display: inline-block;
+  width: 18px;
+  box-sizing: border-box;
+}
+.wxpread {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 6px 14px;
+  margin-top: 8px;
+  font-size: 12px;
+  min-height: 34px;
+  line-height: 1.45;
+}
+.wxpread.hint {
+  display: block;
+}
 .wxinfo {
   margin-top: 8px;
   font-size: 12px;

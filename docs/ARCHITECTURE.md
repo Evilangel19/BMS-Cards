@@ -188,6 +188,12 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - DTC lines of DCA, OCA, QRA: each page builds `linesOf()` once for `deps.dtcLines` (write) and `deps.dtcSame` (mapview `autoSame`); `dtcSync()` runs in `paint()`.
 - A-G Apply: `pending()` of weaponspage (unchanged). The attack column is sticky: `.wpc.wstick` + `stickPlace()`.
 
+## Weather > Vertical profile (1.4.0-beta.80)
+
+- core/wxprofile.js (pure): `profileData(fl, at, sky)` → `{S, WP, ev, total}`; `profileSvg(D)`; `profileAt(D, vx)`; `profileText(s, esc)`; `skyDay`; `GEO` (the viewBox).
+- weatherpage.js: `profHtml(fl)` in the left column under the map card (`#wxprof`), `profWire()` for the pointer (only the cursor and the readout change).
+- rules/ephemerides.js `skyAt(x, y, ms)`: Sun and Moon height and azimuth, lit part, waxing; null without the date of Day 1.
+
 ## Map AUTO previews (1.4.0-beta.79)
 
 - `autoPreview(run)` queues the previews (`PREVQ`, one at a time; `AUQ` cancels the ones still waiting when the pointer leaves); `autoPreview1` swaps `deps.dtc` for a copy while `run` works (`DRY`).

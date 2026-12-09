@@ -4,6 +4,8 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
+- New: Weather: the Vertical profile under the map: clouds, 0 °C, contrails, visibility, rain, CB and winds aloft along the route at the time you pass, with the Sun and the Moon (height, rise and set, phase).
+- Fixed: Weather: the legends put each number at its own end of the colour bar.
 - New: Datacard: the Set Fuel box is now AAR fuel, the onload from Performance > AAR (Fill to).
 - New: Kneeboard: a red ✕ beside ‹ Back dissolves the open folder.
 - Fixed: Map: an AUTO could stay on the map without being written to the DTC after a preview (NOE).
