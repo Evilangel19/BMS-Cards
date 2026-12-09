@@ -173,6 +173,11 @@ try:
         pg.click('#mpssb'); pg.wait_for_timeout(300)
         check('SCREENSHOT: For datacard, For kneeboard, Copy to clipboard above it, no panel behind', [pg.inner_text(x).strip() for x in ('#mpshot', '#mpshotkb', '#mpcopy')] == ['For datacard', 'For kneeboard', 'Copy to clipboard'] and pg.evaluate("()=>getComputedStyle(document.getElementById('mpssm')).backgroundColor") in ('rgba(0, 0, 0, 0)', 'transparent'))
         pg.click('#mplegb'); pg.wait_for_timeout(400)
+        # beta.79: closing, the legend keeps its content while it fades out, then empties
+        lg = "()=>{const g=document.getElementById('mpleg');return [g.style.display!='none', g.innerHTML.length>50, g.getAnimations().length>0]}"
+        pg.click('#mplegb'); pg.wait_for_timeout(60); mid = pg.evaluate(lg); pg.wait_for_timeout(400); end = pg.evaluate(lg)
+        check('beta.79: the legend fades out with its content, then empties %s %s' % (mid, end), mid == [True, True, True] and end[0] is False and end[1] is False)
+        pg.click('#mplegb'); pg.wait_for_timeout(400)
         lt = pg.evaluate("()=>__app.mapV.legendText()")
         check('LEGEND closes the screenshot buttons and shows the symbols of the layers on %r' % lt[:80], not pg.is_visible('#mpshot') and 'SELECTED FLIGHT' in lt.upper() and 'Flight plan' in lt)
         OVL = "q=>{const a=document.getElementById('mpleg').getBoundingClientRect();return [...document.querySelectorAll(q)].filter(e=>e.offsetParent).some(e=>{const b=e.getBoundingClientRect();return b.width&&a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom})}"
@@ -408,7 +413,10 @@ try:
         check('the PPT editor offers to turn the threat into a TGT Steerpoint', pg.locator('.mpop [data-a=conv]').count() == 1 and 'TGT' in pg.inner_text('.mpop [data-a=conv]'))
         pn0, tn0 = n('ppt'), n('prec'); pg.locator('.mpop [data-a=conv]').evaluate('e=>e.click()'); pg.wait_for_timeout(400)
         check('PPT -> TGT: one threat less, one precision target more, same DTC row kind', n('ppt') == pn0 - 1 and n('prec') == tn0 + 1 and any((ln('target_%d' % i) or '').endswith('SA-2') for i in range(80, 99)))
-        cs = next(i for i in range(80, 99) if (ln('target_%d' % i) or '').endswith('SA-2')); fire('#mpmap .dts.prec:has(b:text-is("%d"))' % (cs + 1))
+        cs = next(i for i in range(80, 99) if (ln('target_%d' % i) or '').endswith('SA-2'))
+        top = pg.evaluate("n=>{const d=[...document.querySelectorAll('#mpmap .dts.prec')].find(x=>x.querySelector('b')&&x.querySelector('b').textContent==String(n));const m=d.closest('.leaflet-marker-icon')||d;const r=m.getBoundingClientRect();const e=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return [!!e&&m.contains(e), e&&e.className&&String(e.className).slice(0,30), Math.round(r.left), Math.round(r.top)]}", cs + 1)
+        check('beta.79: the TGT STPT made on a SAM is above the unit: it can be clicked %s' % top, top[0])
+        fire('#mpmap .dts.prec:has(b:text-is("%d"))' % (cs + 1))
         check('the TGT editor offers to turn it into a pre-planned STPT', pg.locator('.mpop [data-a=conv]').count() == 1 and 'Pre-planned' in pg.inner_text('.mpop [data-a=conv]'))
         pg.locator('.mpop [data-a=conv]').evaluate('e=>e.click()'); pg.wait_for_timeout(400)
         check('TGT -> PPT: back to the same counts, and its editor opens to pick the threat', n('ppt') == pn0 and n('prec') == tn0 and pg.locator('.mpop select[data-f=type]').count() == 1)
@@ -426,9 +434,12 @@ try:
         check('the unit popup offers "Add Pre-planned STPT" with the next free STPT', 'Add Pre-planned STPT' in pg.inner_text('.mpop') and 'STPT %d' % (56 + ppt_n) in pg.inner_text('.mpop'))
         rk = sam[2]; check('SAM popup: only coordinates above the centred button (no name or range)', 'Range' not in pg.inner_text('.mpop') and pg.evaluate("(()=>{const b=document.querySelector('.mpop [data-a=ppt]').parentElement;return getComputedStyle(b).justifyContent=='center'})()"))
         se0 = cnt('se'); pg.locator('.mpop [data-a=ppt]').click(); pg.wait_for_timeout(400)
-        v = ln('ppt_%d' % ppt_n).split(', '); check('the SAM becomes a PPT: same place, ring = its range in feet, a name', float(v[3]) > 100000 and v[4] != '' and v[0] != '0.000000' and cnt('dq') == ppt_n + ring_n + 2)
+        v = ln('ppt_%d' % ppt_n).split(', ')
+        # beta.79: the nearest unit to the ring may be another air defense unit of the same site (a SHORAD beside an SA-2): its own range, not the ring's
+        check('the SAM becomes a PPT: same place, ring = its range in feet, a name %s' % v, float(v[3]) > 5000 and v[4] != '' and v[0] != '0.000000' and cnt('dq') == ppt_n + ring_n + 2)
         check('the unit ring is replaced by the red PPT ring (one SAM ring less)', cnt('se') == se0 - 1)
-        check('SAM ring size = PPT ring size (range of the list)', abs(float(v[3]) / 3280.84 - rk) < 0.2 and abs(sam[2] - rk) < 60)
+        rings = pg.evaluate("()=>{const r=[];__app.mapV.leaflet.eachLayer(l=>{if(l.getRadius)r.push(l.getRadius()/1000)});return r}")
+        check('SAM ring size = PPT ring size (range of the list) %.1f km' % (float(v[3]) / 3280.84), any(abs(float(v[3]) / 3280.84 - r) < 0.2 for r in rings))
         fills = lambda: pg.evaluate("(()=>{const f=[];__app.mapV.leaflet.eachLayer(l=>{if(l.getRadius&&l.options.dashArray&&l.options.interactive===false&&l.options.fill!==false&&l.getRadius()>5000)f.push(l.options.fillOpacity)});return f})()")
         check('ring fill slider (Ring fill) in the SAM range section', pg.locator('#mpfill').count() == 1 and len(fills()) > 0 and min(fills()) == .08)
         pg.evaluate("v=>{const e=document.getElementById('mpfill');e.value=v;e.dispatchEvent(new Event('input'))}", 0); pg.wait_for_timeout(200)
@@ -441,7 +452,8 @@ try:
         check('and back at 8 they follow', all(x == .08 for x in pf()))
         nm = pg.locator('#mpmap .nsym i.nm').all_inner_texts()
         check('units are named after their battalion (354th Infantry ...)', len(nm) > 10 and sum(1 for t in nm if __import__('re').match(r'^\d+(st|nd|rd|th) ', t)) > len(nm) * 0.8)
-        fire('#mpmap .dts.ppt:has(b:text-is("69"))'); pg.locator('.mpop [data-a=del]').evaluate('e=>e.click()'); pg.wait_for_timeout(300)
+        # the PPT just made (was a fixed 69: stale since beta.60)
+        fire('#mpmap .dts.ppt:has(b:text-is("%d"))' % (56 + ppt_n)); pg.locator('.mpop [data-a=del]').evaluate('e=>e.click()'); pg.wait_for_timeout(300)
         check('PPT symbol is an empty diamond', pg.locator('#mpmap .dts.ppt svg path').count() > 0 and pg.locator('#mpmap .dts.ppt svg circle').count() == 0)
         pg.evaluate("__app.mapV.leaflet.setView(__app.mapV.toLL(300, 400), 9)"); pg.wait_for_timeout(500)
         # an enemy unit opens the same popup

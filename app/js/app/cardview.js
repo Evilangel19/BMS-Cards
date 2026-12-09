@@ -841,7 +841,7 @@ export async function init5() {
     a('Fuel', 1470, 67);
     [
       ['A-A', 'Gross Wgt', 'Rotation', 'TO Fuel'],
-      ['A-G', 'Drag ind', 'Refusal', 'Set Fuel'],
+      ['A-G', 'Drag ind', 'Refusal', 'AAR fuel'],
       ['ECM', 'ALOW', 'Mil Power', 'JOKER'],
       ['Tanks', 'MSL', 'Mil Climb', 'BINGO'],
     ].forEach((r, i) => r.forEach((t, j) => a(t, [865, 1145, 1305, 1470][j], 94 + 28 * i)));

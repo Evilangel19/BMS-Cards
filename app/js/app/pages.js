@@ -83,7 +83,7 @@ import { ATOL, PLAYER, msLocked, atoSearch, flightTag } from './ato.js';
 import { l16Add, l16Can, l16Has, l16Mate, l16Plan, l16Preview, l16Remove } from './l16link.js';
 import { apply, fkey } from './selection.js';
 import { stationLoads } from '../core/fillcard.js';
-import { F, dtcChanged, setField } from './datacard.js';
+import { F, autoField, dtcChanged, setField } from './datacard.js';
 import { applyDTC, dtcClear, dtcSet, sitOn, sitSetMeta } from './dtcapply.js';
 import { kbAddShot, kbAddTray, kbAddPic, KBX } from './kneeboard.js';
 import { draw } from './cardview.js';
@@ -2023,6 +2023,7 @@ export async function init11() {
     cyclePlan: () => mapV.cyclePlan(),
     planMode: () => mapV.planMode(),
     fuel: w => (pfPage ? pfPage.fuelFor(w) : null),
+    aarFuel: v => autoField('setf', v ? String(v) : ''),
     toLL: (x, y) => mapV.toLL(x, y),
     attach: el => mapV.attach(el),
     detach: () => mapV.detach(),
@@ -2042,6 +2043,7 @@ export async function init11() {
       getOA: key => G('NAV OFFSETS', key, ''),
     },
   });
+  ST.aarOnload = () => aarPage.onload(); // the datacard AAR fuel when a flight is filled (dtcapply)
   // Add all cards: the classic card takes the picture of the map of the page, so Performance > AAR is shown while it is made, then the page as it was
   KBX.src.aar = async () => {
     if (!aarPage.usable()) return [];

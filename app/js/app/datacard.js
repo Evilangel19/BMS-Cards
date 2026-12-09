@@ -105,6 +105,18 @@ export function dcSync(g, on) {
   }
 }
 // a DTC value was changed on the Data Cartridge page: the datacard shows it at once (and it is no longer a manual change)
+// a value worked out by a page (AAR fuel): put on the datacard unless typed by hand there
+export function autoField(k, v) {
+  if (ST.MANK && ST.MANK.has(k)) return;
+  v = v == null ? '' : String(v);
+  if ((F[k] || '') === v) return;
+  F[k] = v;
+  if (ST.AUTO) ST.AUTO[k] = v;
+  const d = dEl(k);
+  if (d && d.el) d.el.value = v;
+  markMan();
+  draw();
+}
 export function mirrorToCard(sec, key, quiet) {
   (MIRK[sec + '|' + key] || []).forEach(k => {
     const m = MIR[k];
@@ -528,7 +540,7 @@ export async function init4() {
     ['mc', 'Mil Climb', 1350, 178, 70],
     ['fuel', 'Fuel', 1514, 67, 83],
     ['tof', 'TO Fuel', 1514, 94, 83],
-    ['setf', 'Set Fuel', 1514, 122, 83],
+    ['setf', 'AAR fuel', 1514, 122, 83], // the onload of Performance > AAR (Fill to), for the flight chosen (user request, 1.4.0-beta.79; was Set Fuel, unused)
     ['joker', 'Joker', 1514, 150, 83],
     ['bingo', 'Bingo', 1514, 178, 83],
   ].forEach(a => add(a[0], a[1], a[2], a[3], a[4], 'Loadout'));

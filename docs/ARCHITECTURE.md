@@ -188,6 +188,12 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - DTC lines of DCA, OCA, QRA: each page builds `linesOf()` once for `deps.dtcLines` (write) and `deps.dtcSame` (mapview `autoSame`); `dtcSync()` runs in `paint()`.
 - A-G Apply: `pending()` of weaponspage (unchanged). The attack column is sticky: `.wpc.wstick` + `stickPlace()`.
 
+## Map AUTO previews (1.4.0-beta.79)
+
+- `autoPreview(run)` queues the previews (`PREVQ`, one at a time; `AUQ` cancels the ones still waiting when the pointer leaves); `autoPreview1` swaps `deps.dtc` for a copy while `run` works (`DRY`).
+- `autoClickGuard(b)` (capture phase): a click during a preview waits for its end, then clicks again. Never call an AUTO while `DRY`.
+- Datacard AAR fuel (`setf`): `aarPage.onload()` (`ST.aarOnload`, read by `applyDTC`) and `deps.aarFuel` → `autoField` (datacard.js) when the page updates.
+
 ## Kneeboard: the unused cards and their folders
 
 - `KBTR` (app/kneeboard.js) is what the tray shows: the loose unused cards (`kbTray`, folder members left out) or the cards of the open folder (`KBOPENF`).

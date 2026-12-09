@@ -746,6 +746,7 @@ export function createAarPage(deps) {
   function update(keepLeft) {
     if (!host || !host.isConnected) return;
     compute();
+    if (deps.aarFuel) deps.aarFuel(X && X.ok && R && FU ? FU.onload : null); // the datacard AAR fuel follows Fill to
     const q = s => host.querySelector(s),
       l = q('#aarl');
     if (l && !keepLeft) l.innerHTML = leftIn();
@@ -1214,6 +1215,8 @@ export function createAarPage(deps) {
     addCard,
     allCards,
     canCard: () => (compute(), !!(X && X.ok && R)),
+    // the onload of the lead with the Fill to of the page (datacard AAR fuel, 1.4.0-beta.79); null without a refuelling
+    onload: () => (compute(), X && X.ok && R && FU ? FU.onload : null),
     usable: () => {
       const c = deps.ctx();
       return !!(c && c.ok);

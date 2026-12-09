@@ -902,6 +902,12 @@ export function createMap(host, deps) {
   function legendDraw() {
     const g = $('mpleg');
     if (!g) return;
+    // closing: the panel keeps its content while it fades out (1.4.0-beta.79; before, it emptied at once and an empty box faded)
+    const fade = !legOn() && g.getAnimations && g.getAnimations().find(x => x.playState == 'running');
+    if (fade) {
+      fade.finished.then(() => legOn() || (g.innerHTML = '')).catch(() => null);
+      return;
+    }
     g.innerHTML = legOn() ? legendHtml(legendSections(legendItems())) : '';
     legPlace();
   }
@@ -1590,8 +1596,11 @@ export function createMap(host, deps) {
       const b = $(id);
       if (!b) return;
       b.addEventListener('mouseenter', () => autoPreview(run));
-      b.addEventListener('mouseleave', autoUnpreview);
-      b.addEventListener('click', autoUnpreview);
+      b.addEventListener('mouseleave', () => {
+        AUQ++;
+        autoUnpreview();
+      });
+      autoClickGuard(b);
     });
     // hamburgers: a button is replaced by its sub-buttons (150 ms fade); opening one closes the others; a leaf button, or a click on an empty spot of the map, closes them all
     // keep a panel clear of the DTC function buttons at the bottom and of the top of the map: shift it up, or let it scroll
@@ -1838,7 +1847,38 @@ export function createMap(host, deps) {
   // ---- THE PREVIEW OF AN AUTO: the pointer on its button runs it on a copy of the DTC (deps.dtc swapped for the time of the run, the helpers silent,
   // AU and the tanker labels put back) and draws what it would write, dashed and faint; a line or a threat it would replace blinks red
   let AUP = 0; // the preview in course (a newer one, or leaving the button, makes it go)
-  async function autoPreview(run) {
+  // 1.4.0-beta.79: the previews run one at a time, and a click on an AUTO waits for the end of a preview. Before, a second preview (or the real run)
+  // that started while NOE read the terrain took the copy of the DTC for the real one and left it in deps.dtc: the lines were drawn, never written,
+  // and could not be deleted. PREVQ: the previews in course, in a row; AUQ: the last pointer request (leaving the button cancels the waiting ones).
+  let PREVQ = Promise.resolve(),
+    PREVN = 0,
+    AUQ = 0;
+  function autoPreview(run) {
+    const q = ++AUQ;
+    PREVN++;
+    PREVQ = PREVQ.then(() => (q == AUQ ? autoPreview1(run) : null))
+      .catch(() => null)
+      .finally(() => PREVN--);
+    return PREVQ;
+  }
+  // a click on an AUTO: no preview half done (capture phase, before the handler of the button)
+  function autoClickGuard(b) {
+    b.addEventListener(
+      'click',
+      e => {
+        AUQ++;
+        if (!PREVN && !DRY) return autoUnpreview();
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        PREVQ.then(() => {
+          autoUnpreview();
+          b.click();
+        });
+      },
+      true
+    );
+  }
+  async function autoPreview1(run) {
     const real = deps.dtc,
       P0 = real && real.points();
     autoUnpreview();
@@ -2275,7 +2315,11 @@ export function createMap(host, deps) {
         foldAll();
       };
       b.addEventListener('mouseenter', () => autoPreview(() => tankAdd(TK[+b.dataset.tk][1])));
-      b.addEventListener('mouseleave', autoUnpreview);
+      b.addEventListener('mouseleave', () => {
+        AUQ++;
+        autoUnpreview();
+      });
+      autoClickGuard(b);
     });
     autoRefresh();
   }
@@ -4825,7 +4869,7 @@ export function createMap(host, deps) {
       const mk = L.marker(toLL(w.x, w.y), {
         icon: L.divIcon({ className: 'nxr red', html: '<i></i>', iconSize: [34, 34] }),
         keyboard: false,
-        zIndexOffset: 880,
+        zIndexOffset: 1040, // above the units, as the DTC points (1.4.0-beta.79; was 880)
       }).addTo(G.dp);
       mk.bindTooltip(deps.esc('Wpn TGT ' + (w.n + 1) + ' · ' + w.name), { direction: 'top', offset: [0, -14] });
       mk.bindPopup(() => wtPopup(w), { className: 'mpop', closeButton: false, autoPan: false, minWidth: 210 });
@@ -4965,7 +5009,7 @@ export function createMap(host, deps) {
       mk = L.marker(toLL(it.x, it.y), {
         icon: dtcIcon(it),
         draggable: EDIT,
-        zIndexOffset: it.group == 'ppt' ? 1100 : 700,
+        zIndexOffset: it.group == 'ppt' ? 1100 : 1050, // above the units (SAM 800-990): a TGT STPT made on a SAM can be picked (1.4.0-beta.79; was 700)
         keyboard: false,
       }).addTo(G[g.layer]),
       e = { it, mk, ring: null };

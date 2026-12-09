@@ -109,9 +109,12 @@ try:
         check('Onload above what the tanks take: the slider red, the max written', pg.locator('#aarl .slr.bad [data-arsl=amount]').count() == 1 and 'max' in pg.inner_text('#aarl .slr.bad label'))
         pg.evaluate("()=>{const e=document.querySelector('[data-arsl=amount]');e.value=1000;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(300)
         check('...under it: not red', pg.locator('#aarl .slr.bad').count() == 0)
+        check('beta.79: the datacard AAR fuel is the onload of AMOUNT 1,000 lb (%s)' % pg.evaluate("()=>__app.F.setf"), pg.evaluate("()=>__app.F.setf") == '1000')
         pg.evaluate("()=>{const e=document.querySelector('[data-arsl=amount]');e.value=16000;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(300)
         if OUT: pg.screenshot(path=os.path.join(OUT, 'aar-amount.png'))
         pg.click('[data-arset=fill][data-v=full]'); pg.wait_for_timeout(300)
+        ol = pg.evaluate("()=>[__app.F.setf, String(__app.aarPage.onload())]")
+        check('beta.79: ...FULL: the AAR fuel follows %s' % ol, ol[0] == ol[1] and int(ol[0]) > 1000)
         # OA1 / OA2 on STPT 3
         msgs = []
         pg.on('dialog', lambda d: (msgs.append(d.message), d.accept()))

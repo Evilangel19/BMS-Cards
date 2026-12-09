@@ -4,6 +4,10 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
+- New: Datacard: the Set Fuel box is now AAR fuel, the onload from Performance > AAR (Fill to).
+- New: Kneeboard: a red ✕ beside ‹ Back dissolves the open folder.
+- Fixed: Map: an AUTO could stay on the map without being written to the DTC after a preview (NOE).
+- Fixed: Map: a TGT STPT on a unit is now above the unit and can be clicked. The legend fades out with its content.
 - Changed: A-G Pop-up, HADB, TOSS: the map and the impact pattern stay in view when you scroll the page. The Written note sits left of Apply to the DTC.
 - Changed: write buttons are dimmed when the DTC already holds what they write (DTC lines of DCA, OCA, QRA; Write OA of TASMO, DEAD, AAR). AAR: the three write buttons in one row; the tanker button all orange when the tanker is not on station.
 - Changed: Map: the Objects box no longer switches the political places; use their political button.

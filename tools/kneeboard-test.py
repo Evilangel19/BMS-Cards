@@ -108,6 +108,10 @@ try:
         if shots: pg.locator('#kbtray').screenshot(path=shots + '/kb-folders.png')
         drag(pg, FO, S('left', 7)); check('a folder does not go onto the kneeboard', pg.locator(FO).count() == 1)
         drag(pg, FO, '#kbtrash'); pg.wait_for_timeout(600); check('a folder dropped on the bin is deleted with its imported cards', pg.locator(FO).count() == 0 and pg.locator(TR).count() == n - 3)
+        drag(pg, TR + ' >> nth=3', TR + ' >> nth=4'); pg.wait_for_timeout(300); nn = pg.locator(TR).count()
+        check('beta.79: a red ✕ beside ‹ Back', pg.locator('#kbfdel').count() == 1 and pg.locator('#kbfdel').bounding_box()['x'] > pg.locator('#kbfback').bounding_box()['x'])
+        pg.click('#kbfdel'); pg.wait_for_timeout(400)
+        check('beta.79: ✕ dissolves the folder: its cards are loose again', pg.locator(FO).count() == 0 and pg.locator('#kbtray.fopen').count() == 0 and pg.locator(TR).count() == n - 3)
         drag(pg, TR + ' >> nth=3', TR + ' >> nth=4'); pg.click('#kbpv'); pg.wait_for_timeout(300); check('a second folder', pg.locator(FO).count() == 1)
         # 1.4.0-beta.76: the box as wide as the middle column, the bin outside at its right, the ⓘ outside at its left
         g = pg.evaluate("()=>{const r=s=>document.querySelector(s).getBoundingClientRect();return [r('.kbm').left,r('.kbm').right,r('#kbtray').left,r('#kbtray').right,r('#kbtrash').left,r('.kbtinfo').right,r('#kbtrash').top,r('#kbtray .kbtw').top]}")
