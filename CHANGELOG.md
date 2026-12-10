@@ -4,6 +4,7 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
+- New: Fuel plan: the F-15 (A-D and E) has its own Minimum Fuel and Emergency Fuel in the Checks and on the Landing reserve slider. Slow aircraft (A-10, propeller aircraft, transports, drones) get their own climb speed and are no longer flown at 300 kt on slow legs.
 - New: Fuel plan: a Checks card under the table says why rows are red (less fuel than Min.Fuel, fuel that runs out, Minimum or Emergency Fuel at landing, legs that need afterburner). F-16: the Landing reserve slider is red under the Minimum Fuel of the block. Faster fuel plan (flight change, sliders, AAR page).
 - New: Datacard: the fuel column shows Min.Fuel or the fuel On board (click the head of the column, or Performance > Fuel plan). The fuel plan uses the wind and temperature of the weather maps every 2 NM and the take-off in AB or MIL (TO Spec, the same switch in Performance). Fuel plan: a chart of the fuel along the route, the burn, the extra fuel at landing and the take-off. Best range is the long-range cruise (99% of the maximum): steadier speeds, also for the Bingo.
 - New: Weather: Vertical profile: the wind at the height of each steerpoint (all heights under the pointer), snow over the 0 °C line, the low visibility in red under 5 km (IMC), the Sun and the Moon on the horizon at their rise and set, red target triangles, a legend in one row.

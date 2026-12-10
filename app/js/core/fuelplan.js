@@ -13,6 +13,7 @@ import * as P from './airperf.js';
 
 export const BASIC = [0, 1, 2, 3, 4, 7, 8]; // actions that are not "activity" (nav, take-off, push, split, refuel, land, hold)
 const MINGS = 300,
+  SLOW_KT = 600, // the maximum speed (kt) under which an aircraft is "slow" for the speeds of the plan and of the climb (airperf climbSchedule)
   NM_KM = 0.539957,
   SUB_NM = 2, // parts of a leg with their own wind and temperature (o.wx), as the samples of the Vertical profile (core/wxprofile.js)
   MAX_SUB = 400,
@@ -99,8 +100,18 @@ function takeoffLeg0(ac, W, o, elev, top) {
 function legBurn(ac, W, o, a0, a1, distNm, tSec, hw) {
   if (!(tSec > 0)) return { burn: 0, mach: 0, ab: false };
   // a campaign plan can leave hours between two close steerpoints (the flight waits on the ground or the time is set for the target): that slack is not flown.
-  // A leg that would need less than MINGS knots is flown at MINGS; the explicit dwell (arrival -> departure) is counted apart
-  if (distNm / (tSec / 3600) < MINGS && distNm > 0) tSec = (distNm / MINGS) * 3600;
+  // A leg that would need less than MINGS knots is flown at MINGS; the explicit dwell (arrival -> departure) is counted apart.
+  // A slow aircraft (maximum speed of its file under 600 kt: A-10, propellers, transports, drones) is not pushed to 300 kt: its floor is its long-range
+  // cruise at the altitude of the leg, when that is slower (1.4.0-beta.85). The fast jets keep 300 kt.
+  const gs0 = distNm / (tSec / 3600);
+  if (gs0 < MINGS && distNm > 0) {
+    let floor = MINGS;
+    if (ac.af.maxKt < SLOW_KT) {
+      const cr = bestRange(ac, W, Math.max(1000, Math.round((a0 + a1) / 2 / 1000) * 1000), o);
+      if (cr && cr.kt > 0) floor = Math.min(MINGS, cr.kt);
+    }
+    if (gs0 < floor) tSec = (distNm / floor) * 3600;
+  }
   const gs = distNm / (tSec / 3600),
     hm = (a0 + a1) / 2,
     A = P.atmos(hm, o.dIsa || 0),

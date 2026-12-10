@@ -505,10 +505,19 @@ export function climb(ac, o, casKt, machMax) {
   return { minutes: t / 60, fuel, nm };
 }
 // the schedule with the least fuel to reach the altitude at military power, CAS 300..450 (a practical limit: faster always burns less in the tables) and Mach .70..0.90
+// A slow aircraft (maximum speed of its file under 600 kt, 1.4.0-beta.85): CAS 150 to 85% of its maximum speed and Mach .35 to .80, so that an A-10, a
+// propeller aircraft or a drone gets a climb it can fly (the fast jets keep 300..450 / .70..0.90).
 export function climbSchedule(ac, o) {
   let best = null;
-  for (let c = 300; c <= 450; c += 25)
-    for (let m = 0.7; m <= 0.9001; m += 0.04) {
+  const slow = ac.af.maxKt < 600,
+    c0 = slow ? 150 : 300,
+    c1 = slow ? Math.max(175, Math.min(450, 0.85 * ac.af.maxKt)) : 450,
+    dc = slow ? 20 : 25,
+    m0 = slow ? 0.35 : 0.7,
+    m1 = slow ? 0.8 : 0.9,
+    dm = slow ? 0.05 : 0.04;
+  for (let c = c0; c <= c1; c += dc)
+    for (let m = m0; m <= m1 + 1e-4; m += dm) {
       const r = climb(ac, o, c, m);
       if (!r) continue;
       if (!best || r.fuel < best.fuel - 1e-6) best = { cas: c, mach: +m.toFixed(2), ...r };

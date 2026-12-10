@@ -200,6 +200,10 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - `TGT(act)`: steerpoint acts drawn as a triangle; act 4 (refuel) is a dot. Route segments take `COND_COL[cond]`; no condition strip.
 - Sky: `skyDay` gives civil dawn / dusk (-6°) and Moon rise / set only; the Sun line shows when the Sun is up, the Moon line when the Sun is down and the Moon is up. Clouds: one rect per run of equal cloud.
 
+## Fuel plan, beta.85
+
+- Slow aircraft (`ac.af.maxKt` < 600, `SLOW_KT`): `legBurn` floor = min(300 kt, long-range cruise of the leg); `climbSchedule` searches CAS 150 to 85% of the maximum speed, Mach .35-.80. `fuelRefs()` also knows the F-15 A-D and E (AFMAN 11-2F-15 V3 §3.21, 11-2F-15E V3 §3.19).
+
 ## Fuel plan, beta.84
 
 - Speed: `climbScheduleOf` and the take-off leg are kept per aircraft (`CLS`, `TOL`, weight in steps of 250 lb); level parts in the same weather are one part; two passes back, one forward; `fuelFor(...).need(k)` keeps each k. About 4 ms a plan with the weather (was about 100 ms with the climb schedule in each pass).

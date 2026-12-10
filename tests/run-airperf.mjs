@@ -403,5 +403,34 @@ ok(
     'turn: steps of Mach .01 under Mach .5'
   );
 }
+// ---- 1.4.0-beta.85: slow aircraft (maximum speed under 600 kt): their own climb speeds and no 300 kt floor
+{
+  const a10 = AC_FALLBACK['A-10C'];
+  if (a10) {
+    const cs = P.climbSchedule(a10, { W: 38000, to: 15000 }),
+      j = P.climbSchedule(ac, { W: 25000, to: 15000 });
+    ok(
+      cs && cs.cas < 300 && j && j.cas >= 300,
+      'climb: the A-10C climbs at ' +
+        (cs && cs.cas) +
+        ' KCAS / ' +
+        (cs && cs.mach) +
+        ', the F-16 still at ' +
+        (j && j.cas) +
+        ' KCAS'
+    );
+    const slowPlan = [wp(0, 0, 0, 0, 0, 1), wp(0, 100, 1000, 2 * H, 0, 0), wp(0, 0, 0, 4 * H, 0, 7)],
+      pa = fuelPlan(a10, slowPlan, { stores: 2000, reserve: 1500 }),
+      pf = fuelPlan(ac, slowPlan, { stores: 2000, reserve: 1500 });
+    ok(
+      pa.rows[2].mach < 0.42 && pf.rows[2].mach > 0.44,
+      'a slow leg: the A-10C flies its long-range cruise (Mach ' +
+        pa.rows[2].mach.toFixed(2) +
+        '), the F-16 300 kt (Mach ' +
+        pf.rows[2].mach.toFixed(2) +
+        ')'
+    );
+  } else ok(true, 'A-10C tables not here: slow aircraft check skipped');
+}
 console.log(`airperf: ${n - f}/${n} checks passed`);
 process.exit(f ? 1 : 0);

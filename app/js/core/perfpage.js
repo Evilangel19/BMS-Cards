@@ -115,13 +115,20 @@ export function createPerfPage(deps) {
       : overMax(f, v)
         ? ' · max ' + fmt(fuelMax()) + (st.tank ? '' : ' (internal: no tanks known)')
         : '';
-  // the fuel levels of the F-16 at the landing field (1.4.0-beta.84): AFMAN 11-2F-16 V3 (16 April 2026) §3.33.3 normal recovery fuel (Blocks 10-32: 1 000 lb,
-  // 40 and higher: 1 200 lb), §3.33.4.1 Minimum Fuel (800 / 1 000 lb or less), §3.33.4.2 Emergency Fuel (600 / 800 lb or less). Other aircraft: none known.
+  // the fuel levels at the landing field: normal recovery fuel, Minimum Fuel (declared at this or less), Emergency Fuel (this or less). Other aircraft: none known.
+  // F-16 (1.4.0-beta.84): AFMAN 11-2F-16 V3 (16 April 2026) §3.33.3, §3.33.4.1-2: Blocks 10-32 1 000 / 800 / 600 lb, Blocks 40 and higher 1 200 / 1 000 / 800 lb.
+  // F-15 (1.4.0-beta.85): A-D, AFMAN 11-2F-15 V3 (25 November 2020) §3.21.3, §3.21.4.1-2: 2 000 / 1 200 / 800 lb; F-15E and its family (F-15I, F-15K),
+  // AFMAN 11-2F-15E V3 §3.19.2, §3.19.3.1-2: 2 500 / 1 900 / 800 lb.
   const fuelRefs = () => {
-    const m = ac && /^F-16\D*-(\d+)/.exec(ac.name || st.ac || '');
-    if (!m) return null;
-    const hi = +m[1] >= 40;
-    return { recovery: hi ? 1200 : 1000, min: hi ? 1000 : 800, emergency: hi ? 800 : 600 };
+    const n = (ac && ac.name) || st.ac || '',
+      m = /^F-16\D*-(\d+)/.exec(n);
+    if (m) {
+      const hi = +m[1] >= 40;
+      return { recovery: hi ? 1200 : 1000, min: hi ? 1000 : 800, emergency: hi ? 800 : 600 };
+    }
+    if (/^F-15[EIK]/.test(n)) return { recovery: 2500, min: 1900, emergency: 800 };
+    if (/^F-15/.test(n)) return { recovery: 2000, min: 1200, emergency: 800 };
+    return null;
   };
   // the Landing reserve slider is red under the Minimum Fuel: the plan would land with less than the fuel that makes the pilot declare it
   const lowRes = v => {
