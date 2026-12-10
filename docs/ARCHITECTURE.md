@@ -200,6 +200,11 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - `TGT(act)`: steerpoint acts drawn as a triangle; act 4 (refuel) is a dot. Route segments take `COND_COL[cond]`; no condition strip.
 - Sky: `skyDay` gives civil dawn / dusk (-6°) and Moon rise / set only; the Sun line shows when the Sun is up, the Moon line when the Sun is down and the Moon is up. Clouds: one rect per run of equal cloud.
 
+## Fuel plan, beta.84
+
+- Speed: `climbScheduleOf` and the take-off leg are kept per aircraft (`CLS`, `TOL`, weight in steps of 250 lb); level parts in the same weather are one part; two passes back, one forward; `fuelFor(...).need(k)` keeps each k. About 4 ms a plan with the weather (was about 100 ms with the climb schedule in each pass).
+- `fuelChecks(pl)` (perfpage.js): the `.fchk` card under the table. `fuelRefs()`: F-16 normal recovery / Minimum / Emergency Fuel by block (AFMAN 11-2F-16 V3 §3.33.3-4); `lowRes` makes the Landing reserve slider `.bad`.
+
 ## Fuel plan, beta.83
 
 - `fuelPlan` (core/fuelplan.js): `o.wx` (campaign.js `wxAir`: wind between the layers with `windAt`, ISA deviation = map temperature − 15) cuts each leg in parts of 2 NM (at most 400); `o.to` adds `takeoffLeg` (`accelBurn` to the climb CAS in AB / MIL, `airperf.climb` at MIL) to the first leg; `o.loaded`, `o.taxi`, `o.onload` give `rows[].board` (forward). `rows[].dwLb` = burn of the hold.

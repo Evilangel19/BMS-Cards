@@ -3,7 +3,7 @@
 //   aar?: the AAR page (core/aarpage.js), drawn under the AAR tab }
 import * as P from './airperf.js';
 import { resolveAcName } from '../bmsdata/bmsdata.js';
-import { fuelPlan, climbAltitude } from './fuelplan.js';
+import { fuelPlan, climbAltitude, climbScheduleOf } from './fuelplan.js';
 import { isStovl } from './flight.js';
 import { rollTrim } from './trim.js';
 
@@ -106,9 +106,28 @@ export function createPerfPage(deps) {
   // the most fuel the aircraft takes: its internal fuel (its FM file) and the drop tanks of the load of the datacard (st.tank); the Fuel and Landing fuel
   // sliders are red above it
   const fuelMax = () => (ac ? ac.af.fuelLb + (st.tank || 0) : Infinity);
-  const overMax = (f, v) => (f == 'fuel' || f == 'lfuel') && +v > fuelMax();
+  const overMax = (f, v) => ((f == 'fuel' || f == 'lfuel') && +v > fuelMax()) || (f == 'lres' && lowRes(v));
   const maxLab = (f, v) =>
-    overMax(f, v) ? ' · max ' + fmt(fuelMax()) + (st.tank ? '' : ' (internal: no tanks known)') : '';
+    f == 'lres'
+      ? lowRes(v)
+        ? ' · min ' + fmt(fuelRefs().min)
+        : ''
+      : overMax(f, v)
+        ? ' · max ' + fmt(fuelMax()) + (st.tank ? '' : ' (internal: no tanks known)')
+        : '';
+  // the fuel levels of the F-16 at the landing field (1.4.0-beta.84): AFMAN 11-2F-16 V3 (16 April 2026) §3.33.3 normal recovery fuel (Blocks 10-32: 1 000 lb,
+  // 40 and higher: 1 200 lb), §3.33.4.1 Minimum Fuel (800 / 1 000 lb or less), §3.33.4.2 Emergency Fuel (600 / 800 lb or less). Other aircraft: none known.
+  const fuelRefs = () => {
+    const m = ac && /^F-16\D*-(\d+)/.exec(ac.name || st.ac || '');
+    if (!m) return null;
+    const hi = +m[1] >= 40;
+    return { recovery: hi ? 1200 : 1000, min: hi ? 1000 : 800, emergency: hi ? 800 : 600 };
+  };
+  // the Landing reserve slider is red under the Minimum Fuel: the plan would land with less than the fuel that makes the pilot declare it
+  const lowRes = v => {
+    const r = fuelRefs();
+    return !!r && +v < r.min;
+  };
   const slider = f => {
     const [l, u, a, b, s] = SL[f],
       v = f == 'mach' && !st.mach ? '' : V(f);
@@ -610,7 +629,7 @@ export function createPerfPage(deps) {
         body: '<p class="hint">Pick a flight in the Datacard: the fuel plan is calculated on its steerpoints.</p>',
       };
     const alt = climbAltitude(fp.wps),
-      cl = P.climbSchedule(ac, { W: gw(), dIsa: V('isa'), di: st.di, to: alt }),
+      cl = climbScheduleOf(ac, { W: gw(), dIsa: V('isa'), di: st.di, to: alt }),
       onl = deps.onload ? deps.onload() : null;
     const o = {
         ...base(),
@@ -666,8 +685,60 @@ export function createPerfPage(deps) {
       .join('');
     return {
       tiles,
-      body: `<div class="wcard"><h3>Fuel along the flight plan · ${fmt(gw())} lb<span class="wtip" title="Min.Fuel: the fuel each steerpoint needs to fly the rest of the plan and land with the reserve. On board: the take-off fuel minus the burn. The burn uses the BMS tables, the planned speeds, and the wind and temperature of the weather maps every 2 NM. The first leg starts with the take-off and the Mil climb. Bold: the column on the Datacard. Altitudes in ft, fuel in lb.">ⓘ</span></h3><div class="wtbl fptbl"><table><tr><th>STPT</th><th style="text-align:left">Action</th><th>Alt</th><th>nm</th><th>Time</th><th>Mach</th>${hasW ? '<th>Wind</th>' : ''}<th>Burn</th><th>Min.Fuel</th>${hasB ? '<th>On board</th>' : ''}</tr>${rows}</table></div></div>${fuelSide(pl, hasB, cm)}`,
+      body: `<div class="wcard"><h3>Fuel along the flight plan · ${fmt(gw())} lb<span class="wtip" title="Min.Fuel: the fuel each steerpoint needs to fly the rest of the plan and land with the reserve. On board: the take-off fuel minus the burn. The burn uses the BMS tables, the planned speeds, and the wind and temperature of the weather maps every 2 NM. The first leg starts with the take-off and the Mil climb. Bold: the column on the Datacard. Altitudes in ft, fuel in lb. Red row: the fuel on board is less than Min.Fuel.">ⓘ</span></h3><div class="wtbl fptbl"><table><tr><th>STPT</th><th style="text-align:left">Action</th><th>Alt</th><th>nm</th><th>Time</th><th>Mach</th>${hasW ? '<th>Wind</th>' : ''}<th>Burn</th><th>Min.Fuel</th>${hasB ? '<th>On board</th>' : ''}</tr>${rows}</table></div></div>${fuelChecks(pl)}${fuelSide(pl, hasB, cm)}`,
     };
+  }
+  // the Checks of the fuel plan (1.4.0-beta.84), as the Checks of the AAR page: red = the plan does not work as it is, grey = to know
+  function fuelChecks(pl) {
+    const W = [],
+      R = pl.rows.filter(r => r.min != null),
+      last = R[R.length - 1],
+      refs = fuelRefs(),
+      lb = v => fmt(Math.round(v / 10) * 10) + ' lb';
+    if (pl.short > 0)
+      W.push(['The fuel loaded is ' + lb(st.fuel) + '. The plan needs ' + lb(pl.toFuel) + ' at take-off.', true]);
+    const k = R.findIndex(r => r.boardExact != null && r.boardExact < r.minExact - 1);
+    const dry = R.find(r => r.boardExact != null && r.boardExact <= 0);
+    if (dry) W.push(['The fuel runs out before STPT ' + (dry.i + 1) + '.', true]);
+    else if (k >= 0 && last && last.boardExact != null)
+      W.push([
+        'From STPT ' +
+          (R[k].i + 1) +
+          ', the fuel on board is less than Min.Fuel. You land with ' +
+          lb(last.boardExact) +
+          ', ' +
+          lb(pl.reserve - last.boardExact) +
+          ' less than the Landing reserve.',
+        true,
+      ]);
+    if (refs && last && last.boardExact != null && !dry) {
+      const f = last.boardExact;
+      if (f <= refs.emergency)
+        W.push([
+          'You land with ' + lb(Math.max(0, f)) + ': Emergency Fuel (' + fmt(refs.emergency) + ' lb or less).',
+          true,
+        ]);
+      else if (f <= refs.min)
+        W.push(['You land with ' + lb(f) + ': Minimum Fuel (' + fmt(refs.min) + ' lb or less).', true]);
+    }
+    if (refs && pl.reserve < refs.min)
+      W.push([
+        'The Landing reserve is less than the Minimum Fuel (' +
+          fmt(refs.min) +
+          ' lb). Set ' +
+          fmt(refs.recovery) +
+          ' lb or more (normal recovery fuel).',
+        true,
+      ]);
+    else if (refs && pl.reserve < refs.recovery)
+      W.push(['The Landing reserve is less than the normal recovery fuel (' + fmt(refs.recovery) + ' lb).', false]);
+    if (pl.flags && pl.flags.length)
+      W.push([
+        'At the planned speed, the leg to STPT ' + pl.flags.map(i => i + 1).join(', ') + ' needs afterburner.',
+        false,
+      ]);
+    if (!W.length) return '';
+    return `<div class="wcard fchk"><h3>Checks</h3>${W.map(([t, red]) => `<div class="${red ? 'wbad' : 'hint'}">${esc(t)}</div>`).join('')}</div>`;
   }
   // the right column of the fuel plan (1.4.0-beta.83): the fuel along the route (Min.Fuel, on board, Bingo, Joker), a short summary and the Datacard column
   function fuelSide(pl, hasB, cm) {
@@ -965,7 +1036,7 @@ export function createPerfPage(deps) {
           }
           const em = root.querySelector(`[data-em="${f}"]`);
           if (em) em.textContent = fmtV(f, i.value) + SL[f][1];
-          if (f == 'fuel' || f == 'lfuel') {
+          if (f == 'fuel' || f == 'lfuel' || f == 'lres') {
             i.closest('.slr').classList.toggle('bad', overMax(f, i.value));
             const mx = root.querySelector(`[data-max="${f}"]`);
             if (mx) mx.textContent = maxLab(f, i.value);
@@ -1063,9 +1134,14 @@ export function createPerfPage(deps) {
         wx: deps.wx, // the same weather every 2 NM and the same take-off as the Fuel plan (1.4.0-beta.83)
         to: { power: pwr() },
       };
+      // need(k) is asked many times while the AAR page looks for the join: each k is worked out once (1.4.0-beta.83)
+      const needs = new Map();
       return {
         plan: fuelPlan(ac, wps, o),
-        need: k => fuelPlan(ac, wps.slice(k), { ...o, loaded: null }).rows[0].minExact,
+        need: k => {
+          if (!needs.has(k)) needs.set(k, fuelPlan(ac, wps.slice(k), { ...o, loaded: null }).rows[0].minExact);
+          return needs.get(k);
+        },
         loaded: st.fuel,
         joker: st.jok,
         cap: Number.isFinite(fuelMax()) ? fuelMax() : st.fuel, // the tanks full: internal and drop tanks

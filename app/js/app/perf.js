@@ -2,7 +2,7 @@ import { loadPrefs, readBytes, savePrefs } from '../platform/desktop.js';
 import { parseObjectives, phdPath, pdxPath } from '../core/targets.js';
 import { runwayLengths, parseRunways, describeRunways, ilsOrder } from '../bmsdata/runways.js';
 import * as PA from '../core/airperf.js';
-import { climbAltitude, fuelPlan, tankerJB } from '../core/fuelplan.js';
+import { climbAltitude, climbScheduleOf, fuelPlan, tankerJB } from '../core/fuelplan.js';
 import { CAM } from '../core/cam-core.js';
 import { isShipBase } from '../core/carriers.js';
 import { isStovl } from '../core/flight.js';
@@ -267,7 +267,7 @@ export async function perfCalc(i) {
       L0 = LG0[Math.max(0, Math.min((ST.LDX && ST.LDX.get(fkey(f))) | 0, LG0.length - 1))];
     trim = L0 ? rollTrim(stationLoads(ST.C.D, L0, ty), to.vlof) : null;
   }
-  const climb = PA.climbSchedule(ac, { W: gw, dIsa, di, to: alt });
+  const climb = climbScheduleOf(ac, { W: gw, dIsa, di, to: alt });
   let onload = null;
   try {
     onload = ST.aarOnload ? ST.aarOnload() : null;

@@ -44,9 +44,39 @@ export function accelBurn(ac, W, o, elev, mode, casKt) {
   }
   return { fuel, nm, sec: t };
 }
+// caches per aircraft (1.4.0-beta.83): the climb schedule (42 climbs, about 17 ms) and the take-off leg, by weight in steps of 250 lb and the other inputs.
+// The fuel plan is asked again and again (the Datacard, the Fuel plan page, the AAR page, each slider move): the same take-off is done once.
+const CLS = new WeakMap(),
+  TOL = new WeakMap();
+const memo = (store, ac, key, f) => {
+  let m = store.get(ac);
+  if (!m) store.set(ac, (m = new Map()));
+  if (m.has(key)) return m.get(key);
+  if (m.size > 400) m.clear();
+  const v = f();
+  m.set(key, v);
+  return v;
+};
+export const climbScheduleOf = (ac, o) =>
+  memo(CLS, ac, [Math.round(o.W / 250), Math.round(o.dIsa || 0), o.di || 0, o.to].join('|'), () =>
+    P.climbSchedule(ac, o)
+  );
 function takeoffLeg(ac, W, o, elev, top) {
+  const key = [
+    o.to.power,
+    o.to.cas,
+    o.to.mach,
+    Math.round(W / 250),
+    Math.round(o.dIsa || 0),
+    o.di || 0,
+    elev,
+    top,
+  ].join('|');
+  return memo(TOL, ac, key, () => takeoffLeg0(ac, Math.round(W / 250) * 250, o, elev, top));
+}
+function takeoffLeg0(ac, W, o, elev, top) {
   const mode = o.to.power == 'mil' || ac.hasAb === false ? 'mil' : 'ab',
-    cl = o.to.cas ? o.to : P.climbSchedule(ac, { W, dIsa: o.dIsa || 0, di: o.di || 0, to: Math.max(top, elev + 1000) }),
+    cl = o.to.cas ? o.to : climbScheduleOf(ac, { W, dIsa: o.dIsa || 0, di: o.di || 0, to: Math.max(top, elev + 1000) }),
     cas = (cl && cl.cas) || 350,
     mach = (cl && cl.mach) || 0.85,
     a = accelBurn(ac, W, o, elev, mode, cas),
@@ -188,7 +218,14 @@ export function fuelPlan(ac, wps0, o) {
       }
       const mid = sub[Math.floor(m / 2)],
         isas = sub.filter(z => z.isa != null);
-      leg[i].sub = sub;
+      // a level leg: the parts in the same weather (same cell, same hour) are one part (the burn is the same; about 4 parts of 2 NM in a cell)
+      const merged = [];
+      sub.forEach(z => {
+        const q = merged[merged.length - 1];
+        if (q && alt(i - 1) == alt(i) && Math.abs(q.hw - z.hw) < 0.05 && q.isa === z.isa) q.u1 = z.u1;
+        else merged.push({ ...z });
+      });
+      leg[i].sub = merged;
       leg[i].hw = sub.reduce((s, z) => s + z.hw, 0) / m;
       leg[i].wind = mid.w && mid.w.spd >= 0 ? mid.w : null;
       leg[i].isa = isas.length ? isas.reduce((s, z) => s + z.isa, 0) / isas.length : null;
@@ -266,6 +303,7 @@ export function fuelPlan(ac, wps0, o) {
       m = r.mach;
       ab = r.ab;
       dw = dwellBurn(ac, base + guess + b, o, alt(i - 1), m, dwell[i - 1]);
+      if (k == 1) break; // two passes: the weight of the second is within a few lb
     }
     burnLeg[i] = b;
     mach[i] = m;
@@ -281,10 +319,9 @@ export function fuelPlan(ac, wps0, o) {
     for (let i = 1; i < n; i++) {
       let b = burnLeg[i],
         dw = 0;
-      for (let k = 0; k < 2; k++) {
-        dw = dwellBurn(ac, base + cur, o, alt(i - 1), mach[i], dwell[i - 1]);
-        b = burnOf(i, base + cur - dw).burn;
-      }
+      // the weight at the start of the leg is known: one pass
+      dw = dwellBurn(ac, base + cur, o, alt(i - 1), mach[i], dwell[i - 1]);
+      b = burnOf(i, base + cur - dw).burn;
       cur -= dw + b;
       board[i] = cur;
       if (wps[i].act == 4 && i < n - 1) cur += Math.max(0, o.onload != null ? +o.onload : o.loaded - cur);

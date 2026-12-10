@@ -339,7 +339,14 @@ ok(
   );
   const pH = fuelPlan(ac, plan, { ...base, wx: wxHot }),
     pN = fuelPlan(ac, plan, { ...base, wx: wxN });
-  ok(pH.toFuel != p0.toFuel, 'wx: the temperature of the cells changes the burn (ISA +25: ' + pH.toFuel + ' lb)');
+  ok(
+    Math.abs(pH.rows[0].minExact - p0.rows[0].minExact) > 5,
+    'wx: the temperature of the cells changes the burn (ISA +25: ' +
+      pH.rows[0].minExact.toFixed(0) +
+      ' / ' +
+      p0.rows[0].minExact.toFixed(0) +
+      ' lb)'
+  );
   ok(
     Math.abs(pN.rows[1].hw - 60) < 1e-6 && Math.abs(pN.rows[3].hw + 60) < 1e-6,
     'wx: the headwind of the parts (+60 going north, -60 coming back)'
