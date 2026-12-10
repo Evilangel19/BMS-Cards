@@ -1020,3 +1020,15 @@ input[type='number'] + .nst {
 .zooming .leaflet-wxA-pane {
   visibility: hidden;
 }
+
+/* Performance > Fuel plan (1.4.0-beta.83): a narrower table (the third column holds the fuel along the route); the bingo point */
+#pf .fptbl th,
+#pf .fptbl td {
+  padding: 3px 5px;
+}
+#pf .fptbl .fpbg {
+  color: #ef6b6b;
+}
+#pf .fside .wpt {
+  margin-top: 8px;
+}

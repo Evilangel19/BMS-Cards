@@ -200,6 +200,12 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - `TGT(act)`: steerpoint acts drawn as a triangle; act 4 (refuel) is a dot. Route segments take `COND_COL[cond]`; no condition strip.
 - Sky: `skyDay` gives civil dawn / dusk (-6°) and Moon rise / set only; the Sun line shows when the Sun is up, the Moon line when the Sun is down and the Moon is up. Clouds: one rect per run of equal cloud.
 
+## Fuel plan, beta.83
+
+- `fuelPlan` (core/fuelplan.js): `o.wx` (campaign.js `wxAir`: wind between the layers with `windAt`, ISA deviation = map temperature − 15) cuts each leg in parts of 2 NM (at most 400); `o.to` adds `takeoffLeg` (`accelBurn` to the climb CAS in AB / MIL, `airperf.climb` at MIL) to the first leg; `o.loaded`, `o.taxi`, `o.onload` give `rows[].board` (forward). `rows[].dwLb` = burn of the hold.
+- `cruiseCurve` (airperf.js): `range` = long-range cruise (`LRC` 0.99 of `mrc`), used by the Bingo too. `turnCurve`: Mach steps of .01 under Mach .5.
+- `FUELCOL` / `setFuelCol` and `setToPower` (datacard.js, localStorage `bmsfuelcol`, `bmstopower`): field `fpcol` on the head of the column (Datacard and MDC `Y19`, not in the form; `drawLabels` and `mdcFuelHead` write the head). Performance deps `toPower`, `fuelCol`, `wx`, `onload`, `taxi` (pages.js); the Fuel plan card `.fside` goes to `#pfr2` (splitSide).
+
 ## Weather > Vertical profile, beta.82
 
 - `windAt(s, alt)`: the wind between two map layers on the vector; one barb `.wxpwb` per steerpoint in the air. `profileWinds(D, p)` fills `.wxpwnd` in the pointer group (weatherpage `profWire`).

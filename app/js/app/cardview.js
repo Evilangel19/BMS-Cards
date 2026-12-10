@@ -4,7 +4,7 @@ import { DC_ROW, seatCell, seatShift } from '../core/seatgeo.js';
 import { FP_NAMES, fpCx, fpTextX } from '../core/fpcols.js';
 import { CAM } from '../core/cam-core.js';
 import { ST } from './state.js';
-import { F, FD, XD, LOAD, ML, abTok, shortW, tpl } from './datacard.js';
+import { F, FD, XD, LOAD, ML, abTok, shortW, tpl, FUELCOL } from './datacard.js';
 import { $ } from './base.js';
 import { apply, discardOk, manClear } from './selection.js';
 
@@ -74,7 +74,9 @@ export function calcLB(id) {
 export function drawLabels(x) {
   x.textBaseline = 'alphabetic';
   x.fillStyle = '#000';
-  LB.forEach(l => {
+  LB.forEach(l0 => {
+    // the head of the fuel column follows the choice Min.Fuel / On board (1.4.0-beta.83)
+    const l = l0.t == 'Min.Fuel' && FUELCOL == 'board' ? { ...l0, t: 'On board' } : l0;
     x.fillStyle = l.bg;
     x.fillRect(l.rx, l.ry, l.rw, l.rh);
     x.fillStyle = '#000';
@@ -559,7 +561,18 @@ function mdcText(x, v, d) {
   x.fillStyle = '#000';
 }
 // dk: the dark look (x wrapped by inkDc: the colours turned as they are drawn)
+// the head of the fuel column follows the choice Min.Fuel / On board (1.4.0-beta.83): the blank is painted again when it changes
+const mdcFuelHead = () => {
+  const s = LAYOUT.shapes.find(z => z.a == 'Y19'),
+    t = FUELCOL == 'board' ? 'ON BOARD' : 'MIN FUEL';
+  if (s && s.t != t) {
+    s.t = t;
+    BLK = null;
+    BLKD = null;
+  }
+};
 export function mdcDraw(x, dk = false) {
+  mdcFuelHead();
   x.setTransform(1, 0, 0, 1, 0, 0);
   x.fillStyle = '#fff';
   x.fillRect(0, 0, 2048, 2048);
@@ -942,6 +955,22 @@ export async function init5() {
       // the cells that only the MDC has: they are cleared and kept per flight like the fields of the datacard
       if (!inFD.has(f.k) && !XD.includes(f.k)) XD.push(f.k);
     });
+    // the head of the fuel column: a click switches Min.Fuel / On board (as on the Datacard)
+    const fh = LAYOUT.shapes.find(z => z.a == 'Y19');
+    if (fh) {
+      const [x0, y0, x1, y1] = fh.r;
+      MFD.push({
+        k: 'fpcol',
+        lab: 'Fuel column: Min.Fuel or On board',
+        grp: 'Flightplan',
+        x: x0 * kx,
+        w: (x1 - x0) * kx,
+        y0: y0 * ky,
+        h: (y1 - y0) * ky,
+        y: ((y0 + y1) / 2) * ky,
+        mdc: 1,
+      });
+    }
   }
   ST.OVR = new Map();
   ST.MANK = new Set(); // manual datacard changes kept per flight (see apply)

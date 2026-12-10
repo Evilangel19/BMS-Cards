@@ -4,6 +4,7 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
+- New: Datacard: the fuel column shows Min.Fuel or the fuel On board (click the head of the column, or Performance > Fuel plan). The fuel plan uses the wind and temperature of the weather maps every 2 NM and the take-off in AB or MIL (TO Spec, the same switch in Performance). Fuel plan: a chart of the fuel along the route, the burn, the extra fuel at landing and the take-off. Best range is the long-range cruise (99% of the maximum): steadier speeds, also for the Bingo.
 - New: Weather: Vertical profile: the wind at the height of each steerpoint (all heights under the pointer), snow over the 0 °C line, the low visibility in red under 5 km (IMC), the Sun and the Moon on the horizon at their rise and set, red target triangles, a legend in one row.
 - New: Weather: the Vertical profile shows the terrain, the route in the colour of the weather, targets (triangle) and air refuelling (dot), day, civil twilight and night across the card. Clouds are easier to see.
 - New: Weather: the Vertical profile under the map: clouds, 0 °C, contrails, visibility, rain, CB and winds aloft along the route at the time you pass, with the Sun and the Moon (height, rise and set, phase).

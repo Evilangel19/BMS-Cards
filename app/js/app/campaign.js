@@ -1,4 +1,5 @@
 import { createWeatherPage } from '../core/weatherpage.js';
+import { windAt } from '../core/wxprofile.js';
 import {
   join as joinPath,
   listDir,
@@ -67,6 +68,20 @@ export const wxAt = ms => {
   if (WXDIR.files && Object.keys(WXDIR.files).length) return ST.WX;
   const now = ST.C && ST.C.now;
   return ST.WX && now != null ? fmapDrift(ST.WX, ms - now) : ST.WX;
+};
+// the weather of the fuel plan (core/fuelplan.js o.wx, 1.4.0-beta.83): the wind at the altitude between the two layers (on the vector, as the Vertical profile)
+// and the temperature of the cell as a deviation from ISA (the map temperature is taken at sea level, as the 0 °C line of the profile)
+export const wxAir = (x, y, t, a) => {
+  const W = wxAt(t);
+  if (!W || !W.profile) return null;
+  try {
+    const pr = W.profile(x, y),
+      c = W.at(x, y),
+      [hdg, spd] = windAt({ wind: pr.map(q => [q.hdg, q.spd]) }, a);
+    return { hdg, spd, alt: a, isa: c && isFinite(c.t) ? c.t - 15 : null };
+  } catch (e) {
+    return null;
+  }
 };
 // wind aloft at a position (km), time and altitude (ft): the layer nearest to the altitude, from the map of that hour
 export const wxWind = (x, y, t, a) => {

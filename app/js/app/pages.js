@@ -77,18 +77,31 @@ import { $, animOn, appToast, esc, jp } from './base.js';
 import { acFolder, misLoad, perfAcGet, terrain, heightsOf } from './gamefiles.js';
 import { G, S, dtcOverwrite, dtcRevert, lines, stpts, MERGED } from './dtcfile.js';
 import { isShipBase, shipKind } from '../core/carriers.js';
-import { PERFP, RLI, baseName, bvrCells, perfEnv, perfFill, perfSave, rwyAuto, rwyFt, imcOpt } from './perf.js';
+import {
+  PERFP,
+  RLI,
+  baseName,
+  bvrCells,
+  perfEnv,
+  perfFill,
+  perfSave,
+  rwyAuto,
+  rwyFt,
+  imcOpt,
+  TAXIMIN,
+} from './perf.js';
+import { engine as acEngine } from '../core/airperf.js';
 import { targetData, wtAdd, wtList, wtPut } from './dtctargets.js';
 import { ATOL, PLAYER, msLocked, atoSearch, flightTag } from './ato.js';
 import { l16Add, l16Can, l16Has, l16Mate, l16Plan, l16Preview, l16Remove } from './l16link.js';
 import { apply, fkey } from './selection.js';
 import { stationLoads } from '../core/fillcard.js';
-import { F, autoField, dtcChanged, setField } from './datacard.js';
+import { F, autoField, dtcChanged, setField, TOPOWER, setToPower, FUELCOL, setFuelCol } from './datacard.js';
 import { applyDTC, dtcClear, dtcSet, sitOn, sitSetMeta } from './dtcapply.js';
 import { kbAddShot, kbAddTray, kbAddPic, KBX } from './kneeboard.js';
 import { draw } from './cardview.js';
 import { SHOT } from '../core/cardlayout.js';
-import { dtcDir, wxWind, wxAt, wxKey, wxLoadKeys, wxFlight, wxPage } from './campaign.js';
+import { dtcDir, wxWind, wxAir, wxAt, wxKey, wxLoadKeys, wxFlight, wxPage } from './campaign.js';
 import { openSettings } from './settings.js';
 import { APP_VERSION } from '../core/version.js';
 import {
@@ -2068,6 +2081,25 @@ export async function init11() {
     root: $('pf'),
     aar: aarPage,
     wind: (x, y, t, a) => wxWind(x, y, t, a),
+    // 1.4.0-beta.83: the weather every 2 NM, the take-off power and the fuel column shared with the Datacard, the onload of the AAR page, the taxi burn
+    wx: (x, y, t, a) => wxAir(x, y, t, a),
+    toPower: { get: () => TOPOWER, set: setToPower },
+    fuelCol: { get: () => FUELCOL, set: setFuelCol },
+    onload: () => {
+      try {
+        return ST.aarOnload ? ST.aarOnload() : null;
+      } catch (e) {
+        return null;
+      }
+    },
+    taxi: ac => {
+      try {
+        const e = acEngine(ac, +F.ab0_4 || 0, 0, 'idle');
+        return e && e.ff > 0 ? (e.ff * TAXIMIN) / 60 : 300;
+      } catch (e) {
+        return 300;
+      }
+    },
     aircraft: {
       list: async () => {
         const f = await acFolder(),

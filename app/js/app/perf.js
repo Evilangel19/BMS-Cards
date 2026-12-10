@@ -7,10 +7,10 @@ import { CAM } from '../core/cam-core.js';
 import { isShipBase } from '../core/carriers.js';
 import { isStovl } from '../core/flight.js';
 import { ST } from './state.js';
-import { F, dEl, MIR, TOPOWER, pushOne } from './datacard.js';
+import { F, dEl, MIR, TOPOWER, FUELCOL, pushOne } from './datacard.js';
 import { $, jp } from './base.js';
 import { pfPage } from './pages.js';
-import { wxAt, wxWind, landMs } from './campaign.js';
+import { wxAt, wxWind, wxAir, landMs } from './campaign.js';
 import { perfAcGet, terrain, heightsOf } from './gamefiles.js';
 import { markMan } from './selection.js';
 import { draw } from './cardview.js';
@@ -267,6 +267,11 @@ export async function perfCalc(i) {
       L0 = LG0[Math.max(0, Math.min((ST.LDX && ST.LDX.get(fkey(f))) | 0, LG0.length - 1))];
     trim = L0 ? rollTrim(stationLoads(ST.C.D, L0, ty), to.vlof) : null;
   }
+  const climb = PA.climbSchedule(ac, { W: gw, dIsa, di, to: alt });
+  let onload = null;
+  try {
+    onload = ST.aarOnload ? ST.aarOnload() : null;
+  } catch (e) {}
   return {
     ac,
     ew,
@@ -277,7 +282,7 @@ export async function perfCalc(i) {
     rpm: PA.milRpm(ac),
     ship,
     refusal: rwy && !ship ? PA.refusal(ac, { W: gw, elev, dIsa, hw, power: TOPOWER, di, rwy }) : null,
-    climb: PA.climbSchedule(ac, { W: gw, dIsa, di, to: alt }),
+    climb,
     plan: fuelPlan(ac, f.wps, {
       empty: ew,
       stores,
@@ -286,7 +291,11 @@ export async function perfCalc(i) {
       reserve: PERFP.reserve,
       jokerMargin: PERFP.joker,
       loaded: fuel,
+      taxi,
+      onload: onload > 0 ? onload : null,
       wind: wxWind,
+      wx: wxAir,
+      to: { power: TOPOWER, cas: climb && climb.cas, mach: climb && climb.mach },
       imc: imcOpt(f),
     }),
   };
@@ -375,8 +384,10 @@ export async function perfFill(i) {
     const t = F.su0_0 ? tankerJB(r.plan, ST.CL[i].f.wps, F.__tkxy, PERFP.joker) : null;
     put('tk_jb', t ? t.joker + ' / ' + t.bingo : '');
   }
+  // the fuel column: Min.Fuel or the fuel on board (the choice of the head of the column, 1.4.0-beta.83)
   r.plan.rows.forEach((x, j) => {
-    if (j < 24 && x.min != null) put(`fp${j}_6`, x.min);
+    const v = FUELCOL == 'board' && x.board != null ? x.board : x.min;
+    if (j < 24 && v != null) put(`fp${j}_6`, v);
   });
   markMan();
   draw();

@@ -182,7 +182,8 @@ export const turnRadius = (n, V) => (n <= 1 ? Infinity : (V * V) / (G * Math.sqr
 // turn diagram: for each Mach the instantaneous and the sustained (military / afterburner) g and turn rate at one altitude
 export function turnCurve(ac, o) {
   const rows = [];
-  for (let M = 0.2; M <= 2.3 + 1e-9; M += 0.02) {
+  // Mach steps of .01 under Mach .5: near the stall the turn rate rises fast, and .02 steps drew a broken line (1.4.0-beta.83)
+  for (let M = 0.2; M <= 2.3 + 1e-9; M += M < 0.5 ? 0.01 : 0.02) {
     const A = atmos(o.alt, o.dIsa || 0),
       V = M * A.a * KT,
       kc = cas(M, A);
@@ -231,6 +232,7 @@ export function psGrid(ac, o, mode = 'ab') {
   return { machs, alts, ps };
 }
 
+export const LRC = 0.99; // long-range cruise: 99% of the maximum specific range
 // cruise: at each Mach, level flight at 1 g; power, fuel flow (lb/h), specific range (nm/lb). Null rows are those where the thrust is not enough.
 export function cruiseCurve(ac, o) {
   const rows = [];
@@ -252,15 +254,23 @@ export function cruiseCurve(ac, o) {
       sr: pw.ff > 0 ? p.kt / pw.ff : 0,
     });
   }
-  let range = null,
+  // best range = the long-range cruise: the fastest Mach that still gives 99% of the maximum specific range (the usual definition of the long-range
+  // cruise speed, e.g. Boeing AERO Q4 2007 "Fuel conservation strategies: cruise flight"). The curve is flat near its top, so the exact maximum jumps
+  // between far Mach numbers (5 000 ft: Mach .36 for 1% more range); the 99% point is stable and is what the pilots fly (1.4.0-beta.83). mrc: the maximum.
+  let mrc = null,
+    range = null,
     endur = null;
   rows.forEach(r => {
     if (r.mode != 'ab' && r.ff > 0) {
-      if (!range || r.sr > range.sr) range = r;
+      if (!mrc || r.sr > mrc.sr) mrc = r;
       if (!endur || r.ff < endur.ff) endur = r;
     }
   });
-  return { rows, range, endur };
+  if (mrc)
+    rows.forEach(r => {
+      if (r.mode != 'ab' && r.ff > 0 && r.sr >= LRC * mrc.sr && (!range || r.M > range.M)) range = r;
+    });
+  return { rows, range, endur, mrc };
 }
 // fuel burn over a leg at constant Mach and altitude, with the weight falling as the fuel is burned: nm, hours, fuel (lb). `fuel` = usable fuel
 export function cruiseLeg(ac, o) {

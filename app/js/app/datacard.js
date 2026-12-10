@@ -14,7 +14,7 @@ import { G, S, lines } from './dtcfile.js';
 import { markMan } from './selection.js';
 import { MFD, draw } from './cardview.js';
 import { dtcBtns } from './dtcapply.js';
-import { mapV, sqPage } from './pages.js';
+import { mapV, sqPage, pfPage } from './pages.js';
 import { wxAt, tafFor, tafSite } from './campaign.js';
 import { mdcAuto } from './mdcfill.js';
 import { fpStart, fpSpan } from '../core/fpcols.js';
@@ -44,16 +44,35 @@ export const nz = v => {
 export const lk = (o, n) => (/\./.test(String(o)) ? (+n).toFixed(6) : String(Math.round(+n)));
 export const CYC = {};
 export let TOPOWER = 'ab';
+// the take-off power (TO Spec of the Datacard and the power of Performance, the same choice; 1.4.0-beta.83: it also sets the take-off of the fuel plan)
+export function setToPower(m) {
+  TOPOWER = m == 'mil' ? 'mil' : 'ab';
+  try {
+    localStorage.setItem('bmstopower', TOPOWER);
+  } catch (e) {}
+  ST.MANK.delete('tospec');
+  perfFill(+$('fsel').value || 0);
+  try {
+    if (pfPage) pfPage.render();
+  } catch (e) {}
+}
+// the fuel column of the flight plan (1.4.0-beta.83): 'min' = Min.Fuel (what each steerpoint needs), 'board' = the fuel on board expected there.
+// A click on the head of the column or the button of Performance > Fuel plan; kept between sessions.
+export let FUELCOL = 'min';
+export function setFuelCol(m) {
+  FUELCOL = m == 'board' ? 'board' : 'min';
+  try {
+    localStorage.setItem('bmsfuelcol', FUELCOL);
+  } catch (e) {}
+  perfFill(+$('fsel').value || 0);
+  draw();
+  try {
+    if (pfPage) pfPage.render();
+  } catch (e) {}
+}
 export const cycle = k => {
-  if (k == 'tospec') {
-    TOPOWER = TOPOWER == 'mil' ? 'ab' : 'mil';
-    try {
-      localStorage.setItem('bmstopower', TOPOWER);
-    } catch (e) {}
-    ST.MANK.delete('tospec');
-    perfFill(+$('fsel').value || 0);
-    return;
-  }
+  if (k == 'tospec') return setToPower(TOPOWER == 'mil' ? 'ab' : 'mil');
+  if (k == 'fpcol') return setFuelCol(FUELCOL == 'board' ? 'min' : 'board');
   const o = CYC[k],
     i = o.indexOf(String(F[k] || '').toUpperCase());
   setField(k, o[(i + 1) % o.length]);
@@ -391,7 +410,7 @@ export function buildForm() {
   const gr0 = {},
     seen = new Set();
   (ST.MDCON ? MFD : FD).forEach(d => {
-    if (seen.has(d.k) || (d.k == 'ldsel' && !CYC.ldsel)) return;
+    if (seen.has(d.k) || (d.k == 'ldsel' && !CYC.ldsel) || d.k == 'fpcol') return;
     seen.add(d.k);
     (gr0[d.grp] = gr0[d.grp] || []).push(d);
   });
@@ -519,6 +538,8 @@ export async function init4() {
       ['Min.Fuel', 6, 8],
       ['Formation', 7, 9],
     ].forEach(([c, j, col]) => add(`fp${i}_${j}`, c, fpStart(col) + 1, 542 + 28 * i, fpSpan(col) - 2, 'Flightplan'));
+  // the head of the fuel column: a click switches Min.Fuel / On board (never written, not in the form)
+  add('fpcol', 'Fuel column: Min.Fuel or On board', fpStart(8) + 1, 514, fpSpan(8) - 2, 'Flightplan');
   [
     ['vhfp', 'VHF preset', 843, 39, 76],
     ['cs', 'Callsign', 985, 39, 120],
@@ -635,8 +656,10 @@ export async function init4() {
   add('ldsel', 'Loadout of aircraft', 1020, 67, 85, 'Loadout'); // only used when the aircraft of the flight carry different loadouts: a list of the groups (CYC.ldsel, set when a flight is applied)
   for (let i = 0; i < 4; i++) CYC[`bv${i}_0`] = BVR_CLASSES.map(c => c.n);
   CYC.tospec = ['AB', 'MIL']; // a click on TO Spec switches afterburner / military power take-off (the angle follows the aircraft)
+  CYC.fpcol = ['Min.Fuel', 'On board'];
   try {
     TOPOWER = localStorage.getItem('bmstopower') === 'mil' ? 'mil' : 'ab';
+    FUELCOL = localStorage.getItem('bmsfuelcol') === 'board' ? 'board' : 'min';
   } catch (e) {}
   for (let i = 0; i < 6; i++)
     mir(
