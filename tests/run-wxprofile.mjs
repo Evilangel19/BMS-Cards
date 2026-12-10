@@ -2,7 +2,15 @@
 // The real part uses the user's EvilIron and its hourly maps (tests/fixtures/eviliron/WeatherMapsUpdates, gitignored); skipped without them.
 import fs from 'node:fs';
 import { setBase, skyAt } from '../app/js/rules/ephemerides.js';
-import { profileData, profileSvg, profileAt, profileText, skyDay, phaseName } from '../app/js/core/wxprofile.js';
+import {
+  profileData,
+  profileSvg,
+  profileAt,
+  profileText,
+  profileTerrain,
+  skyDay,
+  phaseName,
+} from '../app/js/core/wxprofile.js';
 import { has, skip } from './fixture.mjs';
 
 let bad = 0;
@@ -49,6 +57,16 @@ ok(
   'sunrise 22:37Z and sunset 08:14Z within 6 min (' + hm(day.Sunrise) + ', ' + hm(day.Sunset) + ')',
   near(day.Sunrise, 22, 37) && near(day.Sunset, 8, 14)
 );
+const civ = (day.Sunrise - day['Civil dawn']) / 60000,
+  civ2 = (day['Civil dusk'] - day.Sunset) / 60000;
+ok(
+  'civil twilight: about half an hour before the sunrise and after the sunset (' +
+    civ.toFixed(0) +
+    ', ' +
+    civ2.toFixed(0) +
+    ' min)',
+  civ > 24 && civ < 34 && civ2 > 24 && civ2 < 34
+);
 ok(
   'moonrise and moonset found ' + hm(day.Moonrise || 0) + ' ' + hm(day.Moonset || 0),
   day.Moonrise != null && day.Moonset != null
@@ -80,8 +98,8 @@ const cell = x => ({
 const fl = {
   wps: [
     { x: 300, y: 350, z: 0, act: 1, arr: 22 * H, dep: 22 * H },
-    { x: 420, y: 350, z: 2000, act: 0, arr: 22.4 * H },
-    { x: 700, y: 350, z: 2000, act: 0, arr: 22.8 * H },
+    { x: 420, y: 350, z: 2000, act: 4, arr: 22.4 * H },
+    { x: 700, y: 350, z: 2000, act: 17, arr: 22.8 * H },
     { x: 760, y: 350, z: 0, act: 7, arr: 23 * H },
     { x: 100, y: 100, z: 0, act: 7, arr: 0 },
   ],
@@ -100,12 +118,12 @@ ok(
   D.S.every((s, i) => !i || s.t >= D.S[i - 1].t)
 );
 ok(
-  'the sunrise while flying: ' + D.ev.map(e => e.kind + ' ' + hm(e.t)).join(', '),
-  D.ev.some(e => e.kind == 'Sunrise' && near(e.t, 22, 37))
+  'only the civil dawn (no sunrise) while flying: ' + D.ev.map(e => e.kind + ' ' + hm(e.t)).join(', '),
+  D.ev.some(e => e.kind == 'Civil dawn' && near(e.t, 22, 8)) && !D.ev.some(e => /Sunrise|Sunset/.test(e.kind))
 );
 const svg = profileSvg(D);
 ok(
-  'the drawing: sky, flight line, clouds, rain, CB, visibility band, contrails, the sunrise',
+  'the drawing: sky, flight line, clouds, rain, CB, visibility band, contrails, the civil dawn',
   /class="wxpsky"/.test(svg) &&
     /class="wxpfl"/.test(svg) &&
     /url\(#wxpcg\)/.test(svg) &&
@@ -113,11 +131,40 @@ ok(
     />CB</.test(svg) &&
     /url\(#wxpvis\)/.test(svg) &&
     /#b39ddb/.test(svg) &&
-    /Sunrise \d\d:\d\dZ/.test(svg)
+    /Civil dawn \d\d:\d\dZ/.test(svg)
 );
+ok(
+  'the route coloured by the weather: red over Inclement, green over Fair',
+  /class="wxpfl"[^>]*stroke="#e5484d"/.test(svg) && /class="wxpfl"[^>]*stroke="#4cc38a"/.test(svg)
+);
+ok(
+  'a triangle on the target (Strike), a dot on the refuelling, no condition strip',
+  (svg.match(/class="wxptgt"/g) || []).length == 1 &&
+    (svg.match(/class="wxpaar"/g) || []).length == 1 &&
+    !/height="6" fill="#/.test(svg)
+);
+ok('the Sun line only by day', /class="wxpsl"/.test(svg) && D.S.some(q => q.sun.alt > 0));
 const p = profileAt(D, 600);
 ok('the pointer finds a point of the route', p && p.s && p.y > 0 && p.sunY != null);
 ok('outside the plot: nothing', profileAt(D, 2) === null);
+const asked = [];
+const tok = await profileTerrain(
+  D,
+  async pts => (asked.push(pts.length), pts.map(q => 1000 + (q.e / 3280.84 > 500 ? 3000 : 0)))
+);
+ok(
+  'the terrain: one height every 0.5 NM, the highest of four points (' +
+    asked[0] +
+    ' points, ' +
+    D.ter.length +
+    ' heights)',
+  tok && asked[0] > (4 * D.total) / 0.5 - 8 && D.ter.length > D.total / 0.5 - 2 && D.ter.some(t => t[1] == 4000)
+);
+ok(
+  'the terrain drawn under the route and in the readout',
+  /class="wxpter"/.test(profileSvg(D)) && /terrain \d/.test(profileText(D.S[D.S.length - 3], q => q))
+);
+ok('no terrain (the browser): nothing drawn', !(await profileTerrain({ ...D, ter: null }, async () => null)));
 const txt = profileText(p.s, s => s);
 ok(
   'the readout: place and time, weather, wind, temperature, Sun and Moon',

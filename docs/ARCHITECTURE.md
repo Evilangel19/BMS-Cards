@@ -194,6 +194,12 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - weatherpage.js: `profHtml(fl)` in the left column under the map card (`#wxprof`), `profWire()` for the pointer (only the cursor and the readout change).
 - rules/ephemerides.js `skyAt(x, y, ms)`: Sun and Moon height and azimuth, lit part, waxing; null without the date of Day 1.
 
+## Weather > Vertical profile, beta.81
+
+- `profileTerrain(D, elev)` (wxprofile.js) fills `D.ter` from `deps.elev` (campaign.js: `heightsOf` of the HeightMap; null in the browser), asked once per profile (`PD.terAsked`), then the box is drawn again.
+- `TGT(act)`: steerpoint acts drawn as a triangle; act 4 (refuel) is a dot. Route segments take `COND_COL[cond]`; no condition strip.
+- Sky: `skyDay` gives civil dawn / dusk (-6°) and Moon rise / set only; the Sun line shows when the Sun is up, the Moon line when the Sun is down and the Moon is up. Clouds: one rect per run of equal cloud.
+
 ## Map AUTO previews (1.4.0-beta.79)
 
 - `autoPreview(run)` queues the previews (`PREVQ`, one at a time; `AUQ` cancels the ones still waiting when the pointer leaves); `autoPreview1` swaps `deps.dtc` for a copy while `run` works (`DRY`).

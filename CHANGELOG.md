@@ -4,6 +4,7 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
+- New: Weather: the Vertical profile shows the terrain, the route in the colour of the weather, targets (triangle) and air refuelling (dot), day, civil twilight and night across the card. Clouds are easier to see.
 - New: Weather: the Vertical profile under the map: clouds, 0 °C, contrails, visibility, rain, CB and winds aloft along the route at the time you pass, with the Sun and the Moon (height, rise and set, phase).
 - Fixed: Weather: the legends put each number at its own end of the colour bar.
 - New: Datacard: the Set Fuel box is now AAR fuel, the onload from Performance > AAR (Fill to).

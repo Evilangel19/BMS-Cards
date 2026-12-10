@@ -18,6 +18,7 @@ import {
   profileSvg,
   profileAt,
   profileText,
+  profileTerrain,
   skyDay,
   sunIcon,
   moonIcon,
@@ -273,9 +274,12 @@ export function createWeatherPage(deps) {
       day = s0.sun ? skyDay((x, y, ms) => skyAt(x, y, ms), s0.x, s0.y, s0.t) : null,
       tz = t => (t == null ? '--' : hhmm(t) + 'Z'),
       leg = [
-        ['<i style="height:3px;background:#ffd23f"></i>', 'Flight plan'],
+        ...COND_COL.map((c, i) => [`<i style="height:3px;background:${c}"></i>`, 'Route in ' + WX_COND[i]]),
+        ['<b class="wxptri"></b>', 'Target or action point'],
+        ['<i style="width:10px;height:10px;border-radius:5px;background:#5ec8ff"></i>', 'Air refuelling'],
+        ['<i style="height:10px;background:#3b3024;border-top:1px solid #8a6d4f"></i>', 'Terrain'],
         [
-          '<i style="height:10px;background:linear-gradient(0deg,#e6edf3cc,#e6edf300);border-bottom:1px dashed #e6edf3"></i>',
+          '<i style="height:10px;background:linear-gradient(0deg,#e6edf3cc,#e6edf300);border-bottom:1px solid #e6edf3"></i>',
           'Cloud base (cumulus)',
         ],
         ['<i style="border-top:2px dashed #5ec8ff"></i>', '0 °C (estimated)'],
@@ -291,11 +295,13 @@ export function createWeatherPage(deps) {
         ['<i style="width:12px;height:12px;border-radius:6px;background:#e5484d"></i>', 'CB'],
         ['<i style="height:3px;background:#ffb347"></i>', 'Sun'],
         ['<i style="border-top:2px dashed #d9dce8"></i>', 'Moon'],
-        ...COND_COL.map((c, i) => [`<i style="height:6px;background:${c}"></i>`, WX_COND[i]]),
+        ['<i style="height:10px;background:#16283a"></i>', 'Day'],
+        ['<i style="height:10px;background:#1f2140"></i>', 'Civil twilight'],
+        ['<i style="height:10px;background:#06090d;border:1px solid #2a3441"></i>', 'Night'],
       ];
-    return `<div class="wcard wxprof" id="wxprof"><h3>Vertical profile<span class="wtip" tabindex="0" title="The weather along the route at the time the flight passes each point, from the weather maps of those hours. The maps give the base of the cumulus, not their tops. 0 °C: the surface temperature less 2 °C every 1 000 ft. Wind barbs at 3 000 to 24 000 ft over each steerpoint. Sun and Moon: their height above the horizon where you are, from the date of Day 1 of the Datacard.">ⓘ</span></h3>${
+    return `<div class="wcard wxprof" id="wxprof"><h3>Vertical profile<span class="wtip" tabindex="0" title="The weather along the route at the time the flight passes each point, from the weather maps of those hours. The maps give the base of the cumulus, not their tops. 0 °C: the surface temperature less 2 °C every 1 000 ft. Wind barbs at 3 000 to 24 000 ft over each steerpoint. Background: day, civil twilight (the Sun 0 to 6° under the horizon) and night. The Sun by day and the Moon by night: their height above the horizon where you are, from the date of Day 1 of the Datacard. Terrain: the HeightMap of the BMS folder.">ⓘ</span></h3>${
       day
-        ? `<div class="wxpday"><span>Sunrise <b>${tz(day.Sunrise)}</b></span><span>Sunset <b>${tz(day.Sunset)}</b></span><span>Moonrise <b>${tz(day.Moonrise)}</b></span><span>Moonset <b>${tz(day.Moonset)}</b></span><span>Moon <b>${Math.round(s0.ill)}% · ${phaseName(s0.ill, s0.wax)}</b></span><span class="hint">at STPT 1, day ${dayOf(s0.t)}</span></div>`
+        ? `<div class="wxpday"><span>Civil dawn <b>${tz(day['Civil dawn'])}</b></span><span>Civil dusk <b>${tz(day['Civil dusk'])}</b></span><span>Moonrise <b>${tz(day.Moonrise)}</b></span><span>Moonset <b>${tz(day.Moonset)}</b></span><span>Moon <b>${Math.round(s0.ill)}% · ${phaseName(s0.ill, s0.wax)}</b></span><span class="hint">at STPT 1, day ${dayOf(s0.t)}</span></div>`
         : '<div class="hint">Sun and Moon: set the date of Day 1 on the Datacard.</div>'
     }<div class="wxpbox">${profileSvg(PD)}</div><div class="wxpleg">${leg.map(([i, t]) => `<span>${i}${esc(t)}</span>`).join('')}</div><div class="wxpread hint" id="wxpread">Move over the profile for the weather at that point of the route.</div></div>`;
   }
@@ -322,9 +328,10 @@ export function createWeatherPage(deps) {
       if (p.s === last) return;
       last = p.s;
       // the Sun and the Moon where you are, bigger, on their lines (the Moon lit as it is)
-      sunG.innerHTML = p.sunY != null ? sunIcon(p.x, p.sunY, 8) : '';
+      // only what is up: the Sun by day, the Moon when above the horizon
+      sunG.innerHTML = p.sunY != null && p.s.sun.alt > 0 ? sunIcon(p.x, p.sunY, 8) : '';
       moonG.innerHTML =
-        p.moonY != null
+        p.moonY != null && p.s.moon.alt > 0
           ? moonIcon(p.x + (Math.abs(p.moonY - (p.sunY || -99)) < 24 ? 26 : 0), p.moonY, 10, p.s.ill, p.s.wax)
           : '';
       rd.classList.remove('hint');
@@ -336,6 +343,24 @@ export function createWeatherPage(deps) {
       rd.classList.add('hint');
       rd.innerHTML = hint;
     };
+    // the terrain under the route comes a moment later (the HeightMap of the BMS folder): then the profile is drawn again with it
+    if (deps.elev && !PD.terAsked) {
+      const D = PD;
+      D.terAsked = true;
+      profileTerrain(D, deps.elev)
+        .then(ok => {
+          const b = deps.root.querySelector('#wxprof .wxpbox');
+          if (!ok || D !== PD || !b) return;
+          b.innerHTML = profileSvg(D);
+          if (!document.documentElement.classList.contains('noanim'))
+            b.querySelector('.wxpter')?.animate([{ opacity: 0 }, { opacity: 1 }], {
+              duration: 300,
+              easing: 'ease-out',
+            });
+          profWire();
+        })
+        .catch(() => null);
+    }
   }
   // mode, altitude, time: the map and the small parts change, the page is not drawn again
   function upd(panel) {

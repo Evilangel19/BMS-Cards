@@ -606,6 +606,11 @@ export async function init14() {
       return f ? { ...f, tag: flightTag() } : f;
     },
     at: wxAt,
+    // the terrain under the route of the Vertical profile (the HeightMap of the BMS folder; none in the browser)
+    elev: async pts => {
+      const t = await terrain();
+      return t ? heightsOf(t, pts) : null;
+    },
     fill: wxFill,
     fillState: wxFillState,
     setTaf: setTafMode,

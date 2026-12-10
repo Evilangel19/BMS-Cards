@@ -13,9 +13,12 @@ const NM = 1.852,
   LAPSE = 2, // °C per 1 000 ft (ICAO standard atmosphere)
   SUN_H = -0.833, // a sunrise or a sunset: the upper limb on the horizon with refraction (as rules/ephemerides.js)
   MOON_H = 0.125, // a moonrise or a moonset (as rules/ephemerides.js)
+  CIV_H = -6, // civil twilight: the centre of the Sun 6 deg under the horizon (the twilight of the VFR rules; 1.4.0-beta.81)
   LOW_VIS = 30; // km: the visibility band near the ground starts here
 export const WIND_LV = [1, 2, 3, 4, 5, 6]; // the wind layers drawn over each steerpoint: 3 000 to 24 000 ft
 export const COND_COL = ['#5ec8ff', '#4cc38a', '#e8c547', '#e5484d']; // Sunny, Fair, Poor, Inclement (as the weather map)
+// a target or an action point: any action but take-off, nav, push, split, refuel, land, holding (as core/flight.js actName)
+export const TGT = a => ![0, 1, 2, 3, 4, 7, 8].includes(a);
 
 /**
  * The samples of the route.
@@ -72,7 +75,8 @@ export function profileData(fl, at, sky) {
       t: tm(a),
       alt: a.z * 10,
       act: a.act,
-      label: (fl.labels || [])[fl.wps.indexOf(a)] || '',
+      x: a.x,
+      y: a.y,
     });
     if (i == wps.length - 1) return sample(a.x, a.y, tm(a), a.z * 10, d0);
     const b = wps[i + 1],
@@ -96,7 +100,7 @@ export function profileData(fl, at, sky) {
     const a = S[i - 1],
       b = S[i];
     [
-      ['sun', SUN_H, 'Sunrise', 'Sunset'],
+      ['sun', CIV_H, 'Civil dawn', 'Civil dusk'],
       ['moon', MOON_H, 'Moonrise', 'Moonset'],
     ].forEach(([k, h, up, dn]) => {
       if (!a[k] || !b[k]) return;
@@ -117,13 +121,15 @@ export function profileData(fl, at, sky) {
 export function skyDay(sky, x, y, ms) {
   const D = 864e5,
     t0 = Math.floor(ms / D) * D,
-    o = { Sunrise: null, Sunset: null, Moonrise: null, Moonset: null },
+    o = { 'Civil dawn': null, Sunrise: null, Sunset: null, 'Civil dusk': null, Moonrise: null, Moonset: null },
+    H0 = { sun: SUN_H, civ: CIV_H, moon: MOON_H },
     h = (t, k) => {
       const s = sky(x, y, t);
-      return s ? s[k].alt - (k == 'sun' ? SUN_H : MOON_H) : null;
+      return s ? s[k == 'civ' ? 'sun' : k].alt - H0[k] : null;
     };
   [
     ['sun', 'Sunrise', 'Sunset'],
+    ['civ', 'Civil dawn', 'Civil dusk'],
     ['moon', 'Moonrise', 'Moonset'],
   ].forEach(([k, up, dn]) => {
     let pv = h(t0, k);
@@ -173,7 +179,13 @@ const amaxOf = D =>
     Math.max(
       15000,
       Math.ceil(
-        (Math.max(...D.S.map(s => Math.max(s.alt, s.cond > 0 && s.dens > 0 ? s.cu : 0, s.con || 0))) * 1.12 + 1) / 5000
+        (Math.max(
+          ...D.S.map(s => Math.max(s.alt, s.cond > 0 && s.dens > 0 ? s.cu : 0, s.con || 0)),
+          ...(D.ter || []).map(t => t[1])
+        ) *
+          1.12 +
+          1) /
+          5000
       ) * 5000
     )
   );
@@ -253,14 +265,20 @@ export function profileSvg(D) {
   o.push(
     `<svg class="wxpsvg" viewBox="0 0 ${G.W} ${G.H}" role="img" aria-label="Vertical profile of the weather along the route" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="wxpcg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e6edf3" stop-opacity="1"></stop><stop offset="1" stop-color="#e6edf3" stop-opacity="0"></stop></linearGradient><pattern id="wxpvis" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#c9a86a" stroke-width="2" stroke-opacity=".55"></line></pattern><pattern id="wxprn" width="5" height="8" patternUnits="userSpaceOnUse"><line x1="1" y1="0" x2="0" y2="5" stroke="#5ec8ff" stroke-width="1.2" stroke-opacity=".7"></line></pattern></defs>`
   );
-  // ---- the sky: day (Sun up), twilight (Sun 0 to -6 deg), night; the heights of the Sun and the Moon
-  o.push(`<g class="wxpsky"><rect x="${G.L}" y="${G.SKT}" width="${PW}" height="${G.SKH}" fill="#0b1016"></rect>`);
-  for (let i = 0; i < S.length - 1; i++)
-    if (S[i].sun)
+  // ---- the light, over the sky panel and the plot: day (Sun up), civil twilight (Sun 0 to -6 deg), night (1.4.0-beta.81: the whole height)
+  const LIGHT = a => (a > 0 ? '#16283a' : a > CIV_H ? '#1f2140' : '#06090d'),
+    night = !S[0].sun;
+  o.push(
+    `<g class="wxpsky"><rect x="${G.L}" y="${G.SKT}" width="${PW}" height="${G.T + PH - G.SKT}" fill="#0b1016"></rect>`
+  );
+  // the line between the sky panel and the plot
+  const sep = `<line x1="${G.L}" x2="${G.L + PW}" y1="${(G.SKT + G.SKH + G.T) / 2}" y2="${(G.SKT + G.SKH + G.T) / 2}" stroke="#ffffff26"></line>`;
+  if (!night)
+    for (let i = 0; i < S.length - 1; i++)
       o.push(
         seg(
           (a, x, w) =>
-            `<rect x="${f1(x)}" y="${G.SKT}" width="${f1(w)}" height="${G.SKH}" fill="${a.sun.alt > 0 ? '#1d3147' : a.sun.alt > -6 ? '#152232' : '#0b1016'}"></rect>`,
+            `<rect x="${f1(x)}" y="${G.SKT}" width="${f1(w)}" height="${G.T + PH - G.SKT}" fill="${LIGHT(a.sun.alt)}"></rect>`,
           i
         )
       );
@@ -269,41 +287,75 @@ export function profileSvg(D) {
       `<line x1="${G.L}" x2="${G.L + PW}" y1="${f1(YS(a))}" y2="${f1(YS(a))}" stroke="${a ? '#ffffff10' : '#ffffff40'}"></line><text x="${G.L - 6}" y="${f1(YS(a) + 4)}" class="wxpax" text-anchor="end">${a}°</text>`
     )
   );
-  if (S[0].sun) {
-    o.push(
-      `<polyline points="${S.map(s => f1(X(s.d)) + ',' + f1(YS(s.sun.alt))).join(' ')}" fill="none" stroke="#ffb347" stroke-width="2.2"></polyline><polyline points="${S.map(s => f1(X(s.d)) + ',' + f1(YS(s.moon.alt))).join(' ')}" fill="none" stroke="#d9dce8" stroke-width="1.8" stroke-dasharray="6 3"></polyline>`
+  // the Sun by day, the Moon by night (Sun under the horizon) while it is up: only the parts of the lines that hold
+  const part = (k, keep) => {
+    const out = [];
+    let cur = [];
+    S.forEach(q => {
+      if (keep(q)) cur.push(f1(X(q.d)) + ',' + f1(YS(q[k].alt)));
+      else if (cur.length) (out.push(cur), (cur = []));
+    });
+    if (cur.length) out.push(cur);
+    return out.filter(c => c.length > 1);
+  };
+  if (!night) {
+    const sp = part('sun', q => q.sun.alt > 0),
+      mp = part('moon', q => q.sun.alt <= 0 && q.moon.alt > 0);
+    sp.forEach(c =>
+      o.push(
+        `<polyline class="wxpsl" points="${c.join(' ')}" fill="none" stroke="#ffb347" stroke-width="2.2"></polyline>`
+      )
     );
-    const sL = S[S.length - 1];
-    o.push(
-      `<text x="${G.L + PW - 4}" y="${f1(YS(sL.sun.alt) - 5)}" class="wxpevt" fill="#ffb347" text-anchor="end">Sun</text><text x="${G.L + PW - 4}" y="${f1(YS(sL.moon.alt) + (Math.abs(sL.moon.alt - sL.sun.alt) < 12 ? 13 : -5))}" class="wxpevt" fill="#d9dce8" text-anchor="end">Moon</text>`
+    mp.forEach(c =>
+      o.push(
+        `<polyline class="wxpml" points="${c.join(' ')}" fill="none" stroke="#d9dce8" stroke-width="1.8" stroke-dasharray="6 3"></polyline>`
+      )
     );
-    // rises and sets while the flight flies: a line across the sky and the plot, the time
-    D.ev.forEach(e => {
+    const lab = (c, t, col) => {
+      const [x, y] = c[c.length - 1].split(',').map(Number);
+      return `<text x="${f1(Math.min(x, G.L + PW - 4))}" y="${f1(y - 5)}" class="wxpevt" fill="${col}" text-anchor="end">${t}</text>`;
+    };
+    if (sp.length) o.push(lab(sp[sp.length - 1], 'Sun', '#ffb347'));
+    if (mp.length) o.push(lab(mp[mp.length - 1], 'Moon', '#d9dce8'));
+    // civil dawn and dusk, moonrise and moonset while the flight flies: a line across the profile, its time
+    D.ev.forEach((e, k) => {
       const x = X(e.d),
         sun = e.body == 'sun';
       o.push(
-        `<line class="wxpev" x1="${f1(x)}" x2="${f1(x)}" y1="${G.SKT}" y2="${G.T + PH}" stroke="${sun ? '#ffb347' : '#d9dce8'}" stroke-width="1.2" stroke-dasharray="3 3"></line><text x="${f1(x + 4)}" y="${G.SKT + G.SKH - 6}" class="wxpevt" fill="${sun ? '#ffb347' : '#d9dce8'}">${e.kind} ${hhmm(e.t)}Z</text>`
+        `<line class="wxpev" x1="${f1(x)}" x2="${f1(x)}" y1="${G.SKT}" y2="${G.T + PH}" stroke="${sun ? '#ffb347' : '#d9dce8'}" stroke-width="1.2" stroke-dasharray="3 3"></line><text x="${f1(x + 4)}" y="${G.SKT + 14 + (k % 2) * 14}" class="wxpevt" fill="${sun ? '#ffb347' : '#d9dce8'}">${e.kind} ${hhmm(e.t)}Z</text>`
       );
     });
   }
-  o.push('</g>');
-  // ---- the plot
-  o.push(`<rect x="${G.L}" y="${G.T}" width="${PW}" height="${PH}" fill="#0b1016"></rect>`);
+  o.push(sep, '</g>');
   for (let a = 0; a <= AM; a += 5000)
     o.push(
       `<line x1="${G.L}" x2="${G.L + PW}" y1="${f1(Y(a))}" y2="${f1(Y(a))}" stroke="#ffffff10"></line><text x="${G.L - 6}" y="${f1(Y(a) + 4)}" class="wxpax" text-anchor="end">${a / 1000}k</text>`
     );
+  // the ground under the route (the HeightMap of the BMS folder: the highest point of each 0.5 NM)
+  if (D.ter && D.ter.length > 1)
+    o.push(
+      `<path class="wxpter" d="M${f1(X(D.ter[0][0]))} ${f1(Y(0))}${D.ter.map(([d, h]) => `L${f1(X(d))} ${f1(Y(h))}`).join('')}L${f1(X(D.ter[D.ter.length - 1][0]))} ${f1(Y(0))}Z" fill="#3b3024" stroke="#8a6d4f" stroke-width="1"></path>`
+    );
   // clouds: from the base of the cumulus up, whiter when denser; tower cumulus higher; rain under Inclement, a CB under shower cumulus
+  // the same cloud over several points is one block (no seams between the points)
+  const cloudKey = q =>
+    q.cond > 0 && q.dens > 0 && q.cu < AM ? [Math.round(q.cu / 50), q.dens, q.tcu || q.shower].join() : '';
+  for (let i = 0; i < S.length - 1;) {
+    const k = cloudKey(S[i]);
+    let j = i + 1;
+    while (j < S.length - 1 && cloudKey(S[j]) == k) j++;
+    if (k) {
+      const a = S[i],
+        yb = Y(a.cu),
+        top = Y(a.cu + (a.tcu || a.shower ? 15000 : 4000));
+      o.push(
+        `<rect class="wxpcl" x="${f1(X(a.d))}" y="${f1(top)}" width="${f1(X(S[j].d) - X(a.d))}" height="${f1(yb - top)}" fill="url(#wxpcg)" opacity="${(0.14 + 0.55 * Math.min(1, a.dens / 13)).toFixed(2)}"></rect>`
+      );
+    }
+    i = j;
+  }
   for (let i = 0; i < S.length - 1; i++) {
     const s = S[i];
-    if (s.cond > 0 && s.dens > 0 && s.cu < AM)
-      o.push(
-        seg((a, x, w) => {
-          const yb = Y(a.cu),
-            top = Y(a.cu + (a.tcu || a.shower ? 15000 : 4000));
-          return `<rect x="${f1(x)}" y="${f1(top)}" width="${f1(w)}" height="${f1(yb - top)}" fill="url(#wxpcg)" opacity="${(0.1 + 0.42 * Math.min(1, a.dens / 13)).toFixed(2)}"></rect>`;
-        }, i)
-      );
     if (s.cond == 3)
       o.push(
         seg(
@@ -335,7 +387,7 @@ export function profileSvg(D) {
     `<polyline points="${line(
       s => s.cu,
       s => s.cond > 0 && s.dens > 0
-    )}" fill="none" stroke="#e6edf3" stroke-width="1.2" stroke-dasharray="2 3" opacity=".8"></polyline>`
+    )}" fill="none" stroke="#e6edf3" stroke-width="1.2" opacity=".85"></polyline>`
   );
   o.push(
     `<polyline points="${line(s => (s.T > 0 ? (s.T / LAPSE) * 1000 : 0))}" fill="none" stroke="#5ec8ff" stroke-width="1.5" stroke-dasharray="6 4"></polyline>`
@@ -355,40 +407,99 @@ export function profileSvg(D) {
       );
     });
   });
-  // the flight
-  o.push(
-    `<polyline class="wxpfl" points="${line(s => s.alt)}" fill="none" stroke="#ffd23f" stroke-width="2.4" stroke-linejoin="round"></polyline>`
-  );
-  D.WP.forEach(w =>
+  // the flight, coloured by the weather of the place it flies through (as the map: Sunny, Fair, Poor, Inclement; 1.4.0-beta.81)
+  for (let i = 0; i < S.length - 1; i++) {
+    const a = S[i],
+      b = S[i + 1];
     o.push(
-      `<circle cx="${f1(X(w.d))}" cy="${f1(Y(w.alt))}" r="4" fill="#0f1419" stroke="#ffd23f" stroke-width="2"></circle>`
-    )
-  );
-  // the condition strip and the steerpoints
-  for (let i = 0; i < S.length - 1; i++)
-    o.push(
-      seg(
-        (a, x, w) =>
-          `<rect x="${f1(x)}" y="${G.T + PH + 4}" width="${f1(w)}" height="6" fill="${COND_COL[a.cond]}" opacity=".85"></rect>`,
-        i
-      )
+      `<line class="wxpfl" x1="${f1(X(a.d))}" y1="${f1(Y(a.alt))}" x2="${f1(X(b.d))}" y2="${f1(Y(b.alt))}" stroke="${COND_COL[a.cond]}" stroke-width="2.6" stroke-linecap="round"></line>`
     );
+  }
+  // the steerpoints; the targets and action points (a triangle), the air refuelling (a dot)
+  D.WP.forEach(w => {
+    const x = X(w.d),
+      y = Y(w.alt);
+    if (TGT(w.act))
+      o.push(
+        `<path class="wxptgt" d="M${f1(x)} ${f1(y - 8)}L${f1(x + 7)} ${f1(y + 5)}L${f1(x - 7)} ${f1(y + 5)}Z" fill="#e6e9ee" stroke="#0b1016" stroke-width="1.5"></path>`
+      );
+    else if (w.act == 4)
+      o.push(
+        `<circle class="wxpaar" cx="${f1(x)}" cy="${f1(y)}" r="6" fill="#5ec8ff" stroke="#0b1016" stroke-width="1.5"></circle>`
+      );
+    else
+      o.push(
+        `<circle cx="${f1(x)}" cy="${f1(y)}" r="3.5" fill="#0b1016" stroke="#e6e9ee" stroke-width="1.6"></circle>`
+      );
+  });
+  // steerpoints close together: the number only (or nothing), so that the labels do not overlap
+  let lastN = -1e9,
+    lastT = -1e9;
   D.WP.forEach((w, i) => {
     const x = X(w.d),
-      an = i == 0 ? 'start' : i == D.WP.length - 1 ? 'end' : 'middle';
-    o.push(
-      `<line x1="${f1(x)}" x2="${f1(x)}" y1="${G.SKT}" y2="${G.T + PH + 12}" stroke="#ffffff14"></line><text x="${f1(x)}" y="${G.T + PH + 26}" class="wxpstn" text-anchor="${an}">${w.n}</text><text x="${f1(x)}" y="${G.T + PH + 40}" class="wxpax" text-anchor="${an}">${hhmm(w.t)}</text>`
-    );
+      an = i == 0 ? 'start' : i == D.WP.length - 1 ? 'end' : 'middle',
+      gapN = i == D.WP.length - 1 ? 22 : 14,
+      gapT = i == D.WP.length - 1 ? 64 : 38;
+    o.push(`<line x1="${f1(x)}" x2="${f1(x)}" y1="${G.SKT}" y2="${G.T + PH + 12}" stroke="#ffffff14"></line>`);
+    if (x - lastN >= gapN) {
+      o.push(`<text x="${f1(x)}" y="${G.T + PH + 26}" class="wxpstn" text-anchor="${an}">${w.n}</text>`);
+      lastN = x;
+    }
+    if (x - lastT >= gapT) {
+      o.push(`<text x="${f1(x)}" y="${G.T + PH + 40}" class="wxpax" text-anchor="${an}">${hhmm(w.t)}</text>`);
+      lastT = x;
+    }
   });
   o.push(
     `<text x="${G.L + PW}" y="${G.H - 6}" class="wxpax" text-anchor="end">${Math.round(D.total)} NM · steerpoint and time over it (Z)</text>`
   );
   // the pointer (moved by the page): a line, the flight point, the Sun and the Moon where you are
   o.push(
-    `<g class="wxpcur" style="display:none"><line x1="0" x2="0" y1="${G.SKT}" y2="${G.T + PH}" stroke="#4cc38a" stroke-width="1.2"></line><circle class="wxpme" cx="0" cy="0" r="5" fill="#4cc38a"></circle><g class="wxpsun"></g><g class="wxpmoon"></g></g>`
+    `<g class="wxpcur" style="display:none"><line x1="0" x2="0" y1="${G.SKT}" y2="${G.T + PH}" stroke="#e6e9ee" stroke-width="1.2" stroke-opacity=".7"></line><circle class="wxpme" cx="0" cy="0" r="5" fill="#e6e9ee"></circle><g class="wxpsun"></g><g class="wxpmoon"></g></g>`
   );
   o.push('</svg>');
   return o.join('');
+}
+
+/**
+ * The ground under the route: the highest point of each 0.5 NM, from four points (the HeightMap of the BMS folder). Sets D.ter ([NM, ft]) and the
+ * terrain of each sample (s.ter); false without the terrain.
+ * @param {any} D profileData()
+ * @param {(pts: {e:number,n:number}[]) => Promise<number[]|null>} elev heights (ft) of points in BMS feet
+ */
+export async function profileTerrain(D, elev) {
+  const FT_KM = 3280.84,
+    BIN = 0.5,
+    SUB = 4,
+    W = D.WP,
+    pts = [],
+    ds = [];
+  for (let i = 0; i < W.length - 1; i++) {
+    const a = W[i],
+      b = W[i + 1],
+      L = b.d - a.d,
+      n = Math.max(1, Math.ceil((L / BIN) * SUB));
+    for (let k = 0; k < n; k++) {
+      const u = k / n;
+      pts.push({ e: (a.x + (b.x - a.x) * u) * FT_KM, n: (a.y + (b.y - a.y) * u) * FT_KM });
+      ds.push(a.d + L * u);
+    }
+  }
+  const z = W[W.length - 1];
+  pts.push({ e: z.x * FT_KM, n: z.y * FT_KM });
+  ds.push(z.d);
+  const H = await elev(pts);
+  if (!H || !H.length) return false;
+  const bins = new Map();
+  ds.forEach((d, i) => {
+    const k = Math.floor(d / BIN);
+    bins.set(k, Math.max(bins.get(k) ?? -1e9, H[i] || 0));
+  });
+  D.ter = [...bins.entries()].sort((a, b) => a[0] - b[0]).map(([k, h]) => [Math.min(D.total, k * BIN + BIN / 2), h]);
+  D.ter.unshift([0, H[0] || 0]);
+  D.ter.push([D.total, H[H.length - 1] || 0]);
+  D.S.forEach(s => (s.ter = bins.get(Math.floor(s.d / BIN)) ?? null));
+  return true;
 }
 
 /** the sample nearest to a point of the drawing (x in viewBox units), with the positions of its marks */
@@ -421,7 +532,7 @@ export function profileText(s, esc) {
     fz = s.T > 0 ? Math.round(((s.T / LAPSE) * 1000) / 500) * 500 : 0,
     n = v => Number(v).toLocaleString('en-US').replace(/,/g, ' ');
   const cells = [
-    `<b>${r(s.d)} NM · ${hhmm(s.t)}Z</b><br>You at ${n(r(s.alt / 100) * 100)} ft`,
+    `<b>${r(s.d)} NM · ${hhmm(s.t)}Z</b><br>You at ${n(r(s.alt / 100) * 100)} ft${s.ter != null ? ' · terrain ' + n(r(s.ter / 10) * 10) + ' ft (+' + n(Math.max(0, r((s.alt - s.ter) / 100) * 100)) + ')' : ''}`,
     `<b>${esc(WX_COND[s.cond])}${s.shower ? ' · shower' : s.tcu ? ' · tower cumulus' : ''}</b><br>${s.cond > 0 && s.dens > 0 ? 'Cloud base ' + n(Math.floor(s.cu / 100) * 100) + ' ft · density ' + s.dens + '/13' : 'No cloud'}`,
     `<b>Wind</b><br>Surface ${wd(w0)}${wl ? ' · ' + n(WX_ALT[lv]) + ' ft ' + wd(wl) : ''}`,
     `<b>${r(s.T)} °C · ${r(s.p)} hPa</b><br>0 °C about ${fz ? n(fz) + ' ft' : 'the surface'} · visibility ${s.fog >= 60 ? '60+' : r(s.fog)} km`,

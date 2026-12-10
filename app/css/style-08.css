@@ -849,6 +849,13 @@ input[type='number'] + .nst {
   width: 18px;
   box-sizing: border-box;
 }
+.wxpleg b.wxptri {
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: 11px solid #e6e9ee;
+}
 .wxpread {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
