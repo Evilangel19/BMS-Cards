@@ -14,7 +14,8 @@ const NM = 1.852,
   SUN_H = -0.833, // a sunrise or a sunset: the upper limb on the horizon with refraction (as rules/ephemerides.js)
   MOON_H = 0.125, // a moonrise or a moonset (as rules/ephemerides.js)
   CIV_H = -6, // civil twilight: the centre of the Sun 6 deg under the horizon (the twilight of the VFR rules; 1.4.0-beta.81)
-  LOW_VIS = 30; // km: the visibility band near the ground starts here
+  LOW_VIS = 30, // km: the visibility band near the ground starts here
+  IMC_VIS = 5; // km: under it the band is red: under the VMC visibility below 10 000 ft (ICAO Annex 2, Table 3-1; 1.4.0-beta.82)
 export const WIND_LV = [1, 2, 3, 4, 5, 6]; // the wind layers drawn over each steerpoint: 3 000 to 24 000 ft
 export const COND_COL = ['#5ec8ff', '#4cc38a', '#e8c547', '#e5484d']; // Sunny, Fair, Poor, Inclement (as the weather map)
 // a target or an action point: any action but take-off, nav, push, split, refuel, land, holding (as core/flight.js actName)
@@ -95,7 +96,9 @@ export function profileData(fl, at, sky) {
   });
   if (S.length < 2) return null;
   // the Sun or the Moon rising or setting while the flight flies (where it is then)
-  const ev = [];
+  // rs: the sunrise, sunset, moonrise and moonset themselves, drawn as the Sun or the Moon on the horizon line (1.4.0-beta.82)
+  const ev = [],
+    rs = [];
   for (let i = 1; i < S.length; i++) {
     const a = S[i - 1],
       b = S[i];
@@ -110,8 +113,18 @@ export function profileData(fl, at, sky) {
       const u = ha / (ha - hb);
       ev.push({ kind: hb > ha ? up : dn, body: k, d: a.d + (b.d - a.d) * u, t: Math.round(a.t + (b.t - a.t) * u) });
     });
+    [
+      ['sun', SUN_H],
+      ['moon', MOON_H],
+    ].forEach(([k, h]) => {
+      if (!a[k] || !b[k]) return;
+      const ha = a[k].alt - h,
+        hb = b[k].alt - h;
+      if (ha < 0 == hb < 0) return;
+      rs.push({ body: k, up: hb > ha, d: a.d + (b.d - a.d) * (ha / (ha - hb)), ill: a.ill, wax: a.wax });
+    });
   }
-  return { S, WP, ev, total: d0 };
+  return { S, WP, ev, rs, total: d0 };
 }
 
 /**
@@ -189,6 +202,22 @@ const amaxOf = D =>
       ) * 5000
     )
   );
+/**
+ * The wind of a sample at a height: linear between the two map layers around it, on the wind vector (not on direction and speed apart, so
+ * that two different directions do not give a wrong speed). BMS does not publish how it reads between the layers: an estimate (1.4.0-beta.82).
+ * @returns {[number, number]} direction (from, deg true), speed (kt)
+ */
+export function windAt(s, alt) {
+  let k = 0;
+  while (k < WX_ALT.length - 2 && WX_ALT[k + 1] < alt) k++;
+  const u = Math.max(0, Math.min(1, (alt - WX_ALT[k]) / (WX_ALT[k + 1] - WX_ALT[k]))),
+    vec = ([h, v]) => [v * Math.sin((h * Math.PI) / 180), v * Math.cos((h * Math.PI) / 180)],
+    a = vec(s.wind[k]),
+    b = vec(s.wind[k + 1]),
+    x = a[0] + (b[0] - a[0]) * u,
+    y = a[1] + (b[1] - a[1]) * u;
+  return [((Math.atan2(x, y) * 180) / Math.PI + 360) % 360, Math.hypot(x, y)];
+}
 // a meteorological barb (as the Wind map): the staff points to where the wind comes from
 function barb(cx, cy, hdg, spd, L = 15, B = 7) {
   if (spd < 2.5) return `M${f1(cx + 3)} ${f1(cy)}a3 3 0 1 0 -6 0a3 3 0 1 0 6 0`;
@@ -263,7 +292,7 @@ export function profileSvg(D) {
     return fn(a, X(a.d), X(b.d) - X(a.d) + 0.4);
   };
   o.push(
-    `<svg class="wxpsvg" viewBox="0 0 ${G.W} ${G.H}" role="img" aria-label="Vertical profile of the weather along the route" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="wxpcg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e6edf3" stop-opacity="1"></stop><stop offset="1" stop-color="#e6edf3" stop-opacity="0"></stop></linearGradient><pattern id="wxpvis" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#c9a86a" stroke-width="2" stroke-opacity=".55"></line></pattern><pattern id="wxprn" width="5" height="8" patternUnits="userSpaceOnUse"><line x1="1" y1="0" x2="0" y2="5" stroke="#5ec8ff" stroke-width="1.2" stroke-opacity=".7"></line></pattern></defs>`
+    `<svg class="wxpsvg" viewBox="0 0 ${G.W} ${G.H}" role="img" aria-label="Vertical profile of the weather along the route" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="wxpcg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e6edf3" stop-opacity="1"></stop><stop offset="1" stop-color="#e6edf3" stop-opacity="0"></stop></linearGradient><pattern id="wxpvis" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#c9a86a" stroke-width="2" stroke-opacity=".55"></line></pattern><pattern id="wxpimc" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#e5484d" stroke-width="2.4" stroke-opacity=".8"></line></pattern><pattern id="wxpsnp" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#f2f5f8" fill-opacity=".85"></circle><circle cx="6" cy="6" r="1.1" fill="#f2f5f8" fill-opacity=".85"></circle></pattern><pattern id="wxprn" width="5" height="8" patternUnits="userSpaceOnUse"><line x1="1" y1="0" x2="0" y2="5" stroke="#5ec8ff" stroke-width="1.2" stroke-opacity=".7"></line></pattern></defs>`
   );
   // ---- the light, over the sky panel and the plot: day (Sun up), civil twilight (Sun 0 to -6 deg), night (1.4.0-beta.81: the whole height)
   const LIGHT = a => (a > 0 ? '#16283a' : a > CIV_H ? '#1f2140' : '#06090d'),
@@ -326,6 +355,13 @@ export function profileSvg(D) {
       );
     });
   }
+  // the Sun or the Moon on the horizon line at its rise or set during the flight
+  if (!night)
+    (D.rs || []).forEach((e, k, A) => {
+      // two at the same moment (a sunset and a moonrise): the second one a little higher
+      const y = YS(0) - (A.slice(0, k).some(q => Math.abs(X(q.d) - X(e.d)) < 22) ? 20 : 0);
+      o.push(`<g class="wxprs">${e.body == 'sun' ? sunIcon(X(e.d), y, 7) : moonIcon(X(e.d), y, 8, e.ill, e.wax)}</g>`);
+    });
   o.push(sep, '</g>');
   for (let a = 0; a <= AM; a += 5000)
     o.push(
@@ -356,19 +392,27 @@ export function profileSvg(D) {
   }
   for (let i = 0; i < S.length - 1; i++) {
     const s = S[i];
+    // under Inclement: rain under the 0 °C line, snow over it (as the METAR of rules/weather.js: snow under 0 °C; 1.4.0-beta.82)
     if (s.cond == 3)
       o.push(
-        seg(
-          (a, x, w) =>
-            `<rect x="${f1(x)}" y="${f1(Y(Math.min(a.cu, AM)))}" width="${f1(w)}" height="${f1(Y(0) - Y(Math.min(a.cu, AM)))}" fill="url(#wxprn)"></rect>`,
-          i
-        )
+        seg((a, x, w) => {
+          const cb = Math.min(a.cu, AM),
+            fz = Math.min(cb, a.T > 0 ? (a.T / LAPSE) * 1000 : 0);
+          return (
+            (fz > 0
+              ? `<rect x="${f1(x)}" y="${f1(Y(fz))}" width="${f1(w)}" height="${f1(Y(0) - Y(fz))}" fill="url(#wxprn)"></rect>`
+              : '') +
+            (cb > fz
+              ? `<rect class="wxpsn" x="${f1(x)}" y="${f1(Y(cb))}" width="${f1(w)}" height="${f1(Y(fz) - Y(cb))}" fill="url(#wxpsnp)"></rect>`
+              : '')
+          );
+        }, i)
       );
     if (s.fog < LOW_VIS)
       o.push(
         seg(
           (a, x, w) =>
-            `<rect x="${f1(x)}" y="${f1(Y(1500))}" width="${f1(w)}" height="${f1(Y(0) - Y(1500))}" fill="url(#wxpvis)"></rect>`,
+            `<rect x="${f1(x)}" y="${f1(Y(1500))}" width="${f1(w)}" height="${f1(Y(0) - Y(1500))}" fill="url(#${a.fog < IMC_VIS ? 'wxpimc' : 'wxpvis'})"></rect>`,
           i
         )
       );
@@ -396,16 +440,13 @@ export function profileSvg(D) {
     o.push(
       `<polyline points="${line(s => s.con)}" fill="none" stroke="#b39ddb" stroke-width="1.5" stroke-dasharray="1 4" stroke-linecap="round"></polyline>`
     );
-  // winds aloft over each steerpoint
+  // the wind at the height of each steerpoint, over it (1.4.0-beta.82; all the layers under the pointer: profileWinds)
   D.WP.slice(1, -1).forEach(w => {
-    const s = S.reduce((b, q) => (Math.abs(q.d - w.d) < Math.abs(b.d - w.d) ? q : b), S[0]);
-    WIND_LV.forEach(lv => {
-      if (WX_ALT[lv] > AM) return;
-      const [h, v] = s.wind[lv];
-      o.push(
-        `<path d="${barb(X(w.d), Y(WX_ALT[lv]), h, v)}" stroke="#8b98a8" stroke-width="1.2" fill="#8b98a8"></path>`
-      );
-    });
+    const s = S.reduce((b, q) => (Math.abs(q.d - w.d) < Math.abs(b.d - w.d) ? q : b), S[0]),
+      [h, v] = windAt(s, w.alt);
+    o.push(
+      `<path class="wxpwb" d="${barb(X(w.d), Y(w.alt) - 22, h, v)}" stroke="#aab6c4" stroke-width="1.3" fill="#aab6c4"></path>`
+    );
   });
   // the flight, coloured by the weather of the place it flies through (as the map: Sunny, Fair, Poor, Inclement; 1.4.0-beta.81)
   for (let i = 0; i < S.length - 1; i++) {
@@ -421,7 +462,7 @@ export function profileSvg(D) {
       y = Y(w.alt);
     if (TGT(w.act))
       o.push(
-        `<path class="wxptgt" d="M${f1(x)} ${f1(y - 8)}L${f1(x + 7)} ${f1(y + 5)}L${f1(x - 7)} ${f1(y + 5)}Z" fill="#e6e9ee" stroke="#0b1016" stroke-width="1.5"></path>`
+        `<path class="wxptgt" d="M${f1(x)} ${f1(y - 8)}L${f1(x + 7)} ${f1(y + 5)}L${f1(x - 7)} ${f1(y + 5)}Z" fill="#e5484d" stroke="#0b1016" stroke-width="1.5"></path>`
       );
     else if (w.act == 4)
       o.push(
@@ -455,7 +496,7 @@ export function profileSvg(D) {
   );
   // the pointer (moved by the page): a line, the flight point, the Sun and the Moon where you are
   o.push(
-    `<g class="wxpcur" style="display:none"><line x1="0" x2="0" y1="${G.SKT}" y2="${G.T + PH}" stroke="#e6e9ee" stroke-width="1.2" stroke-opacity=".7"></line><circle class="wxpme" cx="0" cy="0" r="5" fill="#e6e9ee"></circle><g class="wxpsun"></g><g class="wxpmoon"></g></g>`
+    `<g class="wxpcur" style="display:none"><line x1="0" x2="0" y1="${G.SKT}" y2="${G.T + PH}" stroke="#e6e9ee" stroke-width="1.2" stroke-opacity=".7"></line><circle class="wxpme" cx="0" cy="0" r="5" fill="#e6e9ee"></circle><g class="wxpwnd"></g><g class="wxpsun"></g><g class="wxpmoon"></g></g>`
   );
   o.push('</svg>');
   return o.join('');
@@ -522,6 +563,19 @@ export function profileAt(D, vx) {
   };
 }
 
+/** the barbs of all the wind layers up to the top of the profile, over a point of the pointer (SVG) */
+export function profileWinds(D, p) {
+  const G = GEO,
+    PH = G.H - G.T - G.B,
+    AM = amaxOf(D);
+  return WIND_LV.filter(lv => WX_ALT[lv] <= AM)
+    .map(lv => {
+      const [h, v] = p.s.wind[lv];
+      return `<path d="${barb(p.x, G.T + PH - (WX_ALT[lv] / AM) * PH, h, v)}" stroke="#e6e9ee" stroke-width="1.3" fill="#e6e9ee"></path>`;
+    })
+    .join('');
+}
+
 /** the text of the readout under the profile (HTML), for a sample */
 export function profileText(s, esc) {
   const r = v => Math.round(v),
@@ -535,7 +589,7 @@ export function profileText(s, esc) {
     `<b>${r(s.d)} NM · ${hhmm(s.t)}Z</b><br>You at ${n(r(s.alt / 100) * 100)} ft${s.ter != null ? ' · terrain ' + n(r(s.ter / 10) * 10) + ' ft (+' + n(Math.max(0, r((s.alt - s.ter) / 100) * 100)) + ')' : ''}`,
     `<b>${esc(WX_COND[s.cond])}${s.shower ? ' · shower' : s.tcu ? ' · tower cumulus' : ''}</b><br>${s.cond > 0 && s.dens > 0 ? 'Cloud base ' + n(Math.floor(s.cu / 100) * 100) + ' ft · density ' + s.dens + '/13' : 'No cloud'}`,
     `<b>Wind</b><br>Surface ${wd(w0)}${wl ? ' · ' + n(WX_ALT[lv]) + ' ft ' + wd(wl) : ''}`,
-    `<b>${r(s.T)} °C · ${r(s.p)} hPa</b><br>0 °C about ${fz ? n(fz) + ' ft' : 'the surface'} · visibility ${s.fog >= 60 ? '60+' : r(s.fog)} km`,
+    `<b>${r(s.T)} °C · ${r(s.p)} hPa</b><br>0 °C about ${fz ? n(fz) + ' ft' : 'the surface'} · visibility ${s.fog >= 60 ? '60+' : r(s.fog)} km${s.fog < IMC_VIS ? ' (IMC)' : ''}`,
   ];
   if (s.sun)
     cells.push(

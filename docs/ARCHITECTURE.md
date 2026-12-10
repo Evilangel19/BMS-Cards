@@ -200,6 +200,11 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - `TGT(act)`: steerpoint acts drawn as a triangle; act 4 (refuel) is a dot. Route segments take `COND_COL[cond]`; no condition strip.
 - Sky: `skyDay` gives civil dawn / dusk (-6°) and Moon rise / set only; the Sun line shows when the Sun is up, the Moon line when the Sun is down and the Moon is up. Clouds: one rect per run of equal cloud.
 
+## Weather > Vertical profile, beta.82
+
+- `windAt(s, alt)`: the wind between two map layers on the vector; one barb `.wxpwb` per steerpoint in the air. `profileWinds(D, p)` fills `.wxpwnd` in the pointer group (weatherpage `profWire`).
+- `D.rs`: the rises and sets (Sun -0.833°, Moon +0.125°) during the flight, drawn as `.wxprs` icons on the 0° line. Inclement: rain under the 0 °C line, snow (`.wxpsn`) over it; `IMC_VIS` 5 km: the band `#wxpimc`.
+
 ## Map AUTO previews (1.4.0-beta.79)
 
 - `autoPreview(run)` queues the previews (`PREVQ`, one at a time; `AUQ` cancels the ones still waiting when the pointer leaves); `autoPreview1` swaps `deps.dtc` for a copy while `run` works (`DRY`).

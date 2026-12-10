@@ -8,6 +8,8 @@ import {
   profileAt,
   profileText,
   profileTerrain,
+  profileWinds,
+  windAt,
   skyDay,
   phaseName,
 } from '../app/js/core/wxprofile.js';
@@ -143,6 +145,54 @@ ok(
     (svg.match(/class="wxpaar"/g) || []).length == 1 &&
     !/height="6" fill="#/.test(svg)
 );
+ok('the target triangle is red', /class="wxptgt"[^>]*fill="#e5484d"/.test(svg));
+ok(
+  'one wind barb at the height of each steerpoint in the air (' + (svg.match(/class="wxpwb"/g) || []).length + ')',
+  (svg.match(/class="wxpwb"/g) || []).length == D.WP.length - 2
+);
+const wv = windAt(
+    {
+      wind: [
+        [0, 0],
+        [90, 10],
+        [270, 10],
+      ],
+    },
+    4500
+  ),
+  wm = windAt(D.S[5], 4500);
+ok(
+  'the wind between two layers on the vector: 090/10 and 270/10 half way = calm (' +
+    wv[1].toFixed(2) +
+    '); 4 500 ft between 3 000 and 6 000 ft (' +
+    wm.map(v => v.toFixed(1)).join('/') +
+    ')',
+  wv[1] < 0.01 && Math.abs(wm[0] - 276) < 0.5 && Math.abs(wm[1] - 13.75) < 0.1
+);
+const pw = profileAt(D, 500);
+ok(
+  'under the pointer: the barbs of all the layers up to the top',
+  (profileWinds(D, pw).match(/<path/g) || []).length >= 4
+);
+ok(
+  'the sunrise during the flight: the Sun on the horizon line (' +
+    D.rs.map(e => e.body + (e.up ? ' up' : ' down')).join(', ') +
+    ')',
+  D.rs.some(e => e.body == 'sun' && e.up) && /class="wxprs"/.test(svg)
+);
+{
+  const Wc = { ...W, at: () => ({ ...cell(0), t: -1, fogEnd: 3, cu: 3000 }) },
+    Dc = profileData(fl, () => Wc, sky),
+    sc = profileSvg(Dc);
+  ok(
+    'under 0 °C: snow, no rain; visibility under 5 km: the red IMC band and "(IMC)" in the readout',
+    /class="wxpsn"/.test(sc) &&
+      !/url\(#wxprn\)"/.test(sc) &&
+      /url\(#wxpimc\)/.test(sc) &&
+      /\(IMC\)/.test(profileText(Dc.S[3], q => q))
+  );
+  ok('over 0 °C (12 °C, base 2 000 ft): rain, no snow', /url\(#wxprn\)/.test(svg) && !/class="wxpsn"/.test(svg));
+}
 ok('the Sun line only by day', /class="wxpsl"/.test(svg) && D.S.some(q => q.sun.alt > 0));
 const p = profileAt(D, 600);
 ok('the pointer finds a point of the route', p && p.s && p.y > 0 && p.sunY != null);
