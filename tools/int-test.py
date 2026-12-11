@@ -22,9 +22,10 @@ SETUP = r"""o => {
       { id: '1:1', name: '502nd Motor Rifle Battalion', cat: 'Motor Rifle', gk: 'mech', x: 630, y: 190, spotted: true,
         wps: [{ x: 630, y: 190, arr: D - 30 * M }, { x: 650, y: 150, arr: D + 40 * M }] },
       { id: '2:1', name: '504th Motor Rifle Battalion', cat: 'Motor Rifle', gk: 'mech', x: 645, y: 172, spotted: o.spot504 || false, wps: [] },
+      { id: '3:1', name: '9th Tank Battalion', cat: 'Tank', gk: 'armor', x: 720, y: 260, spotted: false, wps: [] },
     ],
     friends: o.friend ? [{ x: 641, y: 166 }] : [],
-    threats: [{ x: 657, y: 152, rng: 10, kind: 'aaa', name: 'AAA Battalion' }].concat(o.sam ? [{ x: 680, y: 150, rng: 45, kind: 'sam', name: 'SA-6' }] : []),
+    threats: [{ x: 657, y: 152, rng: 10, kind: 'aaa', name: 'AAA Battalion' }, { x: 820, y: 320, rng: 20, kind: 'sam', name: 'SA-3' }].concat(o.sam ? [{ x: 680, y: 150, rng: 45, kind: 'sam', name: 'SA-6' }] : []),
     flot: [{ x: 620, y: 215 }, { x: 636, y: 175 }, { x: 648, y: 133 }],
     ag: o.noag ? [] : ['6× Mk-82', '2× AGM-65D Maverick'], lrc: 440 };
   __app.intPage._test({ ctx: () => X, fuel: { '7': o.fuel || { extra: 3000, rate: 100 } }, base: o.base == null ? null : o.base });
@@ -47,32 +48,50 @@ try:
         check('the page: three columns, the map 640 px, Add card usable', pg.locator('#wpint .wpg.ib .wpl').count() == 1 and pg.evaluate("()=>document.querySelector('#inmap').getBoundingClientRect().height") == 640 and pg.locator('#wp .wtabs [data-tabcard]').is_enabled())
         check('one ⓘ on the map: the GARS names', pg.locator('#wpint .wtip').count() == 1 and 'keypad' in (pg.get_attribute('#wpint .wtip', 'title') or ''))
         P = plan()
+        po = P['poly']; sd = P['sd']
+        check('the kill box: 3 x 3 keypads around S&D 5, the steerpoint near its middle (%s)' % P['box'], P['n'] == 3 and min(p['x'] for p in po) < sd['x'] < max(p['x'] for p in po) and abs((min(p['x'] for p in po) + max(p['x'] for p in po)) / 2 - sd['x']) < 4)
         check('Spotted: only the spotted column, the datum (%s)' % P['units'], [u['id'] for u in P['units']] == ['1:1'] and P['datum'] == '1:1')
-        check('the kill box a quadrant, the datum as cell + quadrant-keypad (%s %s)' % (P['box'], P['at']), len(P['box']) == 6 and P['at'].startswith(P['box'] + '-'))
-        check('a moving column: AUTO creeping line', P['pat'] == 'creep' and P['S']['pat'] == 'auto')
+        sp = json.loads(pg.evaluate("()=>JSON.stringify(__app.intPage.spec())"))
+        check('Spotted on the map: no unit symbol (the map has it), the area and the line', not any(k.startswith('sym') for k in sp) and sp.count('poly') >= 4)
+        check('the keypad numbers on the map', pg.locator('#inmap .sdsm').count() == 9)
+        check('a moving column: AUTO creeping line', P['pat'] == 'creep' and P['S']['pat'] == 'auto' and P['off'] == [])
         check('floor = AAA 16 400 + 1 000 rounded up to 500 = 17 500, ceiling + 10 000', P['S']['floor'] == 17500 and P['S']['ceil'] == 27500)
         check('the search speed from the fuel plan (LRC 440 kt), spacing 3.8 km', P['S']['kt'] == 440 and abs(P['S']['sp'] - 3.8) < 1e-9)
         check('open: no friendly unit near', P['open'] and any('OPEN' in c[0] and c[1] is False for c in P['checks']))
         check('BAI near the FLOT: a red check (PID)', any('FLOT' in c[0] and c[1] is True for c in P['checks']))
+        check('the far SAM is not near the box (%s)' % P['near'], [n[0] for n in P['near']] == ['AAA Battalion'])
         check('the playtime from the fuel plan: 30 min', abs(P['play'] - 30) < 1e-9)
+        check('the layout: intel, box, search, DTC on the left; the values, targets, search plan, threats, brief on the right',
+              pg.locator('#wpint .wpl #indtc').count() == 1 and pg.locator('#wpint .wpr #invals > div').count() == 3 and pg.locator('#intgt table').count() == 1 and pg.locator('#inplan table tr').count() >= 3 and pg.locator('#inthr table').count() == 1 and 'MARK' in pg.inner_text('#inbrief'))
+        check('the DTC: four buttons two a row; the pattern buttons one bar', pg.locator('#indtc .indg .btn').count() == 4 and pg.locator('#inpat .seg.inpb button').count() == 5)
         check('the intel as of 23:40, 27 min before the TOT', '23:40' in pg.inner_text('#inintel') and '27 min' in pg.inner_text('#inintel'))
-        check('the map draws the symbols and the box label', pg.locator('#inmap .intsym').count() >= 1 and 'OPEN' in pg.inner_text('#inmap'))
         if OUT: pg.screenshot(path=os.path.join(OUT, 'int-page.png'))
-        # Estimated: the units not spotted too, yellow dashed
+        # the zoom of the page: Pattern zooms in
+        zf = "()=>{const e=document.querySelector('#inmap .leaflet-proxy');const m=e&&/scale\\(([\\d.e+-]+)\\)/.exec(e.style.transform);return m?+m[1]:null}"
+        z0 = pg.evaluate(zf)
+        pg.click('#inzoom [data-inset=zoom][data-v=pat]'); pg.wait_for_timeout(600)
+        z1 = pg.evaluate(zf)
+        check('Zoom Pattern: on the page too (%s -> %s)' % (z0, z1), plan()['S']['zoom'] == 'pat' and (z0 is None or z1 > z0))
+        if OUT: pg.screenshot(path=os.path.join(OUT, 'int-page-pattern.png'))
+        pg.click('#inzoom [data-inset=zoom][data-v=grid]'); pg.wait_for_timeout(400)
+        # Estimated: the units expected in the box, seen or not
         pg.click('[data-inset=src][data-v=est]'); pg.wait_for_timeout(400)
         P = plan()
-        check('Estimated: both units, the stationary one not spotted', len(P['units']) == 2 and any(not u['spotted'] and not u['moving'] for u in P['units']))
-        check('...an unknown (yellow) symbol dashed on the map', pg.evaluate("()=>[...document.querySelectorAll('#inmap .intsym svg')].some(s=>/f5d742/.test(s.outerHTML)&&/stroke-dasharray/.test(s.outerHTML))"))
+        check('Estimated: the units in the box only (not the far tank battalion) %s' % P['units'], sorted(u['id'] for u in P['units']) == ['1:1', '2:1'])
+        check('...the unit not spotted: a yellow dashed symbol', pg.evaluate("()=>[...document.querySelectorAll('#inmap .intsym svg')].some(s=>/f5d742/.test(s.outerHTML)&&/stroke-dasharray/.test(s.outerHTML))"))
         pg.select_option('[data-inunit]', '2:1'); pg.wait_for_timeout(400)
         P = plan()
         check('the stationary battalion as the datum, old not spotted: AUTO expanding square (%s)' % P['pat'], P['datum'] == '2:1' and P['pat'] == 'square')
-        # the pattern buttons
-        for k in ('creep', 'sector', 'square', 'parallel'):
+        # the pattern buttons, the sliders it does not use dimmed
+        for k, off in (('creep', []), ('sector', ['sp']), ('square', []), ('parallel', ['leg'])):
             pg.click('[data-inset=pat][data-v=%s]' % k); pg.wait_for_timeout(250)
-            check('pattern %s chosen, the button on' % k, plan()['pat'] == k and 'g' not in (pg.get_attribute('[data-inset=pat][data-v=%s]' % k, 'class') or '').split())
+            P = plan()
+            check('pattern %s: the button on, dimmed %s' % (k, P['off']), P['pat'] == k and P['off'] == off and pg.locator('#inpat .slr.woff').count() == len(off) and 'on' in (pg.get_attribute('[data-inset=pat][data-v=%s]' % k, 'class') or ''))
         # the split of a 4-ship (parallel)
         pg.click('[data-inset=split][data-v="1"]'); pg.wait_for_timeout(300)
-        check('split in two elements, two blocks', plan()['split'] == 2 and '2ND ELEMENT' in pg.inner_text('#inplan'))
+        check('split in two elements, two blocks', plan()['split'] == 2 and 'lead' in pg.inner_text('#inplan'))
+        pg.click('[data-inset=pat][data-v=sector]'); pg.wait_for_timeout(250)
+        check('...the split dimmed on a sector', pg.locator('#inpat .wrow.woff').count() == 1)
         pg.click('[data-inset=pat][data-v=auto]'); pg.wait_for_timeout(250)
         # the sliders in real time
         pg.evaluate("()=>{const e=document.querySelector('[data-insl=floor]');window.__sl=e;e.value=9000;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(250)
@@ -84,15 +103,15 @@ try:
         pg.evaluate(SETUP, {'friend': True, 'sam': True, 'base': 8000, 'fuel': {'extra': 50, 'rate': 100}, 'kind': 'AI'}); pg.click('[data-inset=size][data-v=cell]'); pg.wait_for_timeout(400)
         P = plan()
         red = [c[0] for c in P['checks'] if c[1] is True]
-        check('the cell (5 characters), closed by the friendly unit', len(P['box']) == 5 and not P['open'] and 'CLOSED' in pg.inner_text('#inbox'))
+        check('the 30 minute box: 6 x 6 keypads, closed by the friendly unit', P['n'] == 6 and not P['open'] and 'CLOSED' in pg.inner_text('#inbox'))
         check('red: the SAM, the cloud base, the playtime; no PID for AI (%s)' % red, any('SA-6' in r for r in red) and any('Cloud base' in r for r in red) and any('Playtime' in r for r in red) and not any('FLOT' in r for r in red))
-        # the DTC lines
+        # the DTC lines: the box, the middle cross, the pattern; nothing outside the box
         pg.click('[data-indtc]'); pg.wait_for_timeout(1500)
         used = lambda a: pg.evaluate("a=>{let k=0;for(let i=a;i<a+6;i++){const l=__app.lines.find(l=>l.k=='lineSTPT_'+i);if(l&&!/^0\\.000000, 0\\.000000/.test(l.v))k++}return k}", a)
         cnt = [used(6 * i) for i in range(4)]
-        check('DTC: LINE 1 the box (5), LINE 2 the quadrant lines (5), LINE 3 the keypads (4), LINE 4 the FLOT (3) %s' % cnt, cnt == [5, 5, 4, 3])
+        check('DTC: LINE 1 the box (5), LINE 2 the cross (5), LINE 3 the pattern (up to 6), LINE 4 free %s %s' % (cnt, P['lines']), cnt[:2] == [5, 5] and 2 <= cnt[2] <= 6 and cnt[3] == 0)
         check('...the button dimmed once the DTC holds the lines', 'nil' in (pg.get_attribute('[data-indtc]', 'class') or '').split())
-        check('the PPT buttons ENT / ECH / EGF (disabled without the Ppt.ini types)', pg.locator('[data-inppt]').count() == 3)
+        check('one PPT button for ENT / ECH / EGF', pg.locator('[data-inppt]').count() == 1)
         # no A-G weapon: the tab orange
         pg.evaluate(SETUP, {'noag': True}); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(600)
         check('no A-G weapon: the Interdiction tab orange', 'warn' in (pg.get_attribute('#wp .wtabs [data-mode=int]', 'class') or '').split())
@@ -104,7 +123,7 @@ try:
             if OUT and u: open(os.path.join(OUT, 'int-%s.png' % k), 'wb').write(base64.b64decode(u.split(',', 1)[1]))
         sm = pg.evaluate("()=>{const d=__app.intPage.smart();return d&&{key:d.key.map(k=>k[0]),box:d.boxTitle,sop:d.sop,t:d.title}}")
         check('Smart Interdiction: the key, the ROE lines in the box %s' % sm['sop'][:2], sm['key'][:3] == ['BOX', 'ALT', 'DATUM'] and sm['box'] == 'THREATS · ROE' and sm['sop'][0].startswith('KILL BOX') and 'NO RELEASE ON FRIENDLY SIDE OF FLOT' in sm['sop'] and sm['t'].startswith('BAI · KILL BOX'))
-        pg.click('[data-inset=zoom][data-v=pat]'); pg.wait_for_timeout(300)
+        pg.click('#inzoom [data-inset=zoom][data-v=pat]'); pg.wait_for_timeout(300)
         u = pg.evaluate("async()=>{const c=await __app.intPage.cardCanvas('smart');return c?c.toDataURL():''}")
         if OUT and u: open(os.path.join(OUT, 'int-smart-pattern.png'), 'wb').write(base64.b64decode(u.split(',', 1)[1]))
         check('the Pattern zoom of the card', plan()['S']['zoom'] == 'pat' and u.startswith('data:image/png'))

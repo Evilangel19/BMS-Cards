@@ -1626,16 +1626,108 @@
   border-color: var(--ac, #4cc38a);
   outline: none;
 }
-#wpint .inpb {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 4px 0 10px;
+/* the five pattern buttons as one bar (the preview of beta.86) */
+#wpint .seg.inpb {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 2px 0 10px;
 }
-#wpint .inpb .btn {
-  flex: 1 1 0;
-  padding: 4px 2px;
+#wpint .seg.inpb button {
+  padding: 5px 0;
+  font-size: 12px;
+}
+/* the DTC buttons: LINES and PPT, two a row */
+#wpint .indh {
+  display: block;
+  margin: 2px 0 4px;
+  font-size: 11.5px;
+  color: var(--mu, #8b98a8);
+}
+#wpint .indg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+#wpint .indg .btn {
+  padding: 7px 6px;
   font-size: 12.5px;
+}
+/* the key values at the top of the right column */
+#wpint .invals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 4px 2px 12px;
+}
+#wpint .invals div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+#wpint .invals span {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--mu, #8b98a8);
+}
+#wpint .invals b {
+  font-size: 22px;
+  font-weight: 700;
+}
+#wpint .invals em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--mu, #8b98a8);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#wpint .intab {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin-bottom: 6px;
+}
+#wpint .intab th {
+  text-align: left;
+  color: var(--mu, #8b98a8);
+  font-weight: 600;
+  padding: 3px 5px;
+  border-bottom: 1px solid var(--line);
+}
+#wpint .intab td {
+  padding: 3px 5px;
+  border-bottom: 1px solid var(--line);
+}
+#wpint .intab tr.on td {
+  color: #fff;
+  font-weight: 600;
+}
+#wpint .intab i {
+  font-style: normal;
+  color: #f5d742;
+}
+#wpint .inbr {
+  font-family: ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  margin: 0 0 4px;
+}
+#wpint #inzoom .seg {
+  margin-right: 6px;
+}
+/* the keypad numbers on the map: small, no box */
+.leaflet-marker-icon.sdtag.sdsm span {
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  font-size: 10px;
+  font-weight: 600;
+  background: none;
+  padding: 0;
+  text-shadow: 0 0 3px #000;
+  opacity: 0.85;
 }
 #wpint .tsck {
   margin: 0 0 8px;

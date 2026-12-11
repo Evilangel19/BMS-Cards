@@ -169,50 +169,66 @@ export function ellipse(c, a, b, hdg, n = 36) {
   return out;
 }
 
-// ---- the kill box
+// ---- the kill box: a block of GARS keypads centred on the first search and destroy steerpoint (Kill Box MTTP: a kill box may be any group of
+// keypads, across quadrants and cells). Quadrant size (15'): 3 x 3 keypads, the keypad of the steerpoint in the middle. Cell size (30'): 6 x 6
+// keypads around the keypad corner nearest to the steerpoint.
+const KP = 12; // keypads a degree (5')
+/** the GARS keypad of a km point: {cell, q, k, kp '3-1', name '616LS3-1'} */
+export function keypadOf(p, ll) {
+  const [lat, lon] = ll(p.x, p.y),
+    g = gars(lat, lon);
+  return { ...g, kp: g.q + '-' + g.k, name: g.cell + g.q + '-' + g.k };
+}
 /**
- * the kill box over a datum: size 'cell' (30') or 'quad' (15'). ll(x, y) -> [lat, lon]; xy(lat, lon) -> [x, y].
- * -> {cell, q, name ('618LL' or '618LL2'), poly [5 km points, closed], keypads [[x, y] lines], quads [lines], g (gars of the datum)}
+ * the kill box over a point: size 'cell' (30', 36 keypads) or 'quad' (15', 9 keypads). ll(x, y) -> [lat, lon]; xy(lat, lon) -> [x, y].
+ * -> {size, name ('616LS3-1' the keypad of the centre), at (the same), cell (of the centre), n (keypads a side), poly [5 km points, closed],
+ *    grid [{pts, k: 'kp' | 'quad' | 'cell'}] (the inner lines), labels [{p, t}] (each keypad 'q-k'), cells [{p, t}] (the cell names, more than one
+ *    cell only), centre (the middle keypad, quad size: 5 points), cross (cell size: the two middle lines as one path, its joins on the border)}
  */
 export function killBox(p, size, ll, xy) {
   const [lat, lon] = ll(p.x, p.y),
-    g = gars(lat, lon),
-    B = size == 'cell' ? garsBox(g.cell) : garsBox(g.cell, g.q),
-    P = (la, lo) => {
-      const [x, y] = xy(la, lo);
+    fx = (lon + 180) * KP,
+    fy = (lat + 90) * KP,
+    n = size == 'cell' ? 6 : 3,
+    x0 = n == 3 ? Math.floor(fx) - 1 : Math.round(fx) - 3,
+    y0 = n == 3 ? Math.floor(fy) - 1 : Math.round(fy) - 3,
+    P = (kx, ky) => {
+      const [x, y] = xy(ky / KP - 90, kx / KP - 180);
       return { x, y };
     },
-    poly = [P(B.n, B.w), P(B.n, B.e), P(B.s, B.e), P(B.s, B.w), P(B.n, B.w)];
-  // the quadrant lines of a cell (a cross); the keypad lines of the quadrant of the datum (two verticals and two horizontals)
-  const C = garsBox(g.cell),
-    mLat = (C.s + C.n) / 2,
-    mLon = (C.w + C.e) / 2,
-    quads = [
-      [P(C.n, mLon), P(C.s, mLon)],
-      [P(mLat, C.w), P(mLat, C.e)],
-    ],
-    Q = garsBox(g.cell, g.q),
-    d = 0.25 / 3,
-    kv = [1, 2].map(i => [P(Q.n, Q.w + i * d), P(Q.s, Q.w + i * d)]),
-    kh = [1, 2].map(i => [P(Q.s + i * d, Q.w), P(Q.s + i * d, Q.e)]),
-    keyAt = k => {
-      const K = garsBox(g.cell, g.q, k);
-      return P((K.s + K.n) / 2, (K.w + K.e) / 2);
-    };
+    poly = [P(x0, y0 + n), P(x0 + n, y0 + n), P(x0 + n, y0), P(x0, y0), P(x0, y0 + n)],
+    kind = i => (i % 6 == 0 ? 'cell' : i % 3 == 0 ? 'quad' : 'kp'),
+    grid = [],
+    labels = [],
+    cells = new Map();
+  for (let i = 1; i < n; i++) {
+    grid.push({ pts: [P(x0 + i, y0 + n), P(x0 + i, y0)], k: kind(x0 + i) });
+    grid.push({ pts: [P(x0, y0 + i), P(x0 + n, y0 + i)], k: kind(y0 + i) });
+  }
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const c = P(x0 + i + 0.5, y0 + j + 0.5),
+        g = gars((y0 + j + 0.5) / KP - 90, (x0 + i + 0.5) / KP - 180);
+      labels.push({ p: c, t: g.q + '-' + g.k });
+      if (!cells.has(g.cell)) cells.set(g.cell, c);
+    }
+  const mid = gars(lat, lon),
+    ck = n == 3 ? gars((y0 + 1.5) / KP - 90, (x0 + 1.5) / KP - 180) : mid,
+    name = ck.cell + ck.q + '-' + ck.k;
   return {
     size,
-    cell: g.cell,
-    q: g.q,
-    k: g.k,
-    name: size == 'cell' ? g.cell : g.cell + g.q,
-    at: g.cell + g.q + '-' + g.k, // the keypad of the datum, as said on the radio: "618LL 2-9"
+    n,
+    cell: ck.cell,
+    name,
+    at: name,
     poly,
-    quads,
-    kv,
-    kh,
-    keyAt,
-    qPoly: [P(Q.n, Q.w), P(Q.n, Q.e), P(Q.s, Q.e), P(Q.s, Q.w), P(Q.n, Q.w)],
-    cPoly: [P(C.n, C.w), P(C.n, C.e), P(C.s, C.e), P(C.s, C.w), P(C.n, C.w)],
+    grid,
+    labels,
+    cells: cells.size > 1 ? [...cells].map(([t, q]) => ({ p: q, t })) : [],
+    centre:
+      n == 3 ? [P(x0 + 1, y0 + 2), P(x0 + 2, y0 + 2), P(x0 + 2, y0 + 1), P(x0 + 1, y0 + 1), P(x0 + 1, y0 + 2)] : null,
+    // top middle, down to the bottom middle, along the bottom border to the corner, up the right border to the middle, across to the left border
+    cross: n == 6 ? [P(x0 + 3, y0 + 6), P(x0 + 3, y0), P(x0 + 6, y0), P(x0 + 6, y0 + 3), P(x0, y0 + 3)] : null,
   };
 }
 /** the default floor and ceiling of the box: 1 000 ft over the highest AAA / SHORAD in it, then 10 000 ft (rounded to 500 ft) */
@@ -319,26 +335,17 @@ export function split(P, floor, ceil) {
   ];
 }
 
-// ---- the DTC lines: 4 LINEs of 6 points each (BMS DTC). LINE 1 the box, LINE 2 the quadrant lines of the cell (as one path along its border),
-// LINE 3 the keypad verticals of the quadrant of the datum, LINE 4 the FLOT (AUTO > FLOT) or the keypad horizontals
+// ---- the DTC lines: 4 LINEs of 6 points each (BMS DTC: lineSTPT 0-23, a LINE is drawn on the HSD as one path). Kill box: LINE 1 the box, LINE 2
+// the middle keypad (quadrant size) or the middle cross (cell size), its joins on the border of the box, LINE 3 the search pattern (its first 6 points
+// when it has more). FLOT: AUTO > FLOT of the Map page, on its own button.
 export const LINE_LEN = 6;
-/** the lines as [[key, label, pts]] (at most 6 points each) */
-export function dtcLines(K, flot) {
-  const c = K.cPoly,
-    // the cross of the quadrant lines as one path: top middle, down to the bottom middle, along the border to the right middle, across to the left
-    mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }),
-    q2 = [mid(c[0], c[1]), mid(c[3], c[2]), c[2], mid(c[1], c[2]), mid(c[3], c[0])],
-    v = K.kv,
-    q3 = [v[0][0], v[0][1], v[1][1], v[1][0]],
-    h = K.kh,
-    q4 = [h[0][0], h[0][1], h[1][1], h[1][0]];
+/** the kill box lines as [[key, label, pts]] (at most 6 points each) */
+export function dtcLines(K, pat) {
   const out = [
     ['box', 'KILL BOX ' + K.name, K.poly],
-    ['quad', 'QUADRANTS ' + K.cell, q2],
-    ['keyv', 'KEYPADS ' + K.cell + K.q, q3],
+    ['grid', K.n == 3 ? 'KEYPAD ' + K.name : 'CROSS ' + K.name, K.n == 3 ? K.centre : K.cross],
   ];
-  if (flot && flot.length >= 2) out.push(['flot', 'FLOT', thin(flot, LINE_LEN)]);
-  else out.push(['keyh', 'KEYPADS ' + K.cell + K.q, q4]);
+  if (pat && pat.pts && pat.pts.length >= 2) out.push(['pat', 'PATTERN', pat.pts]);
   return out.map(([k, l, p]) => [k, l, p.slice(0, LINE_LEN)]);
 }
 /** at most n points of a line, its ends kept */

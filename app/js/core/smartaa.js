@@ -195,7 +195,7 @@ export function aaPlanView(x, P, box) {
   });
   if (tip && P.arrow.label) lab(tip, P.arrow.label, { c: RED, w: 700 });
   (P.labels || []).forEach(l =>
-    lab(Q(l.p), l.t, { c: l.red ? RED : undefined, w: l.bold ? 700 : 400, s: l.s || 11, at: l.at })
+    lab(Q(l.p), l.t, { c: l.red ? RED : l.grey ? '#888888' : undefined, w: l.bold ? 700 : 400, s: l.s || 11, at: l.at })
   );
   x.restore();
   note.forEach((t, i) => scText(x, box[0] + 2, box[1] + 11 + i * 12, 10, t, { w: 700, c: '#333333' }));

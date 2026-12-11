@@ -6406,6 +6406,9 @@ export function createMap(host, deps) {
     autoPptFor: list => autoPptFor(list),
     autoAA: (Fz, name) => autoAA(Fz, name),
     autoSame: Fz => autoSame(Fz),
+    // AUTO > PPT and AUTO > FLOT for a page (A-G > Interdiction); they say what they did
+    autoPpt: () => autoPpt(),
+    autoFront: () => autoFront(),
     addPpt: m => addPpt(m),
     // the PPT of the DTC ([] without a DTC), and one of them moved (m {x, y}) or removed (no m)
     ppts: () => {

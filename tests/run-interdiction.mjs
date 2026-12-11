@@ -6,6 +6,7 @@ import {
   estimate,
   ellipse,
   killBox,
+  keypadOf,
   boxAlts,
   autoPattern,
   pattern,
@@ -18,7 +19,6 @@ import {
   inPoly,
   thin,
   AAA_FT,
-  LINE_LEN,
 } from '../app/js/core/interdiction.js';
 import { cleanAg, agLines, agBox } from '../app/js/core/agrules.js';
 
@@ -99,24 +99,35 @@ const ll = (x, y) => [y / 100, x / 100],
   xy = (la, lo) => [lo * 100, la * 100];
 {
   const K = killBox({ x: 40, y: 40 }, 'quad', ll, xy);
-  ck('kill box name ' + K.name + ' ' + K.at, K.name == '361HN2' && K.at == '361HN2-5');
-  ck('the box holds the datum', inPoly({ x: 40, y: 40 }, K.poly) && K.poly.length == 5);
+  ck(
+    'kill box: 3 x 3 keypads named by the middle keypad ' + K.name,
+    K.name == '361HN2-5' && K.n == 3 && K.labels.length == 9
+  );
+  ck('the box holds the point, centred on its keypad', inPoly({ x: 40, y: 40 }, K.poly) && K.poly.length == 5);
+  ck('a keypad is 5 minutes (8.33 km on this map)', Math.abs(K.poly[1].x - K.poly[0].x - 25) < 1e-6);
+  ck('inner lines: 2 vertical, 2 horizontal', K.grid.length == 4);
+  ck('keypadOf', keypadOf({ x: 40, y: 40 }, ll).name == '361HN2-5');
   const C = killBox({ x: 40, y: 40 }, 'cell', ll, xy);
-  ck('the cell is 4 times the quadrant', near(C.poly[1].x - C.poly[0].x, 2 * (K.poly[1].x - K.poly[0].x), 1e-9));
+  ck(
+    'the cell size: 6 x 6 keypads, 36 labels',
+    C.n == 6 && C.labels.length == 36 && Math.abs(C.poly[1].x - C.poly[0].x - 50) < 1e-6
+  );
+  ck('...around the nearest keypad corner', Math.abs((C.poly[0].x + C.poly[1].x) / 2 - 41.67) < 0.01);
+  // a box across two cells (lat 0.49: the line of 0.5 inside it): the cell names, a cell line
+  const X2 = killBox({ x: 40, y: 49 }, 'quad', ll, xy);
+  ck('across two cells: both names, a cell line', X2.cells.length == 2 && X2.grid.some(g => g.k == 'cell'));
   const L = dtcLines(K, null);
-  ck('4 DTC lines of at most 6 points', L.length == 4 && L.every(l => l[2].length <= LINE_LEN && l[2].length >= 4));
-  ck('LINE 1 is the box, closed', L[0][0] == 'box' && L[0][2].length == 5);
-  const F = dtcLines(K, [
-    { x: 0, y: 0 },
-    { x: 1, y: 1 },
-    { x: 2, y: 2 },
-    { x: 3, y: 3 },
-    { x: 4, y: 4 },
-    { x: 5, y: 5 },
-    { x: 6, y: 6 },
-    { x: 7, y: 7 },
-  ]);
-  ck('LINE 4 the FLOT, thinned to 6', F[3][0] == 'flot' && F[3][2].length == 6 && F[3][2][5].x == 7);
+  ck(
+    'kill box lines: the box and the middle keypad, inside the box',
+    L.length == 2 && L[0][2].length == 5 && L[1][2].length == 5 && L[1][2].every(p => inPoly(p, K.poly))
+  );
+  const LC = dtcLines(C, { pts: Array.from({ length: 10 }, (_, i) => ({ x: i, y: i })) });
+  const inside = p =>
+    p.x >= C.poly[0].x - 1e-6 && p.x <= C.poly[1].x + 1e-6 && p.y <= C.poly[0].y + 1e-6 && p.y >= C.poly[2].y - 1e-6;
+  ck(
+    'cell: the cross on the border, the pattern cut to 6 points',
+    LC[1][2].length == 5 && LC[1][2].every(inside) && LC[2][0] == 'pat' && LC[2][2].length == 6
+  );
   ck('thin keeps the ends', thin([1, 2, 3, 4, 5, 6, 7, 8, 9], 3).join() == '1,5,9');
   const A = boxAlts([{ x: 40, y: 40, rng: 5, kind: 'aaa' }], K.poly);
   ck(

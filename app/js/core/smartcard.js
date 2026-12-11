@@ -251,16 +251,20 @@ export function labeller(x) {
         w = tw(x, s, t, o.w || 400),
         h = s;
       const d = o.r || 8,
-        tries = o.at || [
-          [d, 4],
-          [-d - w, 4],
-          [-w / 2, -d],
-          [-w / 2, h + d - 2],
-          [d, -d],
-          [-d - w, -d],
-          [d, h + d - 4],
-          [-d - w, h + d - 4],
-        ];
+        // at 'c': centred on the point (A-G > Interdiction: the keypad numbers)
+        tries =
+          o.at == 'c'
+            ? [[-w / 2, h / 2]]
+            : o.at || [
+                [d, 4],
+                [-d - w, 4],
+                [-w / 2, -d],
+                [-w / 2, h + d - 2],
+                [d, -d],
+                [-d - w, -d],
+                [d, h + d - 4],
+                [-d - w, h + d - 4],
+              ];
       for (const [dx, dy] of tries) {
         const b0 = [a + dx, b + dy - h, a + dx + w, b + dy + 2];
         if (o.box && (b0[0] < o.box[0] || b0[2] > o.box[2] || b0[1] < o.box[1] || b0[3] > o.box[3])) continue;

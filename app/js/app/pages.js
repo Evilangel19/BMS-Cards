@@ -1080,7 +1080,8 @@ function intCtx() {
       }
       if (!m.hostile) return;
       // the threats: only those our side spotted (the fog of war); AAA / SHORAD under 15 km, else a SAM
-      if (m.rng > 0 && m.spotted && nearSd(m, 150))
+      // a SAM without a fire control radar left cannot shoot: left out (as AUTO > PPT)
+      if (m.rng > 0 && m.spotted && !m.noFcr && nearSd(m, 150))
         threats.push({
           x: m.u.x,
           y: m.u.y,
@@ -1111,12 +1112,15 @@ function intCtx() {
   }
   const D = ST.C.D,
     g = CAM.loadGroups(e.f).find(z => z.ac.includes(1)),
-    ag = g
-      ? g.ids
-          .map((id, k) => [D.wn[id] || '', g.cn[k] || 0])
-          .filter(([n, c]) => c > 0 && AG_RX.test(n))
-          .map(([n, c]) => c + '× ' + n)
-      : [];
+    agN = new Map();
+  // the A-G stores of the lead, one line a weapon (the stations added up)
+  if (g)
+    g.ids.forEach((id, k) => {
+      const n = D.wn[id] || '',
+        c = g.cn[k] || 0;
+      if (c > 0 && AG_RX.test(n)) agN.set(n, (agN.get(n) || 0) + c);
+    });
+  const ag = [...agN].map(([n, c]) => c + '× ' + n);
   return {
     ok: true,
     kind,
@@ -1786,6 +1790,16 @@ export async function init9() {
       },
       dtcSame: L => !!lines.length && !!mapV.autoSame && mapV.autoSame(L),
       roeSet: b => roeAgSet(b),
+      autoPpt: async () => {
+        if (!lines.length) return appToast('Open a DTC first: the threats are added to it.', true);
+        await mapV.ensure();
+        return mapV.autoPpt();
+      },
+      autoFront: async () => {
+        if (!lines.length) return appToast('Open a DTC first: the line is added to it.', true);
+        await mapV.ensure();
+        return mapV.autoFront();
+      },
       addPpt: m => mapV.addPpt(m),
       ppts: () => mapV.ppts(),
       pagePpt: (slot, m) => mapV.pagePpt(slot, m),

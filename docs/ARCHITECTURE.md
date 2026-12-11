@@ -209,6 +209,11 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - `app/pages.js`: `intCtx()` (S&D steerpoints act 16, enemy ground units within `NEAR_KM` with `u.wps`, friendly units, spotted threats, `frontLine`, the A-G loadout), `intFuel()` (playtime and speed from `perfCalc`), `intPage`, `KBX.src.int`, `misFit('int')`, Display layer `ib` (mapconst, mapview `AADEP.ib = 'int'`), AUTO button `mpdkb` (`deps.intAuto`, `deps.intCan`). weaponspage tab `int` after TOSS (`subOf`, `subLeave`, `tabWarn`).
 - `core/aakit.js` shape `sym` (`symbolSvg` on the map, a diamond on the classic card, a black diamond on the Smart card, dashed when estimated). `core/smartaa.js` scale bar 10 / 5 / 2 / 1 NM.
 
+## A-G > Interdiction, beta.87
+
+- `killBox(p, size, ll, xy)` is now a block of keypads (12 a degree) centred on the first S&D steerpoint: `n` 3 or 6, `grid` [{pts, k: kp | quad | cell}], `labels` (q-k of each keypad), `cells` (names when the box crosses cells), `centre` (n 3) / `cross` (n 6) for LINE 2; `keypadOf(p, ll)`. `dtcLines(K, pat)`: box, centre or cross, pattern (6 points); the FLOT is `mapview.autoFront` (exposed with `autoPpt`).
+- intpage: right column `valsHtml`, `targetsHtml`, `planHtml`, `threatsHtml` (`nearRows`: one row a threat name), `briefHtml`; `USES` decides the dimmed sliders (`slOff`, class `woff`); `S.zoom` fits the page map and the cards; one PPT button (`pptAll`). aakit labels `small` (map `.sdtag.sdsm`, aacard `notes`, Smart `at: 'c'`).
+
 ## Fuel plan, beta.85
 
 - Slow aircraft (`ac.af.maxKt` < 600, `SLOW_KT`): `legBurn` floor = min(300 kt, long-range cruise of the leg); `climbSchedule` searches CAS 150 to 85% of the maximum speed, Mach .35-.80. `fuelRefs()` also knows the F-15 A-D and E (AFMAN 11-2F-15 V3 §3.21, 11-2F-15E V3 §3.19).

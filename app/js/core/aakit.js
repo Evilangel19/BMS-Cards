@@ -3,7 +3,7 @@
 // (x east, y north), and the same list is drawn three ways: on the lent Leaflet map (the page and the Map page, Display), in the pixels of the picture
 // of the map for the classic card (core/aacard.js), and in ink on the Smart card (core/smartaa.js).
 // A shape: {t: 'poly', pts, col, w, dash, close, fill} | {t: 'ring', c, r (km), col, w, dash} | {t: 'dot', p, col, k: 'dot' | 'sq' | 'tri'} |
-//          {t: 'label', p, text, col} | {t: 'arrow', from, to, text, col}; ink: how the Smart card draws it ({w, dash, red, grey, fill, round, label, bold,
+//          {t: 'label', p, text, col, small (a small plain text: the keypad numbers)} | {t: 'arrow', from, to, text, col}; ink: how the Smart card draws it ({w, dash, red, grey, fill, round, label, bold,
 //          p, text, at}: another place or text for a label), false: not on the Smart card; map: false: not on the map (the cards only).
 //          {t: 'sym', p, gk (the inner sign, core/mapsymbols.js), side 'hostile' | 'unknown', est (dashed: an estimated place)}: a unit symbol (APP-6:
 //          hostile red, unknown yellow, dashed = anticipated); the Smart card draws it in black, dashed when estimated (1.4.0-beta.86)
@@ -20,9 +20,13 @@ export const hm = t => {
 // ---- on the Leaflet map: the shapes in the group WL (RN: the canvas renderer of the page); the points to fit the view to
 export function drawLeaflet(L, RN, WL, toLL, S, esc) {
   const ll = p => toLL(p.x, p.y),
-    tag = (p, t, c) =>
+    tag = (p, t, c, sm) =>
       L.marker(ll(p), {
-        icon: L.divIcon({ className: 'sdtag', html: `<span style="color:${c}">${esc(t)}</span>`, iconSize: [0, 0] }),
+        icon: L.divIcon({
+          className: sm ? 'sdtag sdsm' : 'sdtag',
+          html: `<span style="color:${c}">${esc(t)}</span>`,
+          iconSize: [0, 0],
+        }),
         interactive: false,
         keyboard: false,
       }).addTo(WL),
@@ -57,7 +61,7 @@ export function drawLeaflet(L, RN, WL, toLL, S, esc) {
         fillColor: s.col,
         fillOpacity: 1,
       }).addTo(WL);
-    else if (s.t == 'label') tag(s.p, s.text, s.col);
+    else if (s.t == 'label') tag(s.p, s.text, s.col, s.small);
     else if (s.t == 'sym') {
       const g = symbolSvg(s.gk, s.side, 22),
         svg = s.est ? g.svg.replace('class="fr"', 'class="fr" stroke-dasharray="3 2"') : g.svg;
@@ -107,6 +111,7 @@ export function toPx(S, px, nm) {
     else if (s.t == 'dot') o.dots.push({ p: px(s.p), col: s.col, k: s.k });
     else if (s.t == 'sym')
       o.dots.push({ p: px(s.p), col: s.side == 'unknown' ? '#f5d742' : '#ff5d5d', k: 'sym', est: !!s.est });
+    else if (s.t == 'label' && s.small) (o.notes = o.notes || []).push({ p: px(s.p), t: s.text, col: s.col });
     else if (s.t == 'label') o.labels.push({ p: px(s.p), t: s.text, col: s.col });
     else if (s.t == 'arrow') {
       o.polys.push({ pts: [px(s.from), px(s.to)], col: s.col, w: 2.5, dash: [4, 8] });
@@ -152,7 +157,8 @@ export function toInk(S, extra = {}) {
       });
     else if (s.t == 'dot') P.dots.push({ p: s.p, k: s.k, label: n.label, bold: n.bold });
     else if (s.t == 'sym') P.dots.push({ p: s.p, k: 'sym', est: !!s.est, label: n.label });
-    else if (s.t == 'label') P.labels.push({ p: n.p || s.p, t: n.text || s.text, red: n.red, bold: n.bold, at: n.at });
+    else if (s.t == 'label')
+      P.labels.push({ p: n.p || s.p, t: n.text || s.text, red: n.red, bold: n.bold, at: n.at, s: n.s, grey: n.grey });
     // a line from a point out of the drawing: its name where the line comes into the plan (card only; the map shows the point)
     else if (s.t == 'edge') (P.edges = P.edges || []).push({ a: s.a, b: s.b, t: n.text || s.text });
     else if (s.t == 'arrow') {
