@@ -15,6 +15,7 @@ import { toLL as kmLL, fromLL as kmXY } from './mapdata.js';
 import { toMag } from './magvar.js';
 import {
   KM_NM,
+  patLines,
   unitAt,
   estimate,
   ellipse,
@@ -156,6 +157,10 @@ export function createIntPage(deps) {
       ceil: +raw.ceil || 0,
       split: raw.split ? 1 : 0,
       zoom: raw.zoom == 'pat' ? 'pat' : 'grid',
+      // the box moved on the map: [ox, oy, w, h] in quadrants, for the size it was moved at
+      org: Array.isArray(raw.org) && raw.org.length == 4 && raw.orgOf == raw.size ? raw.org : null,
+      hd: raw.hd == null || raw.hd === '' ? null : +raw.hd, // the first heading of the pattern (magnetic); null: AUTO
+      ex: +raw.ex || 0, // minutes added to the S&D window of the ATO
       ppt: raw.ppt && typeof raw.ppt == 'object' ? raw.ppt : {},
     };
     const sd0 = X.sd[0],
@@ -200,7 +205,7 @@ export function createIntPage(deps) {
         ok.filter(b => b.all).sort((x, y) => y.room - x.room)[0] ||
         ok[ok.length - 1];
       S.size = K.size;
-    } else K = B.find(b => b.size == S.size);
+    } else K = S.org ? killBox(X.sd, S.size, ll, xy, S.org) : B.find(b => b.size == S.size);
     // the units in the box at the TOT; the others are not shown (user, beta.88-89)
     U = ALL.filter(u => inPoly(u.e.p, K.poly))
       .map(u => ({ ...u, fr: friendKm(u.e.p), front: toFront(u), logi: LOGI.test(u.cat + ' ' + u.name) }))
@@ -226,7 +231,11 @@ export function createIntPage(deps) {
     if (!S.leg) S.leg = Math.max(2, Math.min(11, Math.round(dleg * 2) / 2));
     const lrc = X.lrc || (FU[X.me.key] && FU[X.me.key].kt); // the speed of the Fuel plan at the steerpoint (its LRC)
     if (!S.kt) S.kt = lrc ? Math.max(300, Math.min(480, Math.round(lrc / 10) * 10)) : 420;
+    // the first heading chosen: parallel lanes north-south (0°, 180°) or east-west (90°, 270°) as the heading says
+    const h0 = S.hd == null ? null : magTrue(S.hd);
+    if (h0 != null && (kind == 'parallel' || kind == 'pew')) kind = Math.round(S.hd / 90) % 2 ? 'pew' : 'parallel';
     PAT = pattern({
+      h0,
       kind,
       datum: DT,
       box: K.poly,
@@ -238,6 +247,11 @@ export function createIntPage(deps) {
     SPL = S.split && X.me.n >= 4 ? split(PAT, S.floor, S.ceil) : null;
   }
   const age = () => (X ? Math.max(0, (X.tot - X.now) / 60000) : 0);
+  // a magnetic heading as true, at the first S&D steerpoint
+  const magTrue = h => {
+    const v = toMag(0, X.sd[0].x, X.sd[0].y);
+    return (((h - v) % 360) + 360) % 360;
+  };
   // the distance (km) of a point to the nearest friendly unit
   function friendKm(p) {
     return X.friends.length ? Math.min(...X.friends.map(f => Math.hypot(f.x - p.x, f.y - p.y))) : null;
@@ -261,7 +275,7 @@ export function createIntPage(deps) {
   const vulMin = () => {
     const l = X.sd[X.sd.length - 1],
       t = ((l.dep > 0 ? l.dep : l.arr) - X.sd[0].arr) / 60000;
-    return t > 0 ? t : null;
+    return t > 0 ? t + S.ex : null;
   };
   const fuelMin = () => {
     const f = FU[X.me.key];
@@ -274,6 +288,14 @@ export function createIntPage(deps) {
       b = fuelMin();
     return a == null ? b : b == null ? a : Math.min(a, b);
   };
+  // what sets the playtime: 'vul' the S&D window, 'fuel' the fuel
+  const playWhy = () => {
+    const a = vulMin(),
+      b = fuelMin();
+    return a == null && b == null ? '' : a == null ? 'fuel' : b == null ? 'vul' : a <= b ? 'vul' : 'fuel';
+  };
+  // the end of the pattern: the TOT plus the pattern time
+  const endT = () => X.tot + patMin() * 60000;
   const patMin = () => patternMin(PAT, S.kt);
   // the threats whose ring reaches the box (the SAMs without a fire control radar are left out by the context)
   const near = () => X.threats.filter(t => inPoly(t, K.poly) || toLine(t, K.poly) <= t.rng);
@@ -298,6 +320,7 @@ export function createIntPage(deps) {
       floor: S.floor,
       ceil: S.ceil,
       playMin: playMin(),
+      playWhy: playWhy(),
       patMin: patMin(),
       base: WXB == null ? null : WXB,
       age: age(),
@@ -316,7 +339,9 @@ export function createIntPage(deps) {
     if (k == 'src') f.unit = '';
     if (k == 'src' || k == 'unit') f.pat = ''; // new intel: the pattern for it again (AUTO)
     if (k == 'size') Object.assign(f, { floor: 0, ceil: 0 });
-    if (k == 'pat') f.leg = 0;
+    if (k == 'pat') Object.assign(f, { leg: 0, hd: null });
+    if (k == 'size') Object.assign(f, { org: null, orgOf: '' });
+    if (k == 'src' || k == 'unit') f.hd = null;
     if (k == 'floor' && f.ceil && f.ceil <= v) f.ceil = v + 2000;
     st.f[X.me.key] = f;
     save();
@@ -396,7 +421,17 @@ export function createIntPage(deps) {
     nearRows().forEach(r =>
       N.filter(t => t.name == r.name).forEach((t, i) => {
         const sam = t.kind == 'sam';
-        out.push({ t: 'ring', c: t, r: t.rng, col: sam ? COL.sam : COL.aaa, w: 1.5, dash: [4, 4], ink: { red: sam } });
+        // the Map draws the rings of the threats: on the cards only (user, beta.91: no double ring)
+        out.push({
+          t: 'ring',
+          c: t,
+          r: t.rng,
+          col: sam ? COL.sam : COL.aaa,
+          w: 1.5,
+          dash: [4, 4],
+          ink: { red: sam },
+          map: false,
+        });
         if (!i) {
           const tx = t.name + (r.n > 1 ? ' ×' + r.n : '');
           // the Map page draws the threats with their names: on the cards only
@@ -510,16 +545,33 @@ export function createIntPage(deps) {
     sp: ['Leg spacing', [2, 5, 0.1], v => v.toFixed(1) + ' NM'],
     leg: ['Leg length', [2, 11, 0.5], v => v.toFixed(1) + ' NM'],
     kt: ['Search speed', [300, 480, 10], v => v + ' kt'],
+    hd: ['Start heading', [0, 359, 1], v => h3(v) + '°' + (S.hd == null ? ' A' : '')], // A: AUTO, the heading the page chose
+    ex: ['Extra time', [0, 30, 1], v => '+' + v + ' min'],
   };
   const slBad = k =>
     (k == 'floor' && A && A.aaa > S.floor) ||
     (k == 'floor' && WXB != null && WXB < S.floor) ||
-    (k == 'kt' && playMin() != null && patMin() > playMin());
+    (k == 'kt' && playMin() != null && patMin() > playMin() && playWhy() == 'fuel') ||
+    (k == 'ex' && playMin() != null && patMin() > playMin() && playWhy() == 'vul');
   const slOff = k => (k == 'sp' || k == 'leg') && !USES[PAT.kind].includes(k);
+  const slv = k => (k == 'hd' && S.hd == null ? Math.round(toMag(PAT.hdg0, PAT.ent.x, PAT.ent.y)) % 360 : S[k]);
   const slr = k => {
     const [lab, r, f] = SL[k],
       off = slOff(k);
-    return `<div class="slr${slBad(k) ? ' bad' : ''}${off ? ' woff' : ''}"><label>${lab}</label><input type="range" min="${r[0]}" max="${r[1]}" step="${r[2]}" value="${S[k]}" data-insl="${k}"${off ? ' disabled' : ''}><em data-ine="${k}">${f(S[k])}</em></div>`;
+    return `<div class="slr${slBad(k) ? ' bad' : ''}${off ? ' woff' : ''}"><label>${lab}</label><input type="range" min="${r[0]}" max="${r[1]}" step="${r[2]}" value="${slv(k)}" data-insl="${k}"${off ? ' disabled' : ''}><em data-ine="${k}">${f(slv(k))}</em></div>`;
+  };
+  // the start heading a pattern can have (magnetic): sector and square any; parallel the four lanes; creeping across the axis of the column
+  const snapHd = v => {
+    const k = PAT.kind;
+    if (k == 'sector' || k == 'square') return ((Math.round(v) % 360) + 360) % 360;
+    const opts =
+      k == 'creep' && DT
+        ? [toMag(DT.hdg + 90, DT.p.x, DT.p.y), toMag(DT.hdg - 90, DT.p.x, DT.p.y)].map(
+            h => ((Math.round(h) % 360) + 360) % 360
+          )
+        : [0, 90, 180, 270];
+    const d = h => Math.abs(((((v - h) % 360) + 540) % 360) - 180);
+    return opts.sort((a, b) => d(a) - d(b))[0];
   };
   const zoomSeg = () =>
     seg(
@@ -539,7 +591,7 @@ export function createIntPage(deps) {
       <div class="wpc"><div class="wcard"><div class="wh"><h3>Kill box<span class="wtip" title="${esc(
         'GARS: a cell of 30 minutes (616LS), 4 quadrants of 15 minutes (1 NW, 2 NE, 3 SW, 4 SE), 9 keypads of 5 minutes in a quadrant (1 NW to 9 SE, as a telephone). Say a place as cell, quadrant and keypad: "616LS 3-1". The box is a block of keypads around your first search and destroy steerpoint. Blue box: air attack only. OPEN: attack without more coordination. CLOSED: get clearance first.'
       )}">ⓘ</span></h3><button class="btn g${deps.isEdit && deps.isEdit() ? ' on' : ''}" type="button" data-inedit title="Edit points: the DTC points of the map (PPT, targets, lines) can be dragged only when this is on. Off by default, so a point is not moved by mistake.">Edit points: ${deps.isEdit && deps.isEdit() ? 'On' : 'Off'}</button><span style="flex:1"></span><span id="inzoom">${zoomSeg()}</span><button class="btn g" type="button" data-infit>Fit view</button><button class="btn g" type="button" style="min-width:104px" data-inpf>Map filters</button></div>
-      <div id="inmapw"><div id="inmap" class="wmapbox"></div><div class="wleg" id="inleg"></div></div></div><div class="wcard" id="inbrief"></div></div>
+      <div id="inmapw"><div id="inmap" class="wmapbox"></div><div class="wleg" id="inleg"></div></div></div><div class="inb2"><div class="wcard" id="inbrief"></div><div class="wcard" id="inroe"></div></div></div>
       <div class="wpr"><div class="invals" id="invals"></div><div class="wcard" id="intgt"></div><div id="inwn"></div><div class="wcard" id="inplan"></div><div class="wcard" id="inthr"></div></div></div>`;
     wire();
   }
@@ -578,11 +630,16 @@ export function createIntPage(deps) {
     q('#inthr').innerHTML = threatsHtml();
     q('#inwn').innerHTML = checksHtml();
     q('#inbrief').innerHTML = briefHtml();
+    q('#inroe').innerHTML = roeHtml();
     root.querySelectorAll('[data-ine]').forEach(e => {
       const k = /** @type {HTMLElement} */ (e).dataset.ine;
-      e.textContent = SL[k][2](S[k]);
+      e.textContent = SL[k][2](slv(k));
       e.closest('.slr').classList.toggle('bad', !!slBad(k));
     });
+    // the pattern buttons follow the start heading (parallel N-S / E-W)
+    root
+      .querySelectorAll('[data-inset=pat]')
+      .forEach(b => b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.v == PAT.kind));
     pptSync();
     dtcSync();
     paint();
@@ -642,7 +699,9 @@ export function createIntPage(deps) {
       'STATUS',
       open() ? 'OPEN' : 'CLOSED · friendly units near',
       open() ? '' : 'sdw'
-    )}${kv('AAA', A.aaa ? 'up to ' + fmt(A.aaa) + ' ft (estimated)' : 'none spotted')}</div>${slr('floor')}${slr('ceil')}`;
+    )}${kv('AAA', A.aaa ? 'up to ' + fmt(A.aaa) + ' ft (estimated)' : 'none spotted')}${
+      K.moved ? kv('MOVED', '<button class="btn g insm" type="button" data-inreset>Back to AUTO</button>') : ''
+    }</div>${slr('floor')}${slr('ceil')}`;
   }
   function patCard() {
     const spOk = PAT.kind == 'creep' || PAT.kind == 'parallel' || PAT.kind == 'pew';
@@ -660,7 +719,7 @@ export function createIntPage(deps) {
       })
       .join(
         ''
-      )}</span>${DT ? '' : '<p class="tsck wbad">No datum: Parallel only.</p>'}${slr('sp')}${slr('leg')}${slr('kt')}${
+      )}</span>${DT ? '' : '<p class="tsck wbad">No datum: Parallel only.</p>'}${slr('hd')}${slr('sp')}${slr('leg')}${slr('kt')}${slr('ex')}${
       X.me.n >= 4
         ? row(
             'Split',
@@ -689,9 +748,7 @@ export function createIntPage(deps) {
         pm == null ? '--' : Math.round(pm) + ' min',
         pm == null
           ? 'no S&D window, no fuel plan'
-          : pm === vulMin()
-            ? 'the S&D window of the ATO'
-            : 'fuel at ' + S.kt + ' kt',
+          : (playWhy() == 'vul' ? 'S&D window' + (S.ex ? ' +' + S.ex : '') : 'fuel') + ' · ends ' + hm(endT()),
         pm != null && patMin() > pm ? 'wbad' : ''
       ) +
       v('DATUM', T ? kpOf(DT.p) : '--', T ? uName(T) : 'no intel: search the box')
@@ -736,21 +793,25 @@ export function createIntPage(deps) {
     }<div class="kv">${kv('A-G', X.ag.length ? esc(X.ag.join(' · ')) : 'none', X.ag.length ? '' : 'sdw')}</div>`;
   }
   // the legs of the pattern: from keypad to keypad, the heading (magnetic), the time at the search speed
-  function legRows() {
+  function legRows(full) {
     const P = PAT.pts,
       kmMin = (S.kt * KM_NM) / 60,
       rows = [];
+    // the keypad of a point, with the name of its quadrant the first time and when it changes (user, beta.91)
+    let lastQ = '';
+    const kp = p => {
+      if (full) return kpOf(p);
+      const g = keypadOf(p, ll),
+        q = g.cell + g.q;
+      const t = (q != lastQ ? q + ' ' : '') + g.k;
+      lastQ = q;
+      return t;
+    };
     for (let i = 0; i + 1 < P.length; i++) {
       const a = P[i],
         b = P[i + 1],
         sec = Math.round((Math.hypot(b.x - a.x, b.y - a.y) / kmMin) * 60);
-      rows.push([
-        i + 1,
-        kpOf(a),
-        kpOf(b),
-        h3(mag(a, b)),
-        Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'),
-      ]);
+      rows.push([i + 1, kp(a), kp(b), h3(mag(a, b)), Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')]);
     }
     return rows;
   }
@@ -765,7 +826,7 @@ export function createIntPage(deps) {
       'TOTAL',
       (PAT.km / KM_NM).toFixed(0) + ' NM · ' + Math.round(patMin()) + ' min at ' + S.kt + ' kt',
       playMin() != null && patMin() > playMin() ? 'wbad' : ''
-    )}${kv(X.kind == 'SCAR' ? 'SECTOR ORDER' : 'KEYPADS', esc(patKps().join(' → ')))}${
+    )}${kv('END', hm(endT()))}${kv(X.kind == 'SCAR' ? 'SECTOR ORDER' : 'KEYPADS', esc(patKps().join(' → ')))}${
       SPL
         ? kv(
             'ELEMENTS',
@@ -810,6 +871,15 @@ export function createIntPage(deps) {
         : '<p class="hint">No spotted threat on the box or the route.</p>'
     }`;
   }
+  // the A-G block of the ROE of the flight, as the ROE page and the cards write it
+  function roeHtml() {
+    return `<h3>ROE</h3><p class="inbr">${roeLines(
+      { name: K.name, open: open(), floor: S.floor, ceil: S.ceil, kind: X.kind },
+      false
+    )
+      .map(esc)
+      .join('<br>')}</p>`;
+  }
   // the target brief of the Kill Box MTTP, filled where the page knows (the markpoint number is the pilot's). SCAR: the short format to pass a
   // target found to another flight, one item a line
   function briefHtml() {
@@ -842,11 +912,18 @@ export function createIntPage(deps) {
   }
 
   // ---- the DTC: the kill box lines (core/mapview.js autoAA), AUTO > FLOT, AUTO > PPT, the PPT of the page
-  const linesOf = () => ({ parts: dtcLines(K, PAT), sit: 9, sitName: 'MISC', key: 'int' });
+  // the kill box (AUTO KILL BOX here and on the Map) and the pattern (AUTO PATTERN, this page only) as two AUTOs (user, beta.91)
+  const linesOf = () => ({ parts: dtcLines(K), sit: 10, sitName: 'KILL', key: 'int' });
+  const patOf = () => {
+    const F15 = !!deps.sitOn && deps.sitOn();
+    return { parts: patLines(PAT, F15 ? 30 : 6), sit: 9, sitName: 'MISC', key: 'intp' };
+  };
   function dtcCard() {
     return `<h3>DTC</h3><span class="indh">LINES</span><div class="indg"><button class="btn" type="button" data-indtc title="${esc(
-      'LINE 1 the kill box, LINE 2 the keypad 5 (15′), the line between the quadrants (15′×30′) or the cross (30′), LINE 3 the search pattern (its first 6 points). The lines written before by this page are replaced, after asking.'
-    )}">Kill box · LINE 1–3</button><button class="btn" type="button" data-inflot>FLOT · LINE 4</button></div><span class="indh">PPT</span><div class="indg"><button class="btn" type="button" data-inautoppt>AUTO PPT · threats</button>${pptBtn()}</div>`;
+      'Two LINEs: the kill box, and its keypad 5 (15′), the line between its quadrants (15′×30′) or its cross (30′). F-15: SIT line KILL. The lines written before by this page are replaced, after asking.'
+    )}">Kill box · 2 LINEs</button><button class="btn" type="button" data-inpat title="${esc(
+      'One LINE: the search pattern, its first 6 points (F-15: SIT line MISC, 30 points). The line written before by this button is replaced, after asking.'
+    )}">AUTO PATTERN</button><button class="btn" type="button" data-inflot>FLOT · 1 LINE</button>${pptBtn()}</div>`;
   }
   async function dtcAuto() {
     compute();
@@ -864,11 +941,18 @@ export function createIntPage(deps) {
       same = false;
     }
     b.classList.toggle('nil', same);
+    const pb = root.querySelector('[data-inpat]');
+    if (pb) {
+      let s2 = false;
+      try {
+        s2 = !!deps.dtcSame && deps.dtcSame(patOf());
+      } catch (e) {
+        s2 = false;
+      }
+      pb.classList.toggle('nil', s2);
+    }
     // FLOT and AUTO PPT: dimmed when the AUTO of the Map page is in the DTC (as its own buttons)
-    [
-      ['[data-inflot]', 'front'],
-      ['[data-inautoppt]', 'ppt'],
-    ].forEach(([q, k]) => {
+    [['[data-inflot]', 'front']].forEach(([q, k]) => {
       const e = root.querySelector(q);
       let u = false;
       try {
@@ -1010,6 +1094,12 @@ export function createIntPage(deps) {
         update();
         if (k == 'size' || k == 'src') roeNow();
       }
+      if (t.closest('[data-inreset]') && X && X.ok) {
+        st.f[X.me.key] = { ...(st.f[X.me.key] || {}), org: null, orgOf: '' };
+        save();
+        update();
+        roeNow();
+      }
       const pf = /** @type {HTMLElement|null} */ (t.closest('[data-inpf]'));
       if (pf && deps.cyclePlan) {
         pf.textContent = PFL[deps.cyclePlan()];
@@ -1036,17 +1126,21 @@ export function createIntPage(deps) {
           dtcSync();
           paint();
         });
-      if (t.closest('[data-inautoppt]') && deps.autoPpt)
-        Promise.resolve(deps.autoPpt()).then(() => {
+      if (t.closest('[data-inpat]') && deps.dtcLines) {
+        compute();
+        Promise.resolve(deps.dtcLines(patOf(), X.me.name)).then(r => {
+          if (r && r.msg) deps.toast(r.msg, !!r.bad);
           dtcSync();
           paint();
         });
+      }
       const pp = /** @type {HTMLButtonElement|null} */ (t.closest('[data-inppt]'));
       if (pp && !pp.disabled) pptDo();
     };
     root.onchange = e => {
       const i = /** @type {HTMLInputElement} */ (e.target);
       if (i.dataset.inunit != null) set('unit', i.value);
+      else if (i.dataset.insl == 'hd') set('hd', snapHd(+i.value));
       else if (i.dataset.insl) set(i.dataset.insl, +i.value);
       else return;
       update();
@@ -1056,7 +1150,16 @@ export function createIntPage(deps) {
     root.oninput = e => {
       const i = /** @type {HTMLInputElement} */ (e.target);
       if (!i.dataset || !i.dataset.insl || !X || !X.ok) return;
-      set(i.dataset.insl, +i.value);
+      if (i.dataset.insl == 'hd') {
+        const v = snapHd(+i.value);
+        set('hd', v);
+        // parallel: the slider lights N-S or E-W as it goes (no heading between them)
+        if (PAT.kind == 'parallel' || PAT.kind == 'pew') {
+          const f = st.f[X.me.key];
+          f.pat = Math.round(v / 90) % 2 ? 'pew' : 'parallel';
+          save();
+        }
+      } else set(i.dataset.insl, +i.value);
       if (!raf)
         raf = requestAnimationFrame(() => {
           raf = 0;
@@ -1095,8 +1198,9 @@ export function createIntPage(deps) {
       /* none */
     }
   }
+  let DRAG = false; // the kill box handle is dragged: the map is not drawn again under it
   function paint() {
-    if (!X || !X.ok) return;
+    if (!X || !X.ok || DRAG) return;
     if (!M) {
       if (!failed && !pend)
         pend = ensureMap().then(() => {
@@ -1108,6 +1212,60 @@ export function createIntPage(deps) {
     const { L, map, WL } = M;
     WL.clearLayers();
     const b = layers(L, map, WL);
+    // the handle of the kill box (its NE corner): drag it to move the box, a quadrant at a time (user, beta.91)
+    const c = K.poly[1],
+      c0 = deps.toLL(c.x, c.y),
+      mk = L.marker(c0, {
+        keyboard: false,
+        icon: L.divIcon({
+          className: 'inmove',
+          html: '<span title="Drag to move the kill box (a quadrant at a time)">✥</span>',
+          iconSize: [24, 24],
+          iconAnchor: [32, -8], // inside the box, under and left of its NE corner: not on a DTC point of the corner
+        }),
+      }).addTo(WL);
+    // the drag by hand (pointer events): the map does not pan meanwhile; the handle follows the pointer; at the release the box moves by whole
+    // quadrants
+    const el = mk.getElement();
+    if (el)
+      el.addEventListener('pointerdown', ev => {
+        if (ev.button) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        DRAG = true;
+        const pan = map.dragging.enabled();
+        if (pan) map.dragging.disable();
+        const at = e => map.containerPointToLatLng(map.mouseEventToContainerPoint(e)),
+          p0 = at(ev),
+          mv = e => {
+            const q = at(e),
+              la = c0.lat + q.lat - p0.lat,
+              lo = c0.lng + q.lng - p0.lng;
+            if (isFinite(la) && isFinite(lo)) mk.setLatLng([la, lo]);
+          },
+          up = e => {
+            document.removeEventListener('pointermove', mv);
+            document.removeEventListener('pointerup', up);
+            if (pan) map.dragging.enable();
+            DRAG = false;
+            const q = at(e),
+              dx = Math.round((q.lng - p0.lng) * 4) || 0,
+              dy = Math.round((q.lat - p0.lat) * 4) || 0;
+            if (dx || dy) {
+              st.f[X.me.key] = {
+                ...(st.f[X.me.key] || {}),
+                size: S.size,
+                org: [K.ox + dx, K.oy + dy, K.w, K.h],
+                orgOf: S.size,
+              };
+              save();
+            }
+            update();
+            roeNow();
+          };
+        document.addEventListener('pointermove', mv);
+        document.addEventListener('pointerup', up);
+      });
     if (fit && b.length) {
       fit = false;
       try {
@@ -1172,8 +1330,8 @@ export function createIntPage(deps) {
         ['DATUM', T ? kpOf(DT.p) : '--'],
         ['TOT', hm(X.tot)],
         ['PATTERN', PNAME[PAT.kind].toUpperCase()],
-        ['TIME', Math.round(patMin()) + ' MIN'],
-        ['PLAY', pm == null ? '--' : Math.round(pm) + ' MIN', pm != null && patMin() > pm],
+        ['END', hm(endT())],
+        ['PLAYTIME', pm == null ? '--' : Math.round(pm) + ' MIN', pm != null && patMin() > pm],
         ['INTEL', hm(X.now), age() > 60],
       ],
       plan,
@@ -1201,7 +1359,7 @@ export function createIntPage(deps) {
           'SEARCH',
           [
             PNAME[PAT.kind].toUpperCase() + ' · ' + S.sp.toFixed(1) + ' × ' + S.leg.toFixed(1) + ' NM',
-            S.kt + ' KT · ' + (PAT.km / KM_NM).toFixed(0) + ' NM',
+            S.kt + ' KT · ' + (PAT.km / KM_NM).toFixed(0) + ' NM · ' + Math.round(patMin()) + ' MIN',
             'KP ' + kpLine(),
             ...(SPL
               ? ['LEAD ' + kft(SPL[0].lo) + '-' + kft(SPL[0].hi) + ' · 2ND ' + kft(SPL[1].lo) + '-' + kft(SPL[1].hi)]
@@ -1244,7 +1402,12 @@ export function createIntPage(deps) {
           T ? (DT.moving ? 'moving ' + h3(toMag(DT.hdg, DT.p.x, DT.p.y)) + '°' : 'stationary') : 'no intel',
         ],
         ['PATTERN', PNAME[PAT.kind], Math.round(patMin()) + ' min · ' + S.kt + ' kt'],
-        ['PLAY', pm == null ? '--' : Math.round(pm) + ' min', 'from the fuel plan', pm != null && patMin() > pm],
+        [
+          'PLAYTIME',
+          pm == null ? '--' : Math.round(pm) + ' min',
+          (playWhy() == 'vul' ? 'S&D window' : 'fuel') + ' · end ' + hm(endT()),
+          pm != null && patMin() > pm,
+        ],
       ],
       warn: checks()
         .filter(c => c[1] === true)

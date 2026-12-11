@@ -319,6 +319,35 @@ const ll = (x, y) => [y / 100, x / 100],
   );
 }
 
+// the first heading chosen, the box moved
+{
+  const box = [
+    { x: 0, y: 20 },
+    { x: 20, y: 20 },
+    { x: 20, y: 0 },
+    { x: 0, y: 0 },
+    { x: 0, y: 20 },
+  ];
+  const d = { p: { x: 10, y: 10 }, a: 8, b: 2.5, hdg: 90, moving: true };
+  const S = pattern({
+    kind: 'sector',
+    datum: { ...d, moving: false },
+    box,
+    sp: 3,
+    leg: 8,
+    entry: { x: 10, y: -20 },
+    h0: 200,
+  });
+  ck('sector: the first heading chosen (200)', near(S.hdg0, 200, 1e-6));
+  const P = pattern({ kind: 'parallel', datum: null, box, sp: 4, leg: 5, entry: { x: 30, y: -5 }, h0: 180 });
+  ck('parallel: the variant that flies south first', near(P.hdg0, 180, 1e-6));
+  const C = pattern({ kind: 'creep', datum: d, box, sp: 3, leg: 6, entry: { x: -20, y: 10 }, h0: 0 });
+  ck('creeping: the variant whose first leg flies north', near(C.hdg0, 0, 1e-6));
+  const K = killBox([{ x: 40, y: 40 }], 'q', ll, xy),
+    M = killBox([{ x: 40, y: 40 }], 'q', ll, xy, [K.ox + 1, K.oy, 1, 1]);
+  ck('a box moved one quadrant east', M.moved && near(M.poly[0].x - K.poly[0].x, 25, 1e-6) && !M.all);
+}
+
 // the A-G block of the ROE (core/agrules.js kind INT)
 {
   const b = cleanAg({ kind: 'INT', box: '618LL2', open: false, floor: 17500, ceil: 27500, bai: true });

@@ -37,7 +37,7 @@ try:
     with sync_playwright() as p:
         b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1700, 'height': 1250}, reduced_motion='reduce'); errs = []
         dialogs.install(pg)
-        pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.on('pageerror', lambda e: errs.append(str(e) + (e.stack or '')[:600]))
         pg.goto('http://localhost:%d/app/index.html' % PORT); pg.wait_for_timeout(900)
         pg.evaluate("t=>__app.parse(t)", INI); pg.wait_for_timeout(300)
         pg.evaluate(SETUP, {})
@@ -99,6 +99,14 @@ try:
         check('split in two elements, two blocks', plan()['split'] == 2 and 'lead' in pg.inner_text('#inplan'))
         pg.click('[data-inset=pat][data-v=sector]'); pg.wait_for_timeout(250)
         check('...the split dimmed on a sector', pg.locator('#inpat .wrow.woff').count() == 1)
+        # the start heading: on a parallel it lights N-S or E-W
+        pg.click('[data-inset=pat][data-v=parallel]'); pg.wait_for_timeout(250)
+        pg.evaluate("()=>{const e=document.querySelector('[data-insl=hd]');e.value=95;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(300)
+        P = plan()
+        check('parallel, start heading 95: snaps to 090 and lights E-W (%s %s)' % (P['pat'], P['S']['hd']), P['pat'] == 'pew' and P['S']['hd'] == 90 and 'on' in (pg.get_attribute('[data-inset=pat][data-v=pew]', 'class') or ''))
+        pg.click('[data-inset=pat][data-v=sector]'); pg.wait_for_timeout(250)
+        pg.evaluate("()=>{const e=document.querySelector('[data-insl=hd]');e.value=123;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(300)
+        check('sector: any start heading (123)', plan()['S']['hd'] == 123)
         # the sliders in real time
         pg.evaluate("()=>{const e=document.querySelector('[data-insl=floor]');window.__sl=e;e.value=9000;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(250)
         P = plan()
@@ -115,8 +123,12 @@ try:
         pg.click('[data-indtc]'); pg.wait_for_timeout(1500)
         used = lambda a: pg.evaluate("a=>{let k=0;for(let i=a;i<a+6;i++){const l=__app.lines.find(l=>l.k=='lineSTPT_'+i);if(l&&!/^0\\.000000, 0\\.000000/.test(l.v))k++}return k}", a)
         cnt = [used(6 * i) for i in range(4)]
-        check('DTC: LINE 1 the box (5), LINE 2 the cross (5), LINE 3 the pattern (up to 6), LINE 4 free %s %s' % (cnt, P['lines']), cnt[:2] == [5, 5] and 2 <= cnt[2] <= 6 and cnt[3] == 0)
+        check('AUTO KILL BOX: LINE 1 the box (5), LINE 2 the cross (5), no pattern %s %s' % (cnt, P['lines']), cnt == [5, 5, 0, 0])
         check('...the button dimmed once the DTC holds the lines', 'nil' in (pg.get_attribute('[data-indtc]', 'class') or '').split())
+        pg.click('[data-inpat]'); pg.wait_for_timeout(1500)
+        cnt = [used(6 * i) for i in range(4)]
+        check('AUTO PATTERN: the pattern in the next LINE (up to 6 points) %s' % cnt, cnt[:2] == [5, 5] and 2 <= cnt[2] <= 6 and cnt[3] == 0 and 'nil' in (pg.get_attribute('[data-inpat]', 'class') or '').split())
+        check('no AUTO PPT on the page', pg.locator('[data-inautoppt]').count() == 0)
         check('one PPT button for ENT / ECH / EGF', pg.locator('[data-inppt]').count() == 1)
         # the playtime: the S&D window of the ATO (5 min) when it is shorter than the fuel; BAI near friendly troops
         pg.evaluate(SETUP, {'sd2': True, 'friend': [646, 171]}); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(300); pg.click('#wp [data-mode=int]'); pg.wait_for_timeout(600)
@@ -131,10 +143,23 @@ try:
             P = plan(); nb = pg.locator('#inbox [data-inset=size]').count()
             if nb < 3: break
         check('a unit only in a bigger box: the empty sizes left out (%d buttons, %s, %s)' % (nb, P['size'], P['units']), nb < 3 and len(P['units']) == 1)
+        # the kill box moved by its handle, a quadrant east; back to AUTO
+        b0 = plan()['box']
+        h = pg.locator('#inmap .inmove').bounding_box()
+        pg.mouse.move(h['x'] + 12, h['y'] + 12); pg.mouse.down()
+        pg.mouse.move(h['x'] - 60, h['y'] + 12, steps=4); pg.mouse.move(h['x'] - 420, h['y'] + 12, steps=10)
+        pg.mouse.up(); pg.wait_for_timeout(500)
+        P = plan()
+        check('the kill box dragged west (%s -> %s)' % (b0, P['box']), P['box'] != b0 and pg.locator('[data-inreset]').count() == 1)
+        pg.click('[data-inreset]'); pg.wait_for_timeout(400)
+        check('...Back to AUTO', plan()['box'] == b0)
+        check('the ROE beside the target brief; END of the pattern', 'KILL BOX' in pg.inner_text('#inroe') and 'END' in pg.inner_text('#inplan') and 'end' in pg.inner_text('#invals'))
+        pg.evaluate("()=>{const e=document.querySelector('[data-insl=ex]');e.value=10;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(300)
+        check('Extra time +10 min: the playtime of the S&D window grows', abs(plan()['play'] - 15) < 1e-6 or plan()['play'] > 5)
         # no unit: only Parallel, in red
         pg.evaluate(SETUP.replace('units: [', 'units: o.nounit ? [] : ['), {'nounit': True}); pg.wait_for_timeout(100)
         pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(300); pg.click('#wp [data-mode=int]'); pg.wait_for_timeout(600)
-        check('no unit: Creeping, Sector, Square dark; a red line; parallel', pg.locator('#inpat [data-inset=pat][disabled]').count() == 3 and 'No datum' in pg.inner_text('#inpat') and plan()['pat'] == 'parallel' and pg.locator('#inintel .wbad').count() == 1)
+        check('no unit: Creeping, Sector, Square dark; a red line; parallel', pg.locator('#inpat [data-inset=pat][disabled]').count() == 3 and 'No datum' in pg.inner_text('#inpat') and plan()['pat'] in ('parallel', 'pew') and pg.locator('#inintel .wbad').count() == 1)
         pg.click('[data-inset=size][data-v=r]'); pg.wait_for_timeout(300)
         check('15 x 30: two quadrants', plan()['size'] == 'r' and pg.locator('#inmap .sdsm').count() == 18)
         # no A-G weapon: the tab orange

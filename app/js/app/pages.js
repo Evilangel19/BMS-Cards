@@ -1778,6 +1778,7 @@ export async function init9() {
       isEdit: () => mapV.isEdit(),
       toggleEdit: () => mapV.toggleEdit(),
       autoUsed: k => !!lines.length && !!mapV.autoUsed && mapV.autoUsed(k),
+      sitOn: () => !!lines.length && !!mapV.sitOn && mapV.sitOn(),
       toLL: (x, y) => mapV.toLL(x, y),
       attach: el => mapV.attach(el),
       detach: () => mapV.detach(),

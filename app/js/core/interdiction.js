@@ -194,7 +194,7 @@ function boxName(Q) {
  *    grid [{pts, k: 'kp' | 'quad' | 'cell'}] (the inner lines), labels [{p, t}] (each keypad 'q-k'), cells [{p, t}] (the cell names, more than
  *    one cell only), mid (LINE 2: the keypad 5 of one quadrant, the line between two quadrants, the cross of four, its joins on the border)}
  */
-export function killBox(sd, size, ll, xy) {
+export function killBox(sd, size, ll, xy, org) {
   const pts = (Array.isArray(sd) ? sd : [sd]).map(p => ({ p, g: ll(p.x, p.y) })),
     fq = pts.map(({ g: [la, lo] }) => [(lo + 180) * QD, (la + 90) * QD]),
     P = (qx, qy) => {
@@ -219,18 +219,27 @@ export function killBox(sd, size, ll, xy) {
   // AUTO: every block that can hold the first steerpoint; the one holding the most steerpoints, the most room (in quadrants) to its edges
   const [fx0, fy0] = fq[0];
   let best = null;
-  shapes.forEach(([sw, sh], si) => {
-    for (let ox = Math.floor(fx0) - sw + 1; ox <= Math.floor(fx0); ox++)
-      for (let oy = Math.floor(fy0) - sh + 1; oy <= Math.floor(fy0); oy++) {
-        const ins = fq.filter(([x, y]) => x >= ox && x <= ox + sw && y >= oy && y <= oy + sh),
-          room = Math.min(...ins.map(([x, y]) => Math.min(x - ox, ox + sw - x, y - oy, oy + sh - y))),
-          sc = ins.length * 10 + room - si * 0.05; // the shape along the route first, when it is as good
-        if (!best || sc > best.sc + 1e-9) best = { ox, oy, sc, w: sw, h: sh, room, all: ins.length == fq.length };
-      }
-  });
+  const score = (ox, oy, sw, sh) => {
+    const ins = fq.filter(([x, y]) => x >= ox && x <= ox + sw && y >= oy && y <= oy + sh),
+      room = ins.length ? Math.min(...ins.map(([x, y]) => Math.min(x - ox, ox + sw - x, y - oy, oy + sh - y))) : 0;
+    return { ox, oy, w: sw, h: sh, room, all: ins.length == fq.length, sc: ins.length * 10 + room };
+  };
+  // the box moved by the pilot (dragged on the map): its NW origin and shape in quadrants [ox, oy, w, h] (user, beta.91)
+  if (org && org.length == 4) best = score(org[0], org[1], org[2], org[3]);
+  else
+    shapes.forEach(([sw, sh], si) => {
+      for (let ox = Math.floor(fx0) - sw + 1; ox <= Math.floor(fx0); ox++)
+        for (let oy = Math.floor(fy0) - sh + 1; oy <= Math.floor(fy0); oy++) {
+          const ins = fq.filter(([x, y]) => x >= ox && x <= ox + sw && y >= oy && y <= oy + sh),
+            room = Math.min(...ins.map(([x, y]) => Math.min(x - ox, ox + sw - x, y - oy, oy + sh - y))),
+            sc = ins.length * 10 + room - si * 0.05; // the shape along the route first, when it is as good
+          if (!best || sc > best.sc + 1e-9) best = { ox, oy, sc, w: sw, h: sh, room, all: ins.length == fq.length };
+        }
+    });
   const w = best.w,
     h = best.h;
   const { ox, oy } = best,
+    moved = !!(org && org.length == 4),
     kx0 = ox * 3,
     ky0 = oy * 3,
     nx = w * 3,
@@ -270,6 +279,9 @@ export function killBox(sd, size, ll, xy) {
     size,
     w,
     h,
+    ox,
+    oy,
+    moved,
     room: best.room, // the least room of the S&D steerpoints to the edges, in quadrants (0.5 at most for 15' and 15'×30', 1 for 30')
     all: best.all, // the box holds all the S&D steerpoints
     name: boxName(quads),
@@ -319,7 +331,9 @@ export function pattern(o) {
     d = o.datum,
     k = o.kind,
     // the heading the flight comes in on (from the steerpoint before the box to the datum or the box)
-    inb = o.entry ? bearing(o.entry, d ? d.p : centroid(o.box || [o.entry])) : (d && d.hdg) || 0;
+    inb0 = o.entry ? bearing(o.entry, d ? d.p : centroid(o.box || [o.entry])) : (d && d.hdg) || 0,
+    // o.h0: the first heading chosen by the pilot (true; user, beta.91). Sector and square: any; creeping and parallel: the variant that has it
+    inb = o.h0 != null && (k == 'sector' || k == 'square') ? o.h0 : inb0;
   // the variants of a pattern (its start at one end or the other, its first leg one way or the other): the one that starts nearest the flight
   // plan (user, beta.89), so the flight turns into it with the least flying
   const vars = [];
@@ -403,6 +417,11 @@ export function pattern(o) {
         }
         vars.push(pts);
       }
+  }
+  const adiff = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+  if (o.h0 != null && (k == 'creep' || k == 'parallel' || k == 'pew')) {
+    const f = vars.filter(v => v.length > 1 && adiff(bearing(v[0], v[1]), o.h0) < 45);
+    if (f.length) vars.splice(0, vars.length, ...f);
   }
   const ref = o.route && o.route.length > 1 ? o.route : o.entry ? [o.entry] : null,
     dist = p => (ref ? toLine(p, ref) + (o.entry ? 0.01 * hyp(p, o.entry) : 0) : 0),
@@ -501,9 +520,12 @@ export function dtcLines(K, pat) {
     ['box', 'KILL BOX ' + K.name, K.poly],
     ['grid', 'QUADRANTS ' + K.name, K.mid],
   ];
+  // the pattern has its own AUTO since beta.91 (patLines); pat is kept for the old callers
   if (pat && pat.pts && pat.pts.length >= 2) out.push(['pat', 'PATTERN', pat.pts]);
   return out.map(([k, l, p]) => [k, l, p.slice(0, LINE_LEN)]);
 }
+/** the pattern line (AUTO PATTERN of A-G > Interdiction): its first n points (6 on a LINE, 30 on an F-15 SIT line) */
+export const patLines = (pat, n = LINE_LEN) => [['pat', 'PATTERN', pat.pts.slice(0, n)]];
 /** at most n points of a line, its ends kept */
 export function thin(pts, n) {
   if (pts.length <= n) return pts.slice();
@@ -528,6 +550,15 @@ export function checks(o) {
   if (d && !inPoly(d.p, o.box)) C.push(['The datum is outside the kill box.', true]);
   const aaa = o.threats.filter(t => t.kind == 'aaa' && (inPoly(t, o.box) || toLine(t, o.box) <= t.rng));
   const hi = aaa.filter(t => (t.ceil || AAA_FT) > o.floor);
+  // the AAA and SHORAD on the box under the floor: said, not red (user, beta.91: on the drawing, not in the checks)
+  if (aaa.length && !hi.length)
+    C.push([
+      [...new Set(aaa.map(t => t.name))].join(', ') +
+        ' on the kill box: under the floor (estimated ' +
+        Math.round(AAA_FT / 100) * 100 +
+        ' ft).',
+      'y',
+    ]);
   if (hi.length)
     C.push([
       hi.length +
@@ -538,8 +569,22 @@ export function checks(o) {
     ]);
   const sam = o.threats.filter(t => t.kind == 'sam' && (inPoly(t, o.box) || toLine(t, o.box) <= t.rng));
   if (sam.length) C.push([sam.map(t => t.name).join(', ') + ' covers the kill box.', true]);
+  // the playtime, and what makes it short: the fuel or the S&D window of the ATO (o.playWhy)
   if (o.playMin != null && o.patMin > o.playMin)
-    C.push(['Playtime ' + Math.round(o.playMin) + ' min: the pattern needs ' + Math.round(o.patMin) + ' min.', true]);
+    C.push([
+      'Playtime ' +
+        Math.round(o.playMin) +
+        ' min' +
+        (o.playWhy == 'fuel'
+          ? ' (not enough fuel at the search speed)'
+          : o.playWhy == 'vul'
+            ? ' (the S&D window of the ATO ends first)'
+            : '') +
+        ': the pattern needs ' +
+        Math.round(o.patMin) +
+        ' min.',
+      true,
+    ]);
   if (o.base != null && o.base < o.floor)
     C.push(['Cloud base ' + Math.round(o.base / 100) * 100 + ' ft: under the floor of the box.', true]);
   if (!o.agWpn) C.push(['No A-G weapon in the loadout.', 'y']);

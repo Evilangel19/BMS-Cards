@@ -1753,3 +1753,33 @@
 .intsym svg {
   display: block;
 }
+/* A-G > Interdiction (beta.91): the target brief and the ROE side by side under the map; the handle that moves the kill box */
+#wpint .inb2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+#wpint .insm {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.leaflet-marker-icon.inmove {
+  background: none;
+  border: 0;
+  cursor: move;
+}
+.leaflet-marker-icon.inmove span {
+  display: block;
+  width: 24px;
+  height: 24px;
+  line-height: 22px;
+  text-align: center;
+  font-size: 16px;
+  color: #fff;
+  background: #4f8cff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5);
+}
+#wpint .slr em {
+  white-space: nowrap;
+}
