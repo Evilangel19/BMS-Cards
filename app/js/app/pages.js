@@ -173,6 +173,7 @@ function selectFlightOf(f) {
 // run 6: statements that run when the program starts (in the order of the original file)
 export async function init6() {
   mapV = createMap($('mpbody'), {
+    toastOut: (m, w) => appToast(m, w),
     nearName,
     offs: OFFS,
     objects: {
@@ -1058,7 +1059,9 @@ function intCtx() {
       why: e.callsign + ' flies ' + e.mission + ': Interdiction is planned for an AI, BAI or SCAR flight.',
     };
   const w = e.f.wps || [],
-    sd = w.map((p, i) => ({ n: i + 1, x: p.x, y: p.y, arr: p.arr, act: p.act })).filter(p => p.act == 16 && p.arr > 0);
+    sd = w
+      .map((p, i) => ({ n: i + 1, x: p.x, y: p.y, arr: p.arr, dep: p.dep, act: p.act }))
+      .filter(p => p.act == 16 && p.arr > 0);
   if (!sd.length) {
     const tk = taskOf(w);
     if (!tk) return { ok: false, why: e.callsign + ' has no search and destroy steerpoint.' };
@@ -1132,7 +1135,7 @@ function intCtx() {
       n: Math.max(1, Math.min(4, CAM.nAcf(e.f))),
       tag: flightTag() || e.callsign.toUpperCase() + ' · PKG ' + e.pkgNo,
     },
-    sd: sd.map(p => ({ n: p.n, x: p.x, y: p.y, arr: p.arr })),
+    sd: sd.map(p => ({ n: p.n, x: p.x, y: p.y, arr: p.arr, dep: p.dep || 0 })),
     route: w.map((p, i) => ({ n: i + 1, x: p.x, y: p.y })).filter(p => p.x || p.y),
     entry: prev ? { x: prev.x, y: prev.y } : null,
     now: ST.C.now || 0,
@@ -1774,6 +1777,7 @@ export async function init9() {
       ctx: intCtx,
       isEdit: () => mapV.isEdit(),
       toggleEdit: () => mapV.toggleEdit(),
+      autoUsed: k => !!lines.length && !!mapV.autoUsed && mapV.autoUsed(k),
       toLL: (x, y) => mapV.toLL(x, y),
       attach: el => mapV.attach(el),
       detach: () => mapV.detach(),

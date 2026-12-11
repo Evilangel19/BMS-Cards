@@ -33,6 +33,7 @@ import {
   bearing,
   kft,
   PNAME,
+  PATTERNS,
   KB_FRIEND_KM,
   CROSS_KM,
   SPEED_ERR,
@@ -55,8 +56,8 @@ const COL = {
   aaa: '#f0b040',
   pat: '#a3e635', // the search pattern: lime (the lead element); the second element magenta (user, beta.87)
   pat2: '#e879f9',
-  est: '#f5d742',
-  spot: '#ff6b6b',
+  est: '#e5e7eb', // the areas: a unit not seen white, a unit seen cyan (not the red of the SAMs or the orange of the AAA; user, beta.90)
+  spot: '#22d3ee',
 };
 const KINDS = [
   ['smart', 'Smart Interdiction'],
@@ -65,7 +66,7 @@ const KINDS = [
 const PFL = ['Map filters', 'No filters', 'Plan', 'Plan + PPT'];
 // the sliders a pattern uses (the others are dimmed): creeping line spacing and leg; sector the leg (its radius x 2); square spacing and size; parallel
 // the spacing (the lanes cross the box)
-const USES = { creep: ['sp', 'leg'], sector: ['leg'], square: ['sp', 'leg'], parallel: ['sp'] };
+const USES = { creep: ['sp', 'leg'], sector: ['leg'], square: ['sp', 'leg'], parallel: ['sp'], pew: ['sp'] };
 const fmt = v => (v == null || !isFinite(v) ? '--' : Math.round(v).toLocaleString('en-US'));
 const ll = (x, y) => kmLL(x, y),
   xy = (la, lo) => kmXY(la, lo);
@@ -92,9 +93,11 @@ const LOGI = /supply|logist|transport|truck|engineer|hq|headquarter|command|ammo
 // BAI: a datum this near the friendly troops is a red check (fratricide). Estimated: JP 3-09.3 risk-estimate distances of the bombs are under 1 km;
 // 1 NM leaves room for the error of the estimate
 const FRIEND_NM = 1;
+// a unit not seen (Estimated): its area at least 5 km round its place (estimated: the command knows its sector, not its place; about a keypad)
+const EST_KM = 5;
 // the search patterns, one line each (the ⓘ of the Search card)
 const PTIP =
-  'AUTO: the page chooses from the intel. Creeping: legs across the route of a moving column, from one end of its area to the other. Sector: three legs through the datum; for a stationary unit seen a short time ago. Square: legs that grow around the datum; for an old estimate in a small area. Parallel: lanes across the whole kill box; with no intel. The arrow on the map shows the start and the first heading.';
+  'The page chooses the pattern for the intel first; press another to change it. Creeping: legs across the route of a moving column, from one end of its area to the other. Sector: three legs through the datum; for a stationary unit seen a short time ago. Square: legs that grow around the datum; for an old estimate in a small area. Parallel N-S and E-W: lanes across the whole kill box, north-south or east-west; with no intel. The arrow on the map shows the start and the first heading.';
 
 export function createIntPage(deps) {
   const { esc } = deps,
@@ -117,7 +120,8 @@ export function createIntPage(deps) {
     failed = false,
     fit = true,
     fitKey = '',
-    shown = false;
+    shown = false,
+    SZ = ['q', 'r', 'c']; // the sizes of the box with units
   try {
     const o = JSON.parse(sessionStorage.getItem('int2') || 'null'); // int2: the sizes and the sliders in NM (beta.88)
     if (o && typeof o == 'object' && o.f) st = { ...st, ...o };
@@ -137,13 +141,14 @@ export function createIntPage(deps) {
     X = deps.ctx();
     U = [];
     T = DT = K = A = PAT = SPL = null;
+    SZ = ['q', 'r', 'c'];
     if (!X || !X.ok) return;
     const raw = st.f[X.me.key] || {};
     S = {
       src: raw.src == 'est' ? 'est' : 'spot',
       unit: raw.unit || '',
       size: ['q', 'r', 'c'].includes(raw.size) ? raw.size : '',
-      pat: raw.pat || 'auto',
+      pat: PATTERNS.includes(raw.pat) ? raw.pat : '', // '' AUTO: the pattern for the intel, shown chosen
       sp: +raw.sp || 0,
       leg: +raw.leg || 0,
       kt: +raw.kt || 0,
@@ -155,22 +160,16 @@ export function createIntPage(deps) {
     };
     const sd0 = X.sd[0],
       age = Math.max(0, (X.tot - X.now) / 60000);
-    // the kill box: whole GARS quadrants around the search and destroy steerpoints; no size chosen: the smallest that holds them all
-    // AUTO: the smallest box that holds the S&D steerpoints with them a quarter of a quadrant (3.75') or more from its edges; else the box that
-    // centres them best (user, beta.89: the action steerpoints as near the centre as the GARS quadrants allow)
-    if (!S.size) {
-      const B = ['q', 'r', 'c'].map(z => killBox(X.sd, z, ll, xy));
-      K = B.find(b => b.all && b.room >= 0.25) || B.filter(b => b.all).sort((a, b) => b.room - a.room)[0] || B[2];
-      S.size = K.size;
-    } else K = killBox(X.sd, S.size, ll, xy);
     // Spotted: what our side saw, moved on by its own heading and speed (dead reckoning). Estimated: the estimate of the command from the route of each
-    // unit (the campaign file), seen or not, kept when it is inside the box at the TOT
-    U = X.units
+    // unit (the campaign file), seen or not; a unit not seen has a larger area (EST_KM: the command does not know where in its sector it is)
+    const ALL = X.units
       .filter(u => S.src == 'est' || u.spotted)
       .map(u => {
         let e;
-        if (S.src == 'est') e = estimate(u, X.now, X.tot);
-        else {
+        if (S.src == 'est') {
+          e = estimate(u, X.now, X.tot);
+          if (!u.spotted) e = { ...e, a: Math.max(EST_KM, e.a), b: Math.max(EST_KM, e.b) };
+        } else {
           const s = unitAt(u, X.now),
             km = s.moving ? (s.kmh * age) / 60 : 0,
             r = ((s.hdg || 0) * Math.PI) / 180,
@@ -186,9 +185,24 @@ export function createIntPage(deps) {
           };
         }
         return { ...u, e, d: Math.hypot(e.p.x - sd0.x, e.p.y - sd0.y) };
-      })
-      // the units in the box at the TOT; the others are not shown (user, beta.88-89)
-      .filter(u => inPoly(u.e.p, K.poly))
+      });
+    // the kill box: whole GARS quadrants around the search and destroy steerpoints. The sizes whose box has no unit while a bigger one has are left
+    // out (user, beta.90). AUTO: the smallest box with units that holds the S&D steerpoints a quarter of a quadrant (3.75') or more from its edges;
+    // else the box that centres them best
+    const B = ['q', 'r', 'c'].map(z => killBox(X.sd, z, ll, xy));
+    B.forEach(b => (b.n = ALL.filter(u => inPoly(u.e.p, b.poly)).length));
+    const any = B.some(b => b.n);
+    SZ = B.filter(b => !any || b.n).map(b => b.size);
+    const ok = B.filter(b => SZ.includes(b.size));
+    if (!S.size || !SZ.includes(S.size)) {
+      K =
+        ok.find(b => b.all && b.room >= 0.25) ||
+        ok.filter(b => b.all).sort((x, y) => y.room - x.room)[0] ||
+        ok[ok.length - 1];
+      S.size = K.size;
+    } else K = B.find(b => b.size == S.size);
+    // the units in the box at the TOT; the others are not shown (user, beta.88-89)
+    U = ALL.filter(u => inPoly(u.e.p, K.poly))
       .map(u => ({ ...u, fr: friendKm(u.e.p), front: toFront(u), logi: LOGI.test(u.cat + ' ' + u.name) }))
       .sort((a, b) => prio(a) - prio(b) || a.d - b.d);
     // the units at the same place (the battalions of a brigade on one objective): one datum, the others with it
@@ -204,8 +218,8 @@ export function createIntPage(deps) {
     A = boxAlts(X.threats, K.poly);
     if (!S.floor) S.floor = A.floor;
     if (!S.ceil || S.ceil <= S.floor) S.ceil = Math.max(S.floor + 2000, A.floor == S.floor ? A.ceil : S.floor + 10000);
-    let kind = S.pat == 'auto' ? autoPattern({ datum: DT, age, spotted: !!(T && T.spotted) }) : S.pat;
-    if (!DT && kind != 'parallel') kind = 'parallel';
+    let kind = S.pat || autoPattern({ datum: DT, age, spotted: !!(T && T.spotted) });
+    if (!DT && kind != 'parallel' && kind != 'pew') kind = 'parallel';
     // the sliders in NM (user, beta.88): spacing and leg at least 2 NM
     const dleg = DT ? (2 * (kind == 'creep' ? DT.b : Math.max(DT.a, DT.b)) + 2) / KM_NM : 5;
     if (!S.sp) S.sp = 2; // half a keypad (5' of latitude = 5 NM, the keypad about 4 NM wide at 37° N; estimated)
@@ -243,7 +257,12 @@ export function createIntPage(deps) {
   const open = () => !X.friends.some(f => inPoly(f, K.poly) || toLine(f, K.poly) <= KB_FRIEND_KM);
   // the playtime: the time of the ATO between the first and the last S&D steerpoint, and the fuel over the rest of the plan at the search speed
   // (the burn of the Fuel plan x (search speed / speed of the plan)^2: estimated, drag at a constant altitude); the smaller of the two
-  const vulMin = () => (X.sd.length > 1 ? Math.max(0, (X.sd[X.sd.length - 1].arr - X.sd[0].arr) / 60000) : null);
+  // the S&D window: from the arrival at the first S&D steerpoint to the departure from the last (user, beta.90)
+  const vulMin = () => {
+    const l = X.sd[X.sd.length - 1],
+      t = ((l.dep > 0 ? l.dep : l.arr) - X.sd[0].arr) / 60000;
+    return t > 0 ? t : null;
+  };
   const fuelMin = () => {
     const f = FU[X.me.key];
     if (!f || !(f.rate > 0)) return null;
@@ -295,6 +314,7 @@ export function createIntPage(deps) {
     // a new intel source, unit, box or pattern: the sliders that follow them come back to their defaults
     if (k == 'src' || k == 'unit') f.leg = 0;
     if (k == 'src') f.unit = '';
+    if (k == 'src' || k == 'unit') f.pat = ''; // new intel: the pattern for it again (AUTO)
     if (k == 'size') Object.assign(f, { floor: 0, ceil: 0 });
     if (k == 'pat') f.leg = 0;
     if (k == 'floor' && f.ceil && f.ceil <= v) f.ceil = v + 2000;
@@ -405,9 +425,11 @@ export function createIntPage(deps) {
         w: isT ? 2 : 1,
         dash: [5, 4],
         close: true,
-        ink: { w: isT ? 1.2 : 0.8, dash: [3, 3] },
+        // Smart card, Grid: a seen unit is a black dot, a unit not seen its dashed area (user, beta.90)
+        ink: seen && !pz ? false : { w: isT ? 1.2 : 0.8, dash: [3, 3] },
         fit: isT && pz,
       });
+      if (seen && !pz) out.push({ t: 'dot', p: u.e.p, col: c, k: 'dot', map: false });
       if (seen && moved)
         out.push({
           t: 'poly',
@@ -415,12 +437,12 @@ export function createIntPage(deps) {
           col: c,
           w: 1,
           dash: [3, 5],
-          ink: { w: 0.8, dash: [2, 3] },
+          ink: pz ? { w: 0.8, dash: [2, 3] } : false,
           fit: false,
         });
-      if (!seen) out.push({ t: 'sym', p: u.e.p, gk: u.gk, side: 'unknown', est: true });
-      // the Smart card has no map under it: a seen unit has its symbol where it was seen
-      else out.push({ t: 'sym', p: u.e.now, gk: u.gk, side: 'hostile', est: false, map: false });
+      if (!seen) out.push({ t: 'sym', p: u.e.p, gk: u.gk, side: 'unknown', est: true, ...(pz ? {} : { ink: false }) });
+      // the Smart card, Pattern: a seen unit has its symbol where it was seen (the card has no map under it)
+      else if (pz) out.push({ t: 'sym', p: u.e.now, gk: u.gk, side: 'hostile', est: false, map: false });
       // the names: the map writes the names of the units it shows (a seen unit: only DATUM here); the cards write them all
       if (isT || U.length <= 6) {
         const ink = { bold: isT, text: (isT ? 'DATUM ' : '') + uName(u).toUpperCase() };
@@ -609,11 +631,12 @@ export function createIntPage(deps) {
   function boxCard() {
     return `<div class="wh"><h3>Kill box</h3><span style="flex:1"></span>${seg(
       'size',
+      // the sizes whose box has no unit while a bigger box has are left out (user, beta.90)
       [
         ['q', '15′'],
         ['r', '15′×30′'],
         ['c', '30′'],
-      ],
+      ].filter(z => SZ.includes(z[0])),
       S.size
     )}</div><div class="kv">${kv('NAME', esc(K.name))}${kv(
       'STATUS',
@@ -622,17 +645,18 @@ export function createIntPage(deps) {
     )}${kv('AAA', A.aaa ? 'up to ' + fmt(A.aaa) + ' ft (estimated)' : 'none spotted')}</div>${slr('floor')}${slr('ceil')}`;
   }
   function patCard() {
-    const spOk = PAT.kind == 'creep' || PAT.kind == 'parallel';
+    const spOk = PAT.kind == 'creep' || PAT.kind == 'parallel' || PAT.kind == 'pew';
     return `<h3>Search<span class="wtip" title="${esc(PTIP)}">ⓘ</span></h3><span class="seg inpb">${[
-      ['auto', 'AUTO'],
       ['creep', 'Creeping'],
       ['sector', 'Sector'],
       ['square', 'Square'],
-      ['parallel', 'Parallel'],
+      ['parallel', 'Parallel N-S'],
+      ['pew', 'Parallel E-W'],
     ]
       .map(([v, l]) => {
-        const no = !DT && v != 'auto' && v != 'parallel';
-        return `<button type="button" class="${S.pat == v ? 'on' : ''}${no ? ' woff' : ''}" data-inset="pat" data-v="${v}"${no ? ' disabled' : ''}>${l}</button>`;
+        // AUTO: the pattern for the intel is shown chosen until the pilot chooses one (user, beta.90)
+        const no = !DT && v != 'parallel' && v != 'pew';
+        return `<button type="button" class="${PAT.kind == v ? 'on' : ''}${no ? ' woff' : ''}" data-inset="pat" data-v="${v}"${no ? ' disabled' : ''}${!S.pat && PAT.kind == v ? ' title="Chosen by the page for the intel"' : ''}>${l}</button>`;
       })
       .join(
         ''
@@ -733,7 +757,7 @@ export function createIntPage(deps) {
   function planHtml() {
     const rows = legRows(),
       sh = rows.slice(0, 8);
-    return `<h3>Search plan · ${esc(PNAME[PAT.kind])}${S.pat == 'auto' ? ' (AUTO)' : ''}</h3><table class="intab"><tr><th>Leg</th><th>From</th><th>To</th><th>Heading</th><th>Time</th></tr>${sh
+    return `<h3>Search plan · ${esc(PNAME[PAT.kind])}${S.pat ? '' : ' (AUTO)'}</h3><table class="intab"><tr><th>Leg</th><th>From</th><th>To</th><th>Heading</th><th>Time</th></tr>${sh
       .map(r => '<tr>' + r.map((x, i) => td(esc(String(x) + (i == 3 ? '°' : '')))).join('') + '</tr>')
       .join(
         ''
@@ -840,6 +864,20 @@ export function createIntPage(deps) {
       same = false;
     }
     b.classList.toggle('nil', same);
+    // FLOT and AUTO PPT: dimmed when the AUTO of the Map page is in the DTC (as its own buttons)
+    [
+      ['[data-inflot]', 'front'],
+      ['[data-inautoppt]', 'ppt'],
+    ].forEach(([q, k]) => {
+      const e = root.querySelector(q);
+      let u = false;
+      try {
+        u = !!deps.autoUsed && deps.autoUsed(k);
+      } catch (er) {
+        u = false;
+      }
+      if (e) e.classList.toggle('nil', u);
+    });
   }
   const pptAt = k => (k == 'ent' ? PAT.ent : k == 'ech' ? PAT.ech : DT ? DT.p : null);
   const pptName = k => {
@@ -993,8 +1031,16 @@ export function createIntPage(deps) {
           if (r && r.msg) deps.toast(r.msg, !!r.bad);
           dtcSync();
         });
-      if (t.closest('[data-inflot]') && deps.autoFront) Promise.resolve(deps.autoFront()).then(() => paint());
-      if (t.closest('[data-inautoppt]') && deps.autoPpt) Promise.resolve(deps.autoPpt()).then(() => paint());
+      if (t.closest('[data-inflot]') && deps.autoFront)
+        Promise.resolve(deps.autoFront()).then(() => {
+          dtcSync();
+          paint();
+        });
+      if (t.closest('[data-inautoppt]') && deps.autoPpt)
+        Promise.resolve(deps.autoPpt()).then(() => {
+          dtcSync();
+          paint();
+        });
       const pp = /** @type {HTMLButtonElement|null} */ (t.closest('[data-inppt]'));
       if (pp && !pp.disabled) pptDo();
     };

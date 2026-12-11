@@ -290,8 +290,8 @@ const ll = (x, y) => [y / 100, x / 100],
     ],
   });
   ck(
-    'a long creeping leg stays in the box',
-    P.pts.every(q => q.x >= -1e-6 && q.x <= 20 + 1e-6 && q.y >= -1e-6 && q.y <= 20 + 1e-6)
+    'a creeping leg is flown whole (30 km) when its middle is in the box',
+    near(Math.abs(P.pts[1].y - P.pts[0].y), 30, 1e-6) && P.pts.every(q => q.x >= -1e-6 && q.x <= 20 + 1e-6)
   );
   ck('...it starts at the end of the area nearest the flight (west)', P.pts[0].x < 10);
   const R = pattern({
@@ -311,9 +311,11 @@ const ll = (x, y) => [y / 100, x / 100],
     R.legs == 2 && near(Math.abs(R.pts[2].x - R.pts[0].x), 9, 1e-6) && R.pts[0].x > 10 && R.pts[0].y < 10
   );
   const Q = pattern({ kind: 'square', datum: { ...d, moving: false }, box, sp: 3, leg: 40, entry: { x: 10, y: -20 } });
+  ck('a square: its first leg on the heading of the flight (north)', near(Q.hdg0, 0, 1e-6));
+  const W = pattern({ kind: 'pew', datum: null, box, sp: 9, leg: 5, entry: { x: 10, y: 40 } });
   ck(
-    'a big square stays in the box, its first leg on the heading of the flight (north)',
-    Q.pts.every(q => q.y <= 20 + 1e-6) && near(Q.hdg0, 0, 1e-6)
+    'parallel E-W: 2 lanes east-west, from the north (the flight)',
+    W.legs == 2 && near(W.pts[0].y, W.pts[1].y, 1e-9) && W.pts[0].y > 10
   );
 }
 

@@ -209,6 +209,10 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - `app/pages.js`: `intCtx()` (S&D steerpoints act 16, enemy ground units within `NEAR_KM` with `u.wps`, friendly units, spotted threats, `frontLine`, the A-G loadout), `intFuel()` (playtime and speed from `perfCalc`), `intPage`, `KBX.src.int`, `misFit('int')`, Display layer `ib` (mapconst, mapview `AADEP.ib = 'int'`), AUTO button `mpdkb` (`deps.intAuto`, `deps.intCan`). weaponspage tab `int` after TOSS (`subOf`, `subLeave`, `tabWarn`).
 - `core/aakit.js` shape `sym` (`symbolSvg` on the map, a diamond on the classic card, a black diamond on the Smart card, dashed when estimated). `core/smartaa.js` scale bar 10 / 5 / 2 / 1 NM.
 
+## A-G > Interdiction, beta.90
+
+- `PATTERNS` adds `pew` (Parallel E-W); `S.pat` '' is AUTO (the pattern for the intel shown chosen). `SZ`: the box sizes with units. mapview exposes `autoUsed(k)` and sends its messages to `deps.toastOut` when the Map page is hidden. The S&D window uses `dep` of the last S&D steerpoint. `EST_KM`: the least area of a unit not seen.
+
 ## A-G > Interdiction, beta.89
 
 - `pattern(o)` takes `o.route` and builds variants (start end, first leg side, parallel corner), keeps the one whose start is nearest the route; `clipSeg` / `clipPath` keep the legs in the box; `hdg0` the first heading. intpage: `prio` (mission order), `friendKm`, `toFront`, `LOGI`, grouping of units at one place (`with`), `short`/`uName`, `vulMin` / `fuelMin` / `playMin`, `routeThreats` (ingress / egress, ctx `route` with `n`), `legRows` (page and Smart LEGS), SCAR handoff in `briefHtml`, `data-inedit` (deps `isEdit`, `toggleEdit`).

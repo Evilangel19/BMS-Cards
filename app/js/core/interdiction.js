@@ -292,8 +292,15 @@ export function boxAlts(threats, poly) {
 }
 
 // ---- the search patterns
-export const PATTERNS = ['creep', 'sector', 'square', 'parallel'];
-export const PNAME = { creep: 'Creeping line', sector: 'Sector', square: 'Expanding square', parallel: 'Parallel' };
+export const PATTERNS = ['creep', 'sector', 'square', 'parallel', 'pew'];
+// parallel: lanes north-south (along the meridians); pew: lanes east-west (along the parallels of latitude)
+export const PNAME = {
+  creep: 'Creeping line',
+  sector: 'Sector',
+  square: 'Expanding square',
+  parallel: 'Parallel N-S',
+  pew: 'Parallel E-W',
+};
 /** AUTO: the pattern for the intel: o {datum: estimate | null, age (min), spotted} */
 export function autoPattern(o) {
   const d = o.datum;
@@ -325,9 +332,10 @@ export function pattern(o) {
         const start = along(d.p, back ? h + 180 : h, d.a),
           pts = [];
         for (let i = 0; i < n; i++) {
-          const c = along(start, back ? h : h + 180, i * sp),
-            leg = clipSeg(along(c, h - 90, L / 2), along(c, h + 90, L / 2), o.box);
-          if (!leg) continue;
+          // a leg whose middle is in the box is flown whole, even past the edge (user, beta.90: a leg cut at the edge is not flown)
+          const c = along(start, back ? h : h + 180, i * sp);
+          if (o.box && !inPoly(c, o.box)) continue;
+          const leg = [along(c, h - 90, L / 2), along(c, h + 90, L / 2)];
           pts.push(...((pts.length / 2) % 2 == +flip ? leg : [leg[1], leg[0]]));
         }
         if (pts.length >= 2) vars.push(pts);
@@ -337,7 +345,7 @@ export function pattern(o) {
     const r = L / 2,
       pts = [d.p];
     for (let i = 0; i < 3; i++) pts.push(along(d.p, inb + i * 120, r), along(d.p, inb + i * 120 + 60, r), d.p);
-    vars.push(clipPath(pts, o.box));
+    vars.push(pts);
   } else if (k == 'square' && d) {
     // legs of 1, 1, 2, 2, 3, 3... spacings until the square is as wide as the leg length (the area of the estimate) plus one spacing; the first leg
     // on the heading of the flight
@@ -348,7 +356,30 @@ export function pattern(o) {
       c = along(c, inb + i * 90, (Math.floor(i / 2) + 1) * sp);
       pts.push(c);
     }
-    vars.push(clipPath(pts, o.box));
+    vars.push(pts);
+  } else if (k == 'pew') {
+    // parallel E-W: lanes east-west across the box (its keypad rows) at the leg spacing, the first half a spacing from the edge
+    const B = o.box,
+      xs = B.map(p => p.x),
+      ys = B.map(p => p.y),
+      x0 = Math.min(...xs),
+      x1 = Math.max(...xs),
+      y0 = Math.min(...ys),
+      y1 = Math.max(...ys),
+      n = Math.max(1, Math.ceil((y1 - y0) / sp - 0.5));
+    for (const fromNorth of [false, true])
+      for (const fromEast of [false, true]) {
+        const pts = [];
+        for (let i = 0; i < n; i++) {
+          const y = fromNorth
+              ? y1 - Math.min(y1 - y0 - sp / 2, (i + 0.5) * sp)
+              : y0 + Math.min(y1 - y0 - sp / 2, (i + 0.5) * sp),
+            a = { x: fromEast ? x1 - 1 : x0 + 1, y },
+            b = { x: fromEast ? x0 + 1 : x1 - 1, y };
+          pts.push(...(i % 2 ? [b, a] : [a, b]));
+        }
+        vars.push(pts);
+      }
   } else {
     // parallel: lanes north-south across the box (its keypad columns) at the leg spacing, the first half a spacing from the edge
     const B = o.box,
@@ -387,7 +418,7 @@ export function pattern(o) {
     kind: k,
     pts,
     km: len(pts),
-    legs: Math.max(1, k == 'creep' || k == 'parallel' ? pts.length / 2 : pts.length - 1),
+    legs: Math.max(1, k == 'creep' || k == 'parallel' || k == 'pew' ? pts.length / 2 : pts.length - 1),
     ent,
     ech,
     hdg0: pts.length > 1 ? bearing(pts[0], pts[1]) : inb, // the first heading (the arrow on the map)
@@ -450,7 +481,7 @@ export const patternMin = (P, kt) => (P.km / KM_NM / Math.max(100, kt)) * 60;
  * Only for the creeping line and the parallel track (null for the others).
  */
 export function split(P, floor, ceil) {
-  if (!(P.kind == 'creep' || P.kind == 'parallel') || P.pts.length < 4) return null;
+  if (!(P.kind == 'creep' || P.kind == 'parallel' || P.kind == 'pew') || P.pts.length < 4) return null;
   const n = P.pts.length / 2,
     h = Math.ceil(n / 2) * 2,
     mid = Math.round((floor + ceil) / 2 / 500) * 500;

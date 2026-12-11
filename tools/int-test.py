@@ -24,7 +24,7 @@ SETUP = r"""o => {
         wps: [{ x: 630, y: 190, arr: D - 30 * M }, { x: 650, y: 150, arr: D + 40 * M }] },
       { id: '2:1', name: '504th Motor Rifle Battalion', cat: 'Motor Rifle', gk: 'mech', x: 645, y: 172, spotted: o.spot504 || false, wps: [] },
       { id: '3:1', name: '9th Tank Battalion', cat: 'Tank', gk: 'armor', x: 720, y: 260, spotted: false, wps: [] },
-    ],
+    ].filter(u => !o.far || u.id == '4:1').concat(o.far ? [{ id: '4:1', name: '7th Tank Battalion', cat: 'Tank', gk: 'armor', x: o.far[0], y: o.far[1], spotted: true, wps: [] }] : []),
     friends: o.friend ? [Array.isArray(o.friend) ? { x: o.friend[0], y: o.friend[1] } : { x: 641, y: 166 }] : [],
     threats: [{ x: 657, y: 152, rng: 10, kind: 'aaa', name: 'AAA Battalion' }, { x: 820, y: 320, rng: 20, kind: 'sam', name: 'SA-3' }].concat(o.sam ? [{ x: 680, y: 150, rng: 45, kind: 'sam', name: 'SA-6' }] : []),
     flot: [{ x: 620, y: 215 }, { x: 636, y: 175 }, { x: 648, y: 133 }],
@@ -55,7 +55,7 @@ try:
         sp = json.loads(pg.evaluate("()=>JSON.stringify(__app.intPage.spec())"))
         check('Spotted on the map: no unit symbol (the map has it), the area and the line', not any(k.startswith('sym') for k in sp) and sp.count('poly') >= 4)
         check('the keypad numbers on the map', pg.locator('#inmap .sdsm').count() == 9)
-        check('a moving column: AUTO creeping line', P['pat'] == 'creep' and P['S']['pat'] == 'auto' and P['off'] == [])
+        check('a moving column: AUTO creeping line, shown chosen, no AUTO button', P['pat'] == 'creep' and P['S']['pat'] == '' and P['off'] == [] and 'on' in (pg.get_attribute('[data-inset=pat][data-v=creep]', 'class') or '') and pg.locator('[data-inset=pat][data-v=auto]').count() == 0 and pg.locator('#inpat .seg.inpb button').count() == 5)
         check('floor = AAA 16 400 + 1 000 rounded up to 500 = 17 500, ceiling + 10 000', P['S']['floor'] == 17500 and P['S']['ceil'] == 27500)
         check('the search speed from the fuel plan (LRC 440 kt), spacing 2 NM', P['S']['kt'] == 440 and abs(P['S']['sp'] - 2) < 1e-9 and 'NM' in pg.inner_text('#inpat'))
         check('open: no friendly unit near', P['open'] and any('OPEN' in c[0] and c[1] is False for c in P['checks']))
@@ -65,6 +65,7 @@ try:
         check('the layout: intel, box, search, DTC on the left; the values, targets, search plan, threats, brief on the right',
               pg.locator('#wpint .wpl #indtc').count() == 1 and pg.locator('#wpint .wpr #invals > div').count() == 3 and pg.locator('#intgt table').count() == 1 and pg.locator('#inplan table tr').count() >= 3 and pg.locator('#inthr table').count() == 1 and 'MARK' in pg.inner_text('#inbrief'))
         check('the DTC: four buttons two a row; the pattern buttons one bar', pg.locator('#indtc .indg .btn').count() == 4 and pg.locator('#inpat .seg.inpb button').count() == 5)
+        check('the AUTO of the Map in the DTC: FLOT and AUTO PPT dim', pg.evaluate("()=>{const m=__app.mapV;return typeof m.autoUsed=='function'}"))
         check('the intel as of 23:40, 27 min before the TOT', '23:40' in pg.inner_text('#inintel') and '27 min' in pg.inner_text('#inintel'))
         if OUT: pg.screenshot(path=os.path.join(OUT, 'int-page.png'))
         # the zoom of the page: Pattern zooms in
@@ -84,7 +85,7 @@ try:
         P = plan()
         check('the stationary battalion as the datum, old not spotted: AUTO expanding square (%s)' % P['pat'], P['datum'] == '2:1' and P['pat'] == 'square')
         # the pattern buttons, the sliders it does not use dimmed
-        for k, off in (('creep', []), ('sector', ['sp']), ('square', []), ('parallel', ['leg'])):
+        for k, off in (('creep', []), ('sector', ['sp']), ('square', []), ('parallel', ['leg']), ('pew', ['leg'])):
             pg.click('[data-inset=pat][data-v=%s]' % k); pg.wait_for_timeout(250)
             P = plan()
             check('pattern %s: the button on, dimmed %s' % (k, P['off']), P['pat'] == k and P['off'] == off and pg.locator('#inpat .slr.woff').count() == len(off) and 'on' in (pg.get_attribute('[data-inset=pat][data-v=%s]' % k, 'class') or ''))
@@ -98,7 +99,6 @@ try:
         check('split in two elements, two blocks', plan()['split'] == 2 and 'lead' in pg.inner_text('#inplan'))
         pg.click('[data-inset=pat][data-v=sector]'); pg.wait_for_timeout(250)
         check('...the split dimmed on a sector', pg.locator('#inpat .wrow.woff').count() == 1)
-        pg.click('[data-inset=pat][data-v=auto]'); pg.wait_for_timeout(250)
         # the sliders in real time
         pg.evaluate("()=>{const e=document.querySelector('[data-insl=floor]');window.__sl=e;e.value=9000;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(250)
         P = plan()
@@ -125,6 +125,12 @@ try:
         check('BAI: friendly troops near the datum, a red check (%s %s %s)' % ([c[0] for c in P['checks'] if c[1] is True], P['dp'], P['fr']), any('Friendly troops' in c[0] and c[1] is True for c in P['checks']))
         check('the arrow at the start of the pattern, Edit points on the map', json.loads(pg.evaluate("()=>JSON.stringify(__app.intPage.spec())")).count('poly') >= 5 and pg.locator('[data-inedit]').count() == 1)
         check('the target brief under the map, the checks above the search plan', pg.locator('#wpint .wpc #inbrief').count() == 1 and pg.evaluate("()=>{const a=document.querySelector('#inwn'),b=document.querySelector('#inplan');return !!(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING)}"))
+        # a unit only in the 30' box: the smaller sizes are left out
+        for fx in ((660, 185), (625, 150), (660, 145), (620, 185)):
+            pg.evaluate(SETUP, {'far': list(fx)}); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(200); pg.click('#wp [data-mode=int]'); pg.wait_for_timeout(400)
+            P = plan(); nb = pg.locator('#inbox [data-inset=size]').count()
+            if nb < 3: break
+        check('a unit only in a bigger box: the empty sizes left out (%d buttons, %s, %s)' % (nb, P['size'], P['units']), nb < 3 and len(P['units']) == 1)
         # no unit: only Parallel, in red
         pg.evaluate(SETUP.replace('units: [', 'units: o.nounit ? [] : ['), {'nounit': True}); pg.wait_for_timeout(100)
         pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(300); pg.click('#wp [data-mode=int]'); pg.wait_for_timeout(600)

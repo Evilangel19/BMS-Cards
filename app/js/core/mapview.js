@@ -5809,6 +5809,8 @@ export function createMap(host, deps) {
   function toast(msg, warn) {
     if (DRY) return; // an AUTO previewed: nothing is drawn, said or kept
     const t = $('mptoast');
+    // the Map page not shown (an AUTO pressed on another page, A-G > Interdiction): the message of the app
+    if ((!t || !t.offsetParent) && deps.toastOut) return deps.toastOut(msg, !!warn);
     if (!t) return;
     clearTimeout(toastT);
     if (toastA) {
@@ -6409,6 +6411,8 @@ export function createMap(host, deps) {
     autoSame: Fz => autoSame(Fz),
     // AUTO > PPT and AUTO > FLOT for a page (A-G > Interdiction); they say what they did
     autoPpt: () => autoPpt(),
+    // an AUTO of the DTC editing already in the DTC (its button dims): 'front', 'ppt', ...
+    autoUsed: k => auUsed(k),
     autoFront: () => autoFront(),
     addPpt: m => addPpt(m),
     // the PPT of the DTC ([] without a DTC), and one of them moved (m {x, y}) or removed (no m)
