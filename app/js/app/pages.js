@@ -45,6 +45,7 @@ import {
   allyOf,
   spottedBy,
   flightState,
+  frontLine,
 } from '../core/mapdata.js';
 import { radarUnits } from '../core/radarcov.js';
 import { createFaorPage } from '../core/faorpage.js';
@@ -60,6 +61,8 @@ import { capKind } from '../core/faor.js';
 import { nearAb, nearObj, csOf, acOf, tcnStr, rmf, opWin } from '../core/flight.js';
 import { createAarPage } from '../core/aarpage.js';
 import { createTasmoPage } from '../core/tasmopage.js';
+import { createIntPage } from '../core/intpage.js';
+import { intKind, NEAR_KM, SAM_KM } from '../core/interdiction.js';
 import { patrolBoat } from '../core/tasmo.js';
 import { pickTankers, onStation } from '../rules/support.js';
 import { sopPhase } from '../core/roesop.js';
@@ -89,6 +92,7 @@ import {
   rwyFt,
   imcOpt,
   TAXIMIN,
+  perfCalc,
 } from './perf.js';
 import { engine as acEngine } from '../core/airperf.js';
 import { targetData, wtAdd, wtList, wtPut } from './dtctargets.js';
@@ -149,6 +153,7 @@ export let sqPage;
 export let pfPage;
 export let aarPage; // Performance > AAR
 export let tasmoPage; // A-G > TASMO
+export let intPage; // A-G > Interdiction
 export let faorPage; // A-A > DCA (the FAOR)
 export let ocaPage; // A-A > OCA
 export let qraPage; // A-A > DCA for a QRA flight
@@ -193,9 +198,15 @@ export async function init6() {
     aar: o => (aarPage ? aarPage.overlay(o) : false),
     // Display > TASMO: the ship, its rings, the attack of the flight (A-G > TASMO)
     tasmo: o => (tasmoPage ? tasmoPage.overlay(o) : false),
+    // Display > Interdiction: the kill box, the intel, the search pattern of the flight (A-G > Interdiction)
+    int: o => (intPage ? intPage.overlay(o) : false),
     // AUTO > FEZ of the DTC editing: the lines of the A-A page of the flight (DCA, QRA or OCA)
     aaCan: () => [dcaPage(), ocaPage].some(p => p && p.usable()),
     attackLines: () => (ST.wpPage ? ST.wpPage.attackLines() : null),
+    // AUTO > KILL BOX of the DTC editing: the lines of A-G > Interdiction of the flight
+    intCan: () => !!intPage && intPage.usable(),
+    intAuto: () =>
+      intPage ? intPage.dtcAuto() : { msg: 'AUTO > KILL BOX: choose an AI, BAI or SCAR flight.', bad: true },
     aaAuto: () => {
       const pg = [dcaPage(), ocaPage].find(p => p && p.usable());
       return pg ? pg.dtcAuto() : { msg: 'AUTO > FEZ: choose a CAP, QRA, SWEEP or ESCORT flight.', bad: true };
@@ -642,6 +653,7 @@ export function misFit(k) {
   const m = e.mission;
   if (k == 'harm') return isSeadM(m) || isDeadM(m);
   if (k == 'tasmo') return m == 'TASMO' || categoryOf(m) == 'Countersea';
+  if (k == 'int') return !!intKind(m);
   if (k == 'dca') return !!(capKind(m) || qraKind(m));
   if (k == 'oca') return !!ocaKind(m);
   return true;
@@ -1027,6 +1039,122 @@ function tasmoCtx() {
     // the ship of the task, else the nearest to the task steerpoint that is not a patrol boat, else the nearest
     target: (ships.find(s => s.tgt) || ships.find(s => !s.boat) || ships[0]).id,
   };
+}
+// ---- A-G > Interdiction: an AI, BAI or SCAR flight, its search and destroy steerpoints, the enemy ground units near them (with their routes: the
+// estimate of the command), the friendly units (an open or closed kill box), the threats our side spotted, the FLOT, its A-G weapons
+const AG_RX =
+  /AGM-|GBU|CBU|JDAM|JSOW|Mk-?\s?\d|MK-?\d|BLU|Rockeye|LAU|Hydra|Zuni|BL\s?755|BLG|Durandal|KAB|FAB|OFAB|RBK|Kh-|S-5|S-8|S-13|S-24|S-25|B-8|UB-|SUU|Maverick|Paveway/i;
+function intCtx() {
+  if (!ST.C) return { ok: false, why: 'Open a campaign: Interdiction plans an AI, BAI or SCAR flight of its ATO.' };
+  const x = ST.CL && ST.CL[+(document.getElementById('fsel') || {}).value || 0],
+    e = x && ATOL.find(z => z.f === x.f);
+  if (!e) return { ok: false, why: 'Choose a flight in the ATO.' };
+  const kind = intKind(e.mission);
+  if (!kind)
+    return {
+      ok: false,
+      mis: true,
+      why: e.callsign + ' flies ' + e.mission + ': Interdiction is planned for an AI, BAI or SCAR flight.',
+    };
+  const w = e.f.wps || [],
+    sd = w.map((p, i) => ({ n: i + 1, x: p.x, y: p.y, arr: p.arr, act: p.act })).filter(p => p.act == 16 && p.arr > 0);
+  if (!sd.length) {
+    const tk = taskOf(w);
+    if (!tk) return { ok: false, why: e.callsign + ' has no search and destroy steerpoint.' };
+    sd.push({ n: tk.n, x: tk.x, y: tk.y, arr: tk.t0, act: 16 });
+  }
+  const i0 = sd[0].n - 1,
+    prev = w[Math.max(0, i0 - 1)],
+    units = [],
+    friends = [],
+    threats = [];
+  let flot = null;
+  try {
+    const MU = mapUnits(ST.C, e.team),
+      nearSd = (m, km) => sd.some(p => Math.hypot(m.u.x - p.x, m.u.y - p.y) <= km);
+    MU.forEach(m => {
+      if (m.u.kind != 'gnd') return;
+      if (m.ally) {
+        if (nearSd(m, 120)) friends.push({ x: m.u.x, y: m.u.y });
+        return;
+      }
+      if (!m.hostile) return;
+      // the threats: only those our side spotted (the fog of war); AAA / SHORAD under 15 km, else a SAM
+      if (m.rng > 0 && m.spotted && nearSd(m, 150))
+        threats.push({
+          x: m.u.x,
+          y: m.u.y,
+          rng: m.rng,
+          kind: m.rng <= SAM_KM || m.cat == 'AAA' || m.cat == 'SHORAD' ? 'aaa' : 'sam',
+          name: m.name,
+        });
+      if (nearSd(m, NEAR_KM))
+        units.push({
+          id: m.u.id.n + ':' + m.u.id.c,
+          name: m.bn,
+          cat: m.cat,
+          gk: glyphOf(m.cat),
+          x: m.u.x,
+          y: m.u.y,
+          wps: m.u.wps || [],
+          spotted: !!m.spotted,
+        });
+    });
+    // the FLOT as AUTO > FLOT draws it: the friendly units and the spotted enemy ground units
+    const f = frontLine(
+      MU.filter(m => m.ally || m.spotted),
+      12
+    );
+    flot = f && f.length >= 2 ? f.map(p => ({ x: p.x, y: p.y })) : null;
+  } catch (er) {
+    /* no unit table */
+  }
+  const D = ST.C.D,
+    g = CAM.loadGroups(e.f).find(z => z.ac.includes(1)),
+    ag = g
+      ? g.ids
+          .map((id, k) => [D.wn[id] || '', g.cn[k] || 0])
+          .filter(([n, c]) => c > 0 && AG_RX.test(n))
+          .map(([n, c]) => c + '× ' + n)
+      : [];
+  return {
+    ok: true,
+    kind,
+    me: {
+      key: String(e.f.id.n),
+      name: e.callsign,
+      ac: e.ac,
+      n: Math.max(1, Math.min(4, CAM.nAcf(e.f))),
+      tag: flightTag() || e.callsign.toUpperCase() + ' · PKG ' + e.pkgNo,
+    },
+    sd: sd.map(p => ({ n: p.n, x: p.x, y: p.y, arr: p.arr })),
+    entry: prev ? { x: prev.x, y: prev.y } : null,
+    now: ST.C.now || 0,
+    tot: sd[0].arr,
+    units: units.slice(0, 40),
+    friends,
+    threats,
+    flot,
+    ag,
+    lrc: null,
+  };
+}
+// the fuel of the flight at its first search and destroy steerpoint (Performance > Fuel plan): what is left over the need of the rest of the plan, the
+// burn of the leg to it, the speed there (true) for the search
+async function intFuel() {
+  try {
+    const i = +(/** @type {HTMLSelectElement|null} */ (document.getElementById('fsel'))?.value || 0),
+      r = await perfCalc(i),
+      f = ST.CL && ST.CL[i] && ST.CL[i].f,
+      k = f ? (f.wps || []).findIndex(p => p.act == 16) : -1;
+    if (!r || !r.plan || k < 1) return null;
+    const row = r.plan.rows[k];
+    if (!row || row.boardExact == null || row.minExact == null || !(row.t > 0) || !(row.burn > 0)) return null;
+    const a = 661.47 * Math.sqrt(Math.max(0.5, 1 - 6.8756e-6 * Math.min(36089, row.alt))); // speed of sound (kt), standard atmosphere
+    return { extra: row.boardExact - row.minExact, rate: row.burn / (row.t / 60), kt: row.mach ? row.mach * a : null };
+  } catch (er) {
+    return null;
+  }
 }
 function deadDeps() {
   const d = seadDeps();
@@ -1631,6 +1759,38 @@ export async function init9() {
       },
     });
   }
+  {
+    const a = agDeps();
+    intPage = createIntPage({
+      esc,
+      toast: appToast,
+      confirm: m => confirm(m),
+      ctx: intCtx,
+      toLL: (x, y) => mapV.toLL(x, y),
+      attach: el => mapV.attach(el),
+      detach: () => mapV.detach(),
+      snap: scale => mapV.snap(scale),
+      kbAdd: (blob, name, alt, dark) => kbAddPic(blob, name, alt, dark),
+      cyclePlan: () => mapV.cyclePlan(),
+      planMode: () => mapV.planMode(),
+      elev: async pts => {
+        const t = await terrain();
+        return t ? heightsOf(t, pts) : null;
+      },
+      fuel: () => intFuel(),
+      wxBase: a.wxBase,
+      dtcLines: async (L, name) => {
+        if (!lines.length) return { msg: 'Open a DTC first: the lines are added to it.', bad: true };
+        await mapV.ensure();
+        return mapV.autoAA(L, name);
+      },
+      dtcSame: L => !!lines.length && !!mapV.autoSame && mapV.autoSame(L),
+      roeSet: b => roeAgSet(b),
+      addPpt: m => mapV.addPpt(m),
+      ppts: () => mapV.ppts(),
+      pagePpt: (slot, m) => mapV.pagePpt(slot, m),
+    });
+  }
   ST.tgPage = createTargetPage(tgtDeps());
   // Add all cards (Kneeboard): the cards of these pages, in the order of the window. The pages with a map make their cards on screen (the picture of
   // the map is taken from the map shown in them), under the cover of the Kneeboard: Weapons is opened on their tab, then put back as it was.
@@ -1666,6 +1826,8 @@ export async function init9() {
       else if (agKindOf(e.mission) && flightArm(e))
         roeAgSet({ kind: armKind(e) }); // an ARM in the loadout: the SEAD / DEAD block
       else if (agKindOf(e.mission) == 'SEAD' || agKindOf(e.mission) == 'DEAD') roeAgSet({ kind: e.mission });
+      else if (intKind(e.mission) && intPage)
+        intPage.roeNow(); // AI, BAI, SCAR: the kill box block
       else if (agKindOf(e.mission) == 'ATK' && ST.wpPage) ST.wpPage.roeNow();
     } catch (er) {
       /* the page cannot plan this flight */
@@ -1675,7 +1837,7 @@ export async function init9() {
   ST.agGo = b => {
     const k = b && b.kind;
     wpGo(
-      k == 'SEAD' || k == 'DEAD' ? 'harm' : k == 'HADB' ? 'hadb' : k == 'TOSS' ? 'toss' : 'popup',
+      k == 'SEAD' || k == 'DEAD' ? 'harm' : k == 'HADB' ? 'hadb' : k == 'TOSS' ? 'toss' : k == 'INT' ? 'int' : 'popup',
       k == 'SEAD' ? 'sead' : k == 'DEAD' ? 'dead' : undefined
     );
   };
@@ -1722,6 +1884,11 @@ export async function init9() {
     await wpGo('tasmo');
     return tasmoPage.allCards();
   };
+  KBX.src.int = async () => {
+    if (!intPage.usable()) return [];
+    await wpGo('int');
+    return intPage.allCards();
+  };
   KBX.src.tgt = async () => {
     await wpGo('tgt');
     return ST.tgPage.allCards();
@@ -1739,6 +1906,7 @@ export async function init9() {
     offs: OFFS,
     harm: harmTab,
     tasmo: tasmoPage,
+    int: intPage,
     tgt: ST.tgPage,
     cyclePlan: () => mapV.cyclePlan(),
     planMode: () => mapV.planMode(),

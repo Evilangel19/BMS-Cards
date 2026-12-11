@@ -23,7 +23,7 @@ This file says what the program does today, how far each part has been checked, 
 | NAV OFFSETS (OA1, OA2, VRP, VIP and pull-up points)                                        | Implemented; the DED check is still open                                                         |
 | Kneeboard: F-16 and F-15 files, one folder per theater, backups                            | Verified for F-16 and F-15; other aircraft not yet                                               |
 | Performance, weights and take-off data for every aircraft that has a data file             | Calculated the same way for all; F-16 and F-15 are the most checked                              |
-| A-G: pop-up, HADB, TOSS, HARM; the checks of the manuals                                   | Estimated (weapon models); the checks follow the manuals                                         |
+| A-G: pop-up, HADB, TOSS, HARM, Interdiction; the checks of the manuals                     | Estimated (weapon models); the checks follow the manuals                                         |
 | SEAD and DEAD (HARM shots, ALIC on the fire control radar)                                 | Implemented; ALIC codes from the HARM page of the DTC                                            |
 | Target picture (plan, map, screenshot, filters, cards)                                     | Implemented                                                                                      |
 | A-A: DCA, QRA, OCA, BVR timeline and MAR                                                   | Implemented; the timeline and MAR Estimated                                                      |
@@ -70,9 +70,9 @@ This file says what the program does today, how far each part has been checked, 
 - **For 1.4, the mission pages still missing** (made with the method of ARCHITECTURE.md, "How a mission page is made"):
   - **TASMO** (done in 1.4.0-beta.26, A-G > TASMO): the ships of the campaign with the fog of war, the ranges of the anti-ship missiles and of the
     ship SAMs, the approach under the radar horizon of the ship, the launch point, the radar acquisition.
-  - **AI / BAI / SCAR** (after a check of what the campaign gives): a kill box on the area of the battalion, where a column on the move will be at
-    the time on target (its route in the campaign file, an area that grows with time), the search pattern of a SCAR; the attack itself with the
-    A-G pages.
+  - **AI / BAI / SCAR** (done in 1.4.0-beta.86, A-G > Interdiction): the GARS kill box, the intel (Spotted or Estimated: an area at the TOT
+    from the route of the column), the search patterns and the split, the DTC lines and PPT, the cards. Next: the Target card of the datum (a
+    second beta), then the Smart mission card combined with TASMO.
   - CAS and RECCE are left out on purpose: the JTAC gives the 9-line in flight and the ground units are aggregated in the planning; a
     reconnaissance is a pass over the target.
 - **For 1.4, the Smart ROE / SOP card reworked** (done in 1.4.0-beta.8): ROE in the key box, SOP chosen by priority (Smart tick, conditions

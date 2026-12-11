@@ -193,7 +193,7 @@ try:
         pg.click('[data-set=oa2Mode][data-v="egress"]'); pg.click('#wpapply'); pg.wait_for_timeout(500)
         check('Apply writes the terrain elevation as 3rd value of OA1 and as last value of the PUP row', int(ln('OA1-6').split(',')[2]) > 1000 and int(ln('VRPPUP').split(',')[3]) > 1000)
         # sub-menus: HADB and TOSS (LAT)
-        check('the sub-menus: Pop-up, HADB, TOSS, HARM, TASMO, Target (and Add card)', pg.locator('#wp .wtabs button[data-mode]').all_inner_texts() == ['Pop-up', 'HADB', 'TOSS', 'HARM', 'TASMO', 'Target'] and pg.locator('#wp .wtabs button.on').inner_text() == 'Pop-up')
+        check('the sub-menus: Pop-up, HADB, TOSS, Interdiction, HARM, TASMO, Target (and Add card)', pg.locator('#wp .wtabs button[data-mode]').all_inner_texts() == ['Pop-up', 'HADB', 'TOSS', 'Interdiction', 'HARM', 'TASMO', 'Target'] and pg.locator('#wp .wtabs button.on').inner_text() == 'Pop-up')
         check('Weapons: the DTC points of the map are locked until Edit points is switched on', pg.inner_text('#wp [data-edit]') == 'Edit points: Off' and pg.locator('#wph .leaflet-marker-draggable').count() == 0)
         pg.click('#wp [data-edit]'); pg.wait_for_timeout(250)
         check('Weapons: Edit points On lets the points be dragged', pg.inner_text('#wp [data-edit]') == 'Edit points: On' and pg.locator('#wph .leaflet-marker-draggable').count() > 0)

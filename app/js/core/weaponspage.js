@@ -56,6 +56,7 @@ const MODES = [
   ['popup', 'Pop-up'],
   ['hadb', 'HADB'],
   ['toss', 'TOSS'],
+  ['int', 'Interdiction'],
   ['harm', 'HARM'],
   ['tasmo', 'TASMO'],
   ['tgt', 'Target'],
@@ -766,6 +767,13 @@ export function createWeaponsPage(deps) {
     }
     if ((k == 'harm' || k == 'tasmo') && deps.misFit && !deps.misFit(k))
       return k == 'harm' ? 'The flight is not a SEAD or DEAD flight.' : 'The flight is not a TASMO flight.';
+    // Interdiction: orange when the flight is not an AI, BAI or SCAR flight, or has no A-G weapon (1.4.0-beta.86)
+    if (k == 'int') {
+      if (deps.misFit && !deps.misFit('int')) return 'The flight is not an AI, BAI or SCAR flight.';
+      const c = deps.int && deps.int.usable && deps.int.usable() ? deps.int.plan() : null;
+      if (c && c.checks && c.checks.some(x => x[1] == 'y' && /^No A-G/.test(x[0])))
+        return 'No A-G weapon in the loadout.';
+    }
     return '';
   }
   const guided = () => st.fz.mode == 'c1' && !!bombSel().guided; // a guided bomb of the loadout: the C1 arming delays are not set here
@@ -3409,8 +3417,10 @@ export function createWeaponsPage(deps) {
   // Add card at the right of the tabs: the cards of the page shown (an attack, the SEAD or DEAD page of the HARM tab, the pages of the target)
   // dimmed when the page shown has nothing to put on a card (HARM: no SEAD or DEAD flight; Target: no target)
   // the page of its own of a tab (HARM, TASMO, Target), or null for an attack tab
-  const subOf = m => (m == 'tgt' ? deps.tgt : m == 'harm' ? deps.harm : m == 'tasmo' ? deps.tasmo : null) || null;
-  const subLeave = keep => ['harm', 'tasmo', 'tgt'].forEach(m => m != keep && subOf(m) && subOf(m).leave());
+  const subOf = m =>
+    (m == 'tgt' ? deps.tgt : m == 'harm' ? deps.harm : m == 'tasmo' ? deps.tasmo : m == 'int' ? deps.int : null) ||
+    null;
+  const subLeave = keep => ['harm', 'tasmo', 'int', 'tgt'].forEach(m => m != keep && subOf(m) && subOf(m).leave());
   function cardSync() {
     const b = /** @type {HTMLButtonElement|null} */ (deps.root && deps.root.querySelector('[data-tabcard]'));
     if (!b) return;
@@ -3457,7 +3467,7 @@ export function createWeaponsPage(deps) {
           return `<button type="button" role="tab" class="${st.mode == k ? 'on' : ''}${w ? ' warn' : ''}" data-mode="${k}"${w ? ` title="${w}"` : ''}>${l}</button>`;
         }).join(
           ''
-        )}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
+        )}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the Interdiction, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
         root.appendChild(sub.root);
         root.querySelectorAll('[data-mode]').forEach(
           b =>
@@ -3523,7 +3533,7 @@ export function createWeaponsPage(deps) {
           return `<button type="button" role="tab" class="${md == k ? 'on' : ''}${w ? ' warn' : ''}" data-mode="${k}"${w ? ` title="${w}"` : ''}>${l}</button>`;
         }).join(
           ''
-        )}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
+        )}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the Interdiction, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
       const gq = grpOf(st.inMode),
         one = seatInfo().size <= 1,
         // the rows and buttons of the split fade in when they appear, not each time the panel is drawn again (a click on them would be lost)
@@ -4380,7 +4390,7 @@ export function createWeaponsPage(deps) {
     return m ? m.v : key;
   };
   function refresh() {
-    if (st.mode == 'harm' || st.mode == 'tasmo') {
+    if (st.mode == 'harm' || st.mode == 'tasmo' || st.mode == 'int') {
       const p = subOf(st.mode);
       if (p && p.refresh) p.refresh();
       return;

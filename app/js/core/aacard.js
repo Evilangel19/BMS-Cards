@@ -3,7 +3,7 @@
 // four boxes, the warnings of the page, the picture of the map of the page with the plan drawn on it, two columns of label / value, the calls.
 // D: {head, title, sub, box [[label, big, small, red] x4], warn [text], rowsHead, rows [[label, value, red]], calls [text], px | null}
 // px, the map picture and the plan in its pixels: {img, coast, nm (px per NM), rings [{c, r, col, w, dash}], polys [{pts, col, w, dash, close, fill}],
-//     dots [{p, col, k: 'dot' | 'sq' | 'tri'}], labels [{p, t, col}]}
+//     dots [{p, col, k: 'dot' | 'sq' | 'tri' | 'sym', est}], labels [{p, t, col}]}
 import { kbPx, inkCard } from './cardink.js';
 
 export const AAC_W = 1600,
@@ -180,6 +180,19 @@ function map(x, D, PX, PY, PW, PH) {
       x.strokeStyle = '#000';
       x.lineWidth = 3;
       x.beginPath();
+      if (d.k == 'sym') {
+        // a hostile or unknown unit (APP-6 diamond), dashed when its place is estimated
+        x.setLineDash(d.est ? [8, 6] : []);
+        x.moveTo(a, b - 16);
+        x.lineTo(a + 16, b);
+        x.lineTo(a, b + 16);
+        x.lineTo(a - 16, b);
+        x.closePath();
+        x.fill();
+        x.stroke();
+        x.setLineDash([]);
+        return;
+      }
       if (d.k == 'sq') x.rect(a - 10, b - 10, 20, 20);
       else if (d.k == 'tri') {
         x.moveTo(a, b - 14);

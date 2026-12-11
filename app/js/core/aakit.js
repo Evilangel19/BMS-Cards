@@ -5,7 +5,10 @@
 // A shape: {t: 'poly', pts, col, w, dash, close, fill} | {t: 'ring', c, r (km), col, w, dash} | {t: 'dot', p, col, k: 'dot' | 'sq' | 'tri'} |
 //          {t: 'label', p, text, col} | {t: 'arrow', from, to, text, col}; ink: how the Smart card draws it ({w, dash, red, grey, fill, round, label, bold,
 //          p, text, at}: another place or text for a label), false: not on the Smart card; map: false: not on the map (the cards only).
+//          {t: 'sym', p, gk (the inner sign, core/mapsymbols.js), side 'hostile' | 'unknown', est (dashed: an estimated place)}: a unit symbol (APP-6:
+//          hostile red, unknown yellow, dashed = anticipated); the Smart card draws it in black, dashed when estimated (1.4.0-beta.86)
 import { chooseCards } from './tgdlg.js';
+import { symbolSvg } from './mapsymbols.js';
 import { otherLook, cardDark } from './cardink.js';
 
 export const h3 = d => String(Math.round(((d % 360) + 360) % 360) || 360).padStart(3, '0');
@@ -55,7 +58,16 @@ export function drawLeaflet(L, RN, WL, toLL, S, esc) {
         fillOpacity: 1,
       }).addTo(WL);
     else if (s.t == 'label') tag(s.p, s.text, s.col);
-    else if (s.t == 'arrow') {
+    else if (s.t == 'sym') {
+      const g = symbolSvg(s.gk, s.side, 22),
+        svg = s.est ? g.svg.replace('class="fr"', 'class="fr" stroke-dasharray="3 2"') : g.svg;
+      L.marker(ll(s.p), {
+        icon: L.divIcon({ className: 'intsym', html: svg, iconSize: [g.w, g.h], iconAnchor: [g.w / 2, g.h / 2] }),
+        interactive: false,
+        keyboard: false,
+      }).addTo(WL);
+      fit.push(s.p);
+    } else if (s.t == 'arrow') {
       L.polyline([ll(s.from), ll(s.to)], {
         renderer: RN,
         interactive: false,
@@ -93,6 +105,8 @@ export function toPx(S, px, nm) {
         dash: (s.dash || [3, 5]).map(v => v * 2),
       });
     else if (s.t == 'dot') o.dots.push({ p: px(s.p), col: s.col, k: s.k });
+    else if (s.t == 'sym')
+      o.dots.push({ p: px(s.p), col: s.side == 'unknown' ? '#f5d742' : '#ff5d5d', k: 'sym', est: !!s.est });
     else if (s.t == 'label') o.labels.push({ p: px(s.p), t: s.text, col: s.col });
     else if (s.t == 'arrow') {
       o.polys.push({ pts: [px(s.from), px(s.to)], col: s.col, w: 2.5, dash: [4, 8] });
@@ -137,6 +151,7 @@ export function toInk(S, extra = {}) {
         grey: n.grey !== false && !n.red,
       });
     else if (s.t == 'dot') P.dots.push({ p: s.p, k: s.k, label: n.label, bold: n.bold });
+    else if (s.t == 'sym') P.dots.push({ p: s.p, k: 'sym', est: !!s.est, label: n.label });
     else if (s.t == 'label') P.labels.push({ p: n.p || s.p, t: n.text || s.text, red: n.red, bold: n.bold, at: n.at });
     // a line from a point out of the drawing: its name where the line comes into the plan (card only; the map shows the point)
     else if (s.t == 'edge') (P.edges = P.edges || []).push({ a: s.a, b: s.b, t: n.text || s.text });

@@ -13,6 +13,7 @@ import {
   pfPage,
   aarPage,
   tasmoPage,
+  intPage,
   sqPage,
   faorPage,
   ocaPage,
@@ -181,6 +182,9 @@ export async function init19() {
     },
     get tasmoPage() {
       return tasmoPage;
+    },
+    get intPage() {
+      return intPage;
     },
     get mapV() {
       return mapV;

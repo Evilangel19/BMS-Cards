@@ -1593,3 +1593,63 @@
 #wptasmo .tsck:last-child {
   margin-bottom: 0;
 }
+/* A-G > Interdiction (core/intpage.js, 1.4.0-beta.86): as TASMO; the pattern buttons in one row, the unit symbols of the map */
+.wpg.sdg.ib {
+  grid-template-columns: 380px minmax(0, 1fr) 380px;
+}
+@media (max-width: 1499px) {
+  .wpg.sdg.ib {
+    grid-template-columns: 380px minmax(0, 1fr);
+  }
+}
+#wpint .wrow > label {
+  width: 86px;
+}
+#wpint .wrow .seg button {
+  padding: 3px 8px;
+}
+#wpint #inmap {
+  height: 640px;
+}
+#wpint select {
+  background: #0b0f14;
+  color: var(--tx);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font: inherit;
+  max-width: 62%;
+  cursor: pointer;
+}
+#wpint select:hover,
+#wpint select:focus {
+  border-color: var(--ac, #4cc38a);
+  outline: none;
+}
+#wpint .inpb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 10px;
+}
+#wpint .inpb .btn {
+  flex: 1 1 0;
+  padding: 4px 2px;
+  font-size: 12.5px;
+}
+#wpint .tsck {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+#wpint .tsck:last-child {
+  margin-bottom: 0;
+}
+.intsym {
+  background: none;
+  border: 0;
+}
+.intsym svg {
+  display: block;
+}

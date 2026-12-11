@@ -94,6 +94,7 @@ export const MAP_LAYERS = [
   ['fa', 'DCA', false, 'Display'],
   ['oc', 'OCA', false, 'Display'],
   ['ts', 'TASMO', false, 'Display'],
+  ['ib', 'Interdiction', false, 'Display'],
   ['ar', 'Tanker and rendezvous', false, 'Display'],
   ...OBJ_LAYERS.map(([t, l]) => ['o' + t, l, false, 'Objects']),
   ...PLACE_LAYERS.map(([t, l]) => ['o' + t, l, false, 'Political']),

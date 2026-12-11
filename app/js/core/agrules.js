@@ -4,6 +4,7 @@
 // 200 ms); the minimum acceptable release altitude is core/lethal.js. AFMAN 11-2F-16 Vol 3 (April 2026): 6.6 a pop-up is aborted under 350 KCAS (300
 // KCAS above 10 000 ft AGL); 6.5 no climbing or diving delivery under a ceiling of 2 000 ft AGL (1 500 ft for a level one); 6.7 the target positively
 // identified before the release, at night one more cue than the eyes.
+import { roeLines, kft } from './interdiction.js';
 export const POPUP_KCAS = 350,
   POPUP_KCAS_HIGH = 300,
   HIGH_AGL = 10000,
@@ -71,10 +72,22 @@ export function agChecks(o) {
 
 // THE A-G BLOCK of the ROE (core/roesop.js sel.ag): kind POP-UP | HADB | TOSS | SEAD | DEAD; mra (ft AGL), abort (KCAS), night, ceil (ft AGL).
 // No weapon and no tactic: they are on the datacard already (the HARM page, the attack, the stores)
-const KINDS = ['POP-UP', 'HADB', 'TOSS', 'SEAD', 'DEAD'];
+// INT (A-G > Interdiction, 1.4.0-beta.86): the kill box (box: its GARS name, open, floor, ceil ft) and bai (no release on the friendly side of the FLOT)
+const KINDS = ['POP-UP', 'HADB', 'TOSS', 'SEAD', 'DEAD', 'INT'];
 export function cleanAg(b) {
   if (!b || typeof b != 'object' || !KINDS.includes(b.kind)) return null;
   const n = (x, a, c) => Math.max(a, Math.min(c, Math.round(+x || 0)));
+  if (b.kind == 'INT')
+    return {
+      kind: 'INT',
+      box: String(b.box || '')
+        .replace(/[^0-9A-Z-]/gi, '')
+        .slice(0, 10),
+      open: !!b.open,
+      floor: n(b.floor, 0, 60000),
+      ceil: n(b.ceil, 0, 60000),
+      bai: !!b.bai,
+    };
   return {
     kind: b.kind,
     mra: b.mra == null ? null : n(b.mra, 0, 60000),
@@ -103,6 +116,8 @@ const SEAD_LONG = [
 /** its lines: short (the ROE page, the Smart ROE card) or long (the ROE card) */
 export function agLines(b, long) {
   if (!b) return [];
+  if (b.kind == 'INT')
+    return roeLines({ name: b.box, open: b.open, floor: b.floor, ceil: b.ceil, kind: b.bai ? 'BAI' : 'AI' }, long);
   if (b.kind == 'SEAD') return (long ? SEAD_LONG : SEAD_SHORT).slice();
   if (b.kind == 'DEAD')
     return long
@@ -132,6 +147,11 @@ export function agLines(b, long) {
 /** the lines of the datacard box (core/roesop.js roeText): short, joined two by two */
 export function agBox(b) {
   if (!b) return [];
+  if (b.kind == 'INT')
+    return [
+      'KB ' + b.box + ' ' + (b.open ? 'OPEN' : 'CLSD') + ' ' + kft(b.floor).slice(0, -1) + '-' + kft(b.ceil),
+      'PID BEF RLS' + (b.bai ? ' · NO RLS OWN SIDE FLOT' : ''),
+    ];
   if (b.kind == 'SEAD') return ['EMITTER ID · HAD PGM 1-2', 'MAGNUM · SLAPSHOT · ARIZONA'];
   if (b.kind == 'DEAD') return ['PID BEF RLS · HAD PGM 1-2', 'MAGNUM/RIFLE · ARIZONA'];
   return [

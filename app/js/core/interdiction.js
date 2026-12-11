@@ -1,0 +1,420 @@
+// @ts-check
+// A-G > Interdiction: AI, BAI and SCAR (core/intpage.js). Pure maths, no DOM. Units: km of the theater (x east, y north), times in ms, speeds in kt,
+// altitudes in ft, lat / lon in degrees.
+//
+// THE KILL BOX: the cells of the Global Area Reference System (GARS, NGA; JP 3-09 / ATP 3-09.34 "Kill Box Planning and Employment"): a cell of 30' x 30'
+// named by its band of longitude (001-720 from 180° W) and two letters of latitude (AA-QZ from 90° S, no I and no O); 4 quadrants of 15' (1 NW, 2 NE,
+// 3 SW, 4 SE); 9 keypads of 5' in a quadrant (1 NW to 9 SE, as a telephone keypad). Blue kill box only (the purple one adds surface fires: not in BMS).
+// OPEN: air may attack in it without more coordination; CLOSED: no attack without clearance (ATP 3-09.34). Here it is closed when friendly units are
+// near it (KB_FRIEND_KM).
+//
+// THE INTEL: the enemy units near the search and destroy steerpoints of the flight. Spotted: where our side saw them, at the time of the campaign.
+// Estimated: the command knows where a unit was going (the route of the unit in the campaign file) and estimates where it is at the TOT. The page
+// shows an area for it (an ellipse on the axis of march), never the route. Errors of the estimate (ESTIMATED, no source): the speed ±25 %, ±2.5 km
+// across the axis.
+//
+// THE SEARCH PATTERNS (CNATRA P-481 "Search and Rescue", MCWP 3-26 / FM 3-04.126 for the armed reconnaissance of a route or an area):
+//   creeping line: legs across the axis, the next leg one spacing further, from the front of the column back toward its origin;
+//   sector (VS): three legs through the datum, 120° apart; for a stationary unit seen a short time ago;
+//   expanding square: from the datum, legs of 1, 1, 2, 2, 3, 3... spacings; for an old estimate in a small area;
+//   parallel track: lanes across the box at one spacing; no intel. The flight comes in on the near side and goes out on the far side.
+
+export const KM_NM = 1.852,
+  FT_KM = 3280.84;
+// the defaults and the limits of the page (ESTIMATED unless a source is named)
+export const SPEED_ERR = 0.25, // the speed of a column: ±25 % (estimated)
+  CROSS_KM = 2.5, // ±2.5 km across the axis of march (estimated)
+  MOVE_KMH = 1, // under it a unit is stationary
+  NEAR_KM = 60, // the enemy units within 60 km of a search and destroy steerpoint
+  KB_FRIEND_KM = 10, // a friendly unit within 10 km of the box: the box is closed (estimated)
+  PID_KM = 5, // BAI: a datum within 5 km of the FLOT needs a positive ID (estimated)
+  OLD_MIN = 60, // the intel is old after 60 min (estimated)
+  FAR_KM = 15, // the datum more than 15 km from the search and destroy steerpoint (estimated)
+  FRESH_MIN = 30, // AUTO: a sector on a stationary unit seen less than 30 min before (estimated)
+  AAA_FT = 16400, // the ceiling of the AAA and SHORAD of a ground unit: TacRefDB ZSU-23-4 Shilka 16 400 ft (the common gun of BMS; estimated for the others)
+  BUFFER_FT = 1000, // the floor 1 000 ft over the ceiling of the threat (AFTTP 3-3.F-16 altitude buffer; estimated)
+  BLOCK_FT = 10000, // the ceiling of the box over its floor (estimated)
+  SAM_KM = 15; // a ring over 15 km: a SAM, not a SHORAD
+
+// ---- GARS
+const LET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+/** the GARS name of a point: {cell '618LL', q 1-4, k 1-9, name '618LL29'} */
+export function gars(lat, lon) {
+  const bi = Math.floor((lon + 180) / 0.5),
+    li = Math.floor((lat + 90) / 0.5),
+    cell = String(Math.min(719, Math.max(0, bi)) + 1).padStart(3, '0') + LET[Math.floor(li / 24) % 24] + LET[li % 24],
+    fx = (lon + 180) / 0.5 - bi, // 0..1 west to east
+    fy = (lat + 90) / 0.5 - li, // 0..1 south to north
+    q = (fy >= 0.5 ? 1 : 3) + (fx >= 0.5 ? 1 : 0),
+    qx = (fx % 0.5) * 2,
+    qy = (fy % 0.5) * 2,
+    k = (2 - Math.min(2, Math.floor(qy * 3))) * 3 + Math.min(2, Math.floor(qx * 3)) + 1;
+  return { cell, q, k, name: cell + q + k };
+}
+/** the corners of a cell, a quadrant or a keypad: {s, w, n, e} (degrees) */
+export function garsBox(cell, q, k) {
+  const b = +cell.slice(0, 3) - 1,
+    l = LET.indexOf(cell[3]) * 24 + LET.indexOf(cell[4]);
+  let w = -180 + b * 0.5,
+    s = -90 + l * 0.5,
+    d = 0.5;
+  if (q) {
+    d = 0.25;
+    w += q == 2 || q == 4 ? d : 0;
+    s += q == 1 || q == 2 ? d : 0;
+    if (k) {
+      d = 0.25 / 3;
+      w += ((k - 1) % 3) * d;
+      s += (2 - Math.floor((k - 1) / 3)) * d;
+    }
+  }
+  return { s, w, n: s + d, e: w + d };
+}
+
+// ---- small geometry
+const hyp = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+const along = (p, deg, km) => {
+  const r = (deg * Math.PI) / 180;
+  return { x: p.x + Math.sin(r) * km, y: p.y + Math.cos(r) * km };
+};
+export const bearing = (a, b) => ((((Math.atan2(b.x - a.x, b.y - a.y) * 180) / Math.PI) % 360) + 360) % 360;
+/** is a km point in a polygon */
+export function inPoly(p, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i],
+      b = poly[j];
+    if (a.y > p.y != b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+}
+/** the distance (km) of a point to a polyline */
+export function toLine(p, line) {
+  let d = Infinity;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const a = line[i],
+      b = line[i + 1],
+      dx = b.x - a.x,
+      dy = b.y - a.y,
+      L = dx * dx + dy * dy,
+      t = L ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)) : 0;
+    d = Math.min(d, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+  }
+  return line.length == 1 ? hyp(p, line[0]) : d;
+}
+const len = pts => pts.slice(1).reduce((s, p, i) => s + hyp(pts[i], p), 0);
+
+// ---- the intel
+/**
+ * where a unit is at time t, on its route: u {x, y, wps [{x, y, arr}]} -> {x, y, kmh, hdg (axis of march, deg) | null, moving, from {x, y} (the
+ * start of its route)}. Before its first point it is where the campaign has it; after its last point it is stationary there.
+ */
+export function unitAt(u, t) {
+  const w = (u.wps || []).filter(p => p.arr > 0);
+  if (w.length < 2 || t <= w[0].arr) {
+    const nx = w.length >= 2 ? w[1] : null;
+    return { x: u.x, y: u.y, kmh: 0, hdg: nx ? bearing(u, nx) : null, moving: false, from: { x: u.x, y: u.y } };
+  }
+  if (t >= w[w.length - 1].arr) {
+    const a = w[w.length - 2],
+      b = w[w.length - 1];
+    return { x: b.x, y: b.y, kmh: 0, hdg: bearing(a, b), moving: false, from: { x: w[0].x, y: w[0].y } };
+  }
+  let i = 0;
+  while (i < w.length - 2 && t > w[i + 1].arr) i++;
+  const a = w[i],
+    b = w[i + 1],
+    f = (t - a.arr) / (b.arr - a.arr),
+    kmh = hyp(a, b) / ((b.arr - a.arr) / 3600000);
+  return {
+    x: a.x + (b.x - a.x) * f,
+    y: a.y + (b.y - a.y) * f,
+    kmh,
+    hdg: bearing(a, b),
+    moving: kmh >= MOVE_KMH,
+    from: { x: w[0].x, y: w[0].y },
+  };
+}
+/**
+ * the estimate of a unit at the TOT, as the command makes it from the intel of time t0: {p {x, y}, a (km along the axis), b (km across), hdg,
+ * moving, km (the distance moved since t0)}. The area: the speed ±25 % gives the length, ±2.5 km the width (a stationary unit: a circle of 2.5 km).
+ */
+export function estimate(u, t0, tot) {
+  const s = unitAt(u, t0),
+    e = unitAt(u, tot),
+    km = hyp(s, e);
+  const moved = km > 0.2;
+  return {
+    p: { x: e.x, y: e.y },
+    a: Math.max(CROSS_KM, km * SPEED_ERR),
+    b: CROSS_KM,
+    hdg: e.hdg != null ? e.hdg : s.hdg,
+    moving: moved && (e.moving || s.moving),
+    km,
+    now: { x: s.x, y: s.y },
+  };
+}
+/** the outline of an ellipse (km points) */
+export function ellipse(c, a, b, hdg, n = 36) {
+  const r = ((hdg || 0) * Math.PI) / 180,
+    ux = Math.sin(r),
+    uy = Math.cos(r);
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const t = (i / n) * 2 * Math.PI,
+      p = Math.cos(t) * a,
+      q = Math.sin(t) * b;
+    out.push({ x: c.x + ux * p + uy * q, y: c.y + uy * p - ux * q });
+  }
+  return out;
+}
+
+// ---- the kill box
+/**
+ * the kill box over a datum: size 'cell' (30') or 'quad' (15'). ll(x, y) -> [lat, lon]; xy(lat, lon) -> [x, y].
+ * -> {cell, q, name ('618LL' or '618LL2'), poly [5 km points, closed], keypads [[x, y] lines], quads [lines], g (gars of the datum)}
+ */
+export function killBox(p, size, ll, xy) {
+  const [lat, lon] = ll(p.x, p.y),
+    g = gars(lat, lon),
+    B = size == 'cell' ? garsBox(g.cell) : garsBox(g.cell, g.q),
+    P = (la, lo) => {
+      const [x, y] = xy(la, lo);
+      return { x, y };
+    },
+    poly = [P(B.n, B.w), P(B.n, B.e), P(B.s, B.e), P(B.s, B.w), P(B.n, B.w)];
+  // the quadrant lines of a cell (a cross); the keypad lines of the quadrant of the datum (two verticals and two horizontals)
+  const C = garsBox(g.cell),
+    mLat = (C.s + C.n) / 2,
+    mLon = (C.w + C.e) / 2,
+    quads = [
+      [P(C.n, mLon), P(C.s, mLon)],
+      [P(mLat, C.w), P(mLat, C.e)],
+    ],
+    Q = garsBox(g.cell, g.q),
+    d = 0.25 / 3,
+    kv = [1, 2].map(i => [P(Q.n, Q.w + i * d), P(Q.s, Q.w + i * d)]),
+    kh = [1, 2].map(i => [P(Q.s + i * d, Q.w), P(Q.s + i * d, Q.e)]),
+    keyAt = k => {
+      const K = garsBox(g.cell, g.q, k);
+      return P((K.s + K.n) / 2, (K.w + K.e) / 2);
+    };
+  return {
+    size,
+    cell: g.cell,
+    q: g.q,
+    k: g.k,
+    name: size == 'cell' ? g.cell : g.cell + g.q,
+    at: g.cell + g.q + '-' + g.k, // the keypad of the datum, as said on the radio: "618LL 2-9"
+    poly,
+    quads,
+    kv,
+    kh,
+    keyAt,
+    qPoly: [P(Q.n, Q.w), P(Q.n, Q.e), P(Q.s, Q.e), P(Q.s, Q.w), P(Q.n, Q.w)],
+    cPoly: [P(C.n, C.w), P(C.n, C.e), P(C.s, C.e), P(C.s, C.w), P(C.n, C.w)],
+  };
+}
+/** the default floor and ceiling of the box: 1 000 ft over the highest AAA / SHORAD in it, then 10 000 ft (rounded to 500 ft) */
+export function boxAlts(threats, poly) {
+  const top = threats
+    .filter(t => t.kind == 'aaa' && (inPoly(t, poly) || toLine(t, poly) <= t.rng))
+    .reduce((m, t) => Math.max(m, t.ceil || AAA_FT), 0);
+  const floor = Math.max(5000, Math.ceil((top + BUFFER_FT) / 500) * 500);
+  return { floor, ceil: floor + BLOCK_FT, aaa: top };
+}
+
+// ---- the search patterns
+export const PATTERNS = ['creep', 'sector', 'square', 'parallel'];
+export const PNAME = { creep: 'Creeping line', sector: 'Sector', square: 'Expanding square', parallel: 'Parallel' };
+/** AUTO: the pattern for the intel: o {datum: estimate | null, age (min), spotted} */
+export function autoPattern(o) {
+  const d = o.datum;
+  if (!d) return 'parallel';
+  if (d.moving) return 'creep';
+  if (o.spotted && o.age <= FRESH_MIN) return 'sector';
+  return 'square';
+}
+/**
+ * the pattern: o {kind, datum {p, a, b, hdg, moving}, box (km poly), sp (km, the leg spacing), leg (km, the leg length), entry {x, y} (where the flight
+ * comes from)} -> {kind, pts [km], km (the length), legs (the number of legs), ent {x, y}, ech {x, y}}
+ */
+export function pattern(o) {
+  const sp = Math.max(0.5, o.sp),
+    L = Math.max(1, o.leg),
+    d = o.datum,
+    k = o.kind;
+  let pts = [];
+  if (k == 'creep' && d) {
+    // legs across the axis, from the front of the area back toward the origin of the column
+    const h = d.hdg || 0,
+      n = Math.max(2, Math.ceil((2 * d.a) / sp) + 1),
+      front = along(d.p, h, d.a);
+    for (let i = 0; i < n; i++) {
+      const c = along(front, h + 180, i * sp),
+        a = along(c, h - 90, L / 2),
+        b = along(c, h + 90, L / 2);
+      pts.push(...(i % 2 ? [b, a] : [a, b]));
+    }
+  } else if (k == 'sector' && d) {
+    const r = L / 2,
+      h0 = o.entry ? bearing(d.p, o.entry) + 180 : d.hdg || 0;
+    pts = [d.p];
+    for (let i = 0; i < 3; i++) pts.push(along(d.p, h0 + i * 120, r), along(d.p, h0 + i * 120 + 60, r), d.p);
+  } else if (k == 'square' && d) {
+    const h0 = d.hdg || 0;
+    // legs of 1, 1, 2, 2, 3, 3... spacings until the square is as wide as the leg length (the area of the estimate) plus one spacing
+    const top = Math.min(20, Math.ceil(L / sp) + 1);
+    let c = d.p;
+    pts = [c];
+    for (let i = 0; i < 2 * top - 1; i++) {
+      c = along(c, h0 + i * 90, (Math.floor(i / 2) + 1) * sp);
+      pts.push(c);
+    }
+  } else {
+    // parallel: lanes north-south across the box (its keypad columns), from the side of the entry to the far side
+    const B = o.box,
+      xs = B.map(p => p.x),
+      ys = B.map(p => p.y),
+      x0 = Math.min(...xs),
+      x1 = Math.max(...xs),
+      y0 = Math.min(...ys),
+      y1 = Math.max(...ys),
+      fromEast = o.entry ? o.entry.x > (x0 + x1) / 2 : false,
+      n = Math.max(2, Math.floor((x1 - x0) / sp));
+    for (let i = 0; i < n; i++) {
+      const x = fromEast ? x1 - (i + 0.5) * ((x1 - x0) / n) : x0 + (i + 0.5) * ((x1 - x0) / n),
+        a = { x, y: y1 - 1 },
+        b = { x, y: y0 + 1 };
+      pts.push(...(i % 2 ? [b, a] : [a, b]));
+    }
+  }
+  // the entry point: the start of the pattern; the echo point (the hold): 5 km before the entry, on the side of the flight (estimated)
+  const ent = pts[0],
+    back = o.entry ? bearing(ent, o.entry) : (d && d.hdg) || 0,
+    ech = along(ent, back, 5);
+  return {
+    kind: k,
+    pts,
+    km: len(pts),
+    legs: Math.max(1, k == 'creep' || k == 'parallel' ? pts.length / 2 : pts.length - 1),
+    ent,
+    ech,
+  };
+}
+/** the time (min) to fly a pattern at kt */
+export const patternMin = (P, kt) => (P.km / KM_NM / Math.max(100, kt)) * 60;
+/**
+ * a 4-ship split in two elements: the legs in two halves (the first for the lead element, the second for the other), two altitude blocks.
+ * Only for the creeping line and the parallel track (null for the others).
+ */
+export function split(P, floor, ceil) {
+  if (!(P.kind == 'creep' || P.kind == 'parallel') || P.pts.length < 4) return null;
+  const n = P.pts.length / 2,
+    h = Math.ceil(n / 2) * 2,
+    mid = Math.round((floor + ceil) / 2 / 500) * 500;
+  return [
+    { pts: P.pts.slice(0, h), lo: floor, hi: mid },
+    { pts: P.pts.slice(h), lo: mid, hi: ceil },
+  ];
+}
+
+// ---- the DTC lines: 4 LINEs of 6 points each (BMS DTC). LINE 1 the box, LINE 2 the quadrant lines of the cell (as one path along its border),
+// LINE 3 the keypad verticals of the quadrant of the datum, LINE 4 the FLOT (AUTO > FLOT) or the keypad horizontals
+export const LINE_LEN = 6;
+/** the lines as [[key, label, pts]] (at most 6 points each) */
+export function dtcLines(K, flot) {
+  const c = K.cPoly,
+    // the cross of the quadrant lines as one path: top middle, down to the bottom middle, along the border to the right middle, across to the left
+    mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }),
+    q2 = [mid(c[0], c[1]), mid(c[3], c[2]), c[2], mid(c[1], c[2]), mid(c[3], c[0])],
+    v = K.kv,
+    q3 = [v[0][0], v[0][1], v[1][1], v[1][0]],
+    h = K.kh,
+    q4 = [h[0][0], h[0][1], h[1][1], h[1][0]];
+  const out = [
+    ['box', 'KILL BOX ' + K.name, K.poly],
+    ['quad', 'QUADRANTS ' + K.cell, q2],
+    ['keyv', 'KEYPADS ' + K.cell + K.q, q3],
+  ];
+  if (flot && flot.length >= 2) out.push(['flot', 'FLOT', thin(flot, LINE_LEN)]);
+  else out.push(['keyh', 'KEYPADS ' + K.cell + K.q, q4]);
+  return out.map(([k, l, p]) => [k, l, p.slice(0, LINE_LEN)]);
+}
+/** at most n points of a line, its ends kept */
+export function thin(pts, n) {
+  if (pts.length <= n) return pts.slice();
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(pts[Math.round((i * (pts.length - 1)) / (n - 1))]);
+  return out;
+}
+
+// ---- the checks: [[text, true (red) | 'y' (yellow) | false (grey)]]
+/**
+ * o {kind 'AI' | 'BAI' | 'SCAR', datum, box (km poly), open, flot (km line | null), threats [{x, y, rng, kind 'aaa' | 'sam', name, ceil}], floor, ceil,
+ *   playMin | null, patMin, base (ft MSL) | null, age (min), sdKm (the datum to the S&D steerpoint), agWpn (bool)}
+ */
+export function checks(o) {
+  const C = [];
+  const d = o.datum;
+  if (d && o.kind == 'BAI' && o.flot && toLine(d.p, o.flot) <= PID_KM)
+    C.push(['Datum ' + toLine(d.p, o.flot).toFixed(1) + ' km from the FLOT: positive ID before every release.', true]);
+  if (d && !inPoly(d.p, o.box)) C.push(['The datum is outside the kill box.', true]);
+  const aaa = o.threats.filter(t => t.kind == 'aaa' && (inPoly(t, o.box) || toLine(t, o.box) <= t.rng));
+  const hi = aaa.filter(t => (t.ceil || AAA_FT) > o.floor);
+  if (hi.length)
+    C.push([
+      hi.length +
+        ' AAA / SHORAD reach ' +
+        Math.round((hi[0].ceil || AAA_FT) / 100) * 100 +
+        ' ft: over the floor of the box.',
+      true,
+    ]);
+  const sam = o.threats.filter(t => t.kind == 'sam' && (inPoly(t, o.box) || toLine(t, o.box) <= t.rng));
+  if (sam.length) C.push([sam.map(t => t.name).join(', ') + ' covers the kill box.', true]);
+  if (o.playMin != null && o.patMin > o.playMin)
+    C.push(['Playtime ' + Math.round(o.playMin) + ' min: the pattern needs ' + Math.round(o.patMin) + ' min.', true]);
+  if (o.base != null && o.base < o.floor)
+    C.push(['Cloud base ' + Math.round(o.base / 100) * 100 + ' ft: under the floor of the box.', true]);
+  if (!o.agWpn) C.push(['No A-G weapon in the loadout.', 'y']);
+  C.push([
+    o.open ? 'Kill box OPEN: attack without more coordination.' : 'Kill box CLOSED: friendly units near it.',
+    false,
+  ]);
+  if (o.age > OLD_MIN) C.push(['The intel is ' + Math.round(o.age) + ' min old at the TOT.', false]);
+  if (o.sdKm != null && o.sdKm > FAR_KM)
+    C.push(['The datum is ' + Math.round(o.sdKm) + ' km from the search and destroy steerpoint.', false]);
+  return C;
+}
+
+// ---- the A-G block of the ROE
+/** an altitude in thousands of feet: 12K, 17.5K */
+export const kft = v =>
+  (Math.round(v / 100) % 10 ? (Math.round(v / 100) / 10).toFixed(1) : String(Math.round(v / 1000))) + 'K';
+/** the lines of the block: o {name, open, floor, ceil, kind} */
+export function roeLines(o, long) {
+  const k = kft;
+  const box = 'KILL BOX ' + o.name + ' BLUE ' + (o.open ? 'OPEN' : 'CLOSED') + ' ' + k(o.floor) + '-' + k(o.ceil);
+  return long
+    ? [
+        'Kill box ' +
+          o.name +
+          ' blue, ' +
+          (o.open ? 'open' : 'closed') +
+          ', ' +
+          o.floor.toLocaleString('en-US') +
+          ' to ' +
+          o.ceil.toLocaleString('en-US') +
+          ' ft',
+        'Positive ID with the eyes or the TGP before every release',
+        ...(o.kind == 'BAI' ? ['No release on the friendly side of the FLOT'] : []),
+      ]
+    : [box, 'PID: VISUAL/TGP BEFORE RELEASE', ...(o.kind == 'BAI' ? ['NO RELEASE ON FRIENDLY SIDE OF FLOT'] : [])];
+}
+/** the mission of a flight as the page plans it: 'AI' | 'BAI' | 'SCAR' | null */
+export function intKind(m) {
+  const s = String(m || '')
+    .toUpperCase()
+    .trim();
+  return s == 'AI' || s == 'BAI' || s == 'SCAR' ? s : null; // core/ato.js: the group Air Interdiction
+}

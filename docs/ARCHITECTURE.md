@@ -169,6 +169,8 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
    decide with the user before writing code.
 3. **Only what the pilot could know**: the spotted enemy, the steerpoints of the flight, the date of the campaign; never the true route of the enemy.
    What is missing falls back to something the page states (the BMS steerpoint, the threat axis of the DCA).
+   One exception (A-G > Interdiction, Estimated): the command knows where a column goes, so the page uses the route of the unit to estimate where
+   it is at the TOT, and shows only an area (an ellipse with the errors of the estimate), never the route.
 4. **Agree the list first**: the sliders (defaults from the profile of the mission, the ranges inside the limits of the documents), the red checks,
    the ROE lines, the DTC lines, the cards; then the code in one beta.
 5. **The shape of the code**:
@@ -199,6 +201,13 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - `profileTerrain(D, elev)` (wxprofile.js) fills `D.ter` from `deps.elev` (campaign.js: `heightsOf` of the HeightMap; null in the browser), asked once per profile (`PD.terAsked`), then the box is drawn again.
 - `TGT(act)`: steerpoint acts drawn as a triangle; act 4 (refuel) is a dot. Route segments take `COND_COL[cond]`; no condition strip.
 - Sky: `skyDay` gives civil dawn / dusk (-6°) and Moon rise / set only; the Sun line shows when the Sun is up, the Moon line when the Sun is down and the Moon is up. Clouds: one rect per run of equal cloud.
+
+## A-G > Interdiction, beta.86
+
+- `core/interdiction.js` (pure): `gars(lat, lon)` / `garsBox(cell, q, k)`; `unitAt(u, t)`, `estimate(u, t0, tot)`, `ellipse`; `killBox(p, size, ll, xy)` (poly, quads, kv / kh keypad lines, `at` "618LL2-9"); `boxAlts`; `autoPattern`, `pattern` (creep, sector, square, parallel; ENT / ECH), `patternMin`, `split`; `dtcLines(K, flot)` (4 LINEs of 6); `checks`; `roeLines`, `kft`; `intKind`. Test `tests/run-interdiction.mjs`.
+- `core/intpage.js` `createIntPage(deps)` as TASMO: state `int1` (sessionStorage) per flight, `spec(zoom)` for the map and the cards, `roeNow` (ROE block `{kind: 'INT', box, open, floor, ceil, bai}` in `agrules`), `dtcAuto` / `linesOf` (key `int`, SIT line 9 MISC on the F-15), PPT ENT / ECH / EGF (`pageppt`), `terrain()` (a 110 x 49 grid from `deps.elev` over `planExtent`, drawn by `aaPlanView` from `P.grid`). Browser test `tools/int-test.py`.
+- `app/pages.js`: `intCtx()` (S&D steerpoints act 16, enemy ground units within `NEAR_KM` with `u.wps`, friendly units, spotted threats, `frontLine`, the A-G loadout), `intFuel()` (playtime and speed from `perfCalc`), `intPage`, `KBX.src.int`, `misFit('int')`, Display layer `ib` (mapconst, mapview `AADEP.ib = 'int'`), AUTO button `mpdkb` (`deps.intAuto`, `deps.intCan`). weaponspage tab `int` after TOSS (`subOf`, `subLeave`, `tabWarn`).
+- `core/aakit.js` shape `sym` (`symbolSvg` on the map, a diamond on the classic card, a black diamond on the Smart card, dashed when estimated). `core/smartaa.js` scale bar 10 / 5 / 2 / 1 NM.
 
 ## Fuel plan, beta.85
 
