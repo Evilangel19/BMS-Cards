@@ -201,27 +201,35 @@ export function killBox(sd, size, ll, xy) {
       const [x, y] = xy(qy / QD - 90, qx / QD - 180);
       return { x, y };
     };
-  // the shape: two quadrants along the route (east-west when the S&D steerpoints run more east-west)
-  let w = 1,
-    h = 1;
-  if (size == 'c') w = h = 2;
-  else if (size == 'r') {
+  // the shapes: two quadrants along the route (east-west when the S&D steerpoints run more east-west), or the other way when it centres them better
+  const shapes =
+    size == 'c'
+      ? [[2, 2]]
+      : size == 'r'
+        ? [
+            [2, 1],
+            [1, 2],
+          ]
+        : [[1, 1]];
+  if (size == 'r' && pts.length > 1) {
     const a = pts[0].p,
-      b = pts[pts.length - 1].p,
-      ew = pts.length > 1 ? Math.abs(b.x - a.x) >= Math.abs(b.y - a.y) : true;
-    w = ew ? 2 : 1;
-    h = ew ? 1 : 2;
+      b = pts[pts.length - 1].p;
+    if (Math.abs(b.y - a.y) > Math.abs(b.x - a.x)) shapes.reverse();
   }
-  // AUTO: every block that can hold the first steerpoint; the one holding the most steerpoints with the most room (in quadrants) to its edges
+  // AUTO: every block that can hold the first steerpoint; the one holding the most steerpoints, the most room (in quadrants) to its edges
   const [fx0, fy0] = fq[0];
   let best = null;
-  for (let ox = Math.floor(fx0) - w + 1; ox <= Math.floor(fx0); ox++)
-    for (let oy = Math.floor(fy0) - h + 1; oy <= Math.floor(fy0); oy++) {
-      const ins = fq.filter(([x, y]) => x >= ox && x <= ox + w && y >= oy && y <= oy + h),
-        room = Math.min(...ins.map(([x, y]) => Math.min(x - ox, ox + w - x, y - oy, oy + h - y))),
-        sc = ins.length * 10 + room;
-      if (!best || sc > best.sc + 1e-9) best = { ox, oy, sc };
-    }
+  shapes.forEach(([sw, sh], si) => {
+    for (let ox = Math.floor(fx0) - sw + 1; ox <= Math.floor(fx0); ox++)
+      for (let oy = Math.floor(fy0) - sh + 1; oy <= Math.floor(fy0); oy++) {
+        const ins = fq.filter(([x, y]) => x >= ox && x <= ox + sw && y >= oy && y <= oy + sh),
+          room = Math.min(...ins.map(([x, y]) => Math.min(x - ox, ox + sw - x, y - oy, oy + sh - y))),
+          sc = ins.length * 10 + room - si * 0.05; // the shape along the route first, when it is as good
+        if (!best || sc > best.sc + 1e-9) best = { ox, oy, sc, w: sw, h: sh, room, all: ins.length == fq.length };
+      }
+  });
+  const w = best.w,
+    h = best.h;
   const { ox, oy } = best,
     kx0 = ox * 3,
     ky0 = oy * 3,
@@ -262,6 +270,8 @@ export function killBox(sd, size, ll, xy) {
     size,
     w,
     h,
+    room: best.room, // the least room of the S&D steerpoints to the edges, in quadrants (0.5 at most for 15' and 15'×30', 1 for 30')
+    all: best.all, // the box holds all the S&D steerpoints
     name: boxName(quads),
     cell: quads[0].cell,
     poly,
@@ -300,36 +310,47 @@ export function pattern(o) {
   const sp = Math.max(0.5, o.sp),
     L = Math.max(1, o.leg),
     d = o.datum,
-    k = o.kind;
-  let pts = [];
+    k = o.kind,
+    // the heading the flight comes in on (from the steerpoint before the box to the datum or the box)
+    inb = o.entry ? bearing(o.entry, d ? d.p : centroid(o.box || [o.entry])) : (d && d.hdg) || 0;
+  // the variants of a pattern (its start at one end or the other, its first leg one way or the other): the one that starts nearest the flight
+  // plan (user, beta.89), so the flight turns into it with the least flying
+  const vars = [];
   if (k == 'creep' && d) {
-    // legs across the axis, from the front of the area back toward the origin of the column
+    // legs across the axis, from one end of the area to the other
     const h = d.hdg || 0,
-      n = Math.max(2, Math.ceil((2 * d.a) / sp) + 1),
-      front = along(d.p, h, d.a);
-    for (let i = 0; i < n; i++) {
-      const c = along(front, h + 180, i * sp),
-        a = along(c, h - 90, L / 2),
-        b = along(c, h + 90, L / 2);
-      pts.push(...(i % 2 ? [b, a] : [a, b]));
-    }
+      n = Math.max(2, Math.ceil((2 * d.a) / sp) + 1);
+    for (const back of [false, true])
+      for (const flip of [false, true]) {
+        const start = along(d.p, back ? h + 180 : h, d.a),
+          pts = [];
+        for (let i = 0; i < n; i++) {
+          const c = along(start, back ? h : h + 180, i * sp),
+            leg = clipSeg(along(c, h - 90, L / 2), along(c, h + 90, L / 2), o.box);
+          if (!leg) continue;
+          pts.push(...((pts.length / 2) % 2 == +flip ? leg : [leg[1], leg[0]]));
+        }
+        if (pts.length >= 2) vars.push(pts);
+      }
   } else if (k == 'sector' && d) {
+    // three legs through the datum, 120° apart; the first one on the heading of the flight
     const r = L / 2,
-      h0 = o.entry ? bearing(d.p, o.entry) + 180 : d.hdg || 0;
-    pts = [d.p];
-    for (let i = 0; i < 3; i++) pts.push(along(d.p, h0 + i * 120, r), along(d.p, h0 + i * 120 + 60, r), d.p);
+      pts = [d.p];
+    for (let i = 0; i < 3; i++) pts.push(along(d.p, inb + i * 120, r), along(d.p, inb + i * 120 + 60, r), d.p);
+    vars.push(clipPath(pts, o.box));
   } else if (k == 'square' && d) {
-    const h0 = d.hdg || 0;
-    // legs of 1, 1, 2, 2, 3, 3... spacings until the square is as wide as the leg length (the area of the estimate) plus one spacing
+    // legs of 1, 1, 2, 2, 3, 3... spacings until the square is as wide as the leg length (the area of the estimate) plus one spacing; the first leg
+    // on the heading of the flight
     const top = Math.min(20, Math.ceil(L / sp) + 1);
     let c = d.p;
-    pts = [c];
+    const pts = [c];
     for (let i = 0; i < 2 * top - 1; i++) {
-      c = along(c, h0 + i * 90, (Math.floor(i / 2) + 1) * sp);
+      c = along(c, inb + i * 90, (Math.floor(i / 2) + 1) * sp);
       pts.push(c);
     }
+    vars.push(clipPath(pts, o.box));
   } else {
-    // parallel: lanes north-south across the box (its keypad columns), from the side of the entry to the far side
+    // parallel: lanes north-south across the box (its keypad columns) at the leg spacing, the first half a spacing from the edge
     const B = o.box,
       xs = B.map(p => p.x),
       ys = B.map(p => p.y),
@@ -337,20 +358,28 @@ export function pattern(o) {
       x1 = Math.max(...xs),
       y0 = Math.min(...ys),
       y1 = Math.max(...ys),
-      fromEast = o.entry ? o.entry.x > (x0 + x1) / 2 : false,
-      n = Math.max(2, Math.floor((x1 - x0) / sp));
-    for (let i = 0; i < n; i++) {
-      const x = fromEast ? x1 - (i + 0.5) * ((x1 - x0) / n) : x0 + (i + 0.5) * ((x1 - x0) / n),
-        a = { x, y: y1 - 1 },
-        b = { x, y: y0 + 1 };
-      pts.push(...(i % 2 ? [b, a] : [a, b]));
-    }
+      n = Math.max(1, Math.ceil((x1 - x0) / sp - 0.5));
+    for (const fromEast of [false, true])
+      for (const fromSouth of [false, true]) {
+        const pts = [];
+        for (let i = 0; i < n; i++) {
+          const x = fromEast
+              ? x1 - Math.min(x1 - x0 - sp / 2, (i + 0.5) * sp)
+              : x0 + Math.min(x1 - x0 - sp / 2, (i + 0.5) * sp),
+            a = { x, y: fromSouth ? y0 + 1 : y1 - 1 },
+            b = { x, y: fromSouth ? y1 - 1 : y0 + 1 };
+          pts.push(...(i % 2 ? [b, a] : [a, b]));
+        }
+        vars.push(pts);
+      }
   }
-  // the entry point: the start of the pattern; the echo point (the hold): 5 km before the entry, on the side of the flight (estimated)
+  const ref = o.route && o.route.length > 1 ? o.route : o.entry ? [o.entry] : null,
+    dist = p => (ref ? toLine(p, ref) + (o.entry ? 0.01 * hyp(p, o.entry) : 0) : 0),
+    pts = vars.filter(v => v.length).sort((a, b) => dist(a[0]) - dist(b[0]))[0] || [d ? d.p : centroid(o.box)];
   // the echo point (the hold): outside the box, 2 NM from its edge, on the line from the entry point toward the flight (Kill Box MTTP: the flight
   // holds outside the box before it enters; 2 NM estimated)
   const ent = pts[0],
-    back = o.entry ? bearing(ent, o.entry) : (d && d.hdg) || 0;
+    back = o.entry ? bearing(ent, o.entry) : inb + 180;
   let out = 0;
   if (o.box) while (out < 200 && inPoly(along(ent, back, out), o.box)) out += 0.2;
   const ech = along(ent, back, out + ECHO_NM * KM_NM);
@@ -361,7 +390,58 @@ export function pattern(o) {
     legs: Math.max(1, k == 'creep' || k == 'parallel' ? pts.length / 2 : pts.length - 1),
     ent,
     ech,
+    hdg0: pts.length > 1 ? bearing(pts[0], pts[1]) : inb, // the first heading (the arrow on the map)
   };
+}
+const centroid = P => {
+  const Q = P.length > 1 && P[0].x == P[P.length - 1].x && P[0].y == P[P.length - 1].y ? P.slice(0, -1) : P;
+  return { x: Q.reduce((s, p) => s + p.x, 0) / Q.length, y: Q.reduce((s, p) => s + p.y, 0) / Q.length };
+};
+/** a segment cut to a convex polygon (Cyrus-Beck): [a, b] inside, or null; no polygon: the segment */
+export function clipSeg(a, b, poly) {
+  if (!poly || poly.length < 4) return [a, b];
+  const c = centroid(poly),
+    dx = b.x - a.x,
+    dy = b.y - a.y;
+  let t0 = 0,
+    t1 = 1;
+  for (let i = 0; i + 1 < poly.length; i++) {
+    const p = poly[i],
+      q = poly[i + 1];
+    let nx = -(q.y - p.y),
+      ny = q.x - p.x;
+    if (nx * (c.x - p.x) + ny * (c.y - p.y) < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    const num = nx * (a.x - p.x) + ny * (a.y - p.y),
+      den = nx * dx + ny * dy;
+    if (Math.abs(den) < 1e-12) {
+      if (num < 0) return null;
+    } else {
+      const t = -num / den;
+      if (den > 0) t0 = Math.max(t0, t);
+      else t1 = Math.min(t1, t);
+      if (t0 > t1) return null;
+    }
+  }
+  return [
+    { x: a.x + dx * t0, y: a.y + dy * t0 },
+    { x: a.x + dx * t1, y: a.y + dy * t1 },
+  ];
+}
+/** a path cut to a convex polygon: the parts inside, joined (the joins inside the polygon) */
+export function clipPath(pts, poly) {
+  if (!poly) return pts;
+  const out = [];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const s = clipSeg(pts[i], pts[i + 1], poly);
+    if (!s) continue;
+    const l = out[out.length - 1];
+    if (!l || hyp(l, s[0]) > 1e-6) out.push(s[0]);
+    out.push(s[1]);
+  }
+  return out;
 }
 /** the time (min) to fly a pattern at kt */
 export const patternMin = (P, kt) => (P.km / KM_NM / Math.max(100, kt)) * 60;

@@ -17,14 +17,15 @@ def check(n, c):
 SETUP = r"""o => {
   const H = 3600000, M = 60000, D = 24 * H;
   const X = { ok: true, kind: o.kind || 'BAI', me: { key: '7', name: 'Mohawk 3', n: o.n || 4, ac: 'F-16C-50', tag: 'MOHAWK 3 · PKG 12' },
-    sd: [{ n: 5, x: 640, y: 165, arr: D + 7 * M }], entry: { x: 600, y: 120 }, now: D - 20 * M, tot: D + 7 * M,
+    sd: [{ n: 5, x: 640, y: 165, arr: D + 7 * M }].concat(o.sd2 ? [{ n: 6, x: 646, y: 160, arr: D + 12 * M }] : []),
+    route: [{ n: 4, x: 600, y: 120 }, { n: 5, x: 640, y: 165 }, { n: 6, x: 646, y: 160 }, { n: 7, x: 700, y: 120 }], entry: { x: 600, y: 120 }, now: D - 20 * M, tot: D + 7 * M,
     units: [
       { id: '1:1', name: '502nd Motor Rifle Battalion', cat: 'Motor Rifle', gk: 'mech', x: 630, y: 190, spotted: true,
         wps: [{ x: 630, y: 190, arr: D - 30 * M }, { x: 650, y: 150, arr: D + 40 * M }] },
       { id: '2:1', name: '504th Motor Rifle Battalion', cat: 'Motor Rifle', gk: 'mech', x: 645, y: 172, spotted: o.spot504 || false, wps: [] },
       { id: '3:1', name: '9th Tank Battalion', cat: 'Tank', gk: 'armor', x: 720, y: 260, spotted: false, wps: [] },
     ],
-    friends: o.friend ? [{ x: 641, y: 166 }] : [],
+    friends: o.friend ? [Array.isArray(o.friend) ? { x: o.friend[0], y: o.friend[1] } : { x: 641, y: 166 }] : [],
     threats: [{ x: 657, y: 152, rng: 10, kind: 'aaa', name: 'AAA Battalion' }, { x: 820, y: 320, rng: 20, kind: 'sam', name: 'SA-3' }].concat(o.sam ? [{ x: 680, y: 150, rng: 45, kind: 'sam', name: 'SA-6' }] : []),
     flot: [{ x: 620, y: 215 }, { x: 636, y: 175 }, { x: 648, y: 133 }],
     ag: o.noag ? [] : ['6× Mk-82', '2× AGM-65D Maverick'], lrc: 440 };
@@ -46,7 +47,7 @@ try:
         check('the Interdiction tab after TOSS %s' % tabs, tabs[:4] == ['Pop-up', 'HADB', 'TOSS', 'Interdiction'])
         pg.click('#wp [data-mode=int]'); pg.wait_for_timeout(1500)
         check('the page: three columns, the map 640 px, Add card usable', pg.locator('#wpint .wpg.ib .wpl').count() == 1 and pg.evaluate("()=>document.querySelector('#inmap').getBoundingClientRect().height") == 640 and pg.locator('#wp .wtabs [data-tabcard]').is_enabled())
-        check('one ⓘ on the map: the GARS names', pg.locator('#wpint .wtip').count() == 1 and 'keypad' in (pg.get_attribute('#wpint .wtip', 'title') or ''))
+        check('one ⓘ on the map: the GARS names', pg.locator('#wpint .wpc .wtip').count() == 1 and 'keypad' in (pg.get_attribute('#wpint .wpc .wtip', 'title') or '') and 'Creeping' in (pg.get_attribute('#inpat .wtip', 'title') or ''))
         P = plan()
         po = P['poly']; sd = P['sd']
         check('the kill box: the GARS quadrant of S&D 5 (%s, %s)' % (P['box'], P['size']), P['size'] == 'q' and min(p['x'] for p in po) < sd['x'] < max(p['x'] for p in po) and min(p['y'] for p in po) < sd['y'] < max(p['y'] for p in po))
@@ -117,6 +118,13 @@ try:
         check('DTC: LINE 1 the box (5), LINE 2 the cross (5), LINE 3 the pattern (up to 6), LINE 4 free %s %s' % (cnt, P['lines']), cnt[:2] == [5, 5] and 2 <= cnt[2] <= 6 and cnt[3] == 0)
         check('...the button dimmed once the DTC holds the lines', 'nil' in (pg.get_attribute('[data-indtc]', 'class') or '').split())
         check('one PPT button for ENT / ECH / EGF', pg.locator('[data-inppt]').count() == 1)
+        # the playtime: the S&D window of the ATO (5 min) when it is shorter than the fuel; BAI near friendly troops
+        pg.evaluate(SETUP, {'sd2': True, 'friend': [646, 171]}); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(300); pg.click('#wp [data-mode=int]'); pg.wait_for_timeout(600)
+        P = plan()
+        check('playtime = the S&D window 5 min (%s)' % P['play'], abs(P['play'] - 5) < 1e-6 and 'S&D window' in pg.inner_text('#invals'))
+        check('BAI: friendly troops near the datum, a red check (%s %s %s)' % ([c[0] for c in P['checks'] if c[1] is True], P['dp'], P['fr']), any('Friendly troops' in c[0] and c[1] is True for c in P['checks']))
+        check('the arrow at the start of the pattern, Edit points on the map', json.loads(pg.evaluate("()=>JSON.stringify(__app.intPage.spec())")).count('poly') >= 5 and pg.locator('[data-inedit]').count() == 1)
+        check('the target brief under the map, the checks above the search plan', pg.locator('#wpint .wpc #inbrief').count() == 1 and pg.evaluate("()=>{const a=document.querySelector('#inwn'),b=document.querySelector('#inplan');return !!(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING)}"))
         # no unit: only Parallel, in red
         pg.evaluate(SETUP.replace('units: [', 'units: o.nounit ? [] : ['), {'nounit': True}); pg.wait_for_timeout(100)
         pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(300); pg.click('#wp [data-mode=int]'); pg.wait_for_timeout(600)

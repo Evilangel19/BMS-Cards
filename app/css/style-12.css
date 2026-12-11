@@ -1704,6 +1704,10 @@
   color: #fff;
   font-weight: 600;
 }
+#wpint .intab small {
+  color: var(--mu, #8b98a8);
+  font-size: 11px;
+}
 #wpint .intab i {
   font-style: normal;
   color: #f5d742;

@@ -10,6 +10,7 @@ import {
   boxAlts,
   autoPattern,
   pattern,
+  clipSeg,
   patternMin,
   split,
   dtcLines,
@@ -258,6 +259,61 @@ const ll = (x, y) => [y / 100, x / 100],
   ck(
     'missions',
     intKind('BAI') == 'BAI' && intKind('SCAR') == 'SCAR' && intKind('AI') == 'AI' && intKind('AI STRIKE') == null
+  );
+}
+
+// the pattern inside the box, its start near the flight plan
+{
+  const box = [
+    { x: 0, y: 20 },
+    { x: 20, y: 20 },
+    { x: 20, y: 0 },
+    { x: 0, y: 0 },
+    { x: 0, y: 20 },
+  ];
+  const c = clipSeg({ x: -5, y: 10 }, { x: 25, y: 10 }, box);
+  ck(
+    'clipSeg cuts to the box',
+    c && near(c[0].x, 0, 1e-9) && near(c[1].x, 20, 1e-9) && clipSeg({ x: -5, y: 30 }, { x: 25, y: 30 }, box) == null
+  );
+  const d = { p: { x: 10, y: 10 }, a: 8, b: 2.5, hdg: 90, moving: true };
+  const P = pattern({
+    kind: 'creep',
+    datum: d,
+    box,
+    sp: 3,
+    leg: 30,
+    entry: { x: -20, y: 10 },
+    route: [
+      { x: -20, y: 10 },
+      { x: 10, y: 10 },
+    ],
+  });
+  ck(
+    'a long creeping leg stays in the box',
+    P.pts.every(q => q.x >= -1e-6 && q.x <= 20 + 1e-6 && q.y >= -1e-6 && q.y <= 20 + 1e-6)
+  );
+  ck('...it starts at the end of the area nearest the flight (west)', P.pts[0].x < 10);
+  const R = pattern({
+    kind: 'parallel',
+    datum: null,
+    box,
+    sp: 9,
+    leg: 5,
+    entry: { x: 30, y: -5 },
+    route: [
+      { x: 30, y: -5 },
+      { x: 40, y: -5 },
+    ],
+  });
+  ck(
+    'parallel lanes at the spacing (9 km: 2 lanes 9 km apart), from the corner nearest the flight',
+    R.legs == 2 && near(Math.abs(R.pts[2].x - R.pts[0].x), 9, 1e-6) && R.pts[0].x > 10 && R.pts[0].y < 10
+  );
+  const Q = pattern({ kind: 'square', datum: { ...d, moving: false }, box, sp: 3, leg: 40, entry: { x: 10, y: -20 } });
+  ck(
+    'a big square stays in the box, its first leg on the heading of the flight (north)',
+    Q.pts.every(q => q.y <= 20 + 1e-6) && near(Q.hdg0, 0, 1e-6)
   );
 }
 

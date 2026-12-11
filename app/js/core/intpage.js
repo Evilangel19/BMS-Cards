@@ -78,6 +78,23 @@ const PP = {
   egf: { code: 'EGF', re: /enemy ground/i },
 };
 const PPK = ['ent', 'ech', 'egf'];
+// the name of a unit, short (user, beta.89): "22nd Spec Ops Battalion" -> "22nd Spec Ops"
+const short = n =>
+  String(n || '')
+    .replace(/\s*\bBattalion\b/gi, '')
+    .replace(/\bBrigade\b/gi, 'Bde')
+    .replace(/\bRegiment\b/gi, 'Rgt')
+    .replace(/\bDivision\b/gi, 'Div')
+    .replace(/\s+/g, ' ')
+    .trim();
+// a logistic or support unit (AI: the priority of the interdiction, with the units that move toward the front)
+const LOGI = /supply|logist|transport|truck|engineer|hq|headquarter|command|ammo|fuel|bridg|repair/i;
+// BAI: a datum this near the friendly troops is a red check (fratricide). Estimated: JP 3-09.3 risk-estimate distances of the bombs are under 1 km;
+// 1 NM leaves room for the error of the estimate
+const FRIEND_NM = 1;
+// the search patterns, one line each (the ⓘ of the Search card)
+const PTIP =
+  'AUTO: the page chooses from the intel. Creeping: legs across the route of a moving column, from one end of its area to the other. Sector: three legs through the datum; for a stationary unit seen a short time ago. Square: legs that grow around the datum; for an old estimate in a small area. Parallel: lanes across the whole kill box; with no intel. The arrow on the map shows the start and the first heading.';
 
 export function createIntPage(deps) {
   const { esc } = deps,
@@ -139,11 +156,11 @@ export function createIntPage(deps) {
     const sd0 = X.sd[0],
       age = Math.max(0, (X.tot - X.now) / 60000);
     // the kill box: whole GARS quadrants around the search and destroy steerpoints; no size chosen: the smallest that holds them all
+    // AUTO: the smallest box that holds the S&D steerpoints with them a quarter of a quadrant (3.75') or more from its edges; else the box that
+    // centres them best (user, beta.89: the action steerpoints as near the centre as the GARS quadrants allow)
     if (!S.size) {
-      for (const z of ['q', 'r', 'c']) {
-        K = killBox(X.sd, z, ll, xy);
-        if (X.sd.every(p => inPoly(p, K.poly))) break;
-      }
+      const B = ['q', 'r', 'c'].map(z => killBox(X.sd, z, ll, xy));
+      K = B.find(b => b.all && b.room >= 0.25) || B.filter(b => b.all).sort((a, b) => b.room - a.room)[0] || B[2];
       S.size = K.size;
     } else K = killBox(X.sd, S.size, ll, xy);
     // Spotted: what our side saw, moved on by its own heading and speed (dead reckoning). Estimated: the estimate of the command from the route of each
@@ -170,9 +187,18 @@ export function createIntPage(deps) {
         }
         return { ...u, e, d: Math.hypot(e.p.x - sd0.x, e.p.y - sd0.y) };
       })
-      // the units whose area at the TOT reaches the box; the others are not shown (user, beta.88)
-      .filter(u => inPoly(u.e.p, K.poly) || toLine(u.e.p, K.poly) <= Math.max(u.e.a, u.e.b))
-      .sort((a, b) => a.d - b.d);
+      // the units in the box at the TOT; the others are not shown (user, beta.88-89)
+      .filter(u => inPoly(u.e.p, K.poly))
+      .map(u => ({ ...u, fr: friendKm(u.e.p), front: toFront(u), logi: LOGI.test(u.cat + ' ' + u.name) }))
+      .sort((a, b) => prio(a) - prio(b) || a.d - b.d);
+    // the units at the same place (the battalions of a brigade on one objective): one datum, the others with it
+    const G = [];
+    U.forEach(u => {
+      const g = G.find(v => Math.hypot(v.e.p.x - u.e.p.x, v.e.p.y - u.e.p.y) < 1);
+      if (g) g.with.push(u);
+      else G.push({ ...u, with: [] });
+    });
+    U = G;
     T = U.find(u => u.id == S.unit) || U[0] || null;
     DT = T ? T.e : null;
     A = boxAlts(X.threats, K.poly);
@@ -186,14 +212,48 @@ export function createIntPage(deps) {
     if (!S.leg) S.leg = Math.max(2, Math.min(11, Math.round(dleg * 2) / 2));
     const lrc = X.lrc || (FU[X.me.key] && FU[X.me.key].kt); // the speed of the Fuel plan at the steerpoint (its LRC)
     if (!S.kt) S.kt = lrc ? Math.max(300, Math.min(480, Math.round(lrc / 10) * 10)) : 420;
-    PAT = pattern({ kind, datum: DT, box: K.poly, sp: S.sp * KM_NM, leg: S.leg * KM_NM, entry: X.entry });
+    PAT = pattern({
+      kind,
+      datum: DT,
+      box: K.poly,
+      sp: S.sp * KM_NM,
+      leg: S.leg * KM_NM,
+      entry: X.entry,
+      route: X.route,
+    });
     SPL = S.split && X.me.n >= 4 ? split(PAT, S.floor, S.ceil) : null;
   }
   const age = () => (X ? Math.max(0, (X.tot - X.now) / 60000) : 0);
+  // the distance (km) of a point to the nearest friendly unit
+  function friendKm(p) {
+    return X.friends.length ? Math.min(...X.friends.map(f => Math.hypot(f.x - p.x, f.y - p.y))) : null;
+  }
+  // a unit that moves toward the FLOT (a reinforcement)
+  function toFront(u) {
+    return !!X.flot && u.e.km > 0.2 && toLine(u.e.p, X.flot) < toLine(u.e.now, X.flot) - 0.2;
+  }
+  // the priority of a unit for the mission (smaller first). AI: the units that move to the front, then the logistic units. BAI: the units nearest
+  // the friendly troops. SCAR: the units that move, then the others
+  function prio(u) {
+    if (X.kind == 'AI') return (u.front ? 0 : 2) + (u.logi ? 0 : 1);
+    if (X.kind == 'BAI') return u.fr == null ? 999 : u.fr;
+    return u.e.moving ? 0 : 1;
+  }
+  const uName = u => short(u.name) + (u.with && u.with.length ? ' +' + u.with.length : '');
   const open = () => !X.friends.some(f => inPoly(f, K.poly) || toLine(f, K.poly) <= KB_FRIEND_KM);
-  const playMin = () => {
+  // the playtime: the time of the ATO between the first and the last S&D steerpoint, and the fuel over the rest of the plan at the search speed
+  // (the burn of the Fuel plan x (search speed / speed of the plan)^2: estimated, drag at a constant altitude); the smaller of the two
+  const vulMin = () => (X.sd.length > 1 ? Math.max(0, (X.sd[X.sd.length - 1].arr - X.sd[0].arr) / 60000) : null);
+  const fuelMin = () => {
     const f = FU[X.me.key];
-    return f && f.rate > 0 ? Math.max(0, f.extra) / f.rate : null;
+    if (!f || !(f.rate > 0)) return null;
+    const r = f.kt ? (S.kt / f.kt) ** 2 : 1;
+    return Math.max(0, f.extra) / (f.rate * r);
+  };
+  const playMin = () => {
+    const a = vulMin(),
+      b = fuelMin();
+    return a == null ? b : b == null ? a : Math.min(a, b);
   };
   const patMin = () => patternMin(PAT, S.kt);
   // the threats whose ring reaches the box (the SAMs without a fire control radar are left out by the context)
@@ -224,7 +284,11 @@ export function createIntPage(deps) {
       age: age(),
       sdKm: DT ? Math.hypot(DT.p.x - X.sd[0].x, DT.p.y - X.sd[0].y) : null,
       agWpn: X.ag.length > 0,
-    });
+    }).concat(
+      X.kind == 'BAI' && T && T.fr != null && T.fr / KM_NM < FRIEND_NM
+        ? [['Friendly troops ' + (T.fr / KM_NM).toFixed(1) + ' NM from the datum: fratricide risk.', true]]
+        : []
+    );
   }
   const set = (k, v) => {
     const f = { ...(st.f[X.me.key] || {}), [k]: v };
@@ -293,7 +357,7 @@ export function createIntPage(deps) {
     K.cells.forEach(c => out.push({ t: 'label', p: c.p, text: c.t, col: COL.grid, ink: { s: 9, grey: true } }));
     out.push({
       t: 'label',
-      p: K.poly[0],
+      p: { x: K.poly[0].x, y: K.poly[0].y + 0.9 }, // a little over the top edge, not on its line
       text: K.name + ' ' + (open() ? 'OPEN' : 'CLOSED') + ' ' + kft(S.floor) + '-' + kft(S.ceil),
       col: COL.box,
       ink: false, // the Smart card has the name and the block in its title and key
@@ -359,11 +423,11 @@ export function createIntPage(deps) {
       else out.push({ t: 'sym', p: u.e.now, gk: u.gk, side: 'hostile', est: false, map: false });
       // the names: the map writes the names of the units it shows (a seen unit: only DATUM here); the cards write them all
       if (isT || U.length <= 6) {
-        const ink = { bold: isT, text: (isT ? 'DATUM ' : '') + u.name.toUpperCase() };
+        const ink = { bold: isT, text: (isT ? 'DATUM ' : '') + uName(u).toUpperCase() };
         if (seen) {
-          if (isT) out.push({ t: 'label', p: u.e.p, text: 'DATUM', col: c, ink: false });
-          out.push({ t: 'label', p: u.e.p, text: u.name, col: c, map: false, ink });
-        } else out.push({ t: 'label', p: u.e.p, text: (isT ? 'DATUM · ' : '') + u.name, col: c, ink });
+          if (isT) out.push({ t: 'label', p: u.e.p, text: 'DATUM · ' + uName(u), col: c, ink: false });
+          out.push({ t: 'label', p: u.e.p, text: uName(u), col: c, map: false, ink });
+        } else out.push({ t: 'label', p: u.e.p, text: (isT ? 'DATUM · ' : '') + uName(u), col: c, ink });
       }
     });
     // the pattern: lime, the second element magenta when split; its entry and echo points
@@ -379,6 +443,24 @@ export function createIntPage(deps) {
         })
       );
     else out.push({ t: 'poly', pts: PAT.pts, col: COL.pat, w: 2.5, ink: { w: 1.5 }, fit: pz });
+    // the start of the pattern: a small arrow on its first heading (as the Hunter-killer of the SEAD page)
+    if (PAT.pts.length > 1) {
+      const at = (p, h, km) => {
+          const r = (h * Math.PI) / 180;
+          return { x: p.x + Math.sin(r) * km, y: p.y + Math.cos(r) * km };
+        },
+        h = PAT.hdg0,
+        tip = at(PAT.ent, h, 2.4);
+      out.push({ t: 'poly', pts: [PAT.ent, tip], col: COL.pat, w: 3, ink: { w: 1.8 }, fit: false });
+      out.push({
+        t: 'poly',
+        pts: [at(tip, h + 150, 1), tip, at(tip, h - 150, 1)],
+        col: COL.pat,
+        w: 3,
+        ink: { w: 1.8 },
+        fit: false,
+      });
+    }
     // sector and square start on the datum: no ENT there (the EGF is the datum; user, beta.88)
     if (!entOnDatum())
       out.push(
@@ -434,9 +516,9 @@ export function createIntPage(deps) {
     root.innerHTML = `<div class="wpg sdg dg ts ib"><div class="wpl sdl"><div class="wcard" id="inintel"></div><div class="wcard" id="inbox"></div><div class="wcard" id="inpat"></div><div class="wcard" id="indtc"></div></div>
       <div class="wpc"><div class="wcard"><div class="wh"><h3>Kill box<span class="wtip" title="${esc(
         'GARS: a cell of 30 minutes (616LS), 4 quadrants of 15 minutes (1 NW, 2 NE, 3 SW, 4 SE), 9 keypads of 5 minutes in a quadrant (1 NW to 9 SE, as a telephone). Say a place as cell, quadrant and keypad: "616LS 3-1". The box is a block of keypads around your first search and destroy steerpoint. Blue box: air attack only. OPEN: attack without more coordination. CLOSED: get clearance first.'
-      )}">ⓘ</span></h3><span style="flex:1"></span><span id="inzoom">${zoomSeg()}</span><button class="btn g" type="button" data-infit>Fit view</button><button class="btn g" type="button" style="min-width:104px" data-inpf>Map filters</button></div>
-      <div id="inmapw"><div id="inmap" class="wmapbox"></div><div class="wleg" id="inleg"></div></div></div></div>
-      <div class="wpr"><div class="invals" id="invals"></div><div class="wcard" id="intgt"></div><div class="wcard" id="inplan"></div><div class="wcard" id="inthr"></div><div id="inwn"></div><div class="wcard" id="inbrief"></div></div></div>`;
+      )}">ⓘ</span></h3><button class="btn g${deps.isEdit && deps.isEdit() ? ' on' : ''}" type="button" data-inedit title="Edit points: the DTC points of the map (PPT, targets, lines) can be dragged only when this is on. Off by default, so a point is not moved by mistake.">Edit points: ${deps.isEdit && deps.isEdit() ? 'On' : 'Off'}</button><span style="flex:1"></span><span id="inzoom">${zoomSeg()}</span><button class="btn g" type="button" data-infit>Fit view</button><button class="btn g" type="button" style="min-width:104px" data-inpf>Map filters</button></div>
+      <div id="inmapw"><div id="inmap" class="wmapbox"></div><div class="wleg" id="inleg"></div></div></div><div class="wcard" id="inbrief"></div></div>
+      <div class="wpr"><div class="invals" id="invals"></div><div class="wcard" id="intgt"></div><div id="inwn"></div><div class="wcard" id="inplan"></div><div class="wcard" id="inthr"></div></div></div>`;
     wire();
   }
   function update() {
@@ -541,7 +623,7 @@ export function createIntPage(deps) {
   }
   function patCard() {
     const spOk = PAT.kind == 'creep' || PAT.kind == 'parallel';
-    return `<h3>Search</h3><span class="seg inpb">${[
+    return `<h3>Search<span class="wtip" title="${esc(PTIP)}">ⓘ</span></h3><span class="seg inpb">${[
       ['auto', 'AUTO'],
       ['creep', 'Creeping'],
       ['sector', 'Sector'],
@@ -581,77 +663,144 @@ export function createIntPage(deps) {
       v(
         'PLAYTIME',
         pm == null ? '--' : Math.round(pm) + ' min',
-        'from the Fuel plan',
+        pm == null
+          ? 'no S&D window, no fuel plan'
+          : pm === vulMin()
+            ? 'the S&D window of the ATO'
+            : 'fuel at ' + S.kt + ' kt',
         pm != null && patMin() > pm ? 'wbad' : ''
       ) +
-      v('DATUM', T ? kpOf(DT.p) : '--', T ? T.name : 'no intel: search the box')
+      v('DATUM', T ? kpOf(DT.p) : '--', T ? uName(T) : 'no intel: search the box')
     );
   }
   const td = (a, c) => `<td${c ? ` class="${c}"` : ''}>${a}</td>`;
+  // the targets in the box, in the order of the mission (AI: to the front, logistic; BAI: nearest the friendly troops; SCAR: moving first)
   function targetsHtml() {
-    return `<h3>Targets · intel ${hm(X.now)}</h3>${
+    const col = X.kind == 'BAI' ? 'Friends' : X.kind == 'AI' ? 'Role' : 'Moving';
+    return `<h3>Targets · intel ${hm(X.now)} · ${esc(X.kind)} order</h3>${
       U.length
-        ? `<table class="intab"><tr><th>Unit</th><th>Moving</th><th>At ${hm(X.tot)}</th><th>Area</th></tr>${U.slice(
+        ? `<table class="intab"><tr><th>Unit</th><th>At ${hm(X.tot)}</th><th>${col}</th><th>Area</th></tr>${U.slice(
             0,
             8
           )
-            .map(
-              u =>
-                `<tr${u === T ? ' class="on"' : ''}>${td(esc(u.name) + (u.spotted ? '' : ' <i>est.</i>'))}${td(u.e.moving ? h3(toMag(u.e.hdg, u.e.p.x, u.e.p.y)) + '° ' + Math.round((u.e.km / Math.max(1, age())) * 60) + ' km/h' : 'stationary')}${td(kpOf(u.e.p))}${td(u.e.km > 0.2 ? ((2 * u.e.a) / KM_NM).toFixed(0) + ' × ' + ((2 * u.e.b) / KM_NM).toFixed(0) + ' NM' : 'r ' + (u.e.b / KM_NM).toFixed(1) + ' NM')}</tr>`
-            )
+            .map(u => {
+              const mv = u.e.moving
+                  ? h3(toMag(u.e.hdg, u.e.p.x, u.e.p.y)) +
+                    '° ' +
+                    Math.round((u.e.km / Math.max(1, age())) * 60) +
+                    ' km/h'
+                  : 'stationary',
+                third =
+                  X.kind == 'BAI'
+                    ? u.fr == null
+                      ? '--'
+                      : (u.fr / KM_NM).toFixed(1) + ' NM'
+                    : X.kind == 'AI'
+                      ? [u.front ? 'to the front' : '', u.logi ? 'logistic' : ''].filter(Boolean).join(', ') || mv
+                      : mv,
+                bad = X.kind == 'BAI' && u.fr != null && u.fr / KM_NM < FRIEND_NM;
+              return `<tr${u === T ? ' class="on"' : ''}>${td(
+                esc(uName(u)) + `<br><small>${esc(u.cat)}${u.spotted ? '' : ' · <i>est.</i>'}</small>`
+              )}${td(kpOf(u.e.p))}${td(esc(third), bad ? 'wbad' : '')}${td(
+                u.e.km > 0.2
+                  ? ((2 * u.e.a) / KM_NM).toFixed(0) + '×' + ((2 * u.e.b) / KM_NM).toFixed(0) + ' NM'
+                  : 'r ' + (u.e.b / KM_NM).toFixed(1) + ' NM'
+              )}</tr>`;
+            })
             .join('')}</table>`
         : '<p class="wbad">No unit in the box.</p>'
     }<div class="kv">${kv('A-G', X.ag.length ? esc(X.ag.join(' · ')) : 'none', X.ag.length ? '' : 'sdw')}</div>`;
   }
   // the legs of the pattern: from keypad to keypad, the heading (magnetic), the time at the search speed
-  function planHtml() {
+  function legRows() {
     const P = PAT.pts,
       kmMin = (S.kt * KM_NM) / 60,
       rows = [];
     for (let i = 0; i + 1 < P.length; i++) {
       const a = P[i],
         b = P[i + 1],
-        t = Math.hypot(b.x - a.x, b.y - a.y) / kmMin,
-        sec = Math.round(t * 60);
+        sec = Math.round((Math.hypot(b.x - a.x, b.y - a.y) / kmMin) * 60);
       rows.push([
         i + 1,
         kpOf(a),
         kpOf(b),
-        h3(mag(a, b)) + '°',
+        h3(mag(a, b)),
         Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'),
       ]);
     }
-    const sh = rows.slice(0, 8);
+    return rows;
+  }
+  function planHtml() {
+    const rows = legRows(),
+      sh = rows.slice(0, 8);
     return `<h3>Search plan · ${esc(PNAME[PAT.kind])}${S.pat == 'auto' ? ' (AUTO)' : ''}</h3><table class="intab"><tr><th>Leg</th><th>From</th><th>To</th><th>Heading</th><th>Time</th></tr>${sh
-      .map(r => '<tr>' + r.map(x => td(esc(String(x)))).join('') + '</tr>')
+      .map(r => '<tr>' + r.map((x, i) => td(esc(String(x) + (i == 3 ? '°' : '')))).join('') + '</tr>')
       .join(
         ''
       )}${rows.length > sh.length ? `<tr><td colspan="5" class="hint">+ ${rows.length - sh.length} legs</td></tr>` : ''}</table><div class="kv">${kv(
       'TOTAL',
       (PAT.km / KM_NM).toFixed(0) + ' NM · ' + Math.round(patMin()) + ' min at ' + S.kt + ' kt',
       playMin() != null && patMin() > playMin() ? 'wbad' : ''
-    )}${SPL ? kv('ELEMENTS', 'lead ' + kft(SPL[0].lo) + '-' + kft(SPL[0].hi) + ' · 2nd ' + kft(SPL[1].lo) + '-' + kft(SPL[1].hi)) : ''}</div>`;
+    )}${kv(X.kind == 'SCAR' ? 'SECTOR ORDER' : 'KEYPADS', esc(patKps().join(' → ')))}${
+      SPL
+        ? kv(
+            'ELEMENTS',
+            'lead ' + kft(SPL[0].lo) + '-' + kft(SPL[0].hi) + ' · 2nd ' + kft(SPL[1].lo) + '-' + kft(SPL[1].hi)
+          )
+        : ''
+    }</div>`;
+  }
+  // the spotted SAMs over the way in (the route to the first S&D steerpoint) and the way out (from the last one)
+  function routeThreats() {
+    const r = X.route || [],
+      n0 = X.sd[0].n,
+      n1 = X.sd[X.sd.length - 1].n,
+      inn = r.filter(p => p.n <= n0),
+      out = r.filter(p => p.n >= n1),
+      hit = (t, L) => L.length > 1 && toLine(t, L) <= t.rng;
+    const m = new Map();
+    X.threats
+      .filter(t => t.kind == 'sam' && !near().includes(t))
+      .forEach(t => {
+        const w = [hit(t, inn) ? 'in' : '', hit(t, out) ? 'out' : ''].filter(Boolean);
+        if (!w.length) return;
+        const k = t.name + w.join();
+        const o = m.get(k);
+        if (o) o.n++;
+        else m.set(k, { ...t, n: 1, w });
+      });
+    return [...m.values()];
   }
   function threatsHtml() {
-    const R = nearRows();
-    return `<h3>Threats near the box</h3>${
-      R.length
+    const R = nearRows(),
+      W = routeThreats();
+    return `<h3>Threats</h3>${
+      R.length || W.length
         ? `<table class="intab"><tr><th>Threat</th><th>Where</th><th>Range</th></tr>${R.map(
             r =>
-              `<tr>${td(esc(r.name) + (r.n > 1 ? ' ×' + r.n : ''), r.kind == 'sam' ? 'wbad' : '')}${td(inPoly(r, K.poly) ? 'in ' + kpOf(r) : Math.round(r.d / KM_NM) + ' NM out')}${td((r.rng / KM_NM).toFixed(0) + ' NM')}</tr>`
+              `<tr>${td(esc(r.name) + (r.n > 1 ? ' ×' + r.n : ''), r.kind == 'sam' ? 'wbad' : '')}${td(inPoly(r, K.poly) ? 'in ' + kpOf(r) : r.d < 0.1 ? 'covers the box' : Math.round(r.d / KM_NM) + ' NM out')}${td((r.rng / KM_NM).toFixed(0) + ' NM')}</tr>`
+          ).join('')}${W.map(
+            r =>
+              `<tr>${td(esc(r.name) + (r.n > 1 ? ' ×' + r.n : ''), 'wbad')}${td(r.w.map(x => (x == 'in' ? 'ingress' : 'egress')).join(' and '))}${td((r.rng / KM_NM).toFixed(0) + ' NM')}</tr>`
           ).join('')}</table>`
-        : '<p class="hint">No spotted threat reaches the box.</p>'
+        : '<p class="hint">No spotted threat on the box or the route.</p>'
     }`;
   }
-  // the target brief of the Kill Box MTTP, filled where the page knows (the markpoint number is the pilot's)
+  // the target brief of the Kill Box MTTP, filled where the page knows (the markpoint number is the pilot's). SCAR: the short format to pass a
+  // target found to another flight, one item a line
   function briefHtml() {
     const t = nearRows()[0],
-      axis = DT && DT.moving ? toMag(DT.hdg, DT.p.x, DT.p.y) : mag(X.entry || X.sd[0], X.sd[0]);
-    return `<h3>Target brief</h3><p class="inbr">${esc(T ? kpOf(DT.p) : K.name)} · MARK __ · ${esc(
-      T ? T.cat.toUpperCase() + (DT.moving ? ' MOVING ' + h3(axis) : ' STATIONARY') : 'SEARCH'
-    )}<br>${esc(t ? t.name.toUpperCase() : 'NO THREAT')} · ${kft(S.floor)}-${kft(S.ceil)} · AXIS ${h3(axis)} · ${hm(
-      X.tot
-    )}</p><p class="hint">Keypad · markpoint · description, then threats · block · attack axis · time.</p>`;
+      axis = DT && DT.moving ? toMag(DT.hdg, DT.p.x, DT.p.y) : mag(X.entry || X.sd[0], X.sd[0]),
+      kp = T ? kpOf(DT.p) : K.name,
+      desc = T ? short(T.cat).toUpperCase() + (DT.moving ? ' MOVING ' + h3(axis) : ' STATIONARY') : 'SEARCH',
+      thr = t ? t.name.toUpperCase() : 'NO THREAT';
+    if (X.kind == 'SCAR')
+      return `<h3>Target handoff · SCAR</h3><p class="inbr">1 KEYPAD ${esc(kp)}<br>2 TARGET ${esc(desc)}<br>3 MARK __<br>4 THREATS ${esc(
+        thr
+      )}<br>5 BLOCK ${kft(S.floor)}-${kft(S.ceil)}<br>6 AXIS ${h3(axis)}<br>7 TIME ${hm(X.tot)}</p><p class="hint">Say it in this order to pass a target you found.</p>`;
+    return `<h3>Target brief</h3><p class="inbr">${esc(kp)} · MARK __ · ${esc(desc)}<br>${esc(thr)} · ${kft(S.floor)}-${kft(
+      S.ceil
+    )} · AXIS ${h3(axis)} · ${hm(X.tot)}</p><p class="hint">Keypad · markpoint · description, then threats · block · attack axis · time.</p>`;
   }
   function legend() {
     const it = (c, t, d) =>
@@ -828,6 +977,13 @@ export function createIntPage(deps) {
         pf.textContent = PFL[deps.cyclePlan()];
         paint();
       }
+      const eb = /** @type {HTMLElement|null} */ (t.closest('[data-inedit]'));
+      if (eb && deps.toggleEdit) {
+        deps.toggleEdit();
+        const on = !!(deps.isEdit && deps.isEdit());
+        eb.textContent = 'Edit points: ' + (on ? 'On' : 'Off');
+        eb.classList.toggle('on', on);
+      }
       if (t.closest('[data-infit]') && M) {
         fit = true;
         paint();
@@ -920,13 +1076,21 @@ export function createIntPage(deps) {
   // ---- the cards
   const tgtLine = () =>
     T
-      ? T.name.toUpperCase() +
+      ? uName(T).toUpperCase() +
         (DT.moving ? ' MOVING ' + h3(toMag(DT.hdg, DT.p.x, DT.p.y)) : ' STATIONARY') +
         (T.spotted ? '' : ' · EST.')
       : 'NO INTEL: SEARCH THE BOX';
   const kpLine = () => {
     const k = patKps();
     return k.slice(0, 8).join(' · ') + (k.length > 8 ? ' …' : '');
+  };
+  // the headings of the pattern on the Smart card: two legs a line, "1 243° 0:31 · 2 333° 0:17", four lines at most
+  const legLines = () => {
+    const r = legRows().map(x => x[0] + ' ' + x[3] + '° ' + x[4]),
+      out = [];
+    for (let i = 0; i < r.length && out.length < 4; i += 2) out.push(r.slice(i, i + 2).join(' · '));
+    if (r.length > 8) out[3] += ' …';
+    return out;
   };
   const pptText = () => (entOnDatum() ? '' : 'ENT start · ') + 'ECH hold' + (DT ? ' · EGF datum' : '');
   // the coast on the Smart card: the land rings of the base map near the plan, as thin grey lines
@@ -999,6 +1163,7 @@ export function createIntPage(deps) {
           ],
         ],
         ['PPT', [pptText().toUpperCase()]],
+        ['LEGS', legLines()],
         ['A-G', X.ag.length ? X.ag.map(a => a.toUpperCase()) : ['NONE']],
       ],
       boxTitle: 'THREATS · ROE',
@@ -1039,7 +1204,7 @@ export function createIntPage(deps) {
         .filter(c => c[1] === true)
         .map(c => c[0]),
       rows: [
-        ['TARGET', T ? T.name + ' · ' + T.cat : 'none'],
+        ['TARGET', T ? uName(T) + ' · ' + T.cat : 'none'],
         ['AREA', T ? ((2 * DT.a) / KM_NM).toFixed(0) + ' × ' + ((2 * DT.b) / KM_NM).toFixed(0) + ' NM' : '--'],
         ['SPACING', S.sp.toFixed(1) + ' NM · legs ' + S.leg.toFixed(1) + ' NM'],
         ['KEYPADS', kpLine()],
@@ -1188,6 +1353,8 @@ export function createIntPage(deps) {
             min: patMin(),
             play: playMin(),
             datum: T && T.id,
+            dp: DT && DT.p,
+            fr: T && T.fr,
             units: U.map(u => ({ id: u.id, spotted: u.spotted, moving: u.e.moving })),
             near: nearRows().map(r => [r.name, r.n]),
             split: SPL ? SPL.length : 0,
