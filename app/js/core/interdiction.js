@@ -34,7 +34,8 @@ export const SPEED_ERR = 0.25, // the speed of a column: ±25 % (estimated)
   AAA_FT = 16400, // the ceiling of the AAA and SHORAD of a ground unit: TacRefDB ZSU-23-4 Shilka 16 400 ft (the common gun of BMS; estimated for the others)
   BUFFER_FT = 1000, // the floor 1 000 ft over the ceiling of the threat (AFTTP 3-3.F-16 altitude buffer; estimated)
   BLOCK_FT = 10000, // the ceiling of the box over its floor (estimated)
-  SAM_KM = 15; // a ring over 15 km: a SAM, not a SHORAD
+  SAM_KM = 15, // a ring over 15 km: a SAM, not a SHORAD
+  ECHO_NM = 2; // the echo point 2 NM out of the box (estimated)
 
 // ---- GARS
 const LET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -169,66 +170,106 @@ export function ellipse(c, a, b, hdg, n = 36) {
   return out;
 }
 
-// ---- the kill box: a block of GARS keypads centred on the first search and destroy steerpoint (Kill Box MTTP: a kill box may be any group of
-// keypads, across quadrants and cells). Quadrant size (15'): 3 x 3 keypads, the keypad of the steerpoint in the middle. Cell size (30'): 6 x 6
-// keypads around the keypad corner nearest to the steerpoint.
-const KP = 12; // keypads a degree (5')
+// ---- the kill box: whole GARS quadrants around the search and destroy steerpoints (Kill Box MTTP: a kill box is made of cells, quadrants or
+// keypads; whole quadrants keep the keypads 1-9 in order, as on the maps of the pilots). Sizes: 'q' one quadrant (15'), 'r' two quadrants
+// (15' x 30', the long side along the route between the S&D steerpoints), 'c' 2 x 2 quadrants (30'). AUTO: the block that holds the S&D
+// steerpoints with the most room to its edges.
+const KP = 12, // keypads a degree (5')
+  QD = 4; // quadrants a degree (15')
 /** the GARS keypad of a km point: {cell, q, k, kp '3-1', name '616LS3-1'} */
 export function keypadOf(p, ll) {
   const [lat, lon] = ll(p.x, p.y),
     g = gars(lat, lon);
   return { ...g, kp: g.q + '-' + g.k, name: g.cell + g.q + '-' + g.k };
 }
+/** the name of a block of quadrants: a whole cell '614LP', else the quadrants of each cell '614LP3/4', '613LP4/614LP3' */
+function boxName(Q) {
+  const by = new Map();
+  Q.forEach(q => by.set(q.cell, [...(by.get(q.cell) || []), q.q]));
+  return [...by].map(([c, qs]) => (qs.length == 4 ? c : c + qs.sort().join('/'))).join('/');
+}
 /**
- * the kill box over a point: size 'cell' (30', 36 keypads) or 'quad' (15', 9 keypads). ll(x, y) -> [lat, lon]; xy(lat, lon) -> [x, y].
- * -> {size, name ('616LS3-1' the keypad of the centre), at (the same), cell (of the centre), n (keypads a side), poly [5 km points, closed],
- *    grid [{pts, k: 'kp' | 'quad' | 'cell'}] (the inner lines), labels [{p, t}] (each keypad 'q-k'), cells [{p, t}] (the cell names, more than one
- *    cell only), centre (the middle keypad, quad size: 5 points), cross (cell size: the two middle lines as one path, its joins on the border)}
+ * the kill box over the S&D steerpoints sd [{x, y}] (the first one first): size 'q' | 'r' | 'c'. ll(x, y) -> [lat, lon]; xy(lat, lon) -> [x, y].
+ * -> {size, w, h (quadrants east-west, north-south), name, cell (of the NW quadrant), poly [5 km points, closed], quads [{cell, q, c (centre)}],
+ *    grid [{pts, k: 'kp' | 'quad' | 'cell'}] (the inner lines), labels [{p, t}] (each keypad 'q-k'), cells [{p, t}] (the cell names, more than
+ *    one cell only), mid (LINE 2: the keypad 5 of one quadrant, the line between two quadrants, the cross of four, its joins on the border)}
  */
-export function killBox(p, size, ll, xy) {
-  const [lat, lon] = ll(p.x, p.y),
-    fx = (lon + 180) * KP,
-    fy = (lat + 90) * KP,
-    n = size == 'cell' ? 6 : 3,
-    x0 = n == 3 ? Math.floor(fx) - 1 : Math.round(fx) - 3,
-    y0 = n == 3 ? Math.floor(fy) - 1 : Math.round(fy) - 3,
-    P = (kx, ky) => {
-      const [x, y] = xy(ky / KP - 90, kx / KP - 180);
+export function killBox(sd, size, ll, xy) {
+  const pts = (Array.isArray(sd) ? sd : [sd]).map(p => ({ p, g: ll(p.x, p.y) })),
+    fq = pts.map(({ g: [la, lo] }) => [(lo + 180) * QD, (la + 90) * QD]),
+    P = (qx, qy) => {
+      const [x, y] = xy(qy / QD - 90, qx / QD - 180);
       return { x, y };
-    },
-    poly = [P(x0, y0 + n), P(x0 + n, y0 + n), P(x0 + n, y0), P(x0, y0), P(x0, y0 + n)],
+    };
+  // the shape: two quadrants along the route (east-west when the S&D steerpoints run more east-west)
+  let w = 1,
+    h = 1;
+  if (size == 'c') w = h = 2;
+  else if (size == 'r') {
+    const a = pts[0].p,
+      b = pts[pts.length - 1].p,
+      ew = pts.length > 1 ? Math.abs(b.x - a.x) >= Math.abs(b.y - a.y) : true;
+    w = ew ? 2 : 1;
+    h = ew ? 1 : 2;
+  }
+  // AUTO: every block that can hold the first steerpoint; the one holding the most steerpoints with the most room (in quadrants) to its edges
+  const [fx0, fy0] = fq[0];
+  let best = null;
+  for (let ox = Math.floor(fx0) - w + 1; ox <= Math.floor(fx0); ox++)
+    for (let oy = Math.floor(fy0) - h + 1; oy <= Math.floor(fy0); oy++) {
+      const ins = fq.filter(([x, y]) => x >= ox && x <= ox + w && y >= oy && y <= oy + h),
+        room = Math.min(...ins.map(([x, y]) => Math.min(x - ox, ox + w - x, y - oy, oy + h - y))),
+        sc = ins.length * 10 + room;
+      if (!best || sc > best.sc + 1e-9) best = { ox, oy, sc };
+    }
+  const { ox, oy } = best,
+    kx0 = ox * 3,
+    ky0 = oy * 3,
+    nx = w * 3,
+    ny = h * 3,
+    K = (kx, ky) => P(kx / 3, ky / 3),
+    poly = [K(kx0, ky0 + ny), K(kx0 + nx, ky0 + ny), K(kx0 + nx, ky0), K(kx0, ky0), K(kx0, ky0 + ny)],
     kind = i => (i % 6 == 0 ? 'cell' : i % 3 == 0 ? 'quad' : 'kp'),
     grid = [],
     labels = [],
-    cells = new Map();
-  for (let i = 1; i < n; i++) {
-    grid.push({ pts: [P(x0 + i, y0 + n), P(x0 + i, y0)], k: kind(x0 + i) });
-    grid.push({ pts: [P(x0, y0 + i), P(x0 + n, y0 + i)], k: kind(y0 + i) });
-  }
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const c = P(x0 + i + 0.5, y0 + j + 0.5),
-        g = gars((y0 + j + 0.5) / KP - 90, (x0 + i + 0.5) / KP - 180);
-      labels.push({ p: c, t: g.q + '-' + g.k });
-      if (!cells.has(g.cell)) cells.set(g.cell, c);
+    cells = new Map(),
+    quads = [];
+  for (let i = 1; i < nx; i++) grid.push({ pts: [K(kx0 + i, ky0 + ny), K(kx0 + i, ky0)], k: kind(kx0 + i) });
+  for (let j = 1; j < ny; j++) grid.push({ pts: [K(kx0, ky0 + j), K(kx0 + nx, ky0 + j)], k: kind(ky0 + j) });
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const g = gars((ky0 + j + 0.5) / KP - 90, (kx0 + i + 0.5) / KP - 180);
+      labels.push({ p: K(kx0 + i + 0.5, ky0 + j + 0.5), t: g.q + '-' + g.k });
     }
-  const mid = gars(lat, lon),
-    ck = n == 3 ? gars((y0 + 1.5) / KP - 90, (x0 + 1.5) / KP - 180) : mid,
-    name = ck.cell + ck.q + '-' + ck.k;
+  for (let j = h - 1; j >= 0; j--)
+    for (let i = 0; i < w; i++) {
+      const g = gars((oy + j + 0.5) / QD - 90, (ox + i + 0.5) / QD - 180),
+        c = P(ox + i + 0.5, oy + j + 0.5);
+      quads.push({ cell: g.cell, q: g.q, c });
+      if (!cells.has(g.cell)) cells.set(g.cell, P(ox + i + 0.12, oy + j + 0.88));
+    }
+  // LINE 2: one quadrant: its keypad 5; two: the line between them; four: the cross (top middle, bottom middle, along the bottom border to the
+  // corner, up the right border to the middle, across to the left border)
+  const mid =
+    w * h == 1
+      ? [K(kx0 + 1, ky0 + 2), K(kx0 + 2, ky0 + 2), K(kx0 + 2, ky0 + 1), K(kx0 + 1, ky0 + 1), K(kx0 + 1, ky0 + 2)]
+      : w * h == 2
+        ? w == 2
+          ? [K(kx0 + 3, ky0 + 3), K(kx0 + 3, ky0)]
+          : [K(kx0, ky0 + 3), K(kx0 + 3, ky0 + 3)]
+        : [K(kx0 + 3, ky0 + 6), K(kx0 + 3, ky0), K(kx0 + 6, ky0), K(kx0 + 6, ky0 + 3), K(kx0, ky0 + 3)];
   return {
     size,
-    n,
-    cell: ck.cell,
-    name,
-    at: name,
+    w,
+    h,
+    name: boxName(quads),
+    cell: quads[0].cell,
     poly,
+    quads,
     grid,
     labels,
-    cells: cells.size > 1 ? [...cells].map(([t, q]) => ({ p: q, t })) : [],
-    centre:
-      n == 3 ? [P(x0 + 1, y0 + 2), P(x0 + 2, y0 + 2), P(x0 + 2, y0 + 1), P(x0 + 1, y0 + 1), P(x0 + 1, y0 + 2)] : null,
-    // top middle, down to the bottom middle, along the bottom border to the corner, up the right border to the middle, across to the left border
-    cross: n == 6 ? [P(x0 + 3, y0 + 6), P(x0 + 3, y0), P(x0 + 6, y0), P(x0 + 6, y0 + 3), P(x0, y0 + 3)] : null,
+    cells: cells.size > 1 ? [...cells].map(([t, p]) => ({ p, t })) : [],
+    mid,
   };
 }
 /** the default floor and ceiling of the box: 1 000 ft over the highest AAA / SHORAD in it, then 10 000 ft (rounded to 500 ft) */
@@ -306,9 +347,13 @@ export function pattern(o) {
     }
   }
   // the entry point: the start of the pattern; the echo point (the hold): 5 km before the entry, on the side of the flight (estimated)
+  // the echo point (the hold): outside the box, 2 NM from its edge, on the line from the entry point toward the flight (Kill Box MTTP: the flight
+  // holds outside the box before it enters; 2 NM estimated)
   const ent = pts[0],
-    back = o.entry ? bearing(ent, o.entry) : (d && d.hdg) || 0,
-    ech = along(ent, back, 5);
+    back = o.entry ? bearing(ent, o.entry) : (d && d.hdg) || 0;
+  let out = 0;
+  if (o.box) while (out < 200 && inPoly(along(ent, back, out), o.box)) out += 0.2;
+  const ech = along(ent, back, out + ECHO_NM * KM_NM);
   return {
     kind: k,
     pts,
@@ -336,14 +381,14 @@ export function split(P, floor, ceil) {
 }
 
 // ---- the DTC lines: 4 LINEs of 6 points each (BMS DTC: lineSTPT 0-23, a LINE is drawn on the HSD as one path). Kill box: LINE 1 the box, LINE 2
-// the middle keypad (quadrant size) or the middle cross (cell size), its joins on the border of the box, LINE 3 the search pattern (its first 6 points
-// when it has more). FLOT: AUTO > FLOT of the Map page, on its own button.
+// the keypad 5 (one quadrant), the line between two quadrants or the cross of four, its joins on the border of the box, LINE 3 the search pattern
+// (its first 6 points when it has more). FLOT: AUTO > FLOT of the Map page, on its own button.
 export const LINE_LEN = 6;
 /** the kill box lines as [[key, label, pts]] (at most 6 points each) */
 export function dtcLines(K, pat) {
   const out = [
     ['box', 'KILL BOX ' + K.name, K.poly],
-    ['grid', K.n == 3 ? 'KEYPAD ' + K.name : 'CROSS ' + K.name, K.n == 3 ? K.centre : K.cross],
+    ['grid', 'QUADRANTS ' + K.name, K.mid],
   ];
   if (pat && pat.pts && pat.pts.length >= 2) out.push(['pat', 'PATTERN', pat.pts]);
   return out.map(([k, l, p]) => [k, l, p.slice(0, LINE_LEN)]);
@@ -365,7 +410,10 @@ export function checks(o) {
   const C = [];
   const d = o.datum;
   if (d && o.kind == 'BAI' && o.flot && toLine(d.p, o.flot) <= PID_KM)
-    C.push(['Datum ' + toLine(d.p, o.flot).toFixed(1) + ' km from the FLOT: positive ID before every release.', true]);
+    C.push([
+      'Datum ' + (toLine(d.p, o.flot) / KM_NM).toFixed(1) + ' NM from the FLOT: positive ID before every release.',
+      true,
+    ]);
   if (d && !inPoly(d.p, o.box)) C.push(['The datum is outside the kill box.', true]);
   const aaa = o.threats.filter(t => t.kind == 'aaa' && (inPoly(t, o.box) || toLine(t, o.box) <= t.rng));
   const hi = aaa.filter(t => (t.ceil || AAA_FT) > o.floor);
@@ -390,7 +438,7 @@ export function checks(o) {
   ]);
   if (o.age > OLD_MIN) C.push(['The intel is ' + Math.round(o.age) + ' min old at the TOT.', false]);
   if (o.sdKm != null && o.sdKm > FAR_KM)
-    C.push(['The datum is ' + Math.round(o.sdKm) + ' km from the search and destroy steerpoint.', false]);
+    C.push(['The datum is ' + Math.round(o.sdKm / KM_NM) + ' NM from the search and destroy steerpoint.', false]);
   return C;
 }
 

@@ -17,6 +17,7 @@ import {
   roeLines,
   intKind,
   inPoly,
+  toLine,
   thin,
   AAA_FT,
 } from '../app/js/core/interdiction.js';
@@ -98,36 +99,64 @@ const H = 3600000,
 const ll = (x, y) => [y / 100, x / 100],
   xy = (la, lo) => [lo * 100, la * 100];
 {
-  const K = killBox({ x: 40, y: 40 }, 'quad', ll, xy);
+  // flat map: 1 degree = 100 km, a quadrant 25 km
+  const K = killBox([{ x: 40, y: 40 }], 'q', ll, xy);
   ck(
-    'kill box: 3 x 3 keypads named by the middle keypad ' + K.name,
-    K.name == '361HN2-5' && K.n == 3 && K.labels.length == 9
+    'one quadrant: the quadrant of the steerpoint ' + K.name,
+    K.name == '361HN2' && K.w == 1 && K.h == 1 && K.labels.length == 9
   );
-  ck('the box holds the point, centred on its keypad', inPoly({ x: 40, y: 40 }, K.poly) && K.poly.length == 5);
-  ck('a keypad is 5 minutes (8.33 km on this map)', Math.abs(K.poly[1].x - K.poly[0].x - 25) < 1e-6);
-  ck('inner lines: 2 vertical, 2 horizontal', K.grid.length == 4);
+  ck(
+    'whole quadrant: 25 km a side, on the GARS grid',
+    Math.abs(K.poly[1].x - K.poly[0].x - 25) < 1e-6 && Math.abs(K.poly[0].x - 25) < 1e-6
+  );
+  const order = [...K.labels]
+    .sort((a, b) => b.p.y - a.p.y || a.p.x - b.p.x)
+    .map(l => l.t.split('-')[1])
+    .join('');
+  ck('keypads read 123456789 row by row ' + order, order == '123456789');
+  ck('LINE 2 of one quadrant: its keypad 5', K.mid.length == 5 && Math.abs(K.mid[0].x - (25 + 25 / 3)) < 1e-6);
   ck('keypadOf', keypadOf({ x: 40, y: 40 }, ll).name == '361HN2-5');
-  const C = killBox({ x: 40, y: 40 }, 'cell', ll, xy);
-  ck(
-    'the cell size: 6 x 6 keypads, 36 labels',
-    C.n == 6 && C.labels.length == 36 && Math.abs(C.poly[1].x - C.poly[0].x - 50) < 1e-6
+  // two quadrants along an east-west route
+  const R = killBox(
+    [
+      { x: 40, y: 40 },
+      { x: 55, y: 41 },
+    ],
+    'r',
+    ll,
+    xy
   );
-  ck('...around the nearest keypad corner', Math.abs((C.poly[0].x + C.poly[1].x) / 2 - 41.67) < 0.01);
-  // a box across two cells (lat 0.49: the line of 0.5 inside it): the cell names, a cell line
-  const X2 = killBox({ x: 40, y: 49 }, 'quad', ll, xy);
-  ck('across two cells: both names, a cell line', X2.cells.length == 2 && X2.grid.some(g => g.k == 'cell'));
+  ck(
+    '15 x 30: two quadrants east-west along the route ' + R.name,
+    R.w == 2 && R.h == 1 && R.labels.length == 18 && inPoly({ x: 55, y: 41 }, R.poly)
+  );
+  ck(
+    '...across two cells: both names, a cell line',
+    R.cells.length == 2 && R.grid.some(g => g.k == 'cell') && R.name == '361HN2/362HN1'
+  );
+  const RN = killBox(
+    [
+      { x: 40, y: 40 },
+      { x: 41, y: 60 },
+    ],
+    'r',
+    ll,
+    xy
+  );
+  ck('15 x 30 north-south', RN.w == 1 && RN.h == 2 && RN.mid.length == 2);
+  const C = killBox([{ x: 40, y: 40 }], 'c', ll, xy);
+  ck(
+    '30: 2 x 2 quadrants, 36 keypads, the point with room to the edges',
+    C.w == 2 && C.h == 2 && C.labels.length == 36 && inPoly({ x: 40, y: 40 }, C.poly)
+  );
+  ck('...a whole cell is named by the cell', killBox([{ x: 25, y: 25 }], 'c', ll, xy).name == '361HN');
   const L = dtcLines(K, null);
   ck(
-    'kill box lines: the box and the middle keypad, inside the box',
-    L.length == 2 && L[0][2].length == 5 && L[1][2].length == 5 && L[1][2].every(p => inPoly(p, K.poly))
+    'kill box lines: the box and the keypad 5, inside the box',
+    L.length == 2 && L[0][2].length == 5 && L[1][2].every(p => inPoly({ x: p.x + 1e-6, y: p.y - 1e-6 }, K.poly))
   );
   const LC = dtcLines(C, { pts: Array.from({ length: 10 }, (_, i) => ({ x: i, y: i })) });
-  const inside = p =>
-    p.x >= C.poly[0].x - 1e-6 && p.x <= C.poly[1].x + 1e-6 && p.y <= C.poly[0].y + 1e-6 && p.y >= C.poly[2].y - 1e-6;
-  ck(
-    'cell: the cross on the border, the pattern cut to 6 points',
-    LC[1][2].length == 5 && LC[1][2].every(inside) && LC[2][0] == 'pat' && LC[2][2].length == 6
-  );
+  ck('cell: the cross, the pattern cut to 6 points', LC[1][2].length == 5 && LC[2][0] == 'pat' && LC[2][2].length == 6);
   ck('thin keeps the ends', thin([1, 2, 3, 4, 5, 6, 7, 8, 9], 3).join() == '1,5,9');
   const A = boxAlts([{ x: 40, y: 40, rng: 5, kind: 'aaa' }], K.poly);
   ck(
@@ -154,8 +183,8 @@ const ll = (x, y) => [y / 100, x / 100],
   ck('creeping line starts at the front (east)', P.pts[0].x > 4 && P.pts[P.pts.length - 1].x < -4);
   ck('creeping legs across the axis, 8 km long', near(Math.abs(P.pts[1].y - P.pts[0].y), 8, 1e-6));
   ck(
-    'the echo point 5 km from the entry, toward the flight',
-    near(Math.hypot(P.ech.x - P.ent.x, P.ech.y - P.ent.y), 5, 1e-6) && P.ech.y < P.ent.y
+    'no box: the echo point 2 NM from the entry, toward the flight',
+    near(Math.hypot(P.ech.x - P.ent.x, P.ech.y - P.ent.y), 3.704, 1e-6) && P.ech.y < P.ent.y
   );
   ck('pattern time at 420 kt', near(patternMin(P, 420), (P.km / 1.852 / 420) * 60, 1e-9));
   const S = pattern({ kind: 'sector', datum: d, sp: 4, leg: 8, entry: null });
@@ -170,6 +199,10 @@ const ll = (x, y) => [y / 100, x / 100],
     { x: 0, y: 20 },
   ];
   const R = pattern({ kind: 'parallel', datum: null, box, sp: 4, leg: 10, entry: { x: 30, y: 10 } });
+  ck(
+    'the echo point out of the box, about 2 NM on the way to the flight',
+    !inPoly(R.ech, box) && toLine(R.ech, box) > 2 && toLine(R.ech, box) <= 3.71
+  );
   ck('parallel: from the east side (the entry)', R.pts[0].x > 15 && R.pts[R.pts.length - 1].x < 5 && R.legs == 5);
   const T = split(R, 15000, 25000);
   ck(

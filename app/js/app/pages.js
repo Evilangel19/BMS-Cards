@@ -205,6 +205,7 @@ export async function init6() {
     attackLines: () => (ST.wpPage ? ST.wpPage.attackLines() : null),
     // AUTO > KILL BOX of the DTC editing: the lines of A-G > Interdiction of the flight
     intCan: () => !!intPage && intPage.usable(),
+    intSame: () => !!intPage && intPage.dtcSame(),
     intAuto: () =>
       intPage ? intPage.dtcAuto() : { msg: 'AUTO > KILL BOX: choose an AI, BAI or SCAR flight.', bad: true },
     aaAuto: () => {
@@ -1132,6 +1133,7 @@ function intCtx() {
       tag: flightTag() || e.callsign.toUpperCase() + ' · PKG ' + e.pkgNo,
     },
     sd: sd.map(p => ({ n: p.n, x: p.x, y: p.y, arr: p.arr })),
+    route: w.filter(p => p.x || p.y).map(p => ({ x: p.x, y: p.y })),
     entry: prev ? { x: prev.x, y: prev.y } : null,
     now: ST.C.now || 0,
     tot: sd[0].arr,
@@ -1777,10 +1779,6 @@ export async function init9() {
       kbAdd: (blob, name, alt, dark) => kbAddPic(blob, name, alt, dark),
       cyclePlan: () => mapV.cyclePlan(),
       planMode: () => mapV.planMode(),
-      elev: async pts => {
-        const t = await terrain();
-        return t ? heightsOf(t, pts) : null;
-      },
       fuel: () => intFuel(),
       wxBase: a.wxBase,
       dtcLines: async (L, name) => {

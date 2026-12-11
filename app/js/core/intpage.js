@@ -5,17 +5,16 @@
 // steerpoint. Intel Spotted: the area where a unit our side saw can be at the TOT, a dashed line from where it was seen (its symbol is on the map
 // already). Intel Estimated: the units the command expects inside the box at the TOT, seen or not (unknown: yellow, dashed). The cards: Smart
 // Interdiction and the classic card with the map; Zoom Grid | Pattern for the page and the cards. Display > Interdiction on the Map page.
-// deps: {esc, toast, confirm, ctx() -> X, toLL, attach, detach, snap, kbAdd, cyclePlan, planMode, elev(pts {n, e} ft) -> heights | null,
-//   fuel(key) -> Promise<{extra lb, rate lb/min, kt} | null>, wxBase() -> Promise<ft | null>, dtcLines(F, name), dtcSame(F), autoPpt(), autoFront(),
+// deps: {esc, toast, confirm, ctx() -> X, toLL, attach, detach, snap, kbAdd, cyclePlan, planMode, fuel(key) -> Promise<{extra lb, rate lb/min, kt} | null>, wxBase() -> Promise<ft | null>, dtcLines(F, name), dtcSame(F), autoPpt(), autoFront(),
 //   roeSet(block), addPpt, ppts, pagePpt}
 // X: {ok, why, mis, me {key, name, n, ac, tag}, kind 'AI' | 'BAI' | 'SCAR', sd [{n, x, y, arr}], entry {x, y}, now (ms), tot (ms),
 //   units [{id, name, cat, gk, x, y, wps, spotted}], friends [{x, y}], threats [{x, y, rng, kind, name}], flot [{x, y}] | null, ag [text], lrc (kt) | null}
 import D0 from '../data/index.js';
+import basemap from '../data/basemap.js';
 import { toLL as kmLL, fromLL as kmXY } from './mapdata.js';
 import { toMag } from './magvar.js';
 import {
   KM_NM,
-  FT_KM,
   unitAt,
   estimate,
   ellipse,
@@ -101,17 +100,16 @@ export function createIntPage(deps) {
     failed = false,
     fit = true,
     fitKey = '',
-    shown = false,
-    GRID = null; // the terrain of the Smart card
+    shown = false;
   try {
-    const o = JSON.parse(sessionStorage.getItem('int1') || 'null');
+    const o = JSON.parse(sessionStorage.getItem('int2') || 'null'); // int2: the sizes and the sliders in NM (beta.88)
     if (o && typeof o == 'object' && o.f) st = { ...st, ...o };
   } catch (e) {
     /* none */
   }
   const save = () => {
     try {
-      sessionStorage.setItem('int1', JSON.stringify(st));
+      sessionStorage.setItem('int2', JSON.stringify(st));
     } catch (e) {
       /* none */
     }
@@ -127,7 +125,7 @@ export function createIntPage(deps) {
     S = {
       src: raw.src == 'est' ? 'est' : 'spot',
       unit: raw.unit || '',
-      size: raw.size == 'cell' ? 'cell' : 'quad',
+      size: ['q', 'r', 'c'].includes(raw.size) ? raw.size : '',
       pat: raw.pat || 'auto',
       sp: +raw.sp || 0,
       leg: +raw.leg || 0,
@@ -140,8 +138,14 @@ export function createIntPage(deps) {
     };
     const sd0 = X.sd[0],
       age = Math.max(0, (X.tot - X.now) / 60000);
-    // the kill box: GARS keypads around the first search and destroy steerpoint
-    K = killBox(sd0, S.size, ll, xy);
+    // the kill box: whole GARS quadrants around the search and destroy steerpoints; no size chosen: the smallest that holds them all
+    if (!S.size) {
+      for (const z of ['q', 'r', 'c']) {
+        K = killBox(X.sd, z, ll, xy);
+        if (X.sd.every(p => inPoly(p, K.poly))) break;
+      }
+      S.size = K.size;
+    } else K = killBox(X.sd, S.size, ll, xy);
     // Spotted: what our side saw, moved on by its own heading and speed (dead reckoning). Estimated: the estimate of the command from the route of each
     // unit (the campaign file), seen or not, kept when it is inside the box at the TOT
     U = X.units
@@ -166,7 +170,8 @@ export function createIntPage(deps) {
         }
         return { ...u, e, d: Math.hypot(e.p.x - sd0.x, e.p.y - sd0.y) };
       })
-      .filter(u => S.src == 'spot' || inPoly(u.e.p, K.poly))
+      // the units whose area at the TOT reaches the box; the others are not shown (user, beta.88)
+      .filter(u => inPoly(u.e.p, K.poly) || toLine(u.e.p, K.poly) <= Math.max(u.e.a, u.e.b))
       .sort((a, b) => a.d - b.d);
     T = U.find(u => u.id == S.unit) || U[0] || null;
     DT = T ? T.e : null;
@@ -175,12 +180,13 @@ export function createIntPage(deps) {
     if (!S.ceil || S.ceil <= S.floor) S.ceil = Math.max(S.floor + 2000, A.floor == S.floor ? A.ceil : S.floor + 10000);
     let kind = S.pat == 'auto' ? autoPattern({ datum: DT, age, spotted: !!(T && T.spotted) }) : S.pat;
     if (!DT && kind != 'parallel') kind = 'parallel';
-    const dleg = DT ? Math.round(2 * (kind == 'creep' ? DT.b : Math.max(DT.a, DT.b)) + 2) : 10;
-    if (!S.sp) S.sp = 3.8; // half a keypad (5' of latitude ≈ 9.3 km, the keypad 7.4 km wide at 37° N; estimated)
-    if (!S.leg) S.leg = Math.max(4, Math.min(20, dleg));
+    // the sliders in NM (user, beta.88): spacing and leg at least 2 NM
+    const dleg = DT ? (2 * (kind == 'creep' ? DT.b : Math.max(DT.a, DT.b)) + 2) / KM_NM : 5;
+    if (!S.sp) S.sp = 2; // half a keypad (5' of latitude = 5 NM, the keypad about 4 NM wide at 37° N; estimated)
+    if (!S.leg) S.leg = Math.max(2, Math.min(11, Math.round(dleg * 2) / 2));
     const lrc = X.lrc || (FU[X.me.key] && FU[X.me.key].kt); // the speed of the Fuel plan at the steerpoint (its LRC)
     if (!S.kt) S.kt = lrc ? Math.max(300, Math.min(480, Math.round(lrc / 10) * 10)) : 420;
-    PAT = pattern({ kind, datum: DT, box: K.poly, sp: S.sp, leg: S.leg, entry: X.entry });
+    PAT = pattern({ kind, datum: DT, box: K.poly, sp: S.sp * KM_NM, leg: S.leg * KM_NM, entry: X.entry });
     SPL = S.split && X.me.n >= 4 ? split(PAT, S.floor, S.ceil) : null;
   }
   const age = () => (X ? Math.max(0, (X.tot - X.now) / 60000) : 0);
@@ -231,6 +237,21 @@ export function createIntPage(deps) {
     st.f[X.me.key] = f;
     save();
   };
+  const entOnDatum = () => !!DT && Math.hypot(PAT.ent.x - DT.p.x, PAT.ent.y - DT.p.y) < 0.5;
+  // the keypads the pattern goes through, in order ('3-5', or with the cell when it is not the first cell of the box)
+  const patKps = () => {
+    const out = [];
+    for (let i = 0; i + 1 < PAT.pts.length; i++) {
+      const a = PAT.pts[i],
+        b = PAT.pts[i + 1],
+        n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.5));
+      for (let j = 0; j <= n; j++) {
+        const k = kpOf({ x: a.x + ((b.x - a.x) * j) / n, y: a.y + ((b.y - a.y) * j) / n });
+        if (!out.includes(k)) out.push(k);
+      }
+    }
+    return out;
+  };
   const kpOf = p => {
     const g = keypadOf(p, ll);
     return g.cell == K.cell ? g.kp : g.cell + ' ' + g.kp;
@@ -257,8 +278,17 @@ export function createIntPage(deps) {
       })
     );
     // the keypad numbers (quadrant-keypad), the cell names when the box crosses cells
-    K.labels.forEach(l =>
-      out.push({ t: 'label', p: l.p, text: l.t, col: COL.kp, small: true, ink: { s: 9, grey: true, at: 'c' } })
+    // the keypad numbers on the map; on the Smart card the quadrant numbers only (user, beta.88)
+    K.labels.forEach(l => out.push({ t: 'label', p: l.p, text: l.t, col: COL.kp, small: true, ink: false }));
+    K.quads.forEach(q =>
+      out.push({
+        t: 'label',
+        p: q.c,
+        text: String(q.q),
+        col: COL.grid,
+        map: false,
+        ink: { s: 16, grey: true, at: 'c' },
+      })
     );
     K.cells.forEach(c => out.push({ t: 'label', p: c.p, text: c.t, col: COL.grid, ink: { s: 9, grey: true } }));
     out.push({
@@ -266,7 +296,7 @@ export function createIntPage(deps) {
       p: K.poly[0],
       text: K.name + ' ' + (open() ? 'OPEN' : 'CLOSED') + ' ' + kft(S.floor) + '-' + kft(S.ceil),
       col: COL.box,
-      ink: { bold: true },
+      ink: false, // the Smart card has the name and the block in its title and key
     });
     if (X.flot)
       out.push({
@@ -327,14 +357,14 @@ export function createIntPage(deps) {
       if (!seen) out.push({ t: 'sym', p: u.e.p, gk: u.gk, side: 'unknown', est: true });
       // the Smart card has no map under it: a seen unit has its symbol where it was seen
       else out.push({ t: 'sym', p: u.e.now, gk: u.gk, side: 'hostile', est: false, map: false });
-      if (isT || U.length <= 6)
-        out.push({
-          t: 'label',
-          p: u.e.p,
-          text: (isT ? 'DATUM · ' : '') + u.name + (u.e.moving ? ' ' + h3(u.e.hdg) : ''),
-          col: c,
-          ink: { bold: isT, text: (isT ? 'DATUM ' : '') + u.name.toUpperCase() },
-        });
+      // the names: the map writes the names of the units it shows (a seen unit: only DATUM here); the cards write them all
+      if (isT || U.length <= 6) {
+        const ink = { bold: isT, text: (isT ? 'DATUM ' : '') + u.name.toUpperCase() };
+        if (seen) {
+          if (isT) out.push({ t: 'label', p: u.e.p, text: 'DATUM', col: c, ink: false });
+          out.push({ t: 'label', p: u.e.p, text: u.name, col: c, map: false, ink });
+        } else out.push({ t: 'label', p: u.e.p, text: (isT ? 'DATUM · ' : '') + u.name, col: c, ink });
+      }
     });
     // the pattern: lime, the second element magenta when split; its entry and echo points
     if (SPL)
@@ -349,15 +379,18 @@ export function createIntPage(deps) {
         })
       );
     else out.push({ t: 'poly', pts: PAT.pts, col: COL.pat, w: 2.5, ink: { w: 1.5 }, fit: pz });
-    const onDatum = DT && Math.hypot(PAT.ent.x - DT.p.x, PAT.ent.y - DT.p.y) < 0.5;
-    out.push(
-      { t: 'dot', p: PAT.ent, col: COL.pat, k: 'sq', ...(onDatum ? { ink: false, map: false } : {}) },
-      { t: 'label', p: PAT.ent, text: 'ENT', col: COL.pat, ink: { bold: true } },
-      { t: 'dot', p: PAT.ech, col: COL.pat, k: 'dot' },
-      { t: 'label', p: PAT.ech, text: 'ECH', col: COL.pat }
-    );
+    // sector and square start on the datum: no ENT there (the EGF is the datum; user, beta.88)
+    if (!entOnDatum())
+      out.push(
+        { t: 'dot', p: PAT.ent, col: COL.pat, k: 'sq' },
+        { t: 'label', p: PAT.ent, text: 'ENT', col: COL.pat, ink: { bold: true } }
+      );
+    out.push({ t: 'dot', p: PAT.ech, col: COL.pat, k: 'dot' }, { t: 'label', p: PAT.ech, text: 'ECH', col: COL.pat });
     // the search and destroy steerpoints: on the Smart card (the map and its picture have the route)
     X.sd.forEach(s => out.push({ t: 'dot', p: s, col: '#3ddc84', k: 'tri', map: false, ink: { label: String(s.n) } }));
+    // the Smart card: the flight plan (thin, grey)
+    if (X.route && X.route.length > 1)
+      out.push({ t: 'poly', pts: X.route, col: '#888', w: 1, map: false, fit: false, ink: { w: 0.8, grey: true } });
     return out;
   }
   const layers = (L, map, WL) => drawLeaflet(L, map._inR, WL, deps.toLL, spec(S.zoom), esc);
@@ -370,8 +403,8 @@ export function createIntPage(deps) {
   const SL = {
     floor: ['Floor', [1000, 40000, 500], v => fmt(v) + ' ft'],
     ceil: ['Ceiling', [3000, 50000, 500], v => fmt(v) + ' ft'],
-    sp: ['Leg spacing', [2, 8, 0.1], v => v.toFixed(1) + ' km'],
-    leg: ['Leg length', [4, 20, 1], v => v + ' km'],
+    sp: ['Leg spacing', [2, 5, 0.1], v => v.toFixed(1) + ' NM'],
+    leg: ['Leg length', [2, 11, 0.5], v => v.toFixed(1) + ' NM'],
     kt: ['Search speed', [300, 480, 10], v => v + ' kt'],
   };
   const slBad = k =>
@@ -459,7 +492,7 @@ export function createIntPage(deps) {
   function intel() {
     const sel = U.length
       ? `<select data-inunit aria-label="Datum">${U.map(u => `<option value="${esc(u.id)}"${u === T ? ' selected' : ''}>${esc(u.name)} · ${u.d.toFixed(0)} km${u.spotted ? '' : ' · not spotted'}</option>`).join('')}</select>`
-      : `<span class="hint">${S.src == 'est' ? 'No unit expected in the box' : 'No enemy unit spotted near the task'}</span>`;
+      : `<span class="wbad">${S.src == 'est' ? 'No unit expected in the box' : 'No spotted enemy unit near the box'}</span>`;
     return `<div class="wh"><h3>Intel · ${esc(X.kind)}</h3><span style="flex:1"></span>${seg(
       'src',
       [
@@ -481,7 +514,11 @@ export function createIntPage(deps) {
           kv(
             'MOVEMENT',
             DT.moving
-              ? 'moving ' + h3(toMag(DT.hdg, DT.p.x, DT.p.y)) + '° · ' + DT.km.toFixed(0) + ' km since the intel'
+              ? 'moving ' +
+                  h3(toMag(DT.hdg, DT.p.x, DT.p.y)) +
+                  '° · ' +
+                  (DT.km / KM_NM).toFixed(0) +
+                  ' NM since the intel'
               : 'stationary'
           )
         : ''
@@ -491,8 +528,9 @@ export function createIntPage(deps) {
     return `<div class="wh"><h3>Kill box</h3><span style="flex:1"></span>${seg(
       'size',
       [
-        ['quad', '15′ · 9 keypads'],
-        ['cell', '30′ · 36 keypads'],
+        ['q', '15′'],
+        ['r', '15′×30′'],
+        ['c', '30′'],
       ],
       S.size
     )}</div><div class="kv">${kv('NAME', esc(K.name))}${kv(
@@ -510,11 +548,13 @@ export function createIntPage(deps) {
       ['square', 'Square'],
       ['parallel', 'Parallel'],
     ]
-      .map(
-        ([v, l]) =>
-          `<button type="button" class="${S.pat == v ? 'on' : ''}" data-inset="pat" data-v="${v}">${l}</button>`
-      )
-      .join('')}</span>${slr('sp')}${slr('leg')}${slr('kt')}${
+      .map(([v, l]) => {
+        const no = !DT && v != 'auto' && v != 'parallel';
+        return `<button type="button" class="${S.pat == v ? 'on' : ''}${no ? ' woff' : ''}" data-inset="pat" data-v="${v}"${no ? ' disabled' : ''}>${l}</button>`;
+      })
+      .join(
+        ''
+      )}</span>${DT ? '' : '<p class="tsck wbad">No datum: Parallel only.</p>'}${slr('sp')}${slr('leg')}${slr('kt')}${
       X.me.n >= 4
         ? row(
             'Split',
@@ -557,10 +597,10 @@ export function createIntPage(deps) {
           )
             .map(
               u =>
-                `<tr${u === T ? ' class="on"' : ''}>${td(esc(u.name) + (u.spotted ? '' : ' <i>est.</i>'))}${td(u.e.moving ? h3(toMag(u.e.hdg, u.e.p.x, u.e.p.y)) + '° ' + Math.round((u.e.km / Math.max(1, age())) * 60) + ' km/h' : 'stationary')}${td(kpOf(u.e.p))}${td(u.e.km > 0.2 ? Math.round(2 * u.e.a) + ' × ' + Math.round(2 * u.e.b) + ' km' : 'r ' + u.e.b.toFixed(1) + ' km')}</tr>`
+                `<tr${u === T ? ' class="on"' : ''}>${td(esc(u.name) + (u.spotted ? '' : ' <i>est.</i>'))}${td(u.e.moving ? h3(toMag(u.e.hdg, u.e.p.x, u.e.p.y)) + '° ' + Math.round((u.e.km / Math.max(1, age())) * 60) + ' km/h' : 'stationary')}${td(kpOf(u.e.p))}${td(u.e.km > 0.2 ? ((2 * u.e.a) / KM_NM).toFixed(0) + ' × ' + ((2 * u.e.b) / KM_NM).toFixed(0) + ' NM' : 'r ' + (u.e.b / KM_NM).toFixed(1) + ' NM')}</tr>`
             )
             .join('')}</table>`
-        : '<p class="hint">No unit for the box.</p>'
+        : '<p class="wbad">No unit in the box.</p>'
     }<div class="kv">${kv('A-G', X.ag.length ? esc(X.ag.join(' · ')) : 'none', X.ag.length ? '' : 'sdw')}</div>`;
   }
   // the legs of the pattern: from keypad to keypad, the heading (magnetic), the time at the search speed
@@ -598,7 +638,7 @@ export function createIntPage(deps) {
       R.length
         ? `<table class="intab"><tr><th>Threat</th><th>Where</th><th>Range</th></tr>${R.map(
             r =>
-              `<tr>${td(esc(r.name) + (r.n > 1 ? ' ×' + r.n : ''), r.kind == 'sam' ? 'wbad' : '')}${td(inPoly(r, K.poly) ? 'in ' + kpOf(r) : Math.round(r.d) + ' km out')}${td((r.rng / KM_NM).toFixed(0) + ' NM')}</tr>`
+              `<tr>${td(esc(r.name) + (r.n > 1 ? ' ×' + r.n : ''), r.kind == 'sam' ? 'wbad' : '')}${td(inPoly(r, K.poly) ? 'in ' + kpOf(r) : Math.round(r.d / KM_NM) + ' NM out')}${td((r.rng / KM_NM).toFixed(0) + ' NM')}</tr>`
           ).join('')}</table>`
         : '<p class="hint">No spotted threat reaches the box.</p>'
     }`;
@@ -632,7 +672,7 @@ export function createIntPage(deps) {
   const linesOf = () => ({ parts: dtcLines(K, PAT), sit: 9, sitName: 'MISC', key: 'int' });
   function dtcCard() {
     return `<h3>DTC</h3><span class="indh">LINES</span><div class="indg"><button class="btn" type="button" data-indtc title="${esc(
-      'LINE 1 the kill box, LINE 2 the middle keypad (15′) or the middle cross (30′), LINE 3 the search pattern (its first 6 points). The lines written before by this page are replaced, after asking.'
+      'LINE 1 the kill box, LINE 2 the keypad 5 (15′), the line between the quadrants (15′×30′) or the cross (30′), LINE 3 the search pattern (its first 6 points). The lines written before by this page are replaced, after asking.'
     )}">Kill box · LINE 1–3</button><button class="btn" type="button" data-inflot>FLOT · LINE 4</button></div><span class="indh">PPT</span><div class="indg"><button class="btn" type="button" data-inautoppt>AUTO PPT · threats</button>${pptBtn()}</div>`;
   }
   async function dtcAuto() {
@@ -663,7 +703,7 @@ export function createIntPage(deps) {
     return pptAct(deps.ppts ? deps.ppts() : [], S.ppt[k], pptName(k), at ? { x: at.x, y: at.y } : null);
   };
   // the three PPT of the page on one button: write them; then move them (one is not where the page puts it now) or remove them
-  const pptKeys = () => PPK.filter(k => pptName(k) && pptAt(k));
+  const pptKeys = () => PPK.filter(k => pptName(k) && pptAt(k) && !(k == 'ent' && entOnDatum()));
   const pptAll = () => {
     const a = pptKeys().map(k => pptOf(k).act);
     return !a.length || a.every(x => x == 'write')
@@ -884,16 +924,40 @@ export function createIntPage(deps) {
         (DT.moving ? ' MOVING ' + h3(toMag(DT.hdg, DT.p.x, DT.p.y)) : ' STATIONARY') +
         (T.spotted ? '' : ' · EST.')
       : 'NO INTEL: SEARCH THE BOX';
+  const kpLine = () => {
+    const k = patKps();
+    return k.slice(0, 8).join(' · ') + (k.length > 8 ? ' …' : '');
+  };
+  const pptText = () => (entOnDatum() ? '' : 'ENT start · ') + 'ECH hold' + (DT ? ' · EGF datum' : '');
+  // the coast on the Smart card: the land rings of the base map near the plan, as thin grey lines
+  function coast(P) {
+    try {
+      const E = planExtent(P, [12, 160, 436, 196]),
+        m = 20,
+        out = [];
+      (basemap.land || []).forEach(r => {
+        const pts = r.map(([lo, la]) => {
+          const [x, y] = xy(la, lo);
+          return { x, y };
+        });
+        if (pts.some(p => p.x > E.x0 - m && p.x < E.x1 + m && p.y > E.y0 - m && p.y < E.y1 + m))
+          out.push({ pts, w: 0.8, dash: [], grey: true, close: true });
+      });
+      return out;
+    } catch (e) {
+      return [];
+    }
+  }
   function smartData() {
     const red = checks().filter(c => c[1] === true),
       pm = playMin();
     const plan = toInk(spec(S.zoom));
-    if (GRID) plan.grid = GRID;
+    plan.polys.unshift(...coast(plan));
     return {
       title: X.kind + ' · KILL BOX ' + K.name,
       right: X.me.tag,
       key: [
-        ['BOX', (open() ? 'OPEN' : 'CLOSED') + ' ' + (K.n == 3 ? "15'" : "30'"), !open()],
+        ['BOX', (open() ? 'OPEN' : 'CLOSED') + ' ' + { q: "15'", r: "15'×30'", c: "30'" }[K.size], !open()],
         ['ALT', kft(S.floor) + '-' + kft(S.ceil)],
         ['DATUM', T ? kpOf(DT.p) : '--'],
         ['TOT', hm(X.tot)],
@@ -911,20 +975,30 @@ export function createIntPage(deps) {
           'TARGET',
           [
             tgtLine(),
-            ...(T ? [kpOf(DT.p) + ' · AREA ' + Math.round(2 * DT.a) + ' × ' + Math.round(2 * DT.b) + ' KM'] : []),
+            ...(T
+              ? [
+                  kpOf(DT.p) +
+                    ' · AREA ' +
+                    ((2 * DT.a) / KM_NM).toFixed(0) +
+                    ' × ' +
+                    ((2 * DT.b) / KM_NM).toFixed(0) +
+                    ' NM',
+                ]
+              : []),
           ],
         ],
         [
           'SEARCH',
           [
-            PNAME[PAT.kind].toUpperCase() + ' · ' + S.sp.toFixed(1) + ' × ' + S.leg + ' KM',
+            PNAME[PAT.kind].toUpperCase() + ' · ' + S.sp.toFixed(1) + ' × ' + S.leg.toFixed(1) + ' NM',
             S.kt + ' KT · ' + (PAT.km / KM_NM).toFixed(0) + ' NM',
+            'KP ' + kpLine(),
             ...(SPL
               ? ['LEAD ' + kft(SPL[0].lo) + '-' + kft(SPL[0].hi) + ' · 2ND ' + kft(SPL[1].lo) + '-' + kft(SPL[1].hi)]
               : []),
           ],
         ],
-        ['PPT', ['ENT START · ECH HOLD' + (DT ? ' · EGF DATUM' : '')]],
+        ['PPT', [pptText().toUpperCase()]],
         ['A-G', X.ag.length ? X.ag.map(a => a.toUpperCase()) : ['NONE']],
       ],
       boxTitle: 'THREATS · ROE',
@@ -966,8 +1040,9 @@ export function createIntPage(deps) {
         .map(c => c[0]),
       rows: [
         ['TARGET', T ? T.name + ' · ' + T.cat : 'none'],
-        ['AREA', T ? Math.round(2 * DT.a) + ' × ' + Math.round(2 * DT.b) + ' km' : '--'],
-        ['SPACING', S.sp.toFixed(1) + ' km · legs ' + S.leg + ' km'],
+        ['AREA', T ? ((2 * DT.a) / KM_NM).toFixed(0) + ' × ' + ((2 * DT.b) / KM_NM).toFixed(0) + ' NM' : '--'],
+        ['SPACING', S.sp.toFixed(1) + ' NM · legs ' + S.leg.toFixed(1) + ' NM'],
+        ['KEYPADS', kpLine()],
         ['LENGTH', (PAT.km / KM_NM).toFixed(0) + ' NM · ' + Math.round(PAT.legs) + ' legs'],
         ...(SPL
           ? [
@@ -975,7 +1050,7 @@ export function createIntPage(deps) {
               ['2ND', kft(SPL[1].lo) + '-' + kft(SPL[1].hi)],
             ]
           : []),
-        ['PPT', 'ENT start · ECH hold' + (DT ? ' · EGF datum' : '')],
+        ['PPT', pptText()],
         ...(X.ag.length ? X.ag.map((a, i) => [i ? '' : 'A-G', a]) : [['A-G', 'none', true]]),
         ...nearRows()
           .slice(0, 4)
@@ -1008,27 +1083,6 @@ export function createIntPage(deps) {
       ]);
     return p ? { img: p.img, coast: p.coast, nm: p.nm, ...toPx(S0, p.px, p.nm) } : null;
   }
-  // the terrain under the plan of the Smart card: a grid of heights over what the plan shows (110 x 49, the box of drawSmartAar)
-  async function terrain() {
-    GRID = null;
-    if (!deps.elev) return;
-    const E = planExtent(toInk(spec(S.zoom)), [12, 160, 436, 196]),
-      nx = 110,
-      ny = 49,
-      q = [];
-    for (let j = 0; j < ny; j++)
-      for (let i = 0; i < nx; i++)
-        q.push({
-          e: (E.x0 + ((i + 0.5) / nx) * (E.x1 - E.x0)) * FT_KM,
-          n: (E.y1 - ((j + 0.5) / ny) * (E.y1 - E.y0)) * FT_KM,
-        });
-    try {
-      const h = await deps.elev(q);
-      if (h && h.length == q.length) GRID = { nx, ny, h: h.map(v => (v == null ? null : Math.max(0, v))) };
-    } catch (e) {
-      GRID = null;
-    }
-  }
   function drawCard(k) {
     const c = document.createElement('canvas');
     if (k == 'map') {
@@ -1047,7 +1101,6 @@ export function createIntPage(deps) {
     compute();
     if (!X || !X.ok) return false;
     CL = classicData();
-    await terrain();
     if (pic) {
       const B = aaBox(CL);
       try {
@@ -1098,6 +1151,15 @@ export function createIntPage(deps) {
     },
     roeNow,
     dtcAuto,
+    // the DTC holds the kill box lines of now (AUTO > KILL BOX of the Map page dims)
+    dtcSame: () => {
+      compute();
+      try {
+        return !!(X && X.ok && deps.dtcSame && deps.dtcSame(linesOf()));
+      } catch (e) {
+        return false;
+      }
+    },
     // Display > Interdiction of the Map page
     overlay: o => {
       compute();
@@ -1116,7 +1178,8 @@ export function createIntPage(deps) {
         ? {
             S,
             box: K.name,
-            n: K.n,
+            size: K.size,
+            kps: patKps(),
             poly: K.poly,
             sd: X.sd[0],
             open: open(),

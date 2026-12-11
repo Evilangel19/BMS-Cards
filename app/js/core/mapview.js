@@ -1472,7 +1472,7 @@ export function createMap(host, deps) {
           <button class="btn g bb tl" id="mpdatk" title="Two LINEs from the attack page of A-G (Pop-up, HADB, TOSS) with its target: the attack (IP, PUP, apex, release, target, egress) and the run-in V (the axis IP to target, 15° either side)"><span>ATTACK</span></button>
           <button class="btn g bb tl" id="mpdnoe" title="Two LINEs, VALLEY L and VALLEY R: the walls of the valley of the low part of the flight plan (steerpoints under 5 000 ft, not the take-off nor the landing): where the terrain rises to the altitude of the leg, up to 5 NM each side. Needs the terrain of the BMS folder."><span>NOE</span></button>
           <button class="btn g bb tl" id="mpdfez" title="The plan of the A-A page of the selected flight as lines: a CAP flight (DCA: the FEZ, COMMIT / STOP, the HARDWALL), a QRA (the scramble line or the vector), a SWEEP or ESCORT (OCA: the track and the target area); a whole LINE each (F-15: a SIT line). The lines it wrote before are replaced, after asking."><span>FEZ</span></button>
-          <button class="btn g bb tl" id="mpdkb" title="The kill box of the selected AI, BAI or SCAR flight (A-G > Interdiction): LINE 1 the box, LINE 2 the quadrant lines, LINE 3 the keypads of the quadrant of the datum, LINE 4 the FLOT (F-15: a SIT line). The lines it wrote before are replaced, after asking."><span>KILL BOX</span></button>
+          <button class="btn g bb tl" id="mpdkb" title="The kill box of the selected AI, BAI or SCAR flight (A-G > Interdiction): LINE 1 the box, LINE 2 its quadrant lines, LINE 3 the search pattern (F-15: a SIT line). The lines it wrote before are replaced, after asking. The FLOT is AUTO > FLOT."><span>KILL BOX</span></button>
           <button class="btn g bb tl sitrow" id="mpdcoast" title="F-15, Korea: the coast of the peninsula as the SIT lines ECOAST (6: the east coast and half of the south coast) and WCOAST (7: the other half and the west coast), 30 points each; lines 6 and 7 are replaced"><span>COAST</span></button></div>
           <div class="fh">Tankers ${ICON.fuel}</div><div class="tg" id="mpdtkl"></div></div></div></div>`;
     $('mpdfun').innerHTML =
@@ -2047,9 +2047,10 @@ export function createMap(host, deps) {
     const kb = $('mpdkb');
     if (kb) {
       if (!kb.dataset.tip) kb.dataset.tip = kb.title;
-      const ok = !!deps.intCan && deps.intCan();
-      kb.disabled = !ok || !P0;
-      kb.classList.toggle('used', !ok);
+      const ok = !!deps.intCan && deps.intCan(),
+        same = ok && !!P0 && !!deps.intSame && deps.intSame(); // the DTC holds these lines already: dimmed, as the other AUTO
+      kb.disabled = !ok || !P0 || same;
+      kb.classList.toggle('used', !ok || same);
       kb.title = ok ? kb.dataset.tip : 'Choose an AI, BAI or SCAR flight: ' + kb.dataset.tip;
     }
     const noTk = !P0 || !lineRoom(P0, true);
