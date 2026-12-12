@@ -215,6 +215,7 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - Drawing: `clipArea` (Sutherland-Hodgman on the convex box) cuts every area to the box; `edge(u)` finds where the path crosses the box and draws an IN or OUT arrow with the time. `OU` holds the seen/lost units whose centre is out of the box at the TOT (Targets > Out of the box). `S.src` is `all` or `hide` (no est).
 - Playtime (`intFuel`, app/pages.js): on board at the first S&D steerpoint less (Min.Fuel + burn) of the row after the last S&D steerpoint.
 - `core/airperf.js`: `accelMil` (level MIL acceleration) and `climbSchedule` choose the slowest CAS within 3% of the quickest time to altitude, from 250 KCAS (`CLIMB_FROM_KT`); memoized as before.
+- beta.97: `estimate()` also returns `axis`, the bearing from the position at `t0` to the position at the TOT when the unit moved; the ellipse and the offset use it (`hdg` stays the heading at the TOT, for the text). `faorDtcLines().cs` is closed (5 points).
 - ATO packages are keyed `n:c` (`core/ato.js`); `data-p` is a string.
 
 ## Tests and fixes, beta.95

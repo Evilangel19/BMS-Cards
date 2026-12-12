@@ -150,6 +150,9 @@ export function estimate(u, t0, tot) {
     a: Math.max(CROSS_KM, km * SPEED_ERR),
     b: CROSS_KM,
     hdg: e.hdg != null ? e.hdg : s.hdg,
+    // the long axis of the area: the way the unit went since t0 (the error grows along that track), else its heading (user, 1.4.0-beta.97:
+    // the 504th came in from the SE, but its last short leg to the TOT made the area point NE)
+    axis: moved ? (Math.atan2(e.x - s.x, e.y - s.y) * 180) / Math.PI : e.hdg != null ? e.hdg : s.hdg,
     moving: moved && (e.moving || s.moving),
     km,
     now: { x: s.x, y: s.y },

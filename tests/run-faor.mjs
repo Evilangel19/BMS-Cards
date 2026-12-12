@@ -176,8 +176,8 @@ ok(
 // ---- the lines of the DTC
 const L = faorDtcLines(G, H);
 ok(
-  'DTC: the FEZ closed (5 points), COMMIT / STOP as a U (4), the HARDWALL (2)',
-  L.fez.length == 5 && L.fez[0] === L.fez[4] && L.cs.length == 4 && L.hw.length == 2
+  'DTC: the FEZ closed (5 points), COMMIT / STOP closed (5), the HARDWALL (2)',
+  L.fez.length == 5 && L.fez[0] === L.fez[4] && L.cs.length == 5 && L.cs[0] === L.cs[4] && L.hw.length == 2
 );
 
 // ---- the FAOR block of the ROE

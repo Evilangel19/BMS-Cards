@@ -409,13 +409,14 @@ export function faorLines(f, long) {
       ];
 }
 
-// THE LINES OF THE DTC (Map page, AUTO): the FEZ (5 points, closed), COMMIT / STOP as a U on the sides of the FEZ (4 points), the HARDWALL (2 points)
+// THE LINES OF THE DTC (Map page, AUTO): the FEZ (5 points, closed), COMMIT / STOP closed as a box (5 points: the U on the sides of the FEZ and back to
+// the first point; user, 1.4.0-beta.97), the HARDWALL (2 points)
 export function faorDtcLines(G, hw) {
   const c = G.commit,
     t = G.stop;
   return {
     fez: [...G.box, G.box[0]],
-    cs: [c[0], c[1], t[1], t[0]],
+    cs: [c[0], c[1], t[1], t[0], c[0]],
     hw: hw ? [hw.a, hw.b] : null,
   };
 }

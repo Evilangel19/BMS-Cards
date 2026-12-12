@@ -196,7 +196,7 @@ export function createIntPage(deps) {
           [r1, r2] = hash2(u.id + '|' + t0),
           o1 = st == 'seen' ? 0 : (r1 * 2 - 1) * 0.5 * a,
           o2 = st == 'seen' ? 0 : (r2 * 2 - 1) * 0.5 * b,
-          h = ((e0.hdg || 0) * Math.PI) / 180,
+          h = ((e0.axis || 0) * Math.PI) / 180,
           p = { x: e0.p.x + Math.sin(h) * o1 + Math.cos(h) * o2, y: e0.p.y + Math.cos(h) * o1 - Math.sin(h) * o2 },
           // the path of the estimate (from the intel to the TOT): where it crosses the edge of the box
           path = [];
@@ -540,7 +540,7 @@ export function createIntPage(deps) {
         seen = u.st == 'seen',
         c = seen ? COL.spot : COL.est,
         moved = u.e.km > 0.2,
-        area = cut(ellipse(u.e.p, u.e.a, u.e.b, u.e.hdg));
+        area = cut(ellipse(u.e.p, u.e.a, u.e.b, u.e.axis));
       if (area.length)
         out.push({
           t: 'poly',
@@ -594,7 +594,7 @@ export function createIntPage(deps) {
     // the units that leave the box: the part of their area still in it, and the arrow out
     OU.forEach(u => {
       const c = u.st == 'seen' ? COL.spot : COL.est,
-        area = cut(ellipse(u.e.p, u.e.a, u.e.b, u.e.hdg));
+        area = cut(ellipse(u.e.p, u.e.a, u.e.b, u.e.axis));
       if (area.length)
         out.push({
           t: 'poly',
@@ -1771,6 +1771,9 @@ export function createIntPage(deps) {
               st: u.st,
               moving: u.e.moving,
               cross: u.cross && [u.cross.into, hm(u.cross.t)],
+              axis: Math.round((u.e.axis + 360) % 360),
+              ab: [+u.e.a.toFixed(1), +u.e.b.toFixed(1)],
+              ch: u.cross && Math.round(u.cross.hdg),
             })),
             out: OU.map(u => ({ id: u.id, st: u.st, cross: u.cross && [u.cross.into, hm(u.cross.t)] })),
             near: nearRows().map(r => [r.name, r.n]),

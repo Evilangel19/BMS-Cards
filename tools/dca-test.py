@@ -85,7 +85,7 @@ try:
         check('beta.78: DTC lines bright while the DTC does not hold the plan', 'nil' not in (pg.get_attribute('#fapage [data-fadtc]', 'class') or '').split())
         pg.click('#fapage [data-fadtc]'); pg.wait_for_timeout(1500)
         cnt = [used('lineSTPT_', 6 * i, 6) for i in range(4)]
-        check('F-16: LINE1 kept, LINE2 the FEZ (5), LINE3 COMMIT / STOP (4), LINE4 the HARDWALL (2) %s' % cnt, cnt == [2, 5, 4, 2])
+        check('F-16: LINE1 kept, LINE2 the FEZ (5), LINE3 COMMIT / STOP closed (5, beta.97), LINE4 the HARDWALL (2) %s' % cnt, cnt == [2, 5, 5, 2])
         check('beta.78: DTC lines dimmed once the DTC holds the plan', 'nil' in (pg.get_attribute('#fapage [data-fadtc]', 'class') or '').split())
         msgs = []
         pg.once('dialog', lambda d: (msgs.append(d.message), d.accept()))
@@ -101,7 +101,7 @@ try:
         pg.evaluate("t=>{window.__sitOn=true;__app.parse(t)}", INI); pg.wait_for_timeout(400)
         pg.click('#fapage [data-fadtc]'); pg.wait_for_timeout(1500)
         n8 = used('SITLINE_8_', 0, 30)
-        check('F-15: SIT line 8 (FEZ) holds the three parts, 5 + 4 + 2 points %d' % n8, n8 == 11 and used('lineSTPT_', 6, 18) == 0)
+        check('F-15: SIT line 8 (FEZ) holds the three parts, 5 + 5 + 2 points %d' % n8, n8 == 12 and used('lineSTPT_', 6, 18) == 0)
         pg.evaluate("()=>{window.__sitOn=false}")
         # the Map page: Display > FAOR, off by default
         check('Map, Display > DCA and OCA: off by default', pg.evaluate("()=>!__app.mapV.state().on.fa && !__app.mapV.state().on.oc"))
