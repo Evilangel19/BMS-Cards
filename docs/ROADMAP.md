@@ -23,7 +23,7 @@ This file says what the program does today, how far each part has been checked, 
 | NAV OFFSETS (OA1, OA2, VRP, VIP and pull-up points)                                        | Implemented; the DED check is still open                                                         |
 | Kneeboard: F-16 and F-15 files, one folder per theater, backups                            | Verified for F-16 and F-15; other aircraft not yet                                               |
 | Performance, weights and take-off data for every aircraft that has a data file             | Calculated the same way for all; F-16 and F-15 are the most checked                              |
-| A-G: pop-up, HADB, TOSS, HARM, Interdiction; the checks of the manuals                     | Estimated (weapon models); the checks follow the manuals                                         |
+| A-G: pop-up, HADB, TOSS, Maverick, HARM, TASMO, Interdiction; the checks of the manuals    | Estimated (weapon models); the checks follow the manuals                                         |
 | SEAD and DEAD (HARM shots, ALIC on the fire control radar)                                 | Implemented; ALIC codes from the HARM page of the DTC                                            |
 | Target picture (plan, map, screenshot, filters, cards)                                     | Implemented                                                                                      |
 | A-A: DCA, QRA, OCA, BVR timeline and MAR                                                   | Implemented; the timeline and MAR Estimated                                                      |
@@ -38,6 +38,10 @@ This file says what the program does today, how far each part has been checked, 
 | Link 16 and radio presets in the DTC                                                       | Implemented, few campaigns tried                                                                 |
 | Map objects of the campaign, political layer, MSA and ERAA                                 | Implemented; the owners are verified on one campaign                                             |
 | Landing (Overhead or Direct), ships, STOVL                                                 | Estimated                                                                                        |
+| Performance > AAR: rendezvous with the tanker, fuel to take, PPTs                          | Implemented; the fuel flow Estimated                                                             |
+| Fuel plan with the weather winds, Min.Fuel / On board on the datacard                      | Verified on Korea campaigns (F-16)                                                               |
+| Weather: Vertical profile along the route, Sun and Moon                                    | Implemented                                                                                      |
+| Kneeboard folders, Save to OpenKneeboard, Smart / Classic only                             | Implemented                                                                                      |
 
 ## Not yet verified in the game
 
@@ -50,6 +54,8 @@ This file says what the program does today, how far each part has been checked, 
 - NAV OFFSETS written to the DTC: that VRP, VIP, OA1 and OA2 appear in the DED.
 - The Squadron with more pilots than three: packages and flights edited at the same moment, templates, a card sent over the link, dragging on every PC.
 - Other theaters with more campaigns; the aircraft of those theaters.
+- A-G > Interdiction: the area of a unit at the TOT, the AAA ceiling of the floor (16 400 ft for all AAA) and the search speed fuel are estimates.
+- A-G > TASMO: some Harpoon limits are estimates; the datacard INTERCEPT of a launched QRA was not seen in a file.
 
 ## Assumptions made when reading BMS files
 
@@ -65,38 +71,13 @@ This file says what the program does today, how far each part has been checked, 
 
 ## Possible later
 
-- **For 1.4, the Smart AAR card** (done in 1.4.0-beta.23 to beta.25, Performance > AAR): the track, the altitude, the time and the frequency of the
-  tanker, the fuel before and after, ARIP / ARCP, with the rendezvous RV GOLF, RV ECHO and RV HEAD-ON.
-- **For 1.4, the mission pages still missing** (made with the method of ARCHITECTURE.md, "How a mission page is made"):
-  - **TASMO** (done in 1.4.0-beta.26, A-G > TASMO): the ships of the campaign with the fog of war, the ranges of the anti-ship missiles and of the
-    ship SAMs, the approach under the radar horizon of the ship, the launch point, the radar acquisition.
-  - **AI / BAI / SCAR** (done in 1.4.0-beta.86, A-G > Interdiction): the GARS kill box, the intel (Spotted or Estimated: an area at the TOT
-    from the route of the column), the search patterns and the split, the DTC lines and PPT, the cards. Next: the Target card of the datum (a
-    second beta), then the Smart mission card combined with TASMO.
-  - CAS and RECCE are left out on purpose: the JTAC gives the 9-line in flight and the ground units are aggregated in the planning; a
-    reconnaissance is a pass over the target.
-- **For 1.4, the Smart ROE / SOP card reworked** (done in 1.4.0-beta.8): ROE in the key box, SOP chosen by priority (Smart tick, conditions
-  of the day, fixed topics, tiers), Emergencies at the bottom. The tiers and the fixed topics can be adjusted after use in the game.
-- **For 1.4, the ROE / SOP page reworked** (done in 1.4.0-beta.11): ROE and SOP sub-pages, the Smart card column (AUTO / MANUAL, Adapt to
-  mission, a bigger preview, the tooltip "How it works"), Manual ROE, one Fold all / Unfold all button.
-- **For 1.4, bigger annotations on the target picture** (done, A-G > Target, Label size): a size for the symbols, the text and the labels of the threats and
-  units (on the page and on the cards), so that they stay readable on the kneeboard in the cockpit and in VR.
-- **For 1.4, the labels of a turned map screenshot follow the turn** (done in 1.4.0-beta.6): the screenshot of the Map page taken with a turned frame (for the
-  kneeboard, the datacard, the target picture) is straightened into the card, so the names and labels (places, steerpoints, flights, threats)
-  end up tilted. They should be written level in the picture, turned with the frame.
-- **For 1.4, export to OpenKneeboard** (done in 1.4.0-beta.1): the cards of the Kneeboard written as PNG files at full size into a folder that the pilot chooses
-  (`Left/01 ….png`, `Right/01 ….png`, the order of the pages), light or dark; an OpenKneeboard "Folder" tab pointed there reloads by itself at
-  every save. Only files are written (OpenKneeboard is GPLv2, none of its code is used); the third-party cards are exported as the DDS save
-  already does.
-
 Nothing here is promised.
 
-- Adapting the program to future versions of Falcon BMS (new aircraft, data and theaters).
-- A calibration of the weapon and performance models as more readings from the game come in (the flap lift of the F/A-18, the AoA units of the F-15C).
-- More standard kneeboard cards, when there is a need.
-- A **Tactical reference** from the data of BMS (in place of a Smart Threat card): the threats of the theater, their ranges and how to defeat them.
-- Smart cards Comms (the presets, the package frequencies, Link 16, IFF) and Recovery (the fields, the approaches, the divert fuel), if a need comes.
-- Approach points from the ATC files (`Terrdata/atc/<airfield>.dat`) for an instrument or visual landing.
+- An MGRS grid, if BMS adds it.
+- A CAS page, pre-planned only (no JTAC), with the keyhole.
+- Attacks computed for all weapons (the gun, the GBUs).
+- An encyclopedia page in the style of the TacRef of BMS.
+- Support for future versions of Falcon BMS, and changes for new aircraft when BMS adds them.
 
 ## Security
 
@@ -114,3 +95,4 @@ Nothing here is promised.
 - **1.1** - the pilot seat, Link 16 and radio presets in the DTC, objects of the campaign on the map, Overhead or Direct landing, ships and STOVL, a redone Settings window with import and export of your data (the import copies the missions of an older copy into this one). See `CHANGELOG.md`.
 - **1.2** - a faster map with all the objects and the political layer; the live Briefing room of the squadron; ROE and SOP on the datacard, with presets, a Standard and a full kneeboard card; the AWACS and JSTARS rule; MDC format filled automatically; the datacard notes and ephemerides redone; the User Guide (Settings > Help). See `CHANGELOG.md`.
 - **1.3** - the A-A pages (DCA, QRA, OCA) and the A-G pages for SEAD, DEAD and the target picture, each with an A-A or A-G block in the ROE; Smart and dark kneeboard cards; the DTC AUTOs of the Map with a preview, Fit and Copy; missions in folders; Tactical Engagements with every faction and the training missions.
+- **1.4** - the A-G pages for Interdiction (AI, BAI, SCAR) and TASMO, the Maverick; air refuelling and a new fuel plan; the vertical weather profile; kneeboard folders and Save to OpenKneeboard; Smart cards with the coast and the north, the Smart mission card for TASMO and Interdiction; the ROE / SOP page reworked; the F-16 roll trim. See `CHANGELOG.md`.
