@@ -243,9 +243,25 @@ export function scLines(x, a, y, rows, s = 13, d = 16) {
 
 // ---- labels that do not cover each other: a box is placed at the first free place of a few around its point, else dropped
 export function labeller(x) {
-  const used = [];
-  const free = b => used.every(u => b[0] >= u[2] || b[2] <= u[0] || b[1] >= u[3] || b[3] <= u[1]);
+  const used = [],
+    soft = []; // the lines drawn (beta.94): a label keeps off them when it can (the ARCP of the Smart AAR was crossed by the push line)
+  const off = (L, b) => L.every(u => b[0] >= u[2] || b[2] <= u[0] || b[1] >= u[3] || b[3] <= u[1]),
+    free = b => off(used, b);
   return {
+    /** a line [[x, y], ...] that labels keep off when another of their places is free */
+    line(pts, close = false) {
+      const P = close && pts.length > 2 ? [...pts, pts[0]] : pts;
+      for (let i = 1; i < P.length; i++) {
+        const [a, b] = P[i - 1],
+          [c, d] = P[i],
+          n = Math.max(1, Math.ceil(Math.hypot(c - a, d - b) / 4));
+        for (let k = 0; k <= n; k++) {
+          const u = a + ((c - a) * k) / n,
+            v = b + ((d - b) * k) / n;
+          soft.push([u - 1.5, v - 1.5, u + 1.5, v + 1.5]);
+        }
+      }
+    },
     /** a box that labels must keep off (a mark) */
     block: (a, b, r = 5) => used.push([a - r, b - r, a + r, b + r]),
     /** a rectangle that labels must keep off (the scale, the north) */
@@ -270,14 +286,17 @@ export function labeller(x) {
                 [d, h + d - 4],
                 [-d - w, h + d - 4],
               ];
-      for (const [dx, dy] of tries) {
-        const b0 = [a + dx, b + dy - h, a + dx + w, b + dy + 2];
-        if (o.box && (b0[0] < o.box[0] || b0[2] > o.box[2] || b0[1] < o.box[1] || b0[3] > o.box[3])) continue;
-        if (!o.force && !free(b0)) continue;
-        used.push(b0);
-        txt(x, a + dx, b + dy, s, t, { c: o.c, w: o.w, halo: o.halo === undefined ? true : o.halo });
-        return true;
-      }
+      // first a place off the lines too, then any place off the other labels
+      for (const strict of soft.length ? [true, false] : [false])
+        for (const [dx, dy] of tries) {
+          const b0 = [a + dx, b + dy - h, a + dx + w, b + dy + 2];
+          if (o.box && (b0[0] < o.box[0] || b0[2] > o.box[2] || b0[1] < o.box[1] || b0[3] > o.box[3])) continue;
+          if (!o.force && !free(b0)) continue;
+          if (strict && !o.force && !off(soft, b0)) continue;
+          used.push(b0);
+          txt(x, a + dx, b + dy, s, t, { c: o.c, w: o.w, halo: o.halo === undefined ? true : o.halo });
+          return true;
+        }
       return false;
     },
   };

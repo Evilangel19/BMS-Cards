@@ -41,6 +41,8 @@ import { timed } from './sead.js';
 import { mapKeep } from './mapkeep.js';
 import { SC_W, SC_H } from './smartcard.js';
 import { drawSmartAar } from './smartaar.js';
+import { drawSmartCombined } from './smartcombo.js';
+import { wxAtTarget } from './smartwx.js';
 import { drawAACard, aaBox, AAC_W, AAC_H } from './aacard.js';
 import { busyRun } from './busy.js';
 import { drawLeaflet, toPx, toInk, snapMap, addCards, allOf } from './aakit.js';
@@ -55,6 +57,7 @@ const COL = {
   ship: '#ff6b6b',
 };
 const KINDS = [
+  ['combo', 'Smart mission'], // beta.94 (user): the combined card, as SEAD, DEAD, DCA, OCA, QRA
   ['smart', 'Smart TASMO'],
   ['map', 'With the map'],
 ];
@@ -1211,6 +1214,58 @@ export function createTasmoPage(deps) {
       p = await snapMap(M, deps, pts, AR, keep, [ship, { x: ship.x + 10 * KM_NM, y: ship.y }]);
     return p ? { img: p.img, coast: p.coast, nm: p.nm, ...toPx(S0, p.px, p.nm) } : null;
   }
+  // ---- the Smart mission (beta.94): the plan and the times as the module, the ship as the target, the weather at the attack altitude, the ROE / SOP
+  let COMBO = null;
+  async function comboLoad() {
+    try {
+      COMBO = deps.combo ? await deps.combo() : null;
+    } catch (e) {
+      COMBO = null;
+    }
+  }
+  function comboData() {
+    const D = smartData(),
+      B = COMBO || {},
+      alt = P ? S.alt : G.cruise,
+      W0 = B.wx ? wxAtTarget(B.wx, alt) : null,
+      fl = v => fmt(v) + ' FT',
+      check = !W0
+        ? null
+        : W0.base == null
+          ? { label: 'NO CLOUD ✓' }
+          : alt < W0.base
+            ? { label: fl(alt) + ' UNDER THE BASE ✓' }
+            : alt > W0.top
+              ? { label: fl(alt) + ' ABOVE THE TOPS' }
+              : { label: fl(alt) + ' IN CLOUD', bad: true },
+      bl = h => ((D.blocks.find(b => b[0] == h) || [])[1] || []).map(r => (Array.isArray(r) ? r[0] : r)),
+      red = bl('CHECK');
+    return {
+      title: 'MISSION · TASMO',
+      right: D.right,
+      key: D.key,
+      mod: {
+        kind: 'aa',
+        label: D.title.replace(/^TASMO · /, ''),
+        plan: D.plan,
+        lines: ['TOT ' + hm(G.tot), ...bl('TIMES'), ...bl('PROFILE'), ...bl('OA')],
+        line: D.legend,
+      },
+      tgt: null,
+      sam: {
+        label: 'TARGET SHIP',
+        name: ship.name.toUpperCase(),
+        text: D.sop,
+        sketch: false,
+      },
+      wx: W0,
+      windLabel: 'WIND ' + fmt(alt),
+      check,
+      roe: B.roe || null,
+      wxLabel: 'WEATHER',
+      last: [bl('WPN').join(' · '), red.join(' · ')],
+    };
+  }
   function drawCard(k) {
     const c = document.createElement('canvas');
     if (k == 'map') {
@@ -1220,14 +1275,17 @@ export function createTasmoPage(deps) {
     } else {
       c.width = SC_W;
       c.height = SC_H;
-      drawSmartAar(/** @type {CanvasRenderingContext2D} */ (c.getContext('2d')), smartData());
+      if (k == 'combo') drawSmartCombined(/** @type {CanvasRenderingContext2D} */ (c.getContext('2d')), comboData());
+      else drawSmartAar(/** @type {CanvasRenderingContext2D} */ (c.getContext('2d')), smartData());
     }
     return c;
   }
-  const cardName = k => (k == 'map' ? 'TASMO · ' : 'Smart · TASMO · ') + X.me.name;
+  const cardName = k =>
+    (k == 'map' ? 'TASMO · ' : k == 'combo' ? 'Smart · Mission · ' : 'Smart · TASMO · ') + X.me.name;
   async function ready(pic = true) {
     compute();
     if (!X || !X.ok || !ship) return false;
+    await comboLoad();
     CL = classicData();
     if (pic) {
       const B = aaBox(CL);

@@ -43,6 +43,8 @@ import { pptAct, pptCls, pptLook } from './pageppt.js';
 import { mapKeep } from './mapkeep.js';
 import { SC_W, SC_H } from './smartcard.js';
 import { drawSmartAar } from './smartaar.js';
+import { drawSmartCombined } from './smartcombo.js';
+import { wxAtTarget } from './smartwx.js';
 import { drawAACard, aaBox, AAC_W, AAC_H } from './aacard.js';
 import { busyRun } from './busy.js';
 import { drawLeaflet, toPx, toInk, snapMap, addCards, allOf, hm, h3 } from './aakit.js';
@@ -60,6 +62,7 @@ const COL = {
   spot: '#22d3ee',
 };
 const KINDS = [
+  ['combo', 'Smart mission'], // beta.94 (user): the combined card, as SEAD, DEAD, DCA, OCA, QRA
   ['smart', 'Smart Interdiction'],
   ['map', 'With the map'],
 ];
@@ -1511,14 +1514,71 @@ export function createIntPage(deps) {
     } else {
       c.width = SC_W;
       c.height = SC_H;
-      drawSmartAar(/** @type {CanvasRenderingContext2D} */ (c.getContext('2d')), smartData());
+      if (k == 'combo') drawSmartCombined(/** @type {CanvasRenderingContext2D} */ (c.getContext('2d')), comboData());
+      else drawSmartAar(/** @type {CanvasRenderingContext2D} */ (c.getContext('2d')), smartData());
     }
     return c;
   }
-  const cardName = k => (k == 'map' ? 'Interdiction · ' : 'Smart · Interdiction · ') + X.me.name;
+  const cardName = k =>
+    (k == 'map' ? 'Interdiction · ' : k == 'combo' ? 'Smart · Mission · ' : 'Smart · Interdiction · ') + X.me.name;
+  // ---- the Smart mission (beta.94): the kill box and the search as the module, the datum as the target, the clouds against the floor, the ROE / SOP
+  let COMBO = null;
+  async function comboLoad() {
+    try {
+      COMBO = deps.combo ? await deps.combo() : null;
+    } catch (e) {
+      COMBO = null;
+    }
+  }
+  function comboData() {
+    const D = smartData(),
+      B = COMBO || {},
+      W0 = B.wx ? wxAtTarget(B.wx, S.floor) : null,
+      // the floor of the box under the clouds: the targets are seen from it
+      check = !W0
+        ? null
+        : W0.base == null
+          ? { label: 'NO CLOUD ✓' }
+          : W0.base > S.floor
+            ? { label: 'BASE ' + kft(W0.base) + ' OVER THE FLOOR ✓' }
+            : { label: 'BASE ' + kft(W0.base) + ' UNDER THE FLOOR', bad: true },
+      bl = h => ((D.blocks.find(b => b[0] == h) || [])[1] || []).map(r => (Array.isArray(r) ? r[0] : r)),
+      red = bl('CHECK');
+    return {
+      title: 'MISSION · ' + X.kind,
+      right: D.right,
+      key: D.key,
+      mod: {
+        kind: 'aa',
+        label: 'KILL BOX ' + K.name,
+        plan: D.plan,
+        lines: [...bl('SEARCH'), ...bl('PPT'), ...bl('A-G')],
+        line: D.legend,
+      },
+      tgt: null,
+      sam: {
+        label: 'DATUM',
+        name: T ? kpFull(DT.p) : 'NONE',
+        text: [
+          ...bl('TARGET'),
+          ...nearRows()
+            .slice(0, 3)
+            .map(t => t.name.toUpperCase() + (t.n > 1 ? ' ×' + t.n : '') + ' ' + (t.rng / KM_NM).toFixed(0) + 'NM'),
+        ],
+        sketch: false,
+      },
+      wx: W0,
+      windLabel: 'WIND ' + kft(S.floor),
+      check,
+      roe: B.roe || null,
+      wxLabel: 'WEATHER',
+      last: [bl('LEGS').slice(0, 2).join(' · '), red.join(' · ')],
+    };
+  }
   async function ready(pic = true) {
     compute();
     if (!X || !X.ok) return false;
+    await comboLoad();
     CL = classicData();
     if (pic) {
       const B = aaBox(CL);

@@ -209,6 +209,10 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - `app/pages.js`: `intCtx()` (S&D steerpoints act 16, enemy ground units within `NEAR_KM` with `u.wps`, friendly units, spotted threats, `frontLine`, the A-G loadout), `intFuel()` (playtime and speed from `perfCalc`), `intPage`, `KBX.src.int`, `misFit('int')`, Display layer `ib` (mapconst, mapview `AADEP.ib = 'int'`), AUTO button `mpdkb` (`deps.intAuto`, `deps.intCan`). weaponspage tab `int` after TOSS (`subOf`, `subLeave`, `tabWarn`).
 - `core/aakit.js` shape `sym` (`symbolSvg` on the map, a diamond on the classic card, a black diamond on the Smart card, dashed when estimated). `core/smartaa.js` scale bar 10 / 5 / 2 / 1 NM.
 
+## Cards, beta.94
+
+- `smartcombo.js`: `C.sam.label` (the title of the target place), `C.sam.sketch === false` (lines of text in place of the SAM sketch); module lines fitted to their column. tasmopage and intpage have `comboLoad` / `comboData` and the `combo` kind (deps.combo = pages.js `comboBase`). `labeller(x).line(pts, close)`: soft boxes, a label takes a place off them first (`aaPlanView` gives its polys).
+
 ## Cards, beta.93
 
 - `core/smartcoast.js` (`setCoast`, `drawCoast`): the land rings in km, given by `app/coast.js` (`coastKm`, moved from campaign.js; called when a campaign or a mission opens). `aaPlanView` draws them when `P.coast`; smartsead.js always. `core/northmark.js` `northMark(x, x0, y0, deg, k)`: the classic north (aacard, seadcard, deadcard, the Target picture, the map screenshot in mapview). `core/tgdlg.js` `setCardLook` / `cardLook` / `lookOnly` (Settings > Kneeboard > Cards, `kneeboard.cards`). `interdiction.js` `autoBox(sd, ll, xy, pts)` (the AUTO kill box; intpage and `rules/support.js` `svc`). `app/appear.js`: the tab fade runs when the click bubbles to the document.

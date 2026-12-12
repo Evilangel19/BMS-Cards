@@ -319,6 +319,7 @@ export function deadPlanView(x, D, bx) {
     L = labeller(x),
     lb = [box[0] + 2, box[1] + 2, box[0] + box[2] - 2, box[1] + box[3] - 2];
   clip(x, box);
+  drawCoast(x, V.X, V.Y, box); // the coast under the plan (user, beta.94)
   D.rings.forEach(([r, , k]) =>
     scRing(
       x,

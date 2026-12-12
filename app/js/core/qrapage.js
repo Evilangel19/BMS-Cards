@@ -475,6 +475,7 @@ export function createQraPage(deps) {
   // ---- the cards
   const planData = () =>
     toInk(spec(), {
+      coast: true, // user, beta.94
       bull: X.bull,
       be: be(X.base),
       legend: mode == 'ALERT' ? 'SCRAMBLE LINE red · INTERCEPT line · axis dotted' : 'VECTOR · TARGET track dashed red',

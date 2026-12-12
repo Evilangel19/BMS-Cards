@@ -31,7 +31,8 @@ export function drawSmartCombined(x, C) {
     aaPlanView(x, M.plan, [12, 160, 250, 160]);
     (M.lines || []).slice(0, 10).forEach((t, i) => {
       const [s, red] = Array.isArray(t) ? t : [t, false];
-      scText(x, 272, 176 + i * 15, 11, String(s), { c: red ? RED : undefined, w: i ? 400 : 700 });
+      // kept in the column (a long keypad line, beta.94)
+      scText(x, 272, 176 + i * 15, 11, fit(x, String(s), 180), { c: red ? RED : undefined, w: i ? 400 : 700 });
     });
     if (M.line) scText(x, 12, 328, 11, M.line);
   } else {
@@ -59,13 +60,19 @@ export function drawSmartCombined(x, C) {
       ],
       { w: 1 }
     );
-    scText(x, 12, 350, 12, C.sam ? 'TARGET SAM' : 'TARGET', { w: 700 });
+    scText(x, 12, 350, 12, C.sam ? C.sam.label || 'TARGET SAM' : 'TARGET', { w: 700 });
   }
   if (C.sam) {
     scText(x, 12, 368, 12, C.sam.name);
-    (C.sam.text || []).slice(0, 2).forEach((t, i) => scText(x, 12, 384 + i * 16, 11, t, { c: '#444444' }));
-    scRing(x, 120, 452, 38, { c: RED, w: 1, dash: [5, 3] });
-    scTri(x, 120, 452, 7);
+    // sam.lines: more lines of text in place of the sketch (the ship of TASMO, the datum of Interdiction, beta.94)
+    const n = C.sam.sketch === false ? 6 : 2;
+    (C.sam.text || [])
+      .slice(0, n)
+      .forEach((t, i) => scText(x, 12, 384 + i * 16, 11, fit(x, String(t), 212), { c: '#444444' }));
+    if (C.sam.sketch !== false) {
+      scRing(x, 120, 452, 38, { c: RED, w: 1, dash: [5, 3] });
+      scTri(x, 120, 452, 7);
+    }
   } else if (T) {
     const k = v => (T.key.find(z => z[0] == v) || [])[1] || '--';
     scText(x, 12, 368, 12, String(k('TARGET')) + ' · ELEV ' + k('ELEV'));
@@ -121,10 +128,10 @@ export function drawSmartCombined(x, C) {
   scText(x, 12, 684, 10, C.foot || '', { c: '#888888' });
   scEnd(x);
 }
-const fit = (x, t) => {
+const fit = (x, t, w = 436) => {
   let s = String(t);
   x.font = '400 12px monospace';
-  while (s.length > 4 && x.measureText(s).width > 436) s = s.slice(0, -2) + '…';
+  while (s.length > 4 && x.measureText(s).width > w) s = s.slice(0, -2) + '…';
   return s;
 };
 // a small sketch of the target: the buildings and the DMPIs, the attack arrow

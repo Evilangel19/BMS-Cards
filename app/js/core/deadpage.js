@@ -1751,7 +1751,7 @@ export function createDeadPage(deps) {
       ];
       events = [
         [P.tL, 'HARM launch, ' + P.dL.toFixed(0) + ' NM ' + h3(toMag(P.th + 180)) + '°'],
-        [P.tImp, 'impact (TOF ' + P.tof + ' s)'],
+        [P.tImp, 'impact (TOF ' + Math.round(P.tof) + ' s)'],
         [P.tTurn, 'turn in, bait arc ' + P.Rb.toFixed(0) + ' NM, ECM as needed'],
         [P.tEnd, 'egress'],
       ];
@@ -1785,7 +1785,7 @@ export function createDeadPage(deps) {
               [P.tA, 'both at the OA1 anchor'],
               [P.tArc0, 'hunter on the bait arc ' + P.Rb.toFixed(0) + ' NM, ECM as needed'],
               [P.tHL, 'killer HARM when the SAM shoots at the hunter'],
-              [P.tImpK, 'impact (TOF ' + P.tofK + ' s)'],
+              [P.tImpK, 'impact (TOF ' + Math.round(P.tofK) + ' s)'],
               [P.tBack, 'back to the anchor, egress'],
             ]
           : [

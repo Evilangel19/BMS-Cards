@@ -99,6 +99,7 @@ export function aaPlanView(x, P, box) {
   (P.rings || []).forEach(r =>
     scRing(x, V.X(r.c.x), V.Y(r.c.y), r.r * V.sc, { c: col(r), w: r.w || 1, dash: r.dash || [] })
   );
+  polys.forEach(q => L.line(q.pts.map(Q), !!q.close)); // the labels keep off the lines when they can (beta.94)
   polys.forEach(q =>
     scLine(x, q.pts.map(Q), {
       w: q.w || 1.5,

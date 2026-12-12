@@ -4,6 +4,8 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
+- New: Smart mission card for TASMO and Interdiction. The coast on the Smart QRA and DEAD cards.
+- Fixed: the ARCP label of the Smart AAR card is no longer crossed by the push line. The DEAD events show the time of flight in whole seconds.
 - New: Smart cards: the coast on SEAD, TASMO, DCA, OCA and AAR; the flight plan on DCA. The north on the cards with a map. BLOCK instead of ALT when a card gives a floor and a ceiling.
 - New: Settings > Kneeboard > Cards: Both, Smart only or Classic only.
 - Changed: Datacard targets: search and destroy shows its whole window, and the kill box when no battalion is on the point; a CAS finds the battalion near its attack points; HAVCAP shows the aircraft it protects; a QRA sent to intercept shows the aircraft.
