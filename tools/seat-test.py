@@ -1,7 +1,7 @@
 """The pilot seat: the round buttons at the left of the pilots of the Flight section of the datacard (and of the Pilots table of the MDC format), the name in the Name cell,
 the laser code of the DTC and the B. CODE from the CONF-LSR of the seat, the IFF and the Link 16 of the MDC for each seat, the seat when another flight or another mission
 is opened, the buttons of the other flights of the package, the standard menu of the Name cell, the animations. Usage: python3 tools/seat-test.py [screenshot_dir]"""
-import subprocess, sys, time, os, base64, json
+import subprocess, sys, time, os, base64, json, re
 from playwright.sync_api import sync_playwright
 from fixtures import need
 
@@ -62,6 +62,7 @@ try:
         pg, msgs, ans = page()
         S = lambda: pg.evaluate(STATE)
         btn = lambda b: pg.locator('#seatov [data-seat=%s]' % b)
+        flight(pg, 'Warhawk 7')  # a 2-ship with the names of its pilots (1.4.0-beta.95: the Bear Trap of the fixtures has no Cyborg 5 any more)
 
         # ---- 1. the start: the leader is the seat, nothing is written on the card
         s = S()
@@ -157,51 +158,58 @@ try:
         # ---- 5. IFF (mode 2 / mode 3) and Link 16 (STN) of the seat in the MDC format
         pg.close()
         pg, msgs, ans = page(iff=True); S = lambda: pg.evaluate(STATE); btn = lambda b: pg.locator('#seatov [data-seat=%s]' % b)
-        flight(pg, 'Cyborg 5')
+        flight(pg, 'Bulldog 4')
         s = S()
-        check('a 4-ship with the IFF and Link 16 files: 4 seats, the leader is the default (%s)' % s['btns'][:4], s['btns'][:4] == ['s0:on', 's1', 's2', 's3'] and s['mdc'] == ['', '4730', '71041'])
+        # the codes of the flight (MDC, its leader) and of the DTC file: seat k adds k to the low bits of the Mode 3 code, to the STN and to the number
+        MB, SB, DB = s['mdc'][1], s['mdc'][2], re.search(r'^Mode3A Code=(\d+)', ini, re.M).group(1)
+        M3 = lambda k: '%04o' % (int(MB, 8) + k)
+        DT = lambda k: '%04o' % (int(DB, 8) + k)
+        ST = lambda k: str(int(SB) + k)
+        NB = lambda k: '4' + str(k + 1)
+        STNS = [ST(k) for k in range(4)]
+        check('a 4-ship with the IFF and Link 16 files: 4 seats, the leader is the default (%s)' % s['btns'][:4], s['btns'][:4] == ['s0:on', 's1', 's2', 's3'] and s['mdc'][1:] == [M3(0), ST(0)])
         d0 = pg.evaluate(DTCL)
-        check('the default seat writes nothing into the DTC but the channels and radio presets of the flight (IFF %s, lead %s, number %s; %s lines of the flight written)' % (d0['v']['Mode3A Code'], d0['v']['FILE_A_FLIGHT_LEAD'], d0['v']['FILE_A_CALLSIGN_NUMBER'], len(d0['dirty'])), [k for k in d0['dirty'] if 'CHANNEL' not in k and not k.startswith('Radio|')] == [] and d0['v']['Mode3A Code'] == '4730' and d0['v']['FILE_A_FLIGHT_LEAD'] == '1' and d0['v']['FILE_A_CALLSIGN_NUMBER'] == '31')
+        check('the default seat writes into the DTC only what follows the flight (channels, radio presets, Link 16 file A, Bingo; 1.4.0-beta.55), not the IFF (IFF %s, lead %s, number %s; %s lines written)' % (d0['v']['Mode3A Code'], d0['v']['FILE_A_FLIGHT_LEAD'], d0['v']['FILE_A_CALLSIGN_NUMBER'], len(d0['dirty'])), [k for k in d0['dirty'] if 'CHANNEL' not in k and not k.startswith('Radio|') and not k.startswith('LINK16|FILE_A_') and k != 'ICP|Bingo_Fuel'] == [] and d0['v']['Mode3A Code'] == DT(0) and d0['v']['FILE_A_FLIGHT_LEAD'] == '1' and d0['v']['FILE_A_CALLSIGN_NUMBER'] == NB(0))
         btn('s2').click(); pg.wait_for_timeout(500); s = S()
-        check('seat 3: the MDC takes its mode 3 and its Link 16 STN (%s)' % s['mdc'], s['mdc'] == ['', '4732', '71043'])
+        check('seat 3: the MDC takes its mode 3 and its Link 16 STN (%s)' % s['mdc'], s['mdc'][1:] == [M3(2), ST(2)])
         d2 = pg.evaluate(DTCL)
         tm = [k for k in d0['v'] if k.startswith('TIME ') and k.endswith('Mode3A Code')]
         low = lambda d, bits: all((int(d['v'][k], 8) & 3) == bits and (int(d['v'][k], 8) >> 2) == (int(d0['v'][k], 8) >> 2) for k in ['Mode3A Code'] + tm)
-        check('seat 3: the DTC takes its Mode 3 code and the Mode 3 code of each of the %d time events (same codes, low bits = the seat) (%s)' % (len(tm), d2['v']['Mode3A Code']), len(tm) >= 3 and d2['v']['Mode3A Code'] == '4732' and low(d2, 2))
-        check('seat 3: Link 16 file A has the letters of Cyborg (CG: first and last), the number 53 (flight 5, position 3), no flight lead, the STNs of the flight %s' % L16A(d2), L16A(d2) == ['CG', '53', '0', '71041', '71042', '71043', '71044'])
+        check('seat 3: the DTC takes its Mode 3 code and the Mode 3 code of each of the %d time events (same codes, low bits = the seat) (%s)' % (len(tm), d2['v']['Mode3A Code']), len(tm) >= 3 and d2['v']['Mode3A Code'] == DT(2) and low(d2, 2))
+        check('seat 3: Link 16 file A has the letters of Bulldog (BG: first and last), the number 43 (flight 4, position 3), no flight lead, the STNs of the flight %s' % L16A(d2), L16A(d2) == ['BG', NB(2), '0'] + STNS)
         own = ('Mode3A Code', 'Mode2 Code', 'FILE_A_FLIGHT_LEAD', 'FILE_A_CALLSIGN_NUMBER', 'FILE_A_CALLSIGN') + tuple('FILE_A_FLIGHT_%d_STN' % i for i in range(1, 5))
         rest = [k for k in d0['v'] if k not in tm and k not in own]
         check('nothing else of IFF and Link 16 is touched (%d lines the same)' % len(rest), all(d2['v'][k] == d0['v'][k] for k in rest))
         check('the lines written are marked as changed in the DTC (it is written to the file with the others)', set(d2['dirty']) >= {'IFF|Mode3A Code', 'LINK16|FILE_A_FLIGHT_LEAD', 'LINK16|FILE_A_CALLSIGN_NUMBER', 'LINK16|FILE_A_CALLSIGN', 'LINK16|FILE_A_FLIGHT_1_STN'} and not [x for x in d2['dirty'] if x.startswith('LINK16|FILE_B')])
         btn('s3').click(); pg.wait_for_timeout(500); s = S()
-        check('seat 4: the same for the fourth aircraft (%s)' % s['mdc'], s['mdc'] == ['', '4733', '71044'])
+        check('seat 4: the same for the fourth aircraft (%s)' % s['mdc'], s['mdc'][1:] == [M3(3), ST(3)])
         d3 = pg.evaluate(DTCL)
-        check('seat 4: the DTC has its Mode 3 code and the number 54 (%s, %s)' % (d3['v']['Mode3A Code'], d3['v']['FILE_A_CALLSIGN_NUMBER']), d3['v']['Mode3A Code'] == '4733' and low(d3, 3) and d3['v']['FILE_A_CALLSIGN_NUMBER'] == '54' and d3['v']['FILE_A_FLIGHT_LEAD'] == '0')
+        check('seat 4: the DTC has its Mode 3 code and the number 44 (%s, %s)' % (d3['v']['Mode3A Code'], d3['v']['FILE_A_CALLSIGN_NUMBER']), d3['v']['Mode3A Code'] == DT(3) and low(d3, 3) and d3['v']['FILE_A_CALLSIGN_NUMBER'] == NB(3) and d3['v']['FILE_A_FLIGHT_LEAD'] == '0')
         pg.evaluate("__app.setField('m3','5555')"); pg.wait_for_timeout(200); btn('s2').click(); pg.wait_for_timeout(500); s = S()
-        check('a value typed by hand in the MDC stays when the seat changes', s['mdc'][1] == '5555' and s['mdc'][2] == '71043')
+        check('a value typed by hand in the MDC stays when the seat changes', s['mdc'][1] == '5555' and s['mdc'][2] == ST(2))
         pg.evaluate("__app.setField('m3','5555')")
         btn('s0').click(); pg.wait_for_timeout(500)
         dl = pg.evaluate(DTCL)
-        check('the leader\'s seat: the IFF codes as they were opened, and Link 16 of the leader (CG, 51, the lead flag)', all(dl['v'][k] == d0['v'][k] for k in d0['v'] if k not in own[2:]) and L16A(dl) == ['CG', '51', '1', '71041', '71042', '71043', '71044'])
+        check('the leader\'s seat: the IFF codes as they were opened, and Link 16 of the leader (BG, 41, the lead flag)', all(dl['v'][k] == d0['v'][k] for k in d0['v'] if k not in own[2:]) and L16A(dl) == ['BG', NB(0), '1'] + STNS)
         btn('s2').click(); pg.wait_for_timeout(500); btn('s2').click(); pg.wait_for_timeout(500)
         dg = pg.evaluate(DTCL)
         check('giving the seat up: the leader\'s values (as the laser code does), no seat chosen', S()['seat']['n'] == -1 and all(dg['v'][k] == d0['v'][k] for k in d0['v'] if k not in own[2:]) and L16A(dg) == L16A(dl))
         # the switches of the Data Cartridge page: off = the DTC is not touched by the seat
         pg.evaluate("()=>{__app.ST.DCS.iff=false}"); btn('s3').click(); pg.wait_for_timeout(500)
         dq = pg.evaluate(DTCL)
-        check('IFF switch off: the Mode 3 codes stay, Link 16 (switch on) follows the seat (%s, %s)' % (dq['v']['Mode3A Code'], dq['v']['FILE_A_CALLSIGN_NUMBER']), dq['v']['Mode3A Code'] == '4730' and dq['v']['FILE_A_CALLSIGN_NUMBER'] == '54' and dq['v']['FILE_A_FLIGHT_LEAD'] == '0')
+        check('IFF switch off: the Mode 3 codes stay, Link 16 (switch on) follows the seat (%s, %s)' % (dq['v']['Mode3A Code'], dq['v']['FILE_A_CALLSIGN_NUMBER']), dq['v']['Mode3A Code'] == DT(0) and dq['v']['FILE_A_CALLSIGN_NUMBER'] == NB(3) and dq['v']['FILE_A_FLIGHT_LEAD'] == '0')
         pg.evaluate("()=>{__app.ST.DCS.l16=false}"); btn('s1').click(); pg.wait_for_timeout(500)
         dq = pg.evaluate(DTCL)
-        check('both switches off: the DTC is left as it is (%s, %s)' % (dq['v']['Mode3A Code'], dq['v']['FILE_A_CALLSIGN_NUMBER']), dq['v']['Mode3A Code'] == '4730' and dq['v']['FILE_A_CALLSIGN_NUMBER'] == '54')
+        check('both switches off: the DTC is left as it is (%s, %s)' % (dq['v']['Mode3A Code'], dq['v']['FILE_A_CALLSIGN_NUMBER']), dq['v']['Mode3A Code'] == DT(0) and dq['v']['FILE_A_CALLSIGN_NUMBER'] == NB(3))
         pg.evaluate("()=>{__app.ST.DCS.iff=true;__app.ST.DCS.l16=true}"); btn('s2').click(); pg.wait_for_timeout(300); btn('s3').click(); pg.wait_for_timeout(500)
-        check('both on again: the next seat writes both', pg.evaluate(DTCL)['v']['Mode3A Code'] == '4733')
+        check('both on again: the next seat writes both', pg.evaluate(DTCL)['v']['Mode3A Code'] == DT(3))
         btn('s2').click(); pg.wait_for_timeout(500)
         # ---- 6. the MDC format has the same buttons
         pg.click('#mdctog'); pg.wait_for_timeout(700)
         s = S()
         check('MDC: round buttons in its Pilots table (4 seats) and in the roll call (the package)', [b for b in s['btns'] if b.startswith('s')][:4] == ['s0', 's1', 's2:on', 's3'] and any(b.startswith('p') for b in s['btns']))
         pg.locator('#seatov [data-seat=s3]').click(); pg.wait_for_timeout(500); s = S()
-        check('MDC: a button works as on the datacard (seat 4: %s)' % s['mdc'], s['seat']['n'] == 3 and s['mdc'][2] == '71044')
+        check('MDC: a button works as on the datacard (seat 4: %s)' % s['mdc'], s['seat']['n'] == 3 and s['mdc'][2] == ST(3))
         inside = pg.evaluate("()=>{const c=document.getElementById('cv').getBoundingClientRect();return [...document.querySelectorAll('#seatov .seatb')].every(b=>{const r=b.getBoundingClientRect();return r.left>=c.left-1&&r.right<=c.right+1&&r.top>=c.top-1&&r.bottom<=c.bottom+1&&r.width>8&&r.height>8})}")
         check('MDC: every button is inside the card and big enough to be pressed', inside)
         for k, b_ in (('fl3_0', 's3'), ('rc0_0', 'p0')):
@@ -211,24 +219,24 @@ try:
         pg.click('#mdctog'); pg.wait_for_timeout(500)
 
         # ---- 7. another flight: the seat stays; a flight that has not that seat makes the card neutral, with a notice
-        flight(pg, 'Hog 3')
+        flight(pg, 'Panther 5')
         s = S()
         check('a 2-ship has no seat 4: the card is neutral and says so (%s)' % s['seat'], s['seat']['n'] == -1 and 'has only 2 aircraft' in s['info'] and not any(b.endswith(':on') for b in s['btns'][:4]))
         btn('s1').click(); pg.wait_for_timeout(400)
-        flight(pg, 'Eagle 4'); s = S()
+        flight(pg, 'Warhawk 2'); s = S()
         check('seat 2 chosen, another 2-ship opened: the seat stays and the name is written in the new flight, without a question (%s)' % s['names'][:2], s['seat']['n'] == 1 and s['names'][1] == 'Maj. Chris' and 'fl1_0' in s['man'] and msgs == [])
         check('opening a flight clears the notice', 'has only' not in s['info'])
-        flight(pg, 'Cyborg 5'); s = S()
+        flight(pg, 'Bulldog 4'); s = S()
         check('and back on the 4-ship the seat is still seat 2 (%s)' % s['mdc'], s['seat']['n'] == 1 and s['btns'][:4] == ['s0', 's1:on', 's2', 's3'])
 
         # ---- 8. the other flights of the package: round buttons of the roll call
-        flight(pg, 'Stud 1 .*HAVCAP')
+        flight(pg, 'Jackal 6')
         s = S(); pk = [b for b in s['btns'] if b.startswith('p')]
-        check('the package of Stud 1 has its flights as buttons, the flight of the card is pressed (%s)' % pk, len(pk) >= 3 and pk[0] == 'p0' or any(b.endswith(':on') for b in pk))
+        check('the package of Jackal 6 has its flights as buttons, the flight of the card is pressed (%s)' % pk, len(pk) >= 3 and pk[0] == 'p0' or any(b.endswith(':on') for b in pk))
         pg.evaluate("()=>{window.__pk=[...document.querySelectorAll('#seatov .seatb')].filter(b=>b.dataset.seat[0]=='p').map(b=>[b.dataset.seat,b.getAttribute('aria-pressed'),b.disabled,b.title])}")
         pk = pg.evaluate("()=>window.__pk"); me = [x for x in pk if x[1] == 'true']
         check('exactly one package button is pressed: the flight of the card', len(me) == 1 and 'the card is for this flight' in me[0][3])
-        other = [x for x in pk if x[1] == 'false' and not x[2] and 'Ramrod' in x[3]]
+        other = [x for x in pk if x[1] == 'false' and not x[2] and 'Jackal 2' in x[3]]
         check('the other flights of the package can be chosen (%d)' % len(other), len(other) >= 1)
         cur0 = pg.evaluate("()=>document.getElementById('fsel').selectedOptions[0].textContent")
         pg.evaluate("__app.setField('fl0_5','1555')"); pg.wait_for_timeout(200)
@@ -244,7 +252,7 @@ try:
         pg.evaluate("()=>{window.__dummy=1}")
 
         # ---- 9. the standard menu of the Name cell (and of the pilot list of the Flight section)
-        flight(pg, 'Stud 1 .*HAVCAP')
+        flight(pg, 'Jackal 6')
         r = pg.evaluate("()=>__app.cellRect('fl0_0')")
         pg.mouse.click(r['x'] + r['w'] * 0.7, r['y'] + r['h'] / 2); pg.wait_for_timeout(400)
         mn = pg.evaluate("()=>{const m=document.getElementById('chm');return {open:m.style.display=='block',items:[...m.querySelectorAll('button')].map(b=>b.textContent),head:(m.querySelector('.gh')||{}).textContent}}")
@@ -261,18 +269,18 @@ try:
         pg.keyboard.press('Escape'); pg.mouse.click(5, 5); pg.wait_for_timeout(300)
 
         # ---- 10. a mission keeps the seat; opened by another pilot it asks for a choice
-        flight(pg, 'Cyborg 5'); btn('s2').click(); pg.wait_for_timeout(500)
+        flight(pg, 'Bulldog 4'); btn('s2').click(); pg.wait_for_timeout(500)
         pg.evaluate("__app.setField('fl2_5','1666')"); pg.wait_for_timeout(300)
         mj = pg.evaluate("async()=>JSON.stringify(await __app.msfBuild())"); m = json.loads(mj)
         check('the mission holds the seat of whoever saved it (and who he is)', m['datacard']['seat'] == {'n': 2, 'set': True, 'uid': 'a'})
         check('and the DTC edit of the TGP is the code of the seat', any(l['k'] == 'LaserTGP' and l['v'] == '1666' for l in m['dtc']['edits']))
-        check('the DTC edits hold the IFF and Link 16 of the seat (Mode 3 4732, number 53, not the lead)', any(l['k'] == 'Mode3A Code' and l['v'] == '4732' for l in m['dtc']['edits']) and any(l['k'] == 'FILE_A_CALLSIGN_NUMBER' and l['v'] == '53' for l in m['dtc']['edits']) and any(l['k'] == 'FILE_A_FLIGHT_LEAD' and l['v'] == '0' for l in m['dtc']['edits']))
+        check('the DTC edits hold the IFF and Link 16 of the seat (Mode 3 %s, number %s, not the lead)' % (DT(2), NB(2)), any(l['k'] == 'Mode3A Code' and l['v'] == DT(2) for l in m['dtc']['edits']) and any(l['k'] == 'FILE_A_CALLSIGN_NUMBER' and l['v'] == NB(2) for l in m['dtc']['edits']) and any(l['k'] == 'FILE_A_FLIGHT_LEAD' and l['v'] == '0' for l in m['dtc']['edits']))
         btn('s0').click(); pg.wait_for_timeout(400)
         pg.evaluate("async t=>__app.msfLoad(t)", mj); pg.wait_for_timeout(1200)
         s = S()
         check('my own mission: the seat is back as I left it, nothing to choose (%s)' % s['seat'], s['seat']['n'] == 2 and s['seat']['set'] and not s['seat']['ask'] and s['btns'][:4] == ['s0', 's1', 's2:on', 's3'])
         dm = pg.evaluate(DTCL)
-        check('and its DTC is the one of the seat (Mode 3 %s, number %s)' % (dm['v']['Mode3A Code'], dm['v']['FILE_A_CALLSIGN_NUMBER']), dm['v']['Mode3A Code'] == '4732' and dm['v']['FILE_A_CALLSIGN_NUMBER'] == '53' and dm['v']['FILE_A_FLIGHT_LEAD'] == '0')
+        check('and its DTC is the one of the seat (Mode 3 %s, number %s)' % (dm['v']['Mode3A Code'], dm['v']['FILE_A_CALLSIGN_NUMBER']), dm['v']['Mode3A Code'] == DT(2) and dm['v']['FILE_A_CALLSIGN_NUMBER'] == NB(2) and dm['v']['FILE_A_FLIGHT_LEAD'] == '0')
         old = json.loads(mj); old['datacard'].pop('seat')
         pg.evaluate("async t=>__app.msfLoad(t)", json.dumps(old)); pg.wait_for_timeout(1200); s = S()
         check('my own mission from before the seat existed: the leader, as the default', s['seat']['n'] == 0 and not s['seat']['set'] and not s['seat']['ask'])

@@ -209,6 +209,10 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - `app/pages.js`: `intCtx()` (S&D steerpoints act 16, enemy ground units within `NEAR_KM` with `u.wps`, friendly units, spotted threats, `frontLine`, the A-G loadout), `intFuel()` (playtime and speed from `perfCalc`), `intPage`, `KBX.src.int`, `misFit('int')`, Display layer `ib` (mapconst, mapview `AADEP.ib = 'int'`), AUTO button `mpdkb` (`deps.intAuto`, `deps.intCan`). weaponspage tab `int` after TOSS (`subOf`, `subLeave`, `tabWarn`).
 - `core/aakit.js` shape `sym` (`symbolSvg` on the map, a diamond on the classic card, a black diamond on the Smart card, dashed when estimated). `core/smartaa.js` scale bar 10 / 5 / 2 / 1 NM.
 
+## Tests and fixes, beta.95
+
+- The browser tests use the flights of the Bear Trap of the fixtures (the DTC `Evil19_2_.ini` is Jackal 6's). `tgdlg` `lookOnly` skips a window with `data-look` (Add all cards). mapview `toast`: the Map messages go to `deps.toastOut` only when the page that holds `#mptoast` is hidden. intpage `cardChecks`: the checks of the cards.
+
 ## Cards, beta.94
 
 - `smartcombo.js`: `C.sam.label` (the title of the target place), `C.sam.sketch === false` (lines of text in place of the SAM sketch); module lines fitted to their column. tasmopage and intpage have `comboLoad` / `comboData` and the `combo` kind (deps.combo = pages.js `comboBase`). `labeller(x).line(pts, close)`: soft boxes, a label takes a place off them first (`aaPlanView` gives its polys).

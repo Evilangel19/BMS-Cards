@@ -1,5 +1,5 @@
 """Checks the Squadron tab: the logbook, and a session between two browsers (leader and pilot) with the code swap and the mission sent. Usage: python3 tools/squadron-test.py"""
-import subprocess, sys, time, os, tempfile, asyncio, threading, json, zlib, struct
+import subprocess, sys, time, os, tempfile, asyncio, threading, json, zlib, struct, re
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fixtures import need_module
@@ -79,7 +79,7 @@ try:
         check('the phone book shows the server with its address', 'Evil Server' in A.inner_text('#sqpb') and '0.0.0.0:32768' in A.inner_text('#sqpb'))
         ev = open(R + '/tests/fixtures/squadron/Evil19.lbk', 'rb').read()
         A.set_input_files('#sqfile', files=[{'name': 'Evil19.lbk', 'mimeType': 'application/octet-stream', 'buffer': ev}]); A.wait_for_timeout(400)
-        check('the logbook statistics are shown (kills, hours, rank)', all(x in A.inner_text('#sqpilot') for x in ('219.3', '553', 'Maj', '127')))
+        check('the logbook statistics are shown (kills, hours, rank; the logbook of the fixtures of 1.4.0-beta.95: 253.9 h, 883 A-G, 157 missions)', all(x in A.inner_text('#sqpilot') for x in ('253.9', '883', 'Maj', '157')))
         check('My pilot: the medal case shows the six medals as pictures, dimmed when none was awarded', A.locator('#sqpilot .sqmd').count() == 6 and A.locator('#sqpilot .sqmd svg').count() == 6 and A.locator('#sqpilot .sqmd:not(.no)').count() >= 1 and A.evaluate("()=>getComputedStyle(document.querySelector('#sqpilot .sqmd')).borderTopWidth") == '0px' and A.evaluate("()=>getComputedStyle(document.querySelector('#sqpilot .sqcards div')).borderTopWidth") == '0px')
         check('My pilot: groups of statistics (Flying, Kills, Dogfights, Campaigns, Medals) and the rank insignia', A.locator('#sqpilot .pilg h4').all_text_contents() == ['Flying', 'Kills', 'Dogfights', 'Campaigns', 'Medals'] and A.locator('#sqpilot .pilhead svg').count() == 1)
         check('My pilot: the avatar and its buttons sit beside the statistics', A.is_visible('#sqavbox') and A.is_visible('#sqavb') and A.is_visible('#sqavx'))
@@ -251,7 +251,8 @@ try:
         fc.value.set_files([{'name': 'Chart West.png', 'mimeType': 'image/png', 'buffer': png(200, 300, (200, 30, 30))}]); A.wait_for_timeout(800)
         check('Send card is off until a picture card is chosen', 'nil' in (A.get_attribute('#kbsend', 'class') or '').split())
         A.locator('#kbtray div.kbtr').last.click(); A.wait_for_timeout(200)
-        check('choosing a picture card turns Send card on', 'nil' not in (A.get_attribute('#kbsend', 'class') or '').split() and A.evaluate("()=>getComputedStyle(document.querySelector('#kbsend')).backgroundColor") == 'rgb(76, 195, 138)')
+        bg = [int(v) for v in re.findall(r'\d+', A.evaluate("()=>getComputedStyle(document.querySelector('#kbsend')).backgroundColor"))[:3]]
+        check('choosing a picture card turns Send card on (blue: it sends the card out of the program, the colours of the buttons of 1.4.0-beta.69) %s' % bg, 'nil' not in (A.get_attribute('#kbsend', 'class') or '').split() and bg[2] > bg[0] + 60 and bg[2] > bg[1] + 30)
         A.click('#kbsend'); A.wait_for_selector('.sqpop input[data-k=all]'); check('the recipients list offers everybody online and the pilot', A.locator('.sqpop input[data-k=p]').count() >= 1)
         A.check('.sqpop input[data-k=all]'); A.click('.sqpop [data-ok]'); A.wait_for_selector('.sqpop h3:has-text("Card delivered")', timeout=20000); A.click('.sqpop [data-ok]')
         B.wait_for_timeout(1500)

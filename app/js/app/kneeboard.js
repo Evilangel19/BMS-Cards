@@ -683,6 +683,7 @@ export async function kbAddAll(kind = 'classic') {
   const on = L.map(c => !c.off),
     d = document.createElement('dialog');
   d.className = 'tgdlg kball';
+  d.dataset.look = kind; // the cards of one kind already (core/tgdlg.js lookOnly)
   d.innerHTML = `<h3>Add all ${kind == 'smart' ? 'Smart' : 'classic'} cards to the Kneeboard</h3><p class="hint">The cards the program can make for this flight, ${cardDark() ? 'dark' : 'light'} as chosen (each keeps the other look too). Click a card to leave it out. They go into the free slots of the Kneeboard; when there is no free slot, among the unused cards.${none.length ? ' Nothing to make for: ' + none.join(', ') + '.' : ''}</p><div class="tgcards"></div><div class="tgbar"><span class="hint tgn"></span><span class="tgsp"></span><button type="button" class="btn g" data-a="no">Cancel</button><button type="button" class="btn" data-a="ok">Add</button></div>`;
   document.body.append(d);
   const cnt = () => {

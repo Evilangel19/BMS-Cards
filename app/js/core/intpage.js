@@ -314,6 +314,11 @@ export function createIntPage(deps) {
     });
     return [...m.values()].sort((a, b) => (a.kind == b.kind ? b.rng - a.rng : a.kind == 'sam' ? -1 : 1));
   };
+  // the checks on the cards: without the reason of a short playtime when it is the S&D window (the page says it; user, beta.95)
+  const cardChecks = () =>
+    checks()
+      .filter(c => c[1] === true)
+      .map(c => [String(c[0]).replace(' (the S&D window of the ATO ends first)', ''), true]);
   function checks() {
     return intChecks({
       kind: X.kind,
@@ -1365,7 +1370,7 @@ export function createIntPage(deps) {
   };
   const pptText = () => (entOnDatum() ? '' : 'ENT start · ') + 'ECH hold' + (DT ? ' · EGF datum' : '');
   function smartData() {
-    const red = checks().filter(c => c[1] === true),
+    const red = cardChecks(),
       pm = playMin();
     const plan = toInk(spec(S.zoom));
     plan.coast = true; // the coast under the plan (core/smartcoast.js, beta.93)
@@ -1457,9 +1462,7 @@ export function createIntPage(deps) {
           pm != null && patMin() > pm,
         ],
       ],
-      warn: checks()
-        .filter(c => c[1] === true)
-        .map(c => c[0]),
+      warn: cardChecks().map(c => c[0]),
       rows: [
         ['TARGET', T ? uName(T) + ' · ' + T.cat : 'none'],
         ['AREA', T ? ((2 * DT.a) / KM_NM).toFixed(0) + ' × ' + ((2 * DT.b) / KM_NM).toFixed(0) + ' NM' : '--'],

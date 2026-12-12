@@ -4,6 +4,9 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
+- Fixed: the messages of the Map page show on the map again (they went to the bottom of the window).
+- Fixed: Settings > Kneeboard > Cards, Smart only or Classic only: Add all cards shows all the cards of that kind.
+- Changed: A-G > Interdiction cards: a short playtime no longer says that the S&D window ends first (the page says it).
 - New: Smart mission card for TASMO and Interdiction. The coast on the Smart QRA and DEAD cards.
 - Fixed: the ARCP label of the Smart AAR card is no longer crossed by the push line. The DEAD events show the time of flight in whole seconds.
 - New: Smart cards: the coast on SEAD, TASMO, DCA, OCA and AAR; the flight plan on DCA. The north on the cards with a map. BLOCK instead of ALT when a card gives a floor and a ceiling.

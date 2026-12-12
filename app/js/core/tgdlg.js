@@ -8,7 +8,8 @@ export const cardLook = () => LOOK() || 'both';
 // the cards of the other kind are taken out of the window (off, then hidden); when none of the kind is chosen, they are all chosen
 function lookOnly(d) {
   const want = cardLook();
-  if (want == 'both') return;
+  // Add all cards makes only the kind already (its labels start with the page: "TASMO · Smart TASMO"; beta.95: it hid them all)
+  if (want == 'both' || d.dataset.look) return;
   const all = [...d.querySelectorAll('.tgcard')],
     smart = c => /^Smart\b/.test((c.querySelector('span') || c).textContent || ''),
     keep = all.filter(c => smart(c) == (want == 'smart'));

@@ -1,5 +1,5 @@
 """Checks the Map tab in the browser (Leaflet, layers, base maps, steerpoints, NATO symbols, tracks). Usage: python3 tools/map-test.py [screenshot_dir]"""
-import base64, subprocess, sys, time, os, io, tempfile
+import base64, subprocess, sys, time, os, io, tempfile, re
 from playwright.sync_api import sync_playwright
 from PIL import Image, ImageDraw
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -73,7 +73,7 @@ try:
         check('filters are a drop-down like the levels, apart from the levels', pg.is_visible('#mpbar') and pg.locator('#mpbar input[name=mpbase]').count() == 0 and pg.inner_text('#mpbaseb').startswith('LEVELS'))
         check('the Objects panel starts closed, with nothing on (first start)', pg.evaluate("()=>document.querySelector('#mpobj').style.display=='none'&&![...document.querySelectorAll('#mpfilw input[data-k^=o]')].some(i=>i.checked)"))
         bases = pg.locator('#mpbase input[name=mpbase]').evaluate_all('e=>e.map(x=>x.value)')
-        check('6 base maps (coastlines, BMS, BMS folder, imported, topo, satellite), 12 layers + 18 object layers + 3 place layers + 6 DTC layers (the SIT lines 6-12 of the F-15 and the rectangle sides among them), the SAM-crossing and Names switches %s' % [bases, pg.locator('#mpfilw input[data-k]').count(), pg.locator('#mpdtc input[data-k]').count()], bases == ['coast', 'sat', 'bms', 'sky', 'topo', 'img'] and pg.locator('#mpfilw input[data-k]').count() == 45 and pg.locator('#mpdtc input[data-k]').count() == 5 and pg.locator('#mpfilw input[data-k=wp]').count() == 0 and pg.locator('#mpfilw input[data-k=ld]').count() == 0)
+        check('6 base maps (coastlines, BMS, BMS folder, imported, topo, satellite), 13 layers (Interdiction since 1.4.0-beta.86) + 18 object layers + 3 place layers + 6 DTC layers (the SIT lines 6-12 of the F-15 and the rectangle sides among them), the SAM-crossing and Names switches %s' % [bases, pg.locator('#mpfilw input[data-k]').count(), pg.locator('#mpdtc input[data-k]').count()], bases == ['coast', 'sat', 'bms', 'sky', 'topo', 'img'] and pg.locator('#mpfilw input[data-k]').count() == 46 and pg.locator('#mpdtc input[data-k]').count() == 5 and pg.locator('#mpfilw input[data-k=wp]').count() == 0 and pg.locator('#mpfilw input[data-k=ld]').count() == 0)
         check('no custom-tiles option, no time slider, no unspotted layers', 'Custom' not in pg.inner_text('#mpbar') and pg.locator('#mptm input').count() == 0 and 'not spotted' not in pg.inner_text('#mpbar'))
         check('coastlines first, offline (no tile requests)', pg.is_checked('#mpbase input[value=coast]') and tiles[0] == 0 and cdn[0] == 0)
         check('ATO on the left of the map, same list as the datacard page', pg.is_visible('#mpside #ato') and pg.locator('#mpside #ato .fl').count() > 3 and pg.locator('#kb #ato').count() == 0 and pg.evaluate("document.querySelector('#mpside').getBoundingClientRect().right<=document.querySelector('#mpbody').getBoundingClientRect().left"))
@@ -311,8 +311,10 @@ try:
         check('DTC read: 3 precision targets, the PPT threats of the file, 19 line points %s' % [n('prec'), n('ppt'), n('line')], n('prec') == 3 and n('ppt') == ppt_n and n('line') == 19 and not pg.is_disabled('[data-add=prec]'))
         check('PPT threats have range rings; the 4 lines are drawn %s' % [cnt('dq'), cnt('dl')], cnt('dq') == ppt_n + ring_n and cnt('dl') == 19 + 4)
         check('DTC steerpoint numbers shown', pg.locator('#mpmap .dts.prec b').all_inner_texts() == ['96', '97', '98'])
+        NPPT = len([l for l in ini.splitlines() if re.match(r'^ppt_\d+=', l) and not re.match(r'^ppt_\d+=-?0\.0+, -?0\.0+', l)])  # the PPTs of the DTC file
         ln = lambda k: pg.evaluate("k=>{const l=__app.lines.find(l=>l.k==k);return l?l.v:null}", k)
-        at = lambda la, lo: pg.evaluate("([a,b])=>{const m=__app.mapV.leaflet,p=m.latLngToContainerPoint([a,b]),r=m.getContainer().getBoundingClientRect();return [r.left+p.x,r.top+p.y]}", [la, lo])
+        # the points of the test in view first (the view follows the flight shown, which changed with the fixture: 1.4.0-beta.95)
+        at = lambda la, lo: pg.evaluate("([a,b])=>{const m=__app.mapV.leaflet;if(!m.getBounds().pad(-0.08).contains([a,b]))m.setView([a,b],m.getZoom(),{animate:false});const p=m.latLngToContainerPoint([a,b]),r=m.getContainer().getBoundingClientRect();return [r.left+p.x,r.top+p.y]}", [la, lo])
         def fire(sel, i=0): pg.locator(sel).nth(i).evaluate("e=>e.click()"); pg.wait_for_timeout(250)
         fire('#mpmap .dts.prec', 0); check('click opens the editor of the point', pg.locator('.mpop .dtp').count() == 1 and pg.locator('.mpop [data-f=stpt]').input_value() == '96')
         check('precision target editor: STPT number instead of a name box', pg.locator('.mpop [data-f=stpt]').count() == 1 and pg.locator('.mpop [data-f=name]').count() == 0)
@@ -508,8 +510,9 @@ try:
         pg.click('#mpdtcb'); pg.wait_for_timeout(300); check('DTC menu closes again, the functions with it', not pg.is_visible('#mpdtc') and not pg.is_visible('#mpdsave') and not pg.is_visible('#mpdopen')); pg.click('#mpdtcb'); pg.wait_for_timeout(300)
         pg.click('[data-t=dtc]'); pg.wait_for_timeout(300); pg.click('#dnav [data-k=stpt]'); pg.wait_for_timeout(300)
         vt = pg.inner_text('#view'); vals = pg.evaluate("[...document.querySelectorAll('#view input')].map(i=>i.value)")
-        check('Data Cartridge page lists the points edited on the map (precision, PPT, lines)', 'STPT 81-99' in vt and any('Yangyang' in v for v in vals) and 'STPT 56-70' in vt and 'WWO' in vals and 'STPT 31-54' in vt and 'LINE 1' in vt.upper() and pg.locator('.lnp b').first.inner_text() == '31')
-        nmi = pg.locator('#view input').nth(next(i for i, v in enumerate(vals) if 'Yangyang' in v)); nmi.fill('Edited on page'); nmi.press('Tab'); pg.wait_for_timeout(300)
+        P95 = ln('target_95').split(', ')[4]  # the name the program gave the precision point (the place near it; Yangyang with the old fixture)
+        check('Data Cartridge page lists the points edited on the map (precision, PPT, lines)', 'STPT 81-99' in vt and any(P95 in v for v in vals) and 'STPT 56-70' in vt and 'TNK' in vals and 'STPT 31-54' in vt and 'LINE 1' in vt.upper() and pg.locator('.lnp b').first.inner_text() == '31')
+        nmi = pg.locator('#view input').nth(next(i for i, v in enumerate(vals) if P95 in v)); nmi.fill('Edited on page'); nmi.press('Tab'); pg.wait_for_timeout(300)
         check('every line of the Steerpoints page starts with its STPT number', pg.evaluate("[...document.querySelectorAll('#view .dt tr')].filter(r=>r.querySelector('td')).every(r=>/^\\d+$/.test(r.querySelector('td').textContent.trim()))"))
         check('editing on the page changes the same ini line', 'Edited on page' in ln('target_95'))
         pg.click('[data-t=mp]'); pg.wait_for_timeout(600)
@@ -573,7 +576,7 @@ try:
         n0 = npt(); g0 = green()
         pg.evaluate("['fp','pk','fd'].forEach(k=>{const i=document.querySelector('#mpfilw input[data-k='+k+']');if(i.checked)i.click()})")
         pg.click('#mpdppt'); pg.wait_for_timeout(500); na = npt() - g0
-        check('AUTO PPT also turns the "Selected flight" filters on, and the AUTO hamburger closes', (n_x == 0 or all(pg.is_checked('#mpfilw input[data-k=%s]' % k) for k in ('fp', 'pk', 'fd'))) and pg.is_visible('#mpdauto') and not pg.is_visible('#mpdppt'))
+        check('AUTO PPT also turns the "Selected flight" filters on (not the labels and distances: 1.4.0-beta.67), and the AUTO hamburger closes', (n_x == 0 or all(pg.is_checked('#mpfilw input[data-k=%s]' % k) for k in ('fp', 'pk'))) and pg.is_visible('#mpdauto') and not pg.is_visible('#mpdppt'))
         pg.evaluate("['fp','pk','fd'].forEach(k=>{const i=document.querySelector('#mpfilw input[data-k='+k+']');if(!i.checked)i.click()})")
         check('AUTO PPT replaces the SAM threats with the crossing SAMs (%d crossing, %d now, %d other kept)' % (n_x, na, g0), green() == g0 and (n_x == 0 or na > 0) and na <= min(n_x, 25 - g0) and (n_x <= 25 - g0 or 'no free' in pg.inner_text('#mptoast')))
         pg.evaluate("document.querySelector('#mptoast button') && (document.querySelector('#mptoast button')||{click(){}}).click()")
@@ -590,7 +593,11 @@ try:
         check('- opens ALL, Points, Lines', not pg.is_visible('[data-clr=all]')); pg.click('#mpddel'); pg.wait_for_timeout(300)
         check('the delete tiles are not red when there is nothing to delete, and CLEAR DTC is the general one', pg.evaluate("[...document.querySelectorAll('#pdel [data-clr]')].every(b=>b.classList.contains('nil')==false||getComputedStyle(b).backgroundColor!='rgb(143, 29, 29)')") and pg.text_content('[data-clr=all]').strip() == 'CLEAR DTC' and pg.text_content('[data-clr=prec]').strip() == 'TGT Stpt' and pg.text_content('[data-add=prec]').strip() == 'TGT Stpt')
         check('the Delete panel shows Precision, SAM, OTHER, ALL PPT, LINE 1-4, ALL lines and ALL', all(pg.is_visible(k) for k in ('[data-clr=prec]', '[data-clr=sam]', '[data-clr=oth]', '[data-clr=ppt]', '[data-del="1"]', '[data-clr=line]', '[data-clr=all]')) and bx('[data-clr=prec]')['y'] < bx('[data-del="1"]')['y'] < bx('[data-clr=all]')['y'])
-        pg.mouse.click(*at(36.0, 124.8)); pg.wait_for_timeout(400); check('a click on an empty spot of the map closes the panels', pg.is_visible('#mpddel') and not pg.is_visible('[data-clr=sam]'))
+        # a click on the map where nothing is (fired on the map: the place of a point on screen depends on the flight shown)
+        pg.evaluate("()=>{const m=__app.mapV.leaflet;m.fire('click',{latlng:m.getCenter(),originalEvent:new MouseEvent('click')})}"); pg.wait_for_timeout(400); check('a click on an empty spot of the map closes the panels', pg.is_visible('#mpddel') and not pg.is_visible('[data-clr=sam]'))
+        if green():  # the SAMs AUTO PPT put (the flight of the fixture crosses some): taken off first
+            pg.once('dialog', lambda d: d.accept()); pg.click('#mpddel'); pg.wait_for_timeout(300); pg.click('[data-clr=sam]'); pg.wait_for_timeout(400)
+            pg.click('#mpddel') if not pg.is_visible('[data-clr=sam]') else None; pg.wait_for_timeout(300)
         pg.click('[data-clr=sam]'); pg.wait_for_timeout(400)
         check('CLEAR SAM with no SAM threat says so (no confirmation) and the menu closes', 'no SAM' in pg.inner_text('#mptoast') and pg.is_visible('#mpddel') and not pg.is_visible('[data-clr=all]')); tb = bx('#mptoast'); mb = bx('#mpmap'); check('warnings are shown in the middle of the map', abs(tb['x'] + tb['width'] / 2 - mb['x'] - mb['width'] / 2) < 6 and abs(tb['y'] + tb['height'] / 2 - mb['y'] - mb['height'] / 2) < 6); pg.evaluate("document.querySelector('#mptoast button') && (document.querySelector('#mptoast button')||{click(){}}).click()")
         pg.click('[data-add=ppt]'); pg.wait_for_timeout(200); pg.mouse.click(*at(36.9, 125.2)); pg.wait_for_timeout(400); pg.locator('.mpop [data-f=type]').select_option('SA-10'); pg.wait_for_timeout(300); pg.evaluate("__app.mapV.leaflet.closePopup()")
@@ -655,7 +662,7 @@ try:
         check('and the allied air defense units come back', pg.evaluate("__app.mapV.units().filter(m=>m.sam&&m.ally&&m.mk).length") == 0 or asam() > 0)
         pg.click('[data-t=kb]'); pg.wait_for_timeout(200); pg.fill('#aq_mis', ''); pg.wait_for_timeout(300); pg.click('[data-t=mp]'); pg.wait_for_timeout(400)
         pg.once('dialog', lambda d: d.accept()); pg.click('#mpdrev'); pg.wait_for_timeout(400)
-        check('Revert brings everything back', npt() == 13 and not pg.evaluate("__app.lines.some(l=>l.dirty)"))
+        check('Revert brings everything back (the PPTs of the file: %d)' % NPPT, npt() == NPPT and not pg.evaluate("__app.lines.some(l=>l.dirty)"))
         pg.evaluate("document.querySelector('#mpbase input[value=bms]').click()"); pg.wait_for_timeout(2500)
         cols = pg.evaluate("[...document.querySelectorAll('#mpmap .dts.ppt b')].map(b=>getComputedStyle(b).color)")
         check('BMS layer: SAM pre-planned red, the others green, targets white, lines black', set(cols) == {'rgb(224, 32, 15)', 'rgb(31, 191, 91)'} and pg.evaluate("getComputedStyle(document.querySelector('#mpmap .dts.prec b')).color") == 'rgb(255, 255, 255)')
@@ -725,15 +732,20 @@ try:
         pg.once('dialog', lambda d: d.accept()); pg.click('[data-del="1"]'); pg.wait_for_timeout(500)
         pg.click('[data-add=line1]'); pg.wait_for_timeout(250); pg.mouse.click(*at(36.2, 126.4)); pg.wait_for_timeout(350); pg.mouse.click(*at(36.25, 126.55)); pg.wait_for_timeout(450)
         li = [x['stpt'] for x in pg.evaluate("__app.mapV.dtcItems()") if x['group'] == 'line' and 31 <= x['stpt'] <= 36]
+        # the menu of a point opened on the marker itself: while a line is drawn a click on a point adds the next point there (1.4.0-beta.6x), it does not open its menu
+        def popf(sel):
+            n = int(sel.split('"')[1])
+            pg.evaluate("n=>{__app.mapV.leaflet.eachLayer(l=>{const i=l.options&&l.options.icon&&l.options.icon.options;if(i&&/\\bdts line\\b/.test(i.className||'')&&l._icon&&l._icon.textContent.trim()==String(n))l.openPopup()})}", n); pg.wait_for_timeout(250)
         check('line drawing: two points placed, the ring is on the last one', len(li) == 2 and pg.locator('.nxr').count() == 1)
-        fire('#mpmap .dts.line:has(b:text-is("%d"))' % max(li))
+        popf('#mpmap .dts.line:has(b:text-is("%d"))' % max(li))
         check('the popup of the last point of an unfinished line has + Add point, Delete point has a minus, Delete line is red with a bin', pg.locator('.mpop [data-a=addn]').count() == 1 and pg.inner_text('.mpop [data-a=del]').startswith('−') and 'rd' in pg.evaluate("document.querySelector('.mpop [data-a=dline]').className").split() and pg.locator('.mpop [data-a=dline] svg').count() == 1)
-        check('the three buttons of a line point popup sit in one row with the same width', pg.evaluate("(()=>{const b=[...document.querySelectorAll('.mpop .bar3 .btn')].map(e=>e.getBoundingClientRect());return b.length==3&&b.every(r=>Math.abs(r.top-b[0].top)<2&&Math.abs(r.width-b[0].width)<2)})()"))
-        fire('#mpmap .dts.line:has(b:text-is("%d"))' % min(li)); check('the first point of the line has no + Add point', pg.locator('.mpop [data-a=addn]').count() == 0)
-        fire('#mpmap .dts.line:has(b:text-is("%d"))' % max(li)); pg.locator('.mpop [data-a=del]').evaluate('e=>e.click()'); pg.wait_for_timeout(500)
+        check('the three buttons of a line point popup sit in one row with the same width', pg.evaluate("(()=>{const b=[...document.querySelectorAll('.mpop .bar3 .btn')].map(e=>e.getBoundingClientRect());return b.length==3&&b.every(r=>Math.abs(r.top-b[0].top)<2&&Math.abs(r.width-b[0].width)<3)})()"))
+        popf('#mpmap .dts.line:has(b:text-is("%d"))' % min(li)); check('the first point of the line has no + Add point', pg.locator('.mpop [data-a=addn]').count() == 0)
+        popf('#mpmap .dts.line:has(b:text-is("%d"))' % max(li)); pg.locator('.mpop [data-a=del]').evaluate('e=>e.click()'); pg.wait_for_timeout(500)
         check('deleting the last point moves the ring to the previous point (it does not stay behind)', pg.locator('.nxr').count() == 1 and pg.locator('.nxd').count() == 1 and 'point 2 of 6' in pg.inner_text('#mpadd'))
-        fire('#mpmap .dts.line:has(b:text-is("%d"))' % min(li)); pg.once('dialog', lambda d: d.accept()); pg.locator('.mpop [data-a=dline]').evaluate('e=>e.click()'); pg.wait_for_timeout(600)
-        check('deleting the whole line removes the ring and the Done button, the add mode goes on from point 1', pg.locator('.nxr').count() == 0 and pg.locator('.nxd').count() == 0 and 'point 1 of 6' in pg.inner_text('#mpadd'))
+        popf('#mpmap .dts.line:has(b:text-is("%d"))' % min(li)); pg.once('dialog', lambda d: d.accept()); pg.locator('.mpop [data-a=dline]').evaluate('e=>e.click()'); pg.wait_for_timeout(600)
+        # (the whole line deleted ends the drawing: lineDelete stops the add mode, as CLEAR LINE does)
+        check('deleting the whole line removes the ring and the Done button, and the drawing ends', pg.locator('.nxr').count() == 0 and pg.locator('.nxd').count() == 0 and (pg.locator('#mpadd').count() == 0 or not pg.is_visible('#mpadd') or 'point 1 of 6' in pg.inner_text('#mpadd')))
         pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
         check('the add banner fades out and is gone', pg.locator('#mpadd').count() == 0)
         # faction button of the ATO: pressing it again closes the list

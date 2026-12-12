@@ -5811,7 +5811,8 @@ export function createMap(host, deps) {
     if (DRY) return; // an AUTO previewed: nothing is drawn, said or kept
     const t = $('mptoast');
     // the Map page not shown (an AUTO pressed on another page, A-G > Interdiction): the message of the app
-    if ((!t || !t.offsetParent) && deps.toastOut) return deps.toastOut(msg, !!warn);
+    // (1.4.0-beta.95: the page that holds the toast, not the toast itself, which is hidden between two messages: every message of the Map went to the app)
+    if ((!t || !t.parentElement || !t.parentElement.offsetParent) && deps.toastOut) return deps.toastOut(msg, !!warn);
     if (!t) return;
     clearTimeout(toastT);
     if (toastA) {

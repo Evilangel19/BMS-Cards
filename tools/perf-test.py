@@ -69,7 +69,7 @@ try:
         pg.click('[data-t=pf]'); pg.wait_for_timeout(800)
         pg.screenshot(path='/tmp/pf4.png', full_page=True)
         # the datacard is filled from the performance data: pick an F-16 flight and give the program the weights it would read from the BMS folder
-        idx = pg.evaluate("()=>{const o=[...document.querySelectorAll('#fsel option')].findIndex(o=>/F-16C-52 ROK/.test(o.textContent)&&/CAS|SWEEP|TASMO/.test(o.textContent));return o}")
+        idx = pg.evaluate("()=>{const o=[...document.querySelectorAll('#fsel option')].findIndex(o=>/F-16C-52 ROK/.test(o.textContent)&&/CAS|SWEEP|TASMO|TARCAP|BARCAP/.test(o.textContent));return o}")
         print('  F-16 flight option', idx)
         if idx >= 0:
             pg.evaluate("async()=>{const D=__app.C.D;D.ew=Object.assign(D.ew||{},{'F-16C-52':19600});const m=await import('/app/js/data/local/acfallback.js');__app.setAc('F-16C-52 ROKAF',m.AC_FALLBACK['F-16CM-52'])}")
@@ -105,8 +105,9 @@ try:
             pg.click('#pf [data-mode=plan]'); pg.wait_for_timeout(500)
             check('the Landing choice (Overhead, Direct) is on the Fuel plan tab', pg.locator('#pf [data-set=lmode]').count() == 2 and pg.locator('#pf [data-set=lstores]').count() == 0)
             pg.click('#pf [data-set=lmode][data-v=direct]'); pg.wait_for_timeout(2500)
-            d1 = fp(); el = pg.evaluate("()=>__app.F.ab1_4")
-            check('Direct: the altitude is the elevation of the landing airfield (%s) and the speed is the touchdown speed %s' % (el, d1), d1[1] == str(round(float(el))) and d1[0].startswith('- / ') and 100 <= int(d1[0][4:]) <= 200)
+            d1 = fp(); el = pg.evaluate("()=>/^-?\\d/.test(__app.F.ab1_4||'')?__app.F.ab1_4:__app.F.ab0_4")  # the landing airfield: the arrival, or the departure when the flight lands where it took off ("---")
+            # (with no BMS files the elevation of the airfield is unknown, "---": the altitude cell stays empty)
+            check('Direct: the altitude is the elevation of the landing airfield (%s) and the speed is the touchdown speed %s' % (el, d1), (d1[1] == str(round(float(el))) if el.lstrip('-').replace('.', '').isdigit() else d1[1] == '') and d1[0].startswith('- / ') and 100 <= int(d1[0][4:]) <= 200)
             check('and the choice of the stores appears (On board by default)', pg.locator('#pf [data-set=lstores]').count() == 2 and 'on' in (pg.get_attribute('#pf [data-set=lstores][data-v=on]', 'class') or ''))
             pg.click('#pf [data-set=lstores][data-v=off]'); pg.wait_for_timeout(2500)
             d2 = fp()
