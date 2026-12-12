@@ -209,6 +209,10 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - `app/pages.js`: `intCtx()` (S&D steerpoints act 16, enemy ground units within `NEAR_KM` with `u.wps`, friendly units, spotted threats, `frontLine`, the A-G loadout), `intFuel()` (playtime and speed from `perfCalc`), `intPage`, `KBX.src.int`, `misFit('int')`, Display layer `ib` (mapconst, mapview `AADEP.ib = 'int'`), AUTO button `mpdkb` (`deps.intAuto`, `deps.intCan`). weaponspage tab `int` after TOSS (`subOf`, `subLeave`, `tabWarn`).
 - `core/aakit.js` shape `sym` (`symbolSvg` on the map, a diamond on the classic card, a black diamond on the Smart card, dashed when estimated). `core/smartaa.js` scale bar 10 / 5 / 2 / 1 NM.
 
+## A-G > Interdiction, beta.92
+
+- intpage: the drag shows a ghost polygon (`holds(B)`: the box must hold an S&D steerpoint, else refused; `window.__intGhost` for the tests). `patOf()`: F-15 SIT 9 (30 points), else parts `pat1..4` of 6 points stepping 5 (`cut`). `legPairs()` / `kpSeq()`: search plan rows; `kpFull` cell + q-k. selection.js refreshes `ST.wpPage` on a flight change.
+
 ## A-G > Interdiction, beta.91
 
 - `killBox(sd, size, ll, xy, org)`: `org` [ox, oy, w, h] in quadrants (the box moved; `ox`, `oy`, `moved` returned). `pattern` `o.h0` (true). `patLines(pat, n)`. intpage: state `org`/`orgOf`, `hd` (magnetic, null AUTO, `snapHd`), `ex` (extra minutes), `playWhy`, `endT`, `patOf` (AUTO PATTERN, key `intp`), `linesOf` (key `int`, SIT 10), handle `.inmove` dragged with pointer events (`DRAG` stops the redraws). mapview exposes `sitOn`.

@@ -4,6 +4,7 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
+- Changed: A-G > Interdiction: a dashed box shows where the kill box goes when you drag it; it must hold a search and destroy steerpoint. AUTO PATTERN uses the four LINEs. The search plan gives the first and the last keypad of each leg. The Smart card writes the cell beside the quadrant.
 - New: A-G > Interdiction, for AI, BAI and SCAR flights: the kill box (whole GARS quadrants, 15', 15'×30' or 30', around the search and destroy steerpoints, open or closed, floor and ceiling), the intel (Spotted, or the Estimated position of the enemy columns at the TOT), the search pattern (AUTO, creeping line, sector, expanding square, parallel) with its time against the playtime, the split of a 4-ship, the checks, the ROE block, the kill box as DTC lines (also Map > DTC editing > AUTO > KILL BOX) and the PPT ENT, ECH, EGF, the Smart and classic cards, Display > Interdiction on the Map.
 - New: Fuel plan: the F-15 (A-D and E) has its own Minimum Fuel and Emergency Fuel in the Checks and on the Landing reserve slider. Slow aircraft (A-10, propeller aircraft, transports, drones) get their own climb speed and are no longer flown at 300 kt on slow legs.
 - New: Fuel plan: a Checks card under the table says why rows are red (less fuel than Min.Fuel, fuel that runs out, Minimum or Emergency Fuel at landing, legs that need afterburner). F-16: the Landing reserve slider is red under the Minimum Fuel of the block. Faster fuel plan (flight change, sliders, AAR page).

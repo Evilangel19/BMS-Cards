@@ -177,6 +177,11 @@ export function apply(i, mode) {
   bvrAuto(i);
   if (ST.roeBlocks) ST.roeBlocks(); // the A-A or A-G block of the ROE, from the page of the mission (app/pages.js)
   roeRefresh(); // the page ROE / SOP shows this flight
+  // the A-G page shown: its sub-page (Interdiction, HARM, TASMO) follows the flight chosen (beta.92: it showed the flight before)
+  try {
+    const wp = document.getElementById('wp');
+    if (wp && wp.offsetParent && ST.wpPage && ST.wpPage.refresh) ST.wpPage.refresh();
+  } catch (e) {}
   // the Briefing room follows the flight of its briefer
   try {
     window.dispatchEvent(new Event('bms:flight'));

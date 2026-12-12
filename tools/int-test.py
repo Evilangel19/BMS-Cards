@@ -127,7 +127,7 @@ try:
         check('...the button dimmed once the DTC holds the lines', 'nil' in (pg.get_attribute('[data-indtc]', 'class') or '').split())
         pg.click('[data-inpat]'); pg.wait_for_timeout(1500)
         cnt = [used(6 * i) for i in range(4)]
-        check('AUTO PATTERN: the pattern in the next LINE (up to 6 points) %s' % cnt, cnt[:2] == [5, 5] and 2 <= cnt[2] <= 6 and cnt[3] == 0 and 'nil' in (pg.get_attribute('[data-inpat]', 'class') or '').split())
+        check('AUTO PATTERN: the pattern in the LINEs left, partly when they are not enough %s' % cnt, cnt[:2] == [5, 5] and 2 <= cnt[2] <= 6 and (cnt[3] == 0 or cnt[3] >= 2))
         check('no AUTO PPT on the page', pg.locator('[data-inautoppt]').count() == 0)
         check('one PPT button for ENT / ECH / EGF', pg.locator('[data-inppt]').count() == 1)
         # the playtime: the S&D window of the ATO (5 min) when it is shorter than the fuel; BAI near friendly troops
@@ -145,13 +145,22 @@ try:
         check('a unit only in a bigger box: the empty sizes left out (%d buttons, %s, %s)' % (nb, P['size'], P['units']), nb < 3 and len(P['units']) == 1)
         # the kill box moved by its handle, a quadrant east; back to AUTO
         b0 = plan()['box']
+        for ddx, ddy in ((-420, 0), (420, 0), (0, 380), (0, -380)):
+            h = pg.locator('#inmap .inmove').bounding_box()
+            pg.mouse.move(h['x'] + 12, h['y'] + 12); pg.mouse.down()
+            pg.mouse.move(h['x'] + 12 + ddx / 7, h['y'] + 12 + ddy / 7, steps=4); pg.mouse.move(h['x'] + 12 + ddx, h['y'] + 12 + ddy, steps=10)
+            pg.mouse.up(); pg.wait_for_timeout(500)
+            P = plan()
+            if P['box'] != b0: break
+        check('the kill box dragged a quadrant, still on an S&D steerpoint (%s -> %s)' % (b0, P['box']), P['box'] != b0 and pg.locator('[data-inreset]').count() == 1)
+        pg.click('[data-inreset]'); pg.wait_for_timeout(400)
+        # a box with no S&D steerpoint: the ghost is red, the box does not move
         h = pg.locator('#inmap .inmove').bounding_box()
         pg.mouse.move(h['x'] + 12, h['y'] + 12); pg.mouse.down()
-        pg.mouse.move(h['x'] - 60, h['y'] + 12, steps=4); pg.mouse.move(h['x'] - 420, h['y'] + 12, steps=10)
-        pg.mouse.up(); pg.wait_for_timeout(500)
-        P = plan()
-        check('the kill box dragged west (%s -> %s)' % (b0, P['box']), P['box'] != b0 and pg.locator('[data-inreset]').count() == 1)
-        pg.click('[data-inreset]'); pg.wait_for_timeout(400)
+        pg.mouse.move(h['x'] - 60, h['y'] + 12, steps=3); pg.mouse.move(h['x'] - 900, h['y'] + 12, steps=12)
+        ghost = pg.evaluate("()=>window.__intGhost||''")
+        pg.mouse.up(); pg.wait_for_timeout(400)
+        check('the ghost box while dragging (red: %s); no move to a box without an S&D steerpoint' % ghost, ghost == 'red' and plan()['box'] == b0 and pg.locator('[data-inreset]').count() == 0)
         check('...Back to AUTO', plan()['box'] == b0)
         check('the ROE beside the target brief; END of the pattern', 'KILL BOX' in pg.inner_text('#inroe') and 'END' in pg.inner_text('#inplan') and 'end' in pg.inner_text('#invals'))
         pg.evaluate("()=>{const e=document.querySelector('[data-insl=ex]');e.value=10;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(300)

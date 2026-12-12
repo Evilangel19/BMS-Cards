@@ -122,7 +122,8 @@ export function createIntPage(deps) {
     fit = true,
     fitKey = '',
     shown = false,
-    SZ = ['q', 'r', 'c']; // the sizes of the box with units
+    SZ = ['q', 'r', 'c'], // the sizes of the box with units
+    BN = []; // the units in each size of box (for the tests)
   try {
     const o = JSON.parse(sessionStorage.getItem('int2') || 'null'); // int2: the sizes and the sliders in NM (beta.88)
     if (o && typeof o == 'object' && o.f) st = { ...st, ...o };
@@ -198,6 +199,7 @@ export function createIntPage(deps) {
     B.forEach(b => (b.n = ALL.filter(u => inPoly(u.e.p, b.poly)).length));
     const any = B.some(b => b.n);
     SZ = B.filter(b => !any || b.n).map(b => b.size);
+    BN = B.map(b => [b.size, b.n]);
     const ok = B.filter(b => SZ.includes(b.size));
     if (!S.size || !SZ.includes(S.size)) {
       K =
@@ -211,14 +213,16 @@ export function createIntPage(deps) {
       .map(u => ({ ...u, fr: friendKm(u.e.p), front: toFront(u), logi: LOGI.test(u.cat + ' ' + u.name) }))
       .sort((a, b) => prio(a) - prio(b) || a.d - b.d);
     // the units at the same place (the battalions of a brigade on one objective): one datum, the others with it
+    // (only units seen with units seen, units not seen with units not seen: a group is drawn as one or the other)
     const G = [];
     U.forEach(u => {
-      const g = G.find(v => Math.hypot(v.e.p.x - u.e.p.x, v.e.p.y - u.e.p.y) < 1);
+      const g = G.find(v => v.spotted == u.spotted && Math.hypot(v.e.p.x - u.e.p.x, v.e.p.y - u.e.p.y) < 1);
       if (g) g.with.push(u);
       else G.push({ ...u, with: [] });
     });
     U = G;
-    T = U.find(u => u.id == S.unit) || U[0] || null;
+    // the datum: the group of the unit chosen (the list of the Intel card has every battalion)
+    T = U.find(u => u.id == S.unit || u.with.some(w => w.id == S.unit)) || U[0] || null;
     DT = T ? T.e : null;
     A = boxAlts(X.threats, K.poly);
     if (!S.floor) S.floor = A.floor;
@@ -348,18 +352,45 @@ export function createIntPage(deps) {
   };
   const entOnDatum = () => !!DT && Math.hypot(PAT.ent.x - DT.p.x, PAT.ent.y - DT.p.y) < 0.5;
   // the keypads the pattern goes through, in order ('3-5', or with the cell when it is not the first cell of the box)
-  const patKps = () => {
-    const out = [];
-    for (let i = 0; i + 1 < PAT.pts.length; i++) {
-      const a = PAT.pts[i],
-        b = PAT.pts[i + 1],
-        n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.5));
-      for (let j = 0; j <= n; j++) {
-        const k = kpOf({ x: a.x + ((b.x - a.x) * j) / n, y: a.y + ((b.y - a.y) * j) / n });
-        if (!out.includes(k)) out.push(k);
-      }
-    }
+  // the keypads of a sequence of points: '617LP 2-7', then 'q-k' alone while the cell stays the same (user, beta.92)
+  const kpSeq = () => {
+    let last = '';
+    return p => {
+      const g = keypadOf(p, ll),
+        t = (g.cell != last ? g.cell + ' ' : '') + g.q + '-' + g.k;
+      last = g.cell;
+      return t;
+    };
+  };
+  // the sector order: the first and the last keypad of each leg, in the order flown (the same keypad twice in a row once)
+  // the legs of the pattern: [from, to]. A pattern of lanes (creeping, parallel): the lanes only, the short moves between them left out
+  const lanes = () => PAT.kind == 'creep' || PAT.kind == 'parallel' || PAT.kind == 'pew';
+  const legPairs = () => {
+    const P = PAT.pts,
+      out = [];
+    if (lanes()) for (let i = 0; i + 1 < P.length; i += 2) out.push([P[i], P[i + 1]]);
+    else for (let i = 0; i + 1 < P.length; i++) out.push([P[i], P[i + 1]]);
     return out;
+  };
+  const patKps = () => {
+    const full = [],
+      L2 = legPairs();
+    // the start of the first leg, then the end of each leg (user, beta.92: "617LP 2-7 → 617LQ 4-1 → 617LP 2-7 → 617LQ 4-2 …")
+    [L2.length ? L2[0][0] : PAT.pts[0], ...L2.map(l => l[1])].forEach(p => {
+      const n = keypadOf(p, ll).name;
+      if (full[full.length - 1] !== n) full.push(n);
+    });
+    let last = '';
+    return full.map(n => {
+      const c = n.slice(0, 5),
+        t = (c != last ? c + ' ' : '') + n.slice(5);
+      last = c;
+      return t;
+    });
+  };
+  const kpFull = p => {
+    const g = keypadOf(p, ll);
+    return g.cell + ' ' + g.kp;
   };
   const kpOf = p => {
     const g = keypadOf(p, ll);
@@ -393,13 +424,13 @@ export function createIntPage(deps) {
       out.push({
         t: 'label',
         p: q.c,
-        text: String(q.q),
+        text: q.cell + ' ' + q.q, // the quadrant with its cell ('614LP 1'; user, beta.92)
         col: COL.grid,
         map: false,
-        ink: { s: 16, grey: true, at: 'c' },
+        ink: { s: 13, grey: true, at: 'c' },
       })
     );
-    K.cells.forEach(c => out.push({ t: 'label', p: c.p, text: c.t, col: COL.grid, ink: { s: 9, grey: true } }));
+    K.cells.forEach(c => out.push({ t: 'label', p: c.p, text: c.t, col: COL.grid, ink: false }));
     out.push({
       t: 'label',
       p: { x: K.poly[0].x, y: K.poly[0].y + 0.9 }, // a little over the top edge, not on its line
@@ -652,7 +683,12 @@ export function createIntPage(deps) {
   };
   function intel() {
     const sel = U.length
-      ? `<select data-inunit aria-label="Datum">${U.map(u => `<option value="${esc(u.id)}"${u === T ? ' selected' : ''}>${esc(u.name)} · ${u.d.toFixed(0)} km${u.spotted ? '' : ' · not spotted'}</option>`).join('')}</select>`
+      ? `<select data-inunit aria-label="Datum">${U.flatMap(u => [u, ...u.with])
+          .map(
+            u =>
+              `<option value="${esc(u.id)}"${u.id == (S.unit || (T && T.id)) ? ' selected' : ''}>${esc(u.name)} · ${(u.d / KM_NM).toFixed(0)} NM${u.spotted ? '' : ' · not spotted'}</option>`
+          )
+          .join('')}</select>`
       : `<span class="wbad">${S.src == 'est' ? 'No unit expected in the box' : 'No spotted enemy unit near the box'}</span>`;
     return `<div class="wh"><h3>Intel · ${esc(X.kind)}</h3><span style="flex:1"></span>${seg(
       'src',
@@ -794,25 +830,15 @@ export function createIntPage(deps) {
   }
   // the legs of the pattern: from keypad to keypad, the heading (magnetic), the time at the search speed
   function legRows(full) {
-    const P = PAT.pts,
-      kmMin = (S.kt * KM_NM) / 60,
+    const kmMin = (S.kt * KM_NM) / 60,
       rows = [];
-    // the keypad of a point, with the name of its quadrant the first time and when it changes (user, beta.91)
-    let lastQ = '';
-    const kp = p => {
-      if (full) return kpOf(p);
-      const g = keypadOf(p, ll),
-        q = g.cell + g.q;
-      const t = (q != lastQ ? q + ' ' : '') + g.k;
-      lastQ = q;
-      return t;
-    };
-    for (let i = 0; i + 1 < P.length; i++) {
-      const a = P[i],
-        b = P[i + 1],
-        sec = Math.round((Math.hypot(b.x - a.x, b.y - a.y) / kmMin) * 60);
+    // the keypads of the legs: the cell the first time and when it changes (user, beta.92)
+    const seq = kpSeq(),
+      kp = p => (full ? kpOf(p) : seq(p));
+    legPairs().forEach(([a, b], i) => {
+      const sec = Math.round((Math.hypot(b.x - a.x, b.y - a.y) / kmMin) * 60);
       rows.push([i + 1, kp(a), kp(b), h3(mag(a, b)), Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')]);
-    }
+    });
     return rows;
   }
   function planHtml() {
@@ -914,15 +940,20 @@ export function createIntPage(deps) {
   // ---- the DTC: the kill box lines (core/mapview.js autoAA), AUTO > FLOT, AUTO > PPT, the PPT of the page
   // the kill box (AUTO KILL BOX here and on the Map) and the pattern (AUTO PATTERN, this page only) as two AUTOs (user, beta.91)
   const linesOf = () => ({ parts: dtcLines(K), sit: 10, sitName: 'KILL', key: 'int' });
+  // AUTO PATTERN: up to the four LINEs (6 points each, the next one starting where the last one ends; user, beta.92); F-15: SIT MISC, 30 points
   const patOf = () => {
-    const F15 = !!deps.sitOn && deps.sitOn();
-    return { parts: patLines(PAT, F15 ? 30 : 6), sit: 9, sitName: 'MISC', key: 'intp' };
+    if (deps.sitOn && deps.sitOn()) return { parts: patLines(PAT, 30), sit: 9, sitName: 'MISC', key: 'intp' };
+    const P = PAT.pts,
+      parts = [];
+    for (let i = 0; i < P.length - 1 && parts.length < 4; i += 5)
+      parts.push(['pat' + (parts.length + 1), 'PATTERN ' + (parts.length + 1), P.slice(i, i + 6)]);
+    return { parts, sit: 9, sitName: 'MISC', key: 'intp', cut: P.length > 21 };
   };
   function dtcCard() {
     return `<h3>DTC</h3><span class="indh">LINES</span><div class="indg"><button class="btn" type="button" data-indtc title="${esc(
       'Two LINEs: the kill box, and its keypad 5 (15′), the line between its quadrants (15′×30′) or its cross (30′). F-15: SIT line KILL. The lines written before by this page are replaced, after asking.'
     )}">Kill box · 2 LINEs</button><button class="btn" type="button" data-inpat title="${esc(
-      'One LINE: the search pattern, its first 6 points (F-15: SIT line MISC, 30 points). The line written before by this button is replaced, after asking.'
+      'The search pattern on up to the four LINEs (6 points each; F-15: SIT line MISC, 30 points). The LINEs not empty stay: the pattern is then written in part. The lines written before by this button are replaced, after asking.'
     )}">AUTO PATTERN</button><button class="btn" type="button" data-inflot>FLOT · 1 LINE</button>${pptBtn()}</div>`;
   }
   async function dtcAuto() {
@@ -1128,8 +1159,14 @@ export function createIntPage(deps) {
         });
       if (t.closest('[data-inpat]') && deps.dtcLines) {
         compute();
-        Promise.resolve(deps.dtcLines(patOf(), X.me.name)).then(r => {
-          if (r && r.msg) deps.toast(r.msg, !!r.bad);
+        const F = patOf();
+        Promise.resolve(deps.dtcLines(F, X.me.name)).then(r => {
+          if (r && r.msg)
+            deps.toast(
+              r.msg +
+                (F.cut ? ' The pattern has more legs than four LINEs hold: only its first 21 points are written.' : ''),
+              !!r.bad || !!F.cut
+            );
           dtcSync();
           paint();
         });
@@ -1214,7 +1251,7 @@ export function createIntPage(deps) {
     const b = layers(L, map, WL);
     // the handle of the kill box (its NE corner): drag it to move the box, a quadrant at a time (user, beta.91)
     const c = K.poly[1],
-      c0 = deps.toLL(c.x, c.y),
+      c0 = L.latLng(deps.toLL(c.x, c.y)), // (toLL gives [lat, lon])
       mk = L.marker(c0, {
         keyboard: false,
         icon: L.divIcon({
@@ -1237,28 +1274,57 @@ export function createIntPage(deps) {
         if (pan) map.dragging.disable();
         const at = e => map.containerPointToLatLng(map.mouseEventToContainerPoint(e)),
           p0 = at(ev),
-          mv = e => {
+          // where the box goes at the release: a dashed box on the whole quadrants under the pointer; red when it holds no S&D steerpoint
+          // (the box must hold one; user, beta.92)
+          shift = e => {
+            const q = at(e);
+            return [Math.round((q.lng - p0.lng) * 4) || 0, Math.round((q.lat - p0.lat) * 4) || 0];
+          },
+          boxAt = ([dx, dy]) => killBox(X.sd, S.size, ll, xy, [K.ox + dx, K.oy + dy, K.w, K.h]),
+          holds = B2 => X.sd.some(p => inPoly(p, B2.poly));
+        let ghost = null,
+          lastD = '';
+        const mv = e => {
             const q = at(e),
               la = c0.lat + q.lat - p0.lat,
               lo = c0.lng + q.lng - p0.lng;
-            if (isFinite(la) && isFinite(lo)) mk.setLatLng([la, lo]);
+            if (!(isFinite(la) && isFinite(lo))) return;
+            mk.setLatLng([la, lo]);
+            const d = shift(e),
+              key = d.join();
+            if (key == lastD) return;
+            lastD = key;
+            const B2 = boxAt(d),
+              okB = holds(B2),
+              lls = B2.poly.map(p => deps.toLL(p.x, p.y));
+            /** @type {any} */ (window).__intGhost = okB ? 'white' : 'red'; // for the tests
+            if (!ghost)
+              ghost = L.polygon(lls, {
+                color: okB ? '#ffffff' : COL.sam,
+                weight: 2,
+                dashArray: '6 5',
+                fill: false,
+                interactive: false,
+              }).addTo(WL);
+            else ghost.setLatLngs(lls).setStyle({ color: okB ? '#ffffff' : COL.sam });
           },
           up = e => {
             document.removeEventListener('pointermove', mv);
             document.removeEventListener('pointerup', up);
             if (pan) map.dragging.enable();
             DRAG = false;
-            const q = at(e),
-              dx = Math.round((q.lng - p0.lng) * 4) || 0,
-              dy = Math.round((q.lat - p0.lat) * 4) || 0;
+            const [dx, dy] = shift(e);
             if (dx || dy) {
-              st.f[X.me.key] = {
-                ...(st.f[X.me.key] || {}),
-                size: S.size,
-                org: [K.ox + dx, K.oy + dy, K.w, K.h],
-                orgOf: S.size,
-              };
-              save();
+              if (!holds(boxAt([dx, dy]))) deps.toast('The kill box must hold a search and destroy steerpoint.', true);
+              else {
+                st.f[X.me.key] = {
+                  ...(st.f[X.me.key] || {}),
+                  size: S.size,
+                  org: [K.ox + dx, K.oy + dy, K.w, K.h],
+                  orgOf: S.size,
+                };
+                save();
+              }
             }
             update();
             roeNow();
@@ -1327,7 +1393,7 @@ export function createIntPage(deps) {
       key: [
         ['BOX', (open() ? 'OPEN' : 'CLOSED') + ' ' + { q: "15'", r: "15'×30'", c: "30'" }[K.size], !open()],
         ['ALT', kft(S.floor) + '-' + kft(S.ceil)],
-        ['DATUM', T ? kpOf(DT.p) : '--'],
+        ['DATUM', T ? kpFull(DT.p) : '--'], // with its cell, always (user, beta.92)
         ['TOT', hm(X.tot)],
         ['PATTERN', PNAME[PAT.kind].toUpperCase()],
         ['END', hm(endT())],
@@ -1398,7 +1464,7 @@ export function createIntPage(deps) {
         ['BOX', K.name, kft(S.floor) + '-' + kft(S.ceil) + ' ft'],
         [
           'DATUM',
-          T ? kpOf(DT.p) : '--',
+          T ? kpFull(DT.p) : '--',
           T ? (DT.moving ? 'moving ' + h3(toMag(DT.hdg, DT.p.x, DT.p.y)) + '°' : 'stationary') : 'no intel',
         ],
         ['PATTERN', PNAME[PAT.kind], Math.round(patMin()) + ' min · ' + S.kt + ' kt'],
@@ -1553,6 +1619,7 @@ export function createIntPage(deps) {
             S,
             box: K.name,
             size: K.size,
+            bn: BN,
             kps: patKps(),
             poly: K.poly,
             sd: X.sd[0],
