@@ -181,7 +181,7 @@ try:
             check('the %s card is drawn (1600 x 2400)' % k, u.startswith('1600x2400|data:image/png'))
             if OUT and u: open(os.path.join(OUT, 'int-%s.png' % k), 'wb').write(base64.b64decode(u.split(',', 1)[1]))
         sm = pg.evaluate("()=>{const d=__app.intPage.smart();return d&&{key:d.key.map(k=>k[0]),box:d.boxTitle,sop:d.sop,t:d.title}}")
-        check('Smart Interdiction: the key, the ROE lines in the box %s' % sm['sop'][:2], sm['key'][:3] == ['BOX', 'ALT', 'DATUM'] and sm['box'] == 'THREATS · ROE' and sm['sop'][0].startswith('KILL BOX') and 'NO RELEASE ON FRIENDLY SIDE OF FLOT' in sm['sop'] and sm['t'].startswith('BAI · KILL BOX'))
+        check('Smart Interdiction: the key, the ROE lines in the box %s' % sm['sop'][:2], sm['key'][:3] == ['BOX', 'BLOCK', 'DATUM'] and sm['box'] == 'THREATS · ROE' and sm['sop'][0].startswith('KILL BOX') and 'NO RELEASE ON FRIENDLY SIDE OF FLOT' in sm['sop'] and sm['t'].startswith('BAI · KILL BOX'))
         pg.click('#inzoom [data-inset=zoom][data-v=pat]'); pg.wait_for_timeout(300)
         u = pg.evaluate("async()=>{const c=await __app.intPage.cardCanvas('smart');return c?c.toDataURL():''}")
         if OUT and u: open(os.path.join(OUT, 'int-smart-pattern.png'), 'wb').write(base64.b64decode(u.split(',', 1)[1]))

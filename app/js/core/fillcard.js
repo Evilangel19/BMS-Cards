@@ -414,9 +414,11 @@ function fillCard(C, f, ld = 0) {
     if (z) F.d1 = z;
   }
   const oth = els
-    .filter(e => !(e.id.n == f.id.n && e.id.c == f.id.c))
+    .filter(e => !(e.id.n == f.id.n && e.id.c == f.id.c) && !(sv && sv.fl && sv.fl === e))
     .map(e => ({ e, s: svc(C, e) }))
-    .filter(x => x.s);
+    .filter(x => x.s)
+    // another HAVCAP of the same asset: its CAP, not the asset again
+    .map(x => (sv && sv.fl && x.s.fl === sv.fl ? { ...x, s: { ...x.s, tgt: x.s.nm } } : x));
   if (oth.length) {
     F.sec = oth[0].s.tgt;
     F.d2 = withWez(oth[0].s.tm, oth[0].e);

@@ -1437,6 +1437,8 @@ function faorCtx() {
       tag: flightTag() || e.callsign.toUpperCase() + ' · PKG ' + e.pkgNo,
     },
     cap,
+    // the flight plan, for the Smart card (user, beta.93)
+    route: (e.f.wps || []).filter(p => p.x || p.y).map(p => ({ x: p.x, y: p.y })),
     enemy,
     bull: C.bull ? { x: C.bull.x, y: C.bull.y } : null,
     mates,

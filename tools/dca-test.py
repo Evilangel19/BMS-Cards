@@ -52,7 +52,7 @@ try:
         pg.click('#fapage [data-fareset]'); pg.wait_for_timeout(400)
         check('Reset profile: COMMIT 40, TIGHT again', pg.evaluate("()=>__FA.roe.commit") == 40 and pg.evaluate("()=>__FA.roe.wpn") == 'tight')
         sm = pg.evaluate("()=>{const D=__app.faorPage.smart();return {t:D.title,k:D.key.map(k=>k[0]),b:D.blocks.map(b=>b[0])}}")
-        check('the Smart DCA data %s' % sm, sm['t'] == 'A-A · DCA · BARCAP' and sm['k'][:3] == ['AXIS', 'FEZ', 'ALT'] and sm['b'] == ['FEZ', 'ID / BUGOUT', 'LINES', 'CALLS'])
+        check('the Smart DCA data %s' % sm, sm['t'] == 'A-A · DCA · BARCAP' and sm['k'][:3] == ['AXIS', 'FEZ', 'BLOCK'] and sm['b'] == ['FEZ', 'ID / BUGOUT', 'LINES', 'CALLS'])
         r = pg.evaluate("""async () => {
           const K = await import('/app/js/core/cardink.js'), a = await __app.faorPage.cardCanvas('smart'), c = await __app.faorPage.cardCanvas('combo'), d = K.otherLook(() => a);
           const px = (cv, x, y) => Array.from(cv.getContext('2d').getImageData(x, y, 1, 1).data.slice(0, 3));

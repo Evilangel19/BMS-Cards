@@ -125,8 +125,13 @@ export function scFrame(x, title, right) {
   x.fillRect(0, 0, 460, 690);
   x.fillStyle = '#222222';
   x.fillRect(0, 0, 460, 30);
-  txt(x, 12, 20, 13, String(title || ''), { c: '#ffffff', w: 700 });
-  txt(x, 448, 20, 13, String(right || '').slice(0, 26), { c: '#ffffff', w: 700, al: 'right' });
+  // the title smaller when it would run into the right text (a 2 x 2 kill box of four cells, beta.93), down to 9
+  const rt = String(right || '').slice(0, 26),
+    room = 448 - tw(x, 13, rt, 700) - 12 - 12;
+  let ts = 13;
+  while (ts > 9 && tw(x, ts, String(title || ''), 700) > room) ts--;
+  txt(x, 12, 20, ts, String(title || ''), { c: '#ffffff', w: 700 });
+  txt(x, 448, 20, 13, rt, { c: '#ffffff', w: 700, al: 'right' });
   return x;
 }
 export function scEnd(x) {

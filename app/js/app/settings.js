@@ -101,6 +101,7 @@ function readForm(dlg) {
     trackers: q('c-trk').value.trim(),
     tone: { bright: +q('c-tb').value, contrast: +q('c-tc').value },
     okb: /** @type {HTMLElement} */ (q('c-okb').querySelector('.on')).dataset.v,
+    cards: /** @type {HTMLElement} */ (q('c-cards').querySelector('.on')).dataset.v,
     sat: {
       url: q('c-url').value.trim(),
       key: q('c-key').value.trim(),
@@ -114,7 +115,7 @@ const OF = {
   folders: v => v.paths,
   general: v => [v.sw.autoLoad, v.sw.anim, v.sw.upd, v.sw.oneShot, v.sw.oneCard, v.sw.editTrain],
   datacard: v => [v.sw.form, v.sw.others, v.sw.mfd],
-  kneeboard: v => [v.sw.toneOn, v.sw.toneDark, v.tone, v.okb],
+  kneeboard: v => [v.sw.toneOn, v.sw.toneDark, v.tone, v.okb, v.cards],
   mission: v => [v.radius, v.trackers, v.sw.rulesEdit],
   map: v => [v.sw.sat, v.sat],
 };
@@ -329,6 +330,25 @@ export async function openSettings() {
           v +
           '"' +
           ((kb.okb || 'auto') == v ? ' class="on"' : '') +
+          '>' +
+          l +
+          '</button>'
+      )
+      .join('') +
+    '</span></div>' +
+    // Cards (user, beta.93): Both as before; Smart only or Classic only: Add all cards makes them with no choice, Add card of each page shows only that look
+    '<div class="s-rw"><div class="tx"><div class="tt">Cards</div><p class="hint">The cards that Add all cards and Add card make. Both: you choose. Smart only or Classic only: only that kind.</p></div><span class="seg" id="c-cards">' +
+    [
+      ['both', 'Both'],
+      ['smart', 'Smart only'],
+      ['classic', 'Classic only'],
+    ]
+      .map(
+        ([v, l]) =>
+          '<button type="button" data-a="okb" data-v="' +
+          v +
+          '"' +
+          ((kb.cards || 'both') == v ? ' class="on"' : '') +
           '>' +
           l +
           '</button>'
@@ -597,6 +617,7 @@ export async function openSettings() {
       toneContrast: v.tone.contrast,
       toneDark: v.sw.toneDark,
       okb: v.okb,
+      cards: v.cards,
     };
     n.mission = {
       ...(n.mission || {}),

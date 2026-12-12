@@ -225,7 +225,8 @@ ck(
   const gs = CAM.listFlights(C, null)
     .filter(x => [25, 23].includes(x.f.omis))
     .map(x => CAM.fillCard(C, x.f));
-  ck('BAI and SCAR keep a single TOT', gs.length > 0 && gs.every(F => !/^\d\d:\d\d:\d\d - /.test(F.d1)));
+  // 1.4.0-beta.93 (user): the whole S&D window, from the first to the last S&D steerpoint (before: a single TOT)
+  ck('BAI and SCAR give the S&D window', gs.length > 0 && gs.every(F => /^\d\d:\d\d:\d\d - /.test(F.d1)));
 }
 // sharing: ONE block of the DTC, applied on the receiver's own DTC
 {

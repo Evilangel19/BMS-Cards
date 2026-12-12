@@ -19,6 +19,7 @@ import {
   scWidth,
   labeller,
 } from './smartcard.js';
+import { drawCoast } from './smartcoast.js';
 
 const RED = '#cc0000',
   hhmm = t => {
@@ -236,6 +237,7 @@ export function drawSmartSead(x, D) {
     L = labeller(x),
     lb = [box[0] + 2, box[1] + 2, box[0] + box[2] - 2, box[1] + box[3] - 2];
   clip(x, box);
+  drawCoast(x, V.X, V.Y, box); // the coast under the plan (user, beta.93)
   P.sams.forEach(s => {
     scRing(x, V.X(s.x), V.Y(s.y), s.r * V.sc, { c: RED, w: 1.2, dash: [5, 3] });
     scTri(x, V.X(s.x), V.Y(s.y), 6);

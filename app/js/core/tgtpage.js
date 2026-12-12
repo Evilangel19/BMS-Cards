@@ -6,6 +6,7 @@
 // deps: {esc, anim(), toast(msg), points() -> Promise<{points, objs}>, features(objId) -> Promise<{feats, pct}|null>, threats() -> {sams, units},
 //   attack() -> {segs, t, hdg, egr, spd, rel, fz, wpn}|null, route() -> [{n, x, y}], info() -> {cs, mis, tot, wpn}, geoLL(x, y), pick() -> Promise<{x, y, name}|null>,
 //   mapFrame(el, [x, y], nm) -> Promise<bool>, mapDetach(), fromLL(lat, lon), kbAdd(blob, name) -> Promise<{side, row}|null>, putShot(canvas), shotDim(), prefs: {load, save}}
+import { northMark } from './northmark.js';
 import { colorPop } from './colorpop.js';
 import { inkCard, otherLook, cardDark } from './cardink.js';
 import { pickAll } from './tgdlg.js';
@@ -1426,6 +1427,8 @@ export function createTargetPage(deps) {
       if (x.canvas === cv) LBOX.clear();
       A().forEach((a, i) => drawSym(a, i));
       if (drag && drag.k) drawSym(drag, -1);
+      // the north, on a picture placed on the ground (not a screenshot with no place; not under a sensor view) (user, beta.93)
+      if (p.geo && !HUDS.includes(PF.filt)) northMark(x, IMG.x + IMG.w - 52, IMG.y + 10, nUp(), 0.7);
     } else {
       x.fillStyle = '#8b98a8';
       x.font = '15px ' + FONT;

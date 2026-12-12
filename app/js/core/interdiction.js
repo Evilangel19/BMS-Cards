@@ -295,6 +295,21 @@ export function killBox(sd, size, ll, xy, org) {
   };
 }
 /** the default floor and ceiling of the box: 1 000 ft over the highest AAA / SHORAD in it, then 10 000 ft (rounded to 500 ft) */
+// The AUTO kill box (beta.93, shared by the Interdiction page and the datacard): the three sizes, each with the number of points (the units) in it.
+// The sizes with no unit are left out when a bigger one has units (user, beta.90). AUTO: the smallest box left that holds the S&D steerpoints a
+// quarter of a quadrant (3.75') or more from its edges; else the one that centres them best. Returns {B (every size, with n), SZ (the sizes left), K}
+export function autoBox(sd, ll, xy, pts) {
+  const B = ['q', 'r', 'c'].map(z => killBox(sd, z, ll, xy));
+  B.forEach(b => (b.n = pts.filter(p => inPoly(p, b.poly)).length));
+  const any = B.some(b => b.n),
+    SZ = B.filter(b => !any || b.n).map(b => b.size),
+    ok = B.filter(b => SZ.includes(b.size)),
+    K =
+      ok.find(b => b.all && b.room >= 0.25) ||
+      ok.filter(b => b.all).sort((x, y) => y.room - x.room)[0] ||
+      ok[ok.length - 1];
+  return { B, SZ, K };
+}
 export function boxAlts(threats, poly) {
   const top = threats
     .filter(t => t.kind == 'aaa' && (inPoly(t, poly) || toLine(t, poly) <= t.rng))

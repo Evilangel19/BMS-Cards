@@ -1783,3 +1783,7 @@
 #wpint .slr em {
   white-space: nowrap;
 }
+/* Settings > Kneeboard > Cards (beta.93): the cards of the other kind out of the window */
+.tgdlg .tgcard[hidden] {
+  display: none;
+}

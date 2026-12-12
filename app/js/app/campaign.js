@@ -15,11 +15,10 @@ import { parseLink16 } from '../parsers/link16.js';
 import { parseIff } from '../parsers/iff.js';
 import { parseTwx } from '../parsers/twx.js';
 import { fmapDrift, fmapBlend } from '../parsers/fmap.js';
-import { coastRegion } from '../core/mapconst.js';
 import { kbAddPic, KBX } from './kneeboard.js';
 import { terrain, heightsOf } from './gamefiles.js';
 import { FT_KM } from '../core/mapdtc.js';
-import basemap from '../data/basemap.js';
+import { coastKm } from './coast.js';
 import { ST } from './state.js';
 import { $, appToast, esc, jp, rememberLast } from './base.js';
 import { F, dEl, MIR, pushOne } from './datacard.js';
@@ -349,18 +348,6 @@ async function tgtHeights(pts) {
         pts.map(p => ({ n: p[1] * FT_KM, e: p[0] * FT_KM }))
       )
     : null;
-}
-// the land of the offline coastlines in km of the theater, kept per region
-const COASTKM = {};
-async function coastKm() {
-  const reg = coastRegion();
-  if (!reg) return [];
-  if (COASTKM[reg]) return COASTKM[reg];
-  const data = reg == 'med' ? (await import('../data/basemap-med.js')).default : basemap,
-    [[la0, lo0], [la1, lo1]] = mBounds(),
-    pad = 2,
-    inBox = r => r.some(([lo, la]) => lo > lo0 - pad && lo < lo1 + pad && la > la0 - pad && la < la1 + pad);
-  return (COASTKM[reg] = data.land.filter(inBox).map(r => r.map(([lo, la]) => mFromLL(la, lo))));
 }
 let CAMGEN = 0;
 // a campaign or a mission opened another way (Open menu): a choice of the menu still loading is dropped

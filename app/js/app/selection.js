@@ -1,4 +1,5 @@
 import { BMS_TESTED } from '../core/version.js';
+import { coastKm } from './coast.js';
 import { CAM } from '../core/cam-core.js';
 import { groupPackages, playerPick } from '../core/ato.js';
 import { ST } from './state.js';
@@ -254,6 +255,7 @@ async function loadCam0(file, stale) {
     );
   }
   await loadBaseOwners(C);
+  await coastKm(); // the coast of the Smart cards (beta.93)
   if (ST.C !== C) return; // another campaign was opened meanwhile: it goes on from here
   if (ST.C.ver > CAM.CAM_VER_MAX)
     alert(

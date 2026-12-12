@@ -9,6 +9,7 @@ import {
   listDir,
   fileSize,
 } from '../platform/desktop.js';
+import { coastKm } from './coast.js';
 import * as MX from '../core/misindex.js';
 import { getGeo } from '../rules/geo.js';
 import { APP_VERSION } from '../core/version.js';
@@ -631,6 +632,7 @@ export async function msfLoad(text, file) {
     WXS.clear();
     WXDIR.files = null;
     ST.C = C2;
+    coastKm(); // the coast of the Smart cards (beta.93)
     ST.CL = CL2;
     ST.MSQ = !mine; // a mission of another pilot (received from the squadron): its flights get the squadron's ROE / SOP (roeAuto)
     manClear();

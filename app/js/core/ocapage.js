@@ -664,6 +664,7 @@ export function createOcaPage(deps) {
         ['BINGO', X.bingo || '--', true],
       ],
       plan: toInk(spec(), {
+        coast: true, // user, beta.93
         bull: X.bull,
         be: be(g),
         legend: 'PKG grey · your track dashed · STOP red: from the PKG',

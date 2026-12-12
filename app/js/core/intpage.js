@@ -10,7 +10,6 @@
 // X: {ok, why, mis, me {key, name, n, ac, tag}, kind 'AI' | 'BAI' | 'SCAR', sd [{n, x, y, arr}], entry {x, y}, now (ms), tot (ms),
 //   units [{id, name, cat, gk, x, y, wps, spotted}], friends [{x, y}], threats [{x, y, rng, kind, name}], flot [{x, y}] | null, ag [text], lrc (kt) | null}
 import D0 from '../data/index.js';
-import basemap from '../data/basemap.js';
 import { toLL as kmLL, fromLL as kmXY } from './mapdata.js';
 import { toMag } from './magvar.js';
 import {
@@ -20,6 +19,7 @@ import {
   estimate,
   ellipse,
   killBox,
+  autoBox,
   keypadOf,
   boxAlts,
   autoPattern,
@@ -43,7 +43,6 @@ import { pptAct, pptCls, pptLook } from './pageppt.js';
 import { mapKeep } from './mapkeep.js';
 import { SC_W, SC_H } from './smartcard.js';
 import { drawSmartAar } from './smartaar.js';
-import { planExtent } from './smartaa.js';
 import { drawAACard, aaBox, AAC_W, AAC_H } from './aacard.js';
 import { busyRun } from './busy.js';
 import { drawLeaflet, toPx, toInk, snapMap, addCards, allOf, hm, h3 } from './aakit.js';
@@ -195,19 +194,18 @@ export function createIntPage(deps) {
     // the kill box: whole GARS quadrants around the search and destroy steerpoints. The sizes whose box has no unit while a bigger one has are left
     // out (user, beta.90). AUTO: the smallest box with units that holds the S&D steerpoints a quarter of a quadrant (3.75') or more from its edges;
     // else the box that centres them best
-    const B = ['q', 'r', 'c'].map(z => killBox(X.sd, z, ll, xy));
-    B.forEach(b => (b.n = ALL.filter(u => inPoly(u.e.p, b.poly)).length));
-    const any = B.some(b => b.n);
-    SZ = B.filter(b => !any || b.n).map(b => b.size);
-    BN = B.map(b => [b.size, b.n]);
-    const ok = B.filter(b => SZ.includes(b.size));
+    const AB = autoBox(
+      X.sd,
+      ll,
+      xy,
+      ALL.map(u => u.e.p)
+    );
+    SZ = AB.SZ;
+    BN = AB.B.map(b => [b.size, b.n]);
     if (!S.size || !SZ.includes(S.size)) {
-      K =
-        ok.find(b => b.all && b.room >= 0.25) ||
-        ok.filter(b => b.all).sort((x, y) => y.room - x.room)[0] ||
-        ok[ok.length - 1];
+      K = AB.K;
       S.size = K.size;
-    } else K = S.org ? killBox(X.sd, S.size, ll, xy, S.org) : B.find(b => b.size == S.size);
+    } else K = S.org ? killBox(X.sd, S.size, ll, xy, S.org) : AB.B.find(b => b.size == S.size);
     // the units in the box at the TOT; the others are not shown (user, beta.88-89)
     U = ALL.filter(u => inPoly(u.e.p, K.poly))
       .map(u => ({ ...u, fr: friendKm(u.e.p), front: toFront(u), logi: LOGI.test(u.cat + ' ' + u.name) }))
@@ -1363,36 +1361,17 @@ export function createIntPage(deps) {
     return out;
   };
   const pptText = () => (entOnDatum() ? '' : 'ENT start · ') + 'ECH hold' + (DT ? ' · EGF datum' : '');
-  // the coast on the Smart card: the land rings of the base map near the plan, as thin grey lines
-  function coast(P) {
-    try {
-      const E = planExtent(P, [12, 160, 436, 196]),
-        m = 20,
-        out = [];
-      (basemap.land || []).forEach(r => {
-        const pts = r.map(([lo, la]) => {
-          const [x, y] = xy(la, lo);
-          return { x, y };
-        });
-        if (pts.some(p => p.x > E.x0 - m && p.x < E.x1 + m && p.y > E.y0 - m && p.y < E.y1 + m))
-          out.push({ pts, w: 0.8, dash: [], grey: true, close: true });
-      });
-      return out;
-    } catch (e) {
-      return [];
-    }
-  }
   function smartData() {
     const red = checks().filter(c => c[1] === true),
       pm = playMin();
     const plan = toInk(spec(S.zoom));
-    plan.polys.unshift(...coast(plan));
+    plan.coast = true; // the coast under the plan (core/smartcoast.js, beta.93)
     return {
       title: X.kind + ' · KILL BOX ' + K.name,
       right: X.me.tag,
       key: [
         ['BOX', (open() ? 'OPEN' : 'CLOSED') + ' ' + { q: "15'", r: "15'×30'", c: "30'" }[K.size], !open()],
-        ['ALT', kft(S.floor) + '-' + kft(S.ceil)],
+        ['BLOCK', kft(S.floor) + '-' + kft(S.ceil)],
         ['DATUM', T ? kpFull(DT.p) : '--'], // with its cell, always (user, beta.92)
         ['TOT', hm(X.tot)],
         ['PATTERN', PNAME[PAT.kind].toUpperCase()],

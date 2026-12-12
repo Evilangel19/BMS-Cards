@@ -11,7 +11,7 @@ import {
   cycleNext,
   cardKind,
 } from '../core/kneeboard.js';
-import { pickAll } from '../core/tgdlg.js';
+import { pickAll, setCardLook, cardLook } from '../core/tgdlg.js';
 import { createDocsPage } from '../core/docspage.js';
 import {
   listDir,
@@ -383,6 +383,8 @@ const kbProg = it => /^(SEAD|DEAD|Attack|Target|Weather|ROE \/ SOP)\b/.test(Stri
 export let KBCARD = null; // the picture card chosen for "Send card…" (click a card: in a slot or among the unused ones)
 // hooks set by the squadron page (the modules cannot import each other): send(item) opens the choice of pilots
 export const KBX = { send: null, can: () => false, src: {} }; // src: the cards of the pages for Add all cards (set by them)
+// Settings > Kneeboard > Cards: the windows of the cards (core/tgdlg.js) read it
+setCardLook(() => (ST.CFG && ST.CFG.kneeboard && ST.CFG.kneeboard.cards) || 'both');
 export let KBFIT = false;
 export const kbUsedKind = k => KBS.some(r => r.left.kind == k || r.right.kind == k);
 export const kbUsedItem = it =>
@@ -1174,12 +1176,17 @@ export function kbRender(keepMenu) {
       kbMemLater();
       kbRender();
     };
-  // Add all cards: two choices open under it (Classic, Smart); a click elsewhere closes them
+  // Add all cards: two choices open under it (Classic, Smart); a click elsewhere closes them. Settings > Kneeboard > Cards Smart only or Classic
+  // only: no choice, that kind (user, beta.93)
   if ($('kball')) {
     const k = $('kballk'),
       shut = () => (k.hidden = true);
     $('kball').onclick = e => {
       e.stopPropagation();
+      if (cardLook() != 'both') {
+        shut();
+        return kbAddAll(cardLook());
+      }
       k.hidden = !k.hidden;
       if (!k.hidden && animOn()) {
         k.classList.remove('kbapp');

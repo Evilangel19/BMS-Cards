@@ -21,6 +21,7 @@ import {
   scWidth,
   scTerrain,
 } from './smartcard.js';
+import { drawCoast } from './smartcoast.js';
 
 const RED = '#cc0000',
   GREY = '#999999',
@@ -82,6 +83,9 @@ export function aaPlanView(x, P, box) {
     sx = box[0] + box[2] - 12 - s10,
     sy = box[1] + box[3] - 18;
   L.rect(sx - 4, sy - 6, sx + s10 + 4, sy + 16);
+  // the north (user, beta.93): top left, or top right under the notes; kept free of labels
+  const nx = note.length ? box[0] + box[2] - 32 : box[0] + 6;
+  L.rect(nx - 2, box[1], nx + 30, box[1] + 22);
   x.save();
   x.beginPath();
   x.rect(box[0], box[1], box[2], box[3]);
@@ -89,6 +93,8 @@ export function aaPlanView(x, P, box) {
   // P.grid {nx, ny, h (ft, rows from the north)}: the terrain of BMS under the plan, over the extent of planExtent (A-G > Interdiction, 1.4.0-beta.86)
   if (P.grid && P.grid.h && P.grid.h.length == P.grid.nx * P.grid.ny && !note.length)
     scTerrain(x, P.grid, box, L, lb, Infinity);
+  // P.coast: the coastlines under the plan, thin grey (user, beta.93)
+  if (P.coast) drawCoast(x, V.X, V.Y, box);
   const col = o => (o.red ? RED : o.grey ? GREY : undefined);
   (P.rings || []).forEach(r =>
     scRing(x, V.X(r.c.x), V.Y(r.c.y), r.r * V.sc, { c: col(r), w: r.w || 1, dash: r.dash || [] })
@@ -209,6 +215,7 @@ export function aaPlanView(x, P, box) {
     { w: 2 }
   );
   scText(x, sx + s10 / 2, sy + 13, 10, sNm + ' NM', { al: 'center', c: '#444444' });
+  scText(x, nx + 2, box[1] + 16, 12, 'N ↑', { w: 700, halo: true });
 }
 
 /** blocks of text in two columns from y to yMax (the Smart AAR card too: core/smartaar.js) */

@@ -28,6 +28,7 @@ export const DEFAULTS = {
     toneContrast: 100, // Contrast as in Photoshop (-50 … 100)
     toneDark: false, // true = also on the dark pages (the dark cards)
     okb: 'auto', // the Save to OpenKneeboard button: 'auto' = when OpenKneeboard is found, 'on' = always, 'off' = never
+    cards: 'both', // the cards Add all cards and Add card make: 'both' (the pilot chooses), 'smart' or 'classic' only (user, 1.4.0-beta.93)
   },
   mission: {
     radiusNm: 60, // a mission file keeps the units and flights within this distance of the route (the support flights of the datacard are always kept)

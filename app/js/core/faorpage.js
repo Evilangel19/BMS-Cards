@@ -520,7 +520,11 @@ export function createFaorPage(deps) {
 
   // ---- the cards
   function planData() {
-    return toInk(spec(), {
+    // the flight plan under the drawing, thin grey, not fitted to (user, beta.93); the coast under it
+    const rt =
+      X.route && X.route.length > 1 ? [{ t: 'poly', pts: X.route, w: 1, fit: false, ink: { w: 0.8, grey: true } }] : [];
+    return toInk([...rt, ...spec()], {
+      coast: true,
       bull: X.bull,
       be: X.bull ? 'BE ' + h3(toMag(bearing(X.bull, G.anchor))) + '/' + Math.round(distNm(X.bull, G.anchor)) : '',
       legend: 'COMMIT, HARDWALL dashed · STOP red · rings ' + STN_NM + ' NM: station',
@@ -541,7 +545,7 @@ export function createFaorPage(deps) {
       key: [
         ['AXIS', h3(toMag(G.brg)) + '°'],
         ['FEZ', S.w + '×' + S.d],
-        ['ALT', altBlock(S.alt)],
+        ['BLOCK', altBlock(S.alt)],
         ['WPN', S.wpn.toUpperCase(), S.wpn == 'free'],
         ['COMMIT', S.commit + ' NM'],
         ['STOP', S.stop + ' NM', true],

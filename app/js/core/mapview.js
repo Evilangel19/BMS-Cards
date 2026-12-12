@@ -1,4 +1,5 @@
 // Map page: Leaflet map of the theater with switchable base maps and layers. Leaflet is loaded the first time the page opens.
+import { northMark } from './northmark.js';
 import { wezOf, wezText, wezSams } from './wez.js';
 import { radarUnits, neededCells, coverage, CELL_KM } from './radarcov.js';
 import basemap from '../data/basemap.js';
@@ -6125,6 +6126,15 @@ export function createMap(host, deps) {
         q.drawImage(c, -c.width / 2, -c.height / 2);
         c = r;
       }
+      // the north on the screenshot (turned with the frame; the target picture has its own, on the Target page) (user, beta.93)
+      if (c && shotK != 'tg')
+        northMark(
+          /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')),
+          c.width * 0.012,
+          c.width * 0.012,
+          -shotAng,
+          c.width / 1600
+        );
       // the target picture: where its corners are (the frame may be turned: its corners go round its middle)
       let geo = null;
       if (shotK == 'tg') {

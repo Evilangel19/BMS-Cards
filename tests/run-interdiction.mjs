@@ -6,6 +6,7 @@ import {
   estimate,
   ellipse,
   killBox,
+  autoBox,
   keypadOf,
   boxAlts,
   autoPattern,
@@ -357,6 +358,50 @@ const ll = (x, y) => [y / 100, x / 100],
     agLines(b, false)[0] == 'KILL BOX 618LL2 BLUE CLOSED 17.5K-27.5K' && agLines(b, false).length == 3
   );
   ck('INT datacard box', agBox(b).length == 2 && /KB 618LL2 CLSD/.test(agBox(b)[0]));
+}
+
+// beta.93: the AUTO box (page and datacard): no unit -> the one quadrant (all sizes left); units only in the 2x2 box -> the 2x2 box
+{
+  const sd = [{ x: 40, y: 40 }],
+    a0 = autoBox(sd, ll, xy, []);
+  ck('AUTO box with no unit: every size, one quadrant ' + a0.K.name, a0.SZ.length == 3 && a0.K.size == 'q');
+  const bq = killBox(sd, 'q', ll, xy),
+    br = killBox(sd, 'r', ll, xy),
+    bc = killBox(sd, 'c', ll, xy),
+    pts = [];
+  for (let x = 1; x < 100; x += 2)
+    for (let y = 1; y < 100; y += 2) {
+      const p = { x, y };
+      if (inPoly(p, bc.poly) && !inPoly(p, bq.poly) && !inPoly(p, br.poly)) pts.push(p);
+    }
+  const far = autoBox(sd, ll, xy, pts.slice(0, 1));
+  ck(
+    "AUTO box: the units only in the 30' box -> that size " + far.K.size + ' ' + far.SZ,
+    far.SZ.join() == 'c' && far.K.size == 'c'
+  );
+}
+// beta.93: the datacard of S&D flights and HAVCAP (BMS files: skipped without them)
+{
+  const fs = await import('node:fs');
+  const f = new URL('./fixtures/psikorea/PSIKorea.cam', import.meta.url);
+  if (fs.existsSync(f)) {
+    const { CAM } = await import('../app/js/core/cam-core.js');
+    const { escShort } = await import('../app/js/core/mdcfill.js');
+    const C = CAM.openCam(new Uint8Array(fs.readFileSync(f)), CAM.D, 'PSIKorea.cam'),
+      L = CAM.listFlights(C),
+      card = cs => CAM.fillCard(C, L.find(x => x.label.startsWith(cs)).f);
+    const s = card('Mustang 5');
+    ck(
+      'BAI: the S&D kill box and the whole window ' + s.pri + ' ' + s.d1,
+      /^S&D \d{3}[A-Z]{2}/.test(s.pri) && / - /.test(s.d1)
+    );
+    const h = card('Beast 5');
+    ck(
+      'HAVCAP: the asset protected ' + h.pri + ' / ' + h.sec,
+      /^HAVCAP Texaco 3 KC-135R$/.test(h.pri) && h.sec == 'CAP'
+    );
+    ck('HAVCAP short on the MDC ' + escShort(h.pri), escShort(h.pri) == 'HAVCAP TO3');
+  } else console.log('skip  the datacard checks (needs tests/fixtures/psikorea/PSIKorea.cam, a BMS file)');
 }
 
 console.log(bad ? 'FAIL - ' + bad + ' of ' + n : 'OK - ' + n + ' interdiction checks');

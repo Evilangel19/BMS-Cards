@@ -1081,7 +1081,7 @@ export function createTasmoPage(deps) {
         ['SAM', ship.rng > 0 ? (ship.rng / KM_NM).toFixed(0) + ' NM' : '--', true],
         ['POSITION', '±' + (ship.spotted ? 3 : 40) + ' NM', !ship.spotted],
       ],
-      plan: toInk(spec()),
+      plan: toInk(spec(), { coast: true }), // the coast: user, beta.93
       legend:
         (ship.spotted ? 'SPOTTED' : 'NOT SPOTTED') +
         ' · RADAR HORIZON ' +

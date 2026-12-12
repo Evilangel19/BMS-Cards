@@ -1,6 +1,8 @@
 // @ts-check
 // Part of the datacard core (prototype logic, moved as-is from cam-core.js).
-import { ord, acOf, actName, els0, hms, nearObj, csOf } from '../core/flight.js';
+import { ord, acOf, actName, els0, hms, nearObj, csOf, nAcf } from '../core/flight.js';
+import { mapUnits, toLL, fromLL } from '../core/mapdata.js';
+import { autoBox } from '../core/interdiction.js';
 import { geoLL, hmN, locXY } from './geo.js';
 import { allyOf, hostileOf } from '../core/coalitions.js';
 import { methodOf, prefer } from './tankers.js';
@@ -8,6 +10,11 @@ function svc(C, f) {
   const B = [0, 1, 2, 3, 4, 7, 8],
     w = f.wps,
     a = w.find(p => !B.includes(p.act));
+  // QRA scrambled against a flight: the flight to intercept (a QRA on alert has only take-off and landing)
+  if (/^QRA$/.test(C.D.S[300 + f.omis] || '') || /^(QRA|INTERCEPT)$/.test(C.D.S[300 + f.mission] || '')) {
+    const q = qraTgt(C, f);
+    if (q) return { tm: a && a.arr ? hmN(a.arr) : '', ...q };
+  }
   if (!a) return null;
   const g = w.filter(p => p.act == a.act),
     st = g[0].arr,
@@ -15,14 +22,25 @@ function svc(C, f) {
     nm = actName(w, w.indexOf(g[0]), C.D.S[300 + f.omis] || '');
   const gnd = [14, 15, 16, 17, 19].includes(a.act),
     mn = C.D.S[300 + f.omis] || '';
+  // CAS (on call, pre-planned, plain): the time that counts is the time on station, from the first attack point to the last one; the other ground attacks have a single TOT
+  const cas = /^(ON CALL CAS|PRE-PLAN CAS|CAS)$/.test(mn),
+    // search and destroy (SCAR, BAI, AI and the S&D points of a CAS): the whole window, from the first S&D steerpoint to the departure from the last (user, beta.93)
+    sad = a.act == 16;
   // missions against ground units (DEAD, SEAD, the three CAS, BAI, SCAR, AI, FAC(A)): the target is the hostile battalion at the attack point (a radar or a site next to it must not take its place)
+  // 1.4.0-beta.93: a CAS looks 5 km around each of its attack points (the troops in contact are near the point, not on it: a VORTAC 2 km away took their place; user, Bear Trap Mudhen 2)
   const bn =
     gnd && /^(DEAD|SEAD|CAS|ON CALL CAS|PRE-PLAN CAS|BAI|SCAR|AI|FAC\(A\))$/.test(mn)
-      ? hostileGnd(C, f, g[0].x, g[0].y)
+      ? cas
+        ? g
+            .map(p => hostileGnd(C, f, p.x, p.y, 5))
+            .filter(Boolean)
+            .sort((x, y) => x.d - y.d)[0] || null
+        : hostileGnd(C, f, g[0].x, g[0].y)
       : null;
-  const o = gnd && !bn ? nearObj(C, g[0].x, g[0].y) : null;
-  // CAS (on call, pre-planned, plain): the time that counts is the time on station, from the first attack point to the last one; the other ground attacks have a single TOT
-  const cas = /^(ON CALL CAS|PRE-PLAN CAS|CAS)$/.test(mn);
+  // SCAR, BAI, AI with no battalion on the S&D steerpoint: the AUTO kill box of the Interdiction page ("S&D 617LP2/4"), from the hostile ground units our
+  // side has spotted (where they are now; the page moves them to the TOT), not a village near the point (user, beta.93)
+  const box = sad && !bn && /^(BAI|SCAR|AI)$/.test(mn) ? sdBox(C, f, g) : '';
+  const o = gnd && !bn && !box ? nearObj(C, g[0].x, g[0].y) : null;
   // ESCORT: the flights of the package that attack ground targets are the ones escorted: "Escort Cobra 6, Viper 2"
   const esc =
     mn == 'ESCORT'
@@ -30,11 +48,60 @@ function svc(C, f) {
           .filter(e => e !== f && e.kind == 'flight' && (e.wps || []).some(p => [14, 15, 16, 17, 19].includes(p.act)))
           .map(e => csOf(C, e))
       : [];
+  // HAVCAP: the asset protected (the flight of the CAP steerpoint): "HAVCAP Dragnet 3 RC-135W" (user, beta.93)
+  const hv = mn == 'HAVCAP' ? tgtFlight(C, g) : null;
   return {
-    tm: !st ? '' : gnd ? (cas && en && en > st ? hms(st) + ' - ' + hms(en) : hms(st)) : hmN(st) + ' - ' + hmN(en),
-    tgt: esc.length ? nm + ' ' + esc.join(', ') : bn ? bn.name : (o && o[1]) || nm,
-    ll: bn ? geoLL(C, bn.u.x, bn.u.y) : o ? geoLL(C, o[2], o[3]) : '',
+    tm: !st
+      ? ''
+      : gnd
+        ? (cas || sad) && en && en > st
+          ? hms(st) + ' - ' + hms(en)
+          : hms(st)
+        : hmN(st) + ' - ' + hmN(en),
+    tgt: esc.length
+      ? nm + ' ' + esc.join(', ')
+      : hv
+        ? 'HAVCAP ' + csOf(C, hv) + ' ' + acOf(C, hv)
+        : bn
+          ? bn.name
+          : box || (o && o[1]) || nm,
+    fl: hv, // the flight protected: not the secondary target too
+    nm, // the name of the action (the other HAVCAP of the same asset shows "CAP")
+    ll: bn ? geoLL(C, bn.u.x, bn.u.y) : box ? geoLL(C, g[0].x, g[0].y) : o ? geoLL(C, o[2], o[3]) : '',
   };
+}
+// the flight a steerpoint points at (the target of a CAP or an intercept steerpoint)
+function tgtFlight(C, ws) {
+  for (const p of ws) {
+    const t = p.tid && C.byId[p.tid.n + ':' + p.tid.c];
+    if (t && t.kind == 'flight') return t;
+  }
+  return null;
+}
+// "S&D 617LP2/4": the AUTO kill box of the S&D steerpoints, with the hostile ground units the side of the flight has spotted
+function sdBox(C, f, g) {
+  try {
+    const pts = mapUnits(C, f.owner)
+      .filter(m => m.hostile && m.spotted && !m.sam && !m.carrier && m.u.kind == 'gnd')
+      .map(m => ({ x: m.u.x, y: m.u.y }));
+    const { K } = autoBox(
+      g.map(p => ({ x: p.x, y: p.y })),
+      (x, y) => toLL(x, y),
+      (la, lo) => fromLL(la, lo),
+      pts
+    );
+    return K && K.name ? 'S&D ' + K.name : '';
+  } catch (e) {
+    return '';
+  }
+}
+// QRA: the flight to intercept, when the QRA has one (a steerpoint that points at a hostile flight): "INTERCEPT 2 × MiG-29" (user, beta.93; no file with a
+// QRA scrambled to check it)
+function qraTgt(C, f) {
+  const t = tgtFlight(C, f.wps || []);
+  if (!t || !hostileOf(C, t.owner, f.owner)) return null;
+  const n = nAcf(t);
+  return { tgt: 'INTERCEPT ' + (n ? n + ' × ' : '') + acOf(C, t), ll: geoLL(C, t.x, t.y) };
 }
 // the hostile ground unit (battalion) closest to a point, within km; null when there is none
 function hostileGnd(C, f, x, y, km = 1) {

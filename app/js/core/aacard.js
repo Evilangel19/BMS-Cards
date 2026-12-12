@@ -4,6 +4,7 @@
 // D: {head, title, sub, box [[label, big, small, red] x4], warn [text], rowsHead, rows [[label, value, red]], calls [text], px | null}
 // px, the map picture and the plan in its pixels: {img, coast, nm (px per NM), rings [{c, r, col, w, dash}], polys [{pts, col, w, dash, close, fill}],
 //     dots [{p, col, k: 'dot' | 'sq' | 'tri' | 'sym', est}], labels [{p, t, col}], notes [{p, t, col}] (small plain texts)}
+import { northMark } from './northmark.js';
 import { kbPx, inkCard } from './cardink.js';
 
 export const AAC_W = 1600,
@@ -234,6 +235,7 @@ function map(x, D, PX, PY, PW, PH) {
       x.textAlign = 'left';
     });
     (p.labels || []).forEach(l => put(l.p, l.t, l.col));
+    northMark(x, PX + 20, PY + 20); // the north (user, beta.93)
     if (p.nm > 0) {
       const Ls = 10 * p.nm * s;
       x.fillStyle = 'rgba(0,0,0,.6)';

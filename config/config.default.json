@@ -26,7 +26,8 @@
     "toneBright": -50,
     "toneContrast": 100,
     "toneDark": false,
-    "okb": "auto"
+    "okb": "auto",
+    "cards": "both"
   },
   "mission": {
     "radiusNm": 60

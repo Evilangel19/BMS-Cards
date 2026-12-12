@@ -999,6 +999,7 @@ export function createAarPage(deps) {
       ],
       // the offsets and the headings in the plan, under TRACK (1.4.0-beta.45: the plan keeps its full height)
       plan: toInk(spec(), {
+        coast: true, // user, beta.93
         note: noteLines(pointsOf()),
       }),
       legend:
