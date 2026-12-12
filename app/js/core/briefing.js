@@ -6,6 +6,7 @@
 //
 // deps: {root, esc, me() -> uid, name(uid), role(uid) -> {role, lead}, online() -> [uid], send(msg), sendTo(uid, msg), attach(el) -> Promise<{L, map} | null>,
 //        detach(), shot({toast}) (the kneeboard frame of the map), copy({toast}) (the map with the drawings to the clipboard), mission() -> text, theater() -> text, toast(text), wide(bool), squad() -> id | null}
+import { colorPop } from './colorpop.js';
 import {
   NM,
   dist,
@@ -24,6 +25,9 @@ import {
   pilotColour,
   MAX_OBJS,
   cleanWx,
+  cleanCol,
+  cleanView,
+  cleanFlt,
 } from './briefroom.js';
 import { WX_MODES, legend as wxLegend, drawWx } from './wxlayer.js';
 import { WX_ALT, wxLevel } from '../parsers/fmap.js';
@@ -115,6 +119,10 @@ const TOOLS = [
 ];
 const COLORS = ['#f5c842', '#ef4444', '#38bdf8', '#4ade80', '#ffffff'];
 const WIDTHS = [2, 4, 7];
+const SZN = ['thin', 'medium', 'thick'];
+// the icon of the Size button: a line as thick as the size
+const szIcon = i =>
+  `<svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12" style="stroke-width:${[2, 3.5, 6][i]}"/></svg>`;
 const HEARTBEAT = 2000,
   GONE = 7000,
   CUR_MS = 66,
@@ -175,6 +183,12 @@ class Room {
     this.room = { v: 0, briefer: null, pens: [], follow: true };
     this.tool = 'pan';
     this.col = COLORS[0];
+    // the colour chosen with the colour picker: a sixth swatch, kept in this program
+    this.ccol = '';
+    try {
+      const c = localStorage.getItem('brccol') || '';
+      if (/^#[0-9a-f]{6}$/i.test(c)) this.ccol = c;
+    } catch (e) {}
     this.wi = 1;
     this.side = 'hostile';
     this.symk = 'trk';
@@ -187,7 +201,88 @@ class Room {
     this.M = null; // the borrowed map {L, map, box, ...} while the tab is open
     this.built = false;
     this.squad = null;
+    // THE FLIGHT SHOWN (1.4.0-beta.62): the briefer, or a pilot with the pen (he asks the briefer), clicks the label of another flight; every map of
+    // the room draws that flight as if it were selected (room.view = {k: the key n:c of its unit, cs: its callsign}) and the selected flight as a
+    // flight of its package. Nothing else changes (datacard, DTC, ATO, files). A click on the label of the flight shown, or on one's own flight,
+    // shows the selected flights again; so does a change of flight of the briefer. Only while the room is on screen, as the colours of the
+    // briefer's flights (room.col)
+    this.viewTried = null; // the flight shown that this pilot does not have: one message for it
+    if (typeof window != 'undefined' && window.addEventListener) {
+      window.addEventListener('bms:flight', () => {
+        if (!this.me) return;
+        if (this.isBriefer())
+          this.setRoom({ view: null }); // his flight goes to the room (room.fl, for the notes of a received mission)
+        else this.flightShow();
+      });
+      window.addEventListener('bms:mapstyle', () => {
+        if (this.me && this.isBriefer() && this.colsChanged()) this.setRoom({});
+      });
+      // the filters of the briefer (beta.63): to the room when he changes them on the Map page
+      window.addEventListener('bms:mapfilters', () => {
+        if (this.me && this.isBriefer() && this.fltChanged()) this.setRoom({});
+      });
+    }
     setInterval(() => this.beat(), HEARTBEAT);
+  }
+  // the colours of the briefer's flights changed since the room state was sent
+  colsChanged() {
+    return !!this.d.colours && JSON.stringify(this.d.colours() || {}) !== JSON.stringify(this.room.col || {});
+  }
+  fltChanged() {
+    return !!this.d.filters && JSON.stringify(this.d.filters() || {}) !== JSON.stringify(this.room.flt || {});
+  }
+  // a pilot with a received mission (beta.63): a note when the briefer is on a flight outside the mission (red; it wins) or shows one (yellow).
+  // The mission: the package of its flight and its support; the other flights came with it only because they fly near its route
+  flNote() {
+    if (!this.me || this.isBriefer() || !this.d.missionScope) return null;
+    const sc = this.d.missionScope();
+    if (!sc) return null;
+    const fl = this.room.fl,
+      v = this.room.view;
+    if (fl && !sc.includes(fl.k))
+      return ['r', 'The briefer selected a flight outside your mission' + (fl.cs ? ': ' + fl.cs : '') + '.'];
+    if (v && this.viewTried !== v.k && !sc.includes(v.k))
+      return ['y', 'The flight shown is outside your mission' + (v.cs ? ': ' + v.cs : '') + '.'];
+    return null;
+  }
+  // the room on screen: the flight shown and the colours of the briefer on this map
+  flightShow() {
+    if (!this.me || !this.visible) return;
+    if (this.d.roomCols)
+      this.d.roomCols(
+        this.isBriefer() ? null : this.room.col || {},
+        (id, h) => this.can() && this.toBriefer({ t: 'pcol', id, h })
+      );
+    if (this.d.roomFilters)
+      this.d.roomFilters(!this.isBriefer() && this.room.follow && this.room.flt ? this.room.flt : null);
+    if (!this.d.viewKey) return;
+    const v = this.room.view;
+    if (!v || this.d.viewKey(v.k, v.cs)) {
+      if (!v) this.d.viewKey(null);
+      this.viewTried = null;
+      return this.renderTop();
+    }
+    this.d.viewKey(null);
+    if (this.viewTried !== v.k) {
+      this.viewTried = v.k;
+      this.toast(
+        'The flight selected is not present in your campaign or mission' + (v.cs ? ': ' + v.cs : '') + '.',
+        4000,
+        true
+      );
+    }
+    this.renderTop();
+  }
+  // the room off the screen: the map as it is, with one's own colours
+  flightOff() {
+    if (this.d.roomCols) this.d.roomCols(null);
+    if (this.d.roomFilters) this.d.roomFilters(null);
+    if (this.d.viewKey) this.d.viewKey(null);
+    this.viewTried = null;
+  }
+  // a message to the briefer only
+  toBriefer(m) {
+    if (this.room.briefer) this.sendTo(this.room.briefer, m);
   }
   // ------------------------------------------------------------------- helpers
   uid() {
@@ -266,6 +361,7 @@ class Room {
     this.visible = true;
     this.d.wide && this.d.wide(true);
     this.squadChanged();
+    this.flightShow();
     this.ui();
     if (this.M || this.attaching) return; // shown again while the map is being borrowed: once is enough
     const tok = (this.tok = (this.tok || 0) + 1);
@@ -285,6 +381,7 @@ class Room {
       return;
     }
     const { L, map } = o;
+    if (this.lgOn && this.me && this.d.legend) this.d.legend(true); // the legend stays on when the tab is shown again
     if (!map.getPane('brfP')) {
       const p = map.createPane('brfP');
       p.style.zIndex = 640;
@@ -338,6 +435,7 @@ class Room {
   hide() {
     // hidden again (a change of the squadron draws its tabs again while another page is on screen): the width of that page is not touched
     if (this.visible) this.d.wide && this.d.wide(false);
+    if (this.visible && this.me) this.flightOff(); // the other pages: the map as it is, one's own colours
     this.visible = false;
     this.tok = (this.tok || 0) + 1;
     this.closePal();
@@ -381,6 +479,7 @@ class Room {
     if (this.me || !this.d.squad()) return;
     this.me = { uid: this.uid(), joined: Date.now() };
     this.closedMsg = null;
+    this.viewTried = null;
     this.members.set(this.me.uid, { uid: this.me.uid, joined: this.me.joined, t: Date.now() });
     this.objs.clear();
     this.undoS = [];
@@ -396,6 +495,9 @@ class Room {
   leave(closed) {
     if (!this.me) return;
     this.send({ t: 'bye' });
+    this.flightOff();
+    if (this.d.legend && this.lgOn) this.d.legend(false);
+    this.lgOn = false;
     this.me = null;
     this.members.delete(this.uid());
     this.objs.clear();
@@ -434,7 +536,14 @@ class Room {
     this.room.by = this.uid();
     this.room.mis = this.isBriefer() ? this.d.mission() || '' : this.room.mis;
     this.room.th = this.isBriefer() ? this.d.theater() || '' : this.room.th;
+    this.room.col = this.isBriefer() && this.d.colours ? this.d.colours() || {} : this.room.col;
+    if (this.isBriefer()) {
+      const k = this.d.flightKey ? this.d.flightKey() : null;
+      this.room.fl = k ? { k, cs: (this.d.callsignOf && this.d.callsignOf(k)) || '' } : null;
+      this.room.flt = this.d.filters ? this.d.filters() || {} : null;
+    }
     this.send({ t: 'room', room: this.room });
+    if ('view' in ch) this.flightShow();
     this.ui();
   }
   // ------------------------------------------------------------------- the network
@@ -444,7 +553,13 @@ class Room {
       this.members.set(this.me.uid, { uid: this.me.uid, joined: this.me.joined, t: now });
       this.send({ t: 'here', joined: this.me.joined, ...(this.isBriefer() ? { v: this.room.v } : {}) });
       // the briefer keeps the mission line up to date (he may choose another flight)
-      if (this.isBriefer() && (this.room.mis !== (this.d.mission() || '') || this.room.th !== (this.d.theater() || '')))
+      if (
+        this.isBriefer() &&
+        (this.room.mis !== (this.d.mission() || '') ||
+          this.room.th !== (this.d.theater() || '') ||
+          this.colsChanged() ||
+          this.fltChanged())
+      )
         this.setRoom({});
     }
     let ch = false;
@@ -517,8 +632,17 @@ class Room {
     }
     switch (t) {
       case 'state': {
-        if (m.room && (from === m.room.briefer || roomNewer(this.room, m.room)))
-          this.room = { ...m.room, wx: cleanWx(m.room.wx) };
+        if (m.room && (from === m.room.briefer || roomNewer(this.room, m.room))) {
+          this.room = {
+            ...m.room,
+            wx: cleanWx(m.room.wx),
+            view: cleanView(m.room.view),
+            fl: cleanView(m.room.fl),
+            flt: cleanFlt(m.room.flt),
+            col: cleanCol(m.room.col),
+          };
+          this.flightShow(); // a pilot who joins sees the flight shown
+        }
         (Array.isArray(m.objs) ? m.objs : []).slice(0, MAX_OBJS).forEach(x => {
           const o = cleanObj(x);
           if (o) this.objs.set(o.id, o);
@@ -538,7 +662,15 @@ class Room {
           ((!this.brieferHere() || n.v > this.room.v) && this.info(from).lead && n.briefer === from);
         if (!ok) break;
         const old = this.room;
-        this.room = { ...n, pens: Array.isArray(n.pens) ? n.pens.slice(0, 64) : [], wx: cleanWx(n.wx) };
+        this.room = {
+          ...n,
+          pens: Array.isArray(n.pens) ? n.pens.slice(0, 64) : [],
+          wx: cleanWx(n.wx),
+          view: cleanView(n.view),
+          fl: cleanView(n.fl),
+          flt: cleanFlt(n.flt),
+          col: cleanCol(n.col),
+        };
         if (n.closed) return this.leave(this.d.name(from));
         const me = this.me.uid,
           had = (old.pens || []).includes(me),
@@ -557,9 +689,25 @@ class Room {
         }
         if (old.briefer === me && this.room.briefer !== me && !this.can()) this.setTool('pan');
         if (!old.follow && n.follow && !this.isBriefer()) this.free = false;
+        this.flightShow();
         this.ui();
         break;
       }
+      // a pilot with the pen clicked the label of a flight (the flight shown), or changed the colour of a flight: the briefer does it for the room
+      case 'show':
+        if (this.isBriefer() && this.hasPen(from)) this.setRoom({ view: cleanView(m.fl) });
+        break;
+      case 'pcol':
+        if (
+          this.isBriefer() &&
+          this.hasPen(from) &&
+          typeof m.id == 'string' &&
+          /^\d+:\d+$/.test(m.id) &&
+          /^([0-9A-F]{6})?$/i.test(m.h || '') &&
+          this.d.setColour
+        )
+          this.d.setColour(m.id, m.h || '');
+        break;
       case 'penback':
         if (this.isBriefer() && this.hasPen(from)) this.setRoom({ pens: this.room.pens.filter(u => u !== from) });
         break;
@@ -658,9 +806,13 @@ class Room {
       el = this.$('.brmis'),
       mis = this.room.mis,
       mine = this.d.theater() || '';
-    const b = this.room.briefer && this.members.has(this.room.briefer) ? this.d.name(this.room.briefer) : '';
+    if (!el) return;
+    const b = this.room.briefer && this.members.has(this.room.briefer) ? this.d.name(this.room.briefer) : '',
+      nt = this.flNote(),
+      ntNew = !!nt && nt[1] !== this.ntLast; // the note slides in only when it changes
+    this.ntLast = nt ? nt[1] : null;
     el.innerHTML = b
-      ? `Briefer <b>${e(b)}</b>${mis ? '<br>' + e(mis) : ''}${this.me && this.room.th && mine && this.room.th !== mine ? `<br><span class="brwarn">The briefer is on the theater ${e(this.room.th)}: choose it to see the drawings in place.</span>` : ''}`
+      ? `Briefer <b>${e(b)}</b>${mis ? '<br>' + e(mis) : ''}${nt ? `<span class="brnt ${nt[0]}${ntNew ? ' fx' : ''}">${e(nt[1])}</span>` : ''}${this.me && this.room.th && mine && this.room.th !== mine ? `<br><span class="brwarn">The briefer is on the theater ${e(this.room.th)}: choose it to see the drawings in place.</span>` : ''}`
       : this.me
         ? 'Waiting for a leader to open the room'
         : 'Nobody is briefing now';
@@ -725,7 +877,7 @@ class Room {
       A.innerHTML = '';
       return;
     }
-    const card = `<button class="btn g gn" data-a="card">Save a kneeboard card</button><button class="btn g" data-a="copy" title="Copy the map with the drawings to the clipboard, to paste it elsewhere">Copy the map</button>`;
+    const card = `<button class="btn" data-a="card">Save a kneeboard card</button><button class="btn g" data-a="copy" title="Copy the map with the drawings to the clipboard, to paste it elsewhere">Copy the map</button><button class="btn g${this.lgOn ? ' on' : ''}" data-a="legend" title="Show the meaning of the symbols on the map">Legend</button>`;
     const note = `<div class="brnote">Drawings live only in the room: a card keeps them.</div>`;
     if (this.isBriefer()) {
       A.innerHTML = `<div class="brtog"><span>Everyone follows my view</span><button class="brsw ${this.room.follow ? 'on' : ''}" aria-label="Everyone follows my view"></button></div>${card}<button class="btn g brred" data-a="close">Close the room</button>${note}`;
@@ -740,6 +892,10 @@ class Room {
         (b.onclick = () => {
           const a = b.dataset.a;
           if (a == 'card') this.startCard();
+          if (a == 'legend' && this.d.legend) {
+            this.lgOn = !!this.d.legend(!this.lgOn);
+            b.classList.toggle('on', this.lgOn);
+          }
           if (a == 'copy' && this.d.copy) this.d.copy({ toast: (t, bad) => this.toast(t, 4000, bad), el: this.wrap }); // the map with the drawings and the cursors
           if (a == 'close')
             this.ask(
@@ -1032,8 +1188,8 @@ class Room {
           ? '<span class="vs"></span>'
           : `<button class="t" data-t="${t[0]}" title="${t[1]}"><svg viewBox="0 0 24 24">${t[2]}</svg><span>${t[1]}</span></button>`
       ).join('') +
-      `<span class="vs"></span><span class="cols">${COLORS.map(c => `<button class="col" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}</span><span class="wd">${WIDTHS.map((w, i) => `<button data-w="${i}" title="${['Thin', 'Medium', 'Thick'][i]}"><i style="height:${w}px"></i></button>`).join('')}</span>`;
-    T.querySelectorAll('.t').forEach(
+      `<span class="vs"></span><span class="cols">${COLORS.map(c => `<button class="col" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}<button class="col ccol" data-c="${this.ccol}" style="background:${this.ccol || 'transparent'}" title="Your colour" aria-label="Your colour"${this.ccol ? '' : ' hidden'}></button><button class="brcpk" title="Choose a different colour. The colour stays as a swatch."></button></span><span class="vs"></span><button class="t tz" title="Size of the lines and of the text. Click to change the size.">${szIcon(this.wi)}<span>Size</span></button>`;
+    T.querySelectorAll('.t[data-t]').forEach(
       b =>
         (b.onclick = () => {
           const k = b.dataset.t,
@@ -1058,6 +1214,20 @@ class Room {
           this.setTool(k);
         })
     );
+    // the colour picker of the program: the colour goes to the other pilots as the swatches do (#rrggbb)
+    const cpk = /** @type {HTMLElement} */ (T.querySelector('.brcpk'));
+    cpk.onclick = () =>
+      colorPop(cpk, this.ccol || this.col, h => {
+        this.ccol = h;
+        try {
+          localStorage.setItem('brccol', h);
+        } catch (e) {}
+        const s = /** @type {HTMLElement} */ (T.querySelector('.ccol'));
+        s.dataset.c = h;
+        s.style.background = h;
+        s.hidden = false;
+        s.click();
+      });
     T.querySelectorAll('.col').forEach(
       b =>
         (b.onclick = () => {
@@ -1069,20 +1239,20 @@ class Room {
           }
         })
     );
-    T.querySelectorAll('.wd button').forEach(
-      b =>
-        (b.onclick = () => {
-          this.wi = +b.dataset.w;
-          this.renderTools();
-        })
-    );
+    // Size: one button that goes thin, medium, thick, thin…
+    const tz = /** @type {HTMLElement} */ (T.querySelector('.tz'));
+    tz.onclick = () => {
+      this.wi = (this.wi + 1) % WIDTHS.length;
+      tz.querySelector('svg').outerHTML = szIcon(this.wi);
+      tz.title = 'Size of the lines and of the text: ' + SZN[this.wi] + '. Click to change the size.';
+    };
     this.renderTools();
   }
   renderTools() {
     if (!this.built) return;
     if (!this.isBriefer()) this.closeWx();
     const can = this.can();
-    this.toolsEl.querySelectorAll('.t').forEach(b => {
+    this.toolsEl.querySelectorAll('.t[data-t]').forEach(b => {
       const d = TOOLS.find(t => t[0] == b.dataset.t),
         k = d[0];
       b.classList.toggle('on', k == this.tool || (k == 'curs' && !this.cursAll));
@@ -1098,6 +1268,7 @@ class Room {
       }
       b.title =
         d[1] +
+        ((k == 'pan' || k == 'sel') && can ? '. Click the label of a flight to show that flight to the room' : '') +
         (k == 'clear'
           ? ' the board for everyone'
           : d[3] == 1 && !can
@@ -1107,7 +1278,6 @@ class Room {
               : '');
     });
     this.toolsEl.querySelectorAll('.col').forEach(b => b.classList.toggle('on', b.dataset.c == this.col));
-    this.toolsEl.querySelectorAll('.wd button').forEach(b => b.classList.toggle('on', +b.dataset.w == this.wi));
   }
   setTool(k) {
     if (this.tool == 'laser' && k != 'laser' && this.me) this.send({ t: 'las', ll: null });
@@ -1286,9 +1456,44 @@ class Room {
       !this.map ||
       !this.me ||
       this.box.classList.contains('shoting') ||
-      (e.target.closest && e.target.closest('.leaflet-control,.brtx,.bred'));
+      (e.target.closest && e.target.closest('.leaflet-control,.leaflet-popup,.brtx,.bred,#mpleg')) ||
+      // Select: a click on the label of a flight shows that flight (the listener below)
+      (this.tool == 'sel' && e.target.closest && e.target.closest('.flb div[data-lb]'));
+    // the labels of the flights (beta.62): the briefer and the pilots with the pen show a flight to the room (a pilot with the pen asks the briefer);
+    // the label of the selected flight, when no other flight is shown, still opens the colour of that flight. The map does not select a flight here
+    el.addEventListener(
+      'click',
+      e => {
+        const d = this.map && this.me && e.target.closest && e.target.closest('.flb div[data-lb]');
+        if (!d) return;
+        const k = d.dataset.k || '',
+          can = this.isBriefer() || this.can(),
+          v = this.room.view;
+        if (k.startsWith('f:') && !v && can) return;
+        e.stopPropagation();
+        e.preventDefault();
+        if (!can) return;
+        let view = null;
+        if (/^m:\d+:\d+$/.test(k)) {
+          const fk = k.slice(2);
+          if (fk !== (this.d.flightKey && this.d.flightKey()))
+            view = { k: fk, cs: (this.d.callsignOf && this.d.callsignOf(fk)) || '' };
+        } else if (!k.startsWith('f:')) return;
+        if (this.isBriefer()) this.setRoom({ view });
+        else this.toBriefer({ t: 'show', fl: view });
+      },
+      true
+    );
     // with a drawing tool the clicks are for the board: Leaflet (and the popups of the map) do not get them
     const block = e => {
+      // a window of the map (the colour of a flight) closes with a click outside it, as with Move map (beta.63)
+      if (
+        e.type == 'click' &&
+        this.map &&
+        this.tool != 'pan' &&
+        !(e.target.closest && e.target.closest('.leaflet-popup'))
+      )
+        this.map.closePopup();
       if (skip(e)) return;
       if (this.tool != 'pan' || e.button == 2) e.stopPropagation();
     };

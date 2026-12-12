@@ -5,6 +5,7 @@
 // The colours of the page: the HARM light blue, the impact red, what is not covered red, you green.
 // D: {title, pkg, seat, seatName, k, mode, prot[], shots[{seat, mine, seatNo, sam, code, tab, ref, tl, imp, at, brg, d, tof, ok, why}], gaps[],
 //     sm (the scheme model of seadpage.js), ev[{t, c, s}], px (the map picture and its points) | null}
+import { northMark } from './northmark.js';
 import { kbPx, inkCard } from './cardink.js';
 export const SDC_W = 1600,
   SDC_H = 2400;
@@ -302,6 +303,7 @@ function map(x, D, PX, PY, PW, PH) {
       tri(x, tx, ty, 18, '#fff', '#000');
       tagDark(x, t.name + ' · STPT ' + t.n, tx + 22, ty + 8, '#fff');
     });
+    northMark(x, PX + 20, PY + 20); // the north (user, beta.93)
     if (p.nm > 0) {
       const L = 10 * p.nm * s;
       x.fillStyle = 'rgba(0,0,0,.6)';

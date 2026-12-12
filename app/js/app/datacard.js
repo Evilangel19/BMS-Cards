@@ -14,7 +14,7 @@ import { G, S, lines } from './dtcfile.js';
 import { markMan } from './selection.js';
 import { MFD, draw } from './cardview.js';
 import { dtcBtns } from './dtcapply.js';
-import { mapV, sqPage } from './pages.js';
+import { mapV, sqPage, pfPage } from './pages.js';
 import { wxAt, tafFor, tafSite } from './campaign.js';
 import { mdcAuto } from './mdcfill.js';
 import { fpStart, fpSpan } from '../core/fpcols.js';
@@ -44,16 +44,35 @@ export const nz = v => {
 export const lk = (o, n) => (/\./.test(String(o)) ? (+n).toFixed(6) : String(Math.round(+n)));
 export const CYC = {};
 export let TOPOWER = 'ab';
+// the take-off power (TO Spec of the Datacard and the power of Performance, the same choice; 1.4.0-beta.83: it also sets the take-off of the fuel plan)
+export function setToPower(m) {
+  TOPOWER = m == 'mil' ? 'mil' : 'ab';
+  try {
+    localStorage.setItem('bmstopower', TOPOWER);
+  } catch (e) {}
+  ST.MANK.delete('tospec');
+  perfFill(+$('fsel').value || 0);
+  try {
+    if (pfPage) pfPage.render();
+  } catch (e) {}
+}
+// the fuel column of the flight plan (1.4.0-beta.83): 'min' = Min.Fuel (what each steerpoint needs), 'board' = the fuel on board expected there.
+// A click on the head of the column or the button of Performance > Fuel plan; kept between sessions.
+export let FUELCOL = 'min';
+export function setFuelCol(m) {
+  FUELCOL = m == 'board' ? 'board' : 'min';
+  try {
+    localStorage.setItem('bmsfuelcol', FUELCOL);
+  } catch (e) {}
+  perfFill(+$('fsel').value || 0);
+  draw();
+  try {
+    if (pfPage) pfPage.render();
+  } catch (e) {}
+}
 export const cycle = k => {
-  if (k == 'tospec') {
-    TOPOWER = TOPOWER == 'mil' ? 'ab' : 'mil';
-    try {
-      localStorage.setItem('bmstopower', TOPOWER);
-    } catch (e) {}
-    ST.MANK.delete('tospec');
-    perfFill(+$('fsel').value || 0);
-    return;
-  }
+  if (k == 'tospec') return setToPower(TOPOWER == 'mil' ? 'ab' : 'mil');
+  if (k == 'fpcol') return setFuelCol(FUELCOL == 'board' ? 'min' : 'board');
   const o = CYC[k],
     i = o.indexOf(String(F[k] || '').toUpperCase());
   setField(k, o[(i + 1) % o.length]);
@@ -105,6 +124,18 @@ export function dcSync(g, on) {
   }
 }
 // a DTC value was changed on the Data Cartridge page: the datacard shows it at once (and it is no longer a manual change)
+// a value worked out by a page (AAR fuel): put on the datacard unless typed by hand there
+export function autoField(k, v) {
+  if (ST.MANK && ST.MANK.has(k)) return;
+  v = v == null ? '' : String(v);
+  if ((F[k] || '') === v) return;
+  F[k] = v;
+  if (ST.AUTO) ST.AUTO[k] = v;
+  const d = dEl(k);
+  if (d && d.el) d.el.value = v;
+  markMan();
+  draw();
+}
 export function mirrorToCard(sec, key, quiet) {
   (MIRK[sec + '|' + key] || []).forEach(k => {
     const m = MIR[k];
@@ -233,6 +264,7 @@ export function dtcChanged(sec, key, fromCard) {
     if (mapV.isReady()) {
       mapV.refreshDtcButtons();
       if (sec == 'STPT') mapV.refreshDtc();
+      if (sec == 'NAV OFFSETS') mapV.offsFromDtc(key);
     }
   } catch (e) {}
   if (!fromCard) {
@@ -378,7 +410,7 @@ export function buildForm() {
   const gr0 = {},
     seen = new Set();
   (ST.MDCON ? MFD : FD).forEach(d => {
-    if (seen.has(d.k) || (d.k == 'ldsel' && !CYC.ldsel)) return;
+    if (seen.has(d.k) || (d.k == 'ldsel' && !CYC.ldsel) || d.k == 'fpcol') return;
     seen.add(d.k);
     (gr0[d.grp] = gr0[d.grp] || []).push(d);
   });
@@ -441,6 +473,8 @@ export function shortW(s) {
   let n = m[2].replace(/^AN\//, '');
   const t = n.match(/^Tank\s+(\d+)/i);
   if (t) n = 'TK' + t[1];
+  else if (/camera/i.test(n))
+    n = 'Camera'; // "Low Altitude Camera": "Low" says nothing
   else n = n.split(/\s+/)[0];
   return m[1] + ' ' + n;
 }
@@ -504,6 +538,8 @@ export async function init4() {
       ['Min.Fuel', 6, 8],
       ['Formation', 7, 9],
     ].forEach(([c, j, col]) => add(`fp${i}_${j}`, c, fpStart(col) + 1, 542 + 28 * i, fpSpan(col) - 2, 'Flightplan'));
+  // the head of the fuel column: a click switches Min.Fuel / On board (never written, not in the form)
+  add('fpcol', 'Fuel column: Min.Fuel or On board', fpStart(8) + 1, 514, fpSpan(8) - 2, 'Flightplan');
   [
     ['vhfp', 'VHF preset', 843, 39, 76],
     ['cs', 'Callsign', 985, 39, 120],
@@ -517,6 +553,7 @@ export async function init4() {
     ['drag', 'Drag idx', 1190, 122, 70],
     ['alow', 'ALOW', 1190, 150, 70],
     ['msl', 'MSL', 1190, 178, 70],
+    ['trim', 'Roll trim', 1111, 67, 147], // the two empty cells right of Config, one cell (1.4.0-beta.73)
     ['tospec', 'TO Spec', 1350, 67, 70],
     ['rot', 'Rotation', 1350, 94, 70],
     ['ref', 'Refusal', 1350, 122, 70],
@@ -524,7 +561,7 @@ export async function init4() {
     ['mc', 'Mil Climb', 1350, 178, 70],
     ['fuel', 'Fuel', 1514, 67, 83],
     ['tof', 'TO Fuel', 1514, 94, 83],
-    ['setf', 'Set Fuel', 1514, 122, 83],
+    ['setf', 'AAR fuel', 1514, 122, 83], // the onload of Performance > AAR (Fill to), for the flight chosen (user request, 1.4.0-beta.79; was Set Fuel, unused)
     ['joker', 'Joker', 1514, 150, 83],
     ['bingo', 'Bingo', 1514, 178, 83],
   ].forEach(a => add(a[0], a[1], a[2], a[3], a[4], 'Loadout'));
@@ -619,8 +656,10 @@ export async function init4() {
   add('ldsel', 'Loadout of aircraft', 1020, 67, 85, 'Loadout'); // only used when the aircraft of the flight carry different loadouts: a list of the groups (CYC.ldsel, set when a flight is applied)
   for (let i = 0; i < 4; i++) CYC[`bv${i}_0`] = BVR_CLASSES.map(c => c.n);
   CYC.tospec = ['AB', 'MIL']; // a click on TO Spec switches afterburner / military power take-off (the angle follows the aircraft)
+  CYC.fpcol = ['Min.Fuel', 'On board'];
   try {
     TOPOWER = localStorage.getItem('bmstopower') === 'mil' ? 'mil' : 'ab';
+    FUELCOL = localStorage.getItem('bmsfuelcol') === 'board' ? 'board' : 'min';
   } catch (e) {}
   for (let i = 0; i < 6; i++)
     mir(

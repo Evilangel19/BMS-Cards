@@ -1,6 +1,10 @@
 """Checks the MDC format of the card (drawn in code, behind the MDC format button) and that the Datacard stays as it was. Usage: python3 tools/card-test.py"""
 import subprocess, sys, time, os
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fixtures import need
+
+need('tests/fixtures/beartrap/Evil19_2_.ini')
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 srv = subprocess.Popen([sys.executable, R + '/tools/serve.py', '8781', '--directory', R], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
 ok = True
@@ -38,7 +42,7 @@ try:
         pg.click('[data-t=mp]'); pg.wait_for_timeout(500); pg.click('text=Datacard >> nth=0'); pg.wait_for_timeout(500)
         check('after another page the marks are still inside the card', pg.locator('#cvhl i').count() >= 5 and inside())
         check('the button is called MDC format', pg.inner_text('#mdctog') == 'MDC format')
-        check('the Datacard keeps its own cells (430 fields)', pg.evaluate("__app.FD.length") == 430)
+        nfd = pg.evaluate("__app.FD.length"); check("the Datacard keeps its own cells (%d fields; 434 since the fuel column head of 1.4.0-beta.83)" % nfd, nfd == 434)
         mk = pg.evaluate("[...new Set(__app.MFD.map(d=>d.k))]")
         need = ['cs', 'pkg', 'su0_2', 'matis', 'm1', 'm4', 'step', 'to_time', 'ld_time', 'airsp', 'ps0', 'ps9', 'nav0_2', 'fl0_0', 'fl0_c', 'fl5_s', 'fl3_5', 'fp0_st', 'fp14_11',
                 't0_4', 't2_4', 'dl0_fc', 'dl1_dn2', 'roe', 'gw', 'ref', 'srv', 'bingo', 'joker', 'rc0_0', 'rc7_7', 'xAD25', 'xAL57']

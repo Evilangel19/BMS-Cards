@@ -1,6 +1,7 @@
 import { BMS_TESTED } from '../core/version.js';
+import { coastKm } from './coast.js';
 import { CAM } from '../core/cam-core.js';
-import { groupPackages } from '../core/ato.js';
+import { groupPackages, playerPick } from '../core/ato.js';
 import { ST } from './state.js';
 import { F, FD, XD, dEl, CYC, buildForm } from './datacard.js';
 import { $, esc } from './base.js';
@@ -81,8 +82,8 @@ export function apply(i, mode) {
   ST.ATOSEL = ST.CL[i] && ST.CL[i].f;
   if (ST.ATOSEL) teSide(ST.ATOSEL.owner);
   if (ST.ATOSEL && ST.ATOSEL.owner == PLAYER) {
-    ATOOPEN.add(ST.ATOSEL.pkg.n);
-    const pg = groupPackages(ATOL.filter(z => z.pkg == ST.ATOSEL.pkg.n))[0];
+    ATOOPEN.add(ST.ATOSEL.pkg.n + ':' + ST.ATOSEL.pkg.c);
+    const pg = groupPackages(ATOL.filter(z => z.pkg == ST.ATOSEL.pkg.n + ':' + ST.ATOSEL.pkg.c))[0];
     if (pg) ATOCAT.add(pg.cat);
     ST.VIEW = PLAYER;
   }
@@ -177,13 +178,22 @@ export function apply(i, mode) {
   bvrAuto(i);
   if (ST.roeBlocks) ST.roeBlocks(); // the A-A or A-G block of the ROE, from the page of the mission (app/pages.js)
   roeRefresh(); // the page ROE / SOP shows this flight
+  // the A-G page shown: its sub-page (Interdiction, HARM, TASMO) follows the flight chosen (beta.92: it showed the flight before)
+  try {
+    const wp = document.getElementById('wp');
+    if (wp && wp.offsetParent && ST.wpPage && ST.wpPage.refresh) ST.wpPage.refresh();
+  } catch (e) {}
+  // the Briefing room follows the flight of its briefer
+  try {
+    window.dispatchEvent(new Event('bms:flight'));
+  } catch (e) {}
 }
 // the flight the player chose in the campaign (a seat of it taken by a player, saved in the campaign file), else the next flight of the player's squadron
 // (the first to take off from the campaign time on, else its first one); null: none (a random flight of the player's faction)
 export function playerFlight() {
   const C = ST.C,
     L = ST.CL.map((x, i) => ({ i, f: x.f, t: (x.f.wps[0] && x.f.wps[0].arr) || 0 }));
-  const p = L.find(x => x.f.pslots && x.f.pslots.some(v => v != 255));
+  const p = playerPick(L, C.now);
   if (p) return { i: p.i, seat: p.f.pslots.findIndex(v => v != 255) };
   const sq = L.filter(x => C.playerSq && x.f.sqd && x.f.sqd.n == C.playerSq).sort((a, b) => a.t - b.t),
     nx = sq.find(x => !C.now || x.t >= C.now) || sq[0];
@@ -245,6 +255,7 @@ async function loadCam0(file, stale) {
     );
   }
   await loadBaseOwners(C);
+  await coastKm(); // the coast of the Smart cards (beta.93)
   if (ST.C !== C) return; // another campaign was opened meanwhile: it goes on from here
   if (ST.C.ver > CAM.CAM_VER_MAX)
     alert(

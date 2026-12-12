@@ -19,7 +19,11 @@ try:
         pg.click('[data-t=wx]'); pg.wait_for_timeout(300)
         check('without a map the page says so', 'No weather map yet' in pg.inner_text('#wx'))
         pg.evaluate("""async(b)=>{const f=(s,n)=>new File([Uint8Array.from(atob(s),c=>c.charCodeAt(0))],n);await __app.loadCam(f(b,'x.cam'))}""", b64('PSI_BEAR_TRAP_26.cam')); pg.wait_for_timeout(800)
+        pg.wait_for_timeout(700)  # the A-G or A-A block of the ROE comes from the page of the mission a moment after the flight is chosen
+        check('the automatic ROE block is no hand change (loading the weather asks nothing)', not pg.evaluate("async()=>(await import('/app/js/app/selection.js')).hasMan()"))
+        roe0 = pg.evaluate("()=>__app.F.roe")
         pg.evaluate("async(b)=>{await __app.loadFmap(new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],'x.fmap'))}", b64('PSI_BEAR_TRAP_26.fmap')); pg.wait_for_timeout(700)
+        check('...and the card rebuilt by the weather map gets its ROE block again (%r)' % roe0, pg.evaluate("()=>__app.F.roe") == roe0)
         pg.click('[data-t=kb]'); pg.wait_for_timeout(500)
         # the hourly maps of the flight: the campaign map stands for each hour
         pg.evaluate("()=>{const i=+document.querySelector('#fsel').value||0;const f=__app.CL[i].f;__app.wxKeys(f).forEach(k=>__app.WXS.set(k,__app.WX))}")
@@ -43,12 +47,34 @@ try:
         for m in ('wind', 'temp', 'press', 'cloud', 'vis', 'cond'):
             b = src(); pg.click('#wx [data-mode=%s]' % m); pg.wait_for_timeout(250)
             check('mode %s changes the overlay' % m, src() != b and pg.locator('#wxbox img.wxcells').count() == 1)
+        # the colour under the mouse is the cell of the hover text (the picture was stretched between two corners: up to 4 cells away)
+        HOV = r"""async()=>{const img=document.querySelector('#wxbox img.wxcells');await img.decode();const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const x=c.getContext('2d');x.drawImage(img,0,0);
+          const r=img.getBoundingClientRect(),box=document.querySelector('#wxbox').getBoundingClientRect(),map=__app.wxPage.layer().map,info=document.querySelector('#wxinfo'),C=['Sunny','Fair','Poor','Inclement'];let n=0,bad=[];
+          for(let k=0;k<60;k++){const px=box.left+30+((k*97)%Math.max(1,box.width-60)),py=box.top+30+((k*53)%Math.max(1,box.height-60));
+            const q=Math.floor((px-r.left)/r.width*c.width),w=Math.floor((py-r.top)/r.height*c.height);if(q<1||w<1||q>=c.width-1||w>=c.height-1)continue;
+            // away from the edges of the cells: the same colour around
+            const d=[[0,0],[2,0],[-2,0],[0,2],[0,-2]].map(([a,b])=>[...x.getImageData(q+a,w+b,1,1).data].join());if(new Set(d).size>1)continue;
+            const ll=map.containerPointToLatLng([px-box.left,py-box.top]);map.fire('mousemove',{latlng:ll,containerPoint:[px-box.left,py-box.top]});
+            const cond=C.findIndex(t=>info.textContent.startsWith(t)),a=x.getImageData(q,w,1,1).data[3],rgb=[...x.getImageData(q,w,1,1).data].slice(0,3).join();
+            const exp={1:[34,168,52], 2:[186,176,38], 3:[150,24,38]}[cond],got=rgb.split(',').map(Number);n++;if(cond==0?a!=0:(cond<0||exp.some((v,i)=>Math.abs(v-got[i])>3)))bad.push([cond,rgb,a])}
+          return [n,bad.slice(0,4)]}"""
+        h = pg.evaluate(HOV)
+        check('the hover text is the cell under the mouse (%s points, wrong: %s)' % (h[0], h[1]), h[0] >= 10 and not h[1])
         pg.click('#wx [data-mode=wind]'); pg.wait_for_timeout(300)
         nb = pg.locator('#wxbox .wxbb').count(); print('  barbs', nb)
         check('the Wind tab draws wind barbs (not every cell)', 20 < nb < 400)
         pg.evaluate("()=>{const m=__app.wxPage.layer().map;m.setZoom(m.getZoom()+2)}"); pg.wait_for_timeout(500)
         nb2 = pg.locator('#wxbox .wxbb').count(); print('  barbs zoomed', nb2)
         check('zooming in changes how many barbs are drawn', nb2 != nb)
+        # zoomed out: the barbs stay apart (with the old limit of 8 cells they ran into each other)
+        pg.evaluate("()=>{const m=__app.wxPage.layer().map;m.setZoom(m.getMinZoom())}"); pg.wait_for_timeout(700)
+        gap = pg.evaluate("()=>{const p=[...document.querySelectorAll('#wxbox .wxbb')].map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y]});let m=1e9;for(let i=0;i<p.length;i++)for(let j=i+1;j<p.length;j++)m=Math.min(m,Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1]));return [p.length,m]}")
+        check('zoomed out: the barbs at least 40 px apart (%s barbs, %.0f px)' % (gap[0], gap[1]), gap[0] >= 1 and gap[1] >= 40)
+        pg.evaluate("()=>{const m=__app.wxPage.layer().map;m.setZoom(m.getZoom()+3)}"); pg.wait_for_timeout(500)
+        # zoom in, then far out at once: the barbs hide during the zoom (they were moved over every cell before the redraw)
+        z = pg.evaluate("()=>new Promise(r=>{const m=__app.wxPage.layer().map,p=m.getPane('wxA'),v=[];m.once('zoomstart',()=>setTimeout(()=>v.push(getComputedStyle(p).visibility),0));m.once('zoomend',()=>setTimeout(()=>{v.push(getComputedStyle(p).visibility);r(v)},50));m.setZoom(m.getMinZoom(),{animate:true})})")
+        check('a zoom hides the barbs until they are drawn again (%s)' % z, z == ['hidden', 'visible'])
+        pg.evaluate("()=>{const m=__app.wxPage.layer().map;m.setZoom(m.getZoom()+3)}"); pg.wait_for_timeout(500)
         check('Wind tab: the altitude is a slider with the 10 layers written over it, SFC to 50', pg.locator('#wxpp #wxlvs').count() == 1 and pg.locator('#wxlv .wxtk span').count() == 10 and 'SFC' in pg.inner_text('#wxlv') and '50' in pg.inner_text('#wxlv') and pg.locator('#wxpp [data-lv]').count() == 0)
         check('by default the layer follows the flight plan (auto)', lv0 is None and 'from the flight plan' in pg.inner_text('#wxpp').lower())
         a = pg.evaluate("()=>[...document.querySelectorAll('#wxbox .wxbb path')].slice(0,6).map(p=>p.getAttribute('d')).join('|')")
@@ -113,6 +139,26 @@ try:
         check('Fill datacard writes the landing TAF into the ATIS', pg.evaluate("()=>/TAF (?!TGT)\\w+ /.test(__app.F.atis||'')"))
         pg.click('#wx [data-taf=TGT]'); pg.wait_for_timeout(500)
         check('back to TGT', 'TAF TGT' in tx() and pg.evaluate("()=>__app.ST.CFG.ui.wxTaf") == 'TGT')
+        # 1.4.0-beta.80: the Vertical profile under the map; the legends: lowest · bar · highest
+        pg.click('#wxtabs [data-mode=temp]'); pg.wait_for_timeout(400)
+        lg = pg.evaluate("()=>[...document.querySelector('#wxleg .wxlg').children].map(e=>e.tagName+':'+e.textContent)")
+        check('the Temperature legend reads −20 · bar · 40 °C %s' % lg, len(lg) == 3 and lg[0] == 'SPAN:−20' and lg[1].startswith('I:') and lg[2].startswith('SPAN:40'))
+        pg.click('#wxtabs [data-mode=wind]'); pg.wait_for_timeout(400)
+        check('the Wind legend reads 0 · bar · 90 kt', pg.evaluate("()=>[...document.querySelector('#wxleg .wxlg').children].map(e=>e.tagName).join()") == 'SPAN,I,SPAN' and pg.inner_text('#wxleg .wxlg span').strip() == '0')
+        pg.click('#wxtabs [data-mode=cond]'); pg.wait_for_timeout(400)
+        check('the Vertical profile card under the map: the flight line, the steerpoints, the legend', pg.locator('#wxprof .wxpsvg .wxpfl').count() >= 1 and pg.locator('#wxprof .wxpstn').count() >= 4 and pg.locator('#wxprof .wxpleg span').count() >= 10 and pg.evaluate("()=>document.querySelector('#wxprof').getBoundingClientRect().top>document.querySelector('#wxbox').getBoundingClientRect().bottom"))
+        dt = pg.inner_text('#wxprof .wxpday') if pg.locator('#wxprof .wxpday').count() else ''
+        check('the day: sunrise, sunset, moonrise, moonset, the Moon %r' % dt, ('Civil dawn' in dt and 'Civil dusk' in dt and 'Moonset' in dt and '%' in dt and 'Sunrise' not in dt) or 'set the date of Day 1' in pg.inner_text('#wxprof'))
+        pg.locator('#wxprof .wxpsvg').scroll_into_view_if_needed(); pg.wait_for_timeout(200)
+        bb = pg.locator('#wxprof .wxpsvg').bounding_box(); pg.mouse.move(bb['x'] + bb['width'] * 0.5, bb['y'] + bb['height'] * 0.6); pg.wait_for_timeout(300)
+        rd = pg.inner_text('#wxpread')
+        check('the pointer on the profile: a line, the point of the flight, the readout %r' % rd[:90], pg.evaluate("()=>document.querySelector('#wxprof .wxpcur').style.display!='none'") and ' NM · ' in rd and 'Wind' in rd and '°C' in rd)
+        check('...the Sun and the Moon where you are (when the date of Day 1 is set)', ('Sun ' in rd and pg.locator('#wxprof .wxpsun circle').count() == 1) or 'set the date of Day 1' in pg.inner_text('#wxprof'))
+        check('beta.81: the route coloured by the weather, a triangle on the action points, no condition strip', pg.locator('#wxprof line.wxpfl').count() > 20 and pg.locator('#wxprof .wxptgt').count() >= 1 and 'Route in' not in pg.locator('#wxprof .wxpleg').inner_text())
+        check('beta.82: one barb per steerpoint in the air, all the layers under the pointer, the legend in one row', pg.locator('#wxprof .wxpwb').count() >= 2 and pg.locator('#wxprof .wxpwnd path').count() >= 4 and pg.evaluate("()=>{const s=[...document.querySelectorAll('#wxprof .wxpleg span')];return new Set(s.map(e=>Math.round(e.getBoundingClientRect().top))).size==1}"))
+        pg.locator('#wxprof').screenshot(path=SH + '/weather-profile.png')
+        pg.mouse.move(5, 5); pg.wait_for_timeout(200)
+        check('leaving the profile: the readout comes back', 'Move over the profile' in pg.inner_text('#wxpread') and pg.evaluate("()=>document.querySelector('#wxprof .wxpcur').style.display=='none'"))
         check('no page errors', not errs); print(errs[:3])
 finally:
     srv.terminate()

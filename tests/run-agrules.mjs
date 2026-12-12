@@ -89,11 +89,16 @@ ck('toss release angle ends at ' + TOSS_MAX + '°', TOSS_LIMITS.releaseAngle[1] 
   ck('no release heading, push time or attack axis', !L.some(x => /RLS HDG|PUSH|ATTACK AXIS/.test(x)));
   ck('toss lines: no night, no abort', !agLines(t, false).some(x => /NIGHT|ABORT/.test(x)));
   ck(
-    'SEAD lines: the MAGNUM calls only (no weapon, no tactic)',
-    agLines(cleanAg({ kind: 'SEAD', harm: 'POS EOM' }), false).join() == 'MAGNUM CALLS'
+    'SEAD lines: emitter ID, PGM, the calls (no weapon, no tactic)',
+    agLines(cleanAg({ kind: 'SEAD', harm: 'POS EOM' }), false).join('|') ==
+      'EMITTER ID BEF LAUNCH|HAD: PGM 1-2|MAGNUM CALLS|SLAPSHOT ON CALL|ARIZONA CALL' &&
+      agLines(cleanAg({ kind: 'SEAD' }), true).some(x => /MAGNUM \+ system \+ location/.test(x))
   );
   const d = agLines(cleanAg({ kind: 'DEAD', tactic: 'hk', harm: 'POS' }), false);
-  ck('DEAD lines: PID and the calls, no tactic, no HARM', d.join('|') == 'PID BEF RLS|MAGNUM / RIFLE CALLS');
+  ck(
+    'DEAD lines: PID, PGM and the calls, no tactic, no HARM mode',
+    d.join('|') == 'PID BEF RLS|HAD: PGM 1-2|MAGNUM / RIFLE CALLS|ARIZONA CALL'
+  );
   ck('an unknown kind is no block', cleanAg({ kind: 'NUKE' }) == null && cleanAg(null) == null);
   ck('a field from outside is dropped', cleanAg({ kind: 'SEAD', harm: '<img src=x>' }).harm == null);
   ck(
@@ -102,8 +107,8 @@ ck('toss release angle ends at ' + TOSS_MAX + '°', TOSS_LIMITS.releaseAngle[1] 
   );
   ck(
     'the datacard box: SEAD, DEAD',
-    agBox(cleanAg({ kind: 'SEAD' })).join() == 'MAGNUM CALLS' &&
-      agBox(cleanAg({ kind: 'DEAD' })).join() == 'PID BEF RLS · MAGNUM/RIFLE'
+    agBox(cleanAg({ kind: 'SEAD' })).join('|') == 'EMITTER ID · HAD PGM 1-2|MAGNUM · SLAPSHOT · ARIZONA' &&
+      agBox(cleanAg({ kind: 'DEAD' })).join('|') == 'PID BEF RLS · HAD PGM 1-2|MAGNUM/RIFLE · ARIZONA'
   );
 }
 

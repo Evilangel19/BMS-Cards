@@ -39,6 +39,12 @@ const h3 = d => String(Math.round(((d % 360) + 360) % 360) || 360).padStart(3, '
 const { HARM, IMP, YOU, GAP } = SD_COL,
   PRE = '#f59e0b'; // before the first impact (orange)
 
+// the name of a SAM on the Smart cards: the NATO name only, "SA-2 (S-75)" -> "SA-2" (user request, beta.56: the cards were crowded)
+export const samShort = n =>
+  String(n || '')
+    .replace(/\s*\([^)]*\)/g, '')
+    .trim() || String(n || '');
+
 export function createSeadPage(deps) {
   const { esc } = deps,
     root = document.createElement('div');
@@ -215,7 +221,7 @@ export function createSeadPage(deps) {
   function build() {
     const r = root;
     if (!X || !X.ok) {
-      r.innerHTML = `<div class="wcard sdnone fx"><h3>SEAD</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a SEAD flight.')}</p><p class="hint">SEAD works for a package with a SEAD flight and other flights to protect: choose the SEAD flight in the ATO. Without a DEAD flight, DEAD plans one HARM standoff shot at a PPT of the DTC.</p></div>`;
+      r.innerHTML = `<div class="wcard sdnone fx${X && X.mis ? ' wlow' : ''}"><h3>SEAD</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a SEAD flight.')}</p><p class="hint">SEAD works for a package with a SEAD flight and other flights to protect: choose the SEAD flight in the ATO. Without a DEAD flight, DEAD plans one HARM standoff shot at a PPT of the DTC.</p></div>`;
       acts.innerHTML = '';
       return;
     }
@@ -232,7 +238,7 @@ export function createSeadPage(deps) {
       <div class="wpr"><div class="wcard" id="sdsh"></div><div class="wcard" id="sdcv"></div><div id="sdpr"></div></div></div>
       <div class="sdbar"><span class="hint" id="sdnote"></span></div>`;
     // the buttons of the page at the top, in the bar of the HARM tab (harmTab puts them there)
-    acts.innerHTML = `<button type="button" class="btn g" data-sdtab title="Checks the HARM tables of the DTC against the threats of your seat: adds a missing one only after asking">HARM tables</button><button type="button" class="btn g" data-sdppt title="The threats of your seat as pre-planned threats of the DTC (the AUTO PPT of the Map page): an exact steerpoint for POS. Adds the missing ones after asking.">Auto PPT</button>`;
+    acts.innerHTML = `<button type="button" class="btn g" data-sdtab title="Checks the HARM tables of the DTC against the threats of your seat: adds a missing one only after asking">HARM tables</button><button type="button" class="btn" data-sdppt title="The threats of your seat as pre-planned threats of the DTC (the AUTO PPT of the Map page): an exact steerpoint for POS. Adds the missing ones after asking.">Auto PPT</button>`;
     wire();
   }
   function fill() {
@@ -264,7 +270,7 @@ export function createSeadPage(deps) {
     // the slider stays while it moves (the plan follows it): the table and the note are written again, not the slider
     if (!q('#sdthb'))
       q('#sdth').innerHTML =
-        `<div id="sdthb"></div><div class="slr"><label>First impact at</label><input type="range" min="50" max="100" step="5" value="${st.k}" data-sdk><em data-sdke>${st.k}% R</em></div><p class="hint wnote" id="sdkn"></p><div class="slr"><label>Package time</label><input type="range" min="-300" max="300" step="15" value="${st.dt}" data-sddt aria-label="The package late (ROLEX) or early (LEEROY)"><em data-sddte></em></div><p class="hint wnote" id="sddtn"></p>`;
+        `<div id="sdthb"></div><div class="slr"><label>First impact at</label><input type="range" min="50" max="100" step="5" value="${st.k}" data-sdk><em data-sdke>${st.k}% R</em></div><p class="hint wnote" id="sdkn"></p><div class="slr sdtm"><label>Package time</label><input type="range" min="-300" max="300" step="15" value="${st.dt}" data-sddt aria-label="The package late (ROLEX) or early (LEEROY)"><em data-sddte></em></div><p class="hint wnote" id="sddtn"></p>`;
     // how much of the time the protected flights spend inside the rings the HARMs cover
     const act = P.rows.filter(r => !st.skip[r.id]),
       needT = act.reduce((a, r) => a + r.need.reduce((x, [t0, t1]) => x + t1 - t0, 0), 0),
@@ -1245,7 +1251,9 @@ export function createSeadPage(deps) {
       ls = Z.map(lt).sort((a, b) => a - b),
       T = [...R.flatMap(r => r.on.flat()), ...ls, ...Z.map(z => z.imp)],
       prot = X.flights.filter(f => !f.sead && st.prot[f.key] !== false),
-      pm = s => hms(s).slice(0, 5);
+      pm = s => hms(s).slice(0, 5),
+      nm = z => samShort(z.sam.name),
+      samW = Math.max(6, ...Z.map(z => nm(z).length));
     return {
       title: 'SEAD · ' + mode().toUpperCase(),
       right: String(X.me.name).toUpperCase() + ' · PKG ' + X.me.pkgNo,
@@ -1261,8 +1269,9 @@ export function createSeadPage(deps) {
       ],
       t0: Math.min(...T) - 30000,
       t1: Math.max(...T) + 30000,
+      samW,
       rows: R.map(r => ({
-        name: r.sam.name,
+        name: samShort(r.sam.name),
         on: r.on,
         cover: r.shots.filter(z => !z.launch.off && !st.skip[z.id]).map(z => [z.imp, z.cover]),
         gaps: [...r.gaps.map(g => [g.t0, g.t1]), ...(r.pre ? [[r.pre.t0, r.pre.t1]] : [])],
@@ -1276,7 +1285,7 @@ export function createSeadPage(deps) {
           })),
       })),
       plan: {
-        sams: R.map(r => ({ x: r.sam.x, y: r.sam.y, r: r.sam.rng, name: r.sam.name })),
+        sams: R.map(r => ({ x: r.sam.x, y: r.sam.y, r: r.sam.rng, name: samShort(r.sam.name) })),
         prot: prot.map(f => f.f.wps.map(w => ({ x: w.x, y: w.y }))),
         me: X.me.f.wps.map(w => ({ x: w.x, y: w.y })),
         shots: ok.map(z => ({
@@ -1303,7 +1312,7 @@ export function createSeadPage(deps) {
               '    ' +
               hms(lt(z)) +
               '  ' +
-              String(z.sam.name).padEnd(6) +
+              nm(z).padEnd(samW) +
               ' ' +
               (off ? ' -- ' : h3(toMag(L.brg)) + '°') +
               '  ' +

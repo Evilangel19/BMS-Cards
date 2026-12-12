@@ -189,6 +189,13 @@ try:
         pg.click('.kball .tgall'); pg.wait_for_timeout(100)
         check('...every card chosen at first; Select none / Select all (%d %s, %d %s)' % (n0, t0, n1, t1), n0 == len(lab) and t0 == 'Select none' and n1 == 0 and t1 == 'Select all' and off and pg.locator('.kball .tgcard.on').count() == n0)
         pg.click('.kball [data-a=no]'); pg.wait_for_timeout(300)
+        # Settings > Kneeboard > Cards: Smart only: Add all cards makes them with no choice, and every one is in the window (1.4.0-beta.95: they were hidden)
+        pg.evaluate("()=>{__app.ST.CFG.kneeboard=__app.ST.CFG.kneeboard||{};__app.ST.CFG.kneeboard.cards='smart'}")
+        pg.click('#kball'); pg.wait_for_selector('.kball .tgcard', timeout=30000); pg.wait_for_timeout(300)
+        ls = pg.locator('.kball .tgcard').all_inner_texts(); nh = pg.locator('.kball .tgcard[hidden]').count()
+        check('Smart only: Add all cards opens the window of the Smart cards at once, none hidden (%s)' % ls, 'SMART' in pg.inner_text('.kball h3').upper() and len(ls) > 0 and nh == 0 and pg.locator('.kball .tgcard.on').count() == len(ls))
+        pg.click('.kball [data-a=no]'); pg.wait_for_timeout(300)
+        pg.evaluate("()=>{__app.ST.CFG.kneeboard.cards='both'}")
         # Map > Display > HARM: the drawing of this page on the Map page, off by default, on and off with its switch
         pg.click('[data-t=mp]'); pg.wait_for_timeout(900)
         d0 = pg.evaluate("()=>['da','hm'].map(k=>__app.mapV.state().on[k])")
@@ -198,6 +205,8 @@ try:
         check('Map: HARM on draws the %s drawing (%d layers)' % ('SEAD', n), n > 5)
         pg.evaluate("()=>{const c=document.querySelector('#mpdsp input[data-k=hm]');c.click()}"); pg.wait_for_timeout(500)
         check('Map: HARM off, nothing drawn', pg.evaluate("__app.mapV.count('hm')") == 0)
+        sn = pg.evaluate("async()=>{const m=await import('./js/core/seadpage.js');return ['SA-2 (S-75)','SA-5 (S-200)','SA-10','Patriot'].map(m.samShort)}")
+        check('Smart card: the SAMs by their NATO name only %s' % sn, sn == ['SA-2', 'SA-5', 'SA-10', 'Patriot'])
         check('no page errors', not errs)
         if errs: print(errs)
 finally:

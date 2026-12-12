@@ -45,6 +45,39 @@
 .brw .brwarn {
   color: var(--br-warn);
 }
+/* a received mission: the briefer is on a flight outside it (red) or shows one (yellow) (beta.63) */
+.brw .brnt {
+  display: block;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.brw .brnt.fx {
+  animation: brnt 0.35s ease-out;
+}
+.brw .brnt.r {
+  color: #ffb4b4;
+  background: #e5484d26;
+  border: 1px solid #e5484d80;
+}
+.brw .brnt.y {
+  color: #ffe08a;
+  background: #ffc53d1f;
+  border: 1px solid #ffc53d80;
+}
+@keyframes brnt {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brw .brnt.fx {
+    animation: none;
+  }
+}
 .brw .brlh {
   display: flex;
   align-items: center;
@@ -327,33 +360,19 @@
     0 0 0 2px var(--br-card),
     0 0 0 4px #fff;
 }
-.brw .brtools .wd {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: 6px;
+.brw .brtools .col[hidden] {
+  display: none;
 }
-.brw .brtools .wd button {
-  width: 24px;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  cursor: pointer;
-  background: none;
-  border: 0;
+/* the colour picker: a rainbow swatch that opens the colour window of the system */
+.brw .brtools .brcpk {
+  width: 17px;
+  height: 17px;
   padding: 0;
-}
-.brw .brtools .wd button.on {
-  background: #2b3440;
-  box-shadow: inset 0 0 0 1px var(--br-acc);
-}
-.brw .brtools .wd i {
-  display: block;
-  background: #cfd6df;
-  border-radius: 4px;
-  width: 14px;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #0008;
+  background: conic-gradient(#ff3b30, #f5d142, #4cc38a, #38d6f2, #7b6cff, #ff3bd4, #ff3b30);
+  cursor: pointer;
 }
 .brw .brmapw {
   flex: 1;
@@ -390,6 +409,12 @@
 /* while drawing the symbols of the map do not take the mouse (no popups, no tooltips) */
 .brw .brmap:is(.brdraw, .brerase, .brsel) :is(.leaflet-marker-pane, .leaflet-overlay-pane, .leaflet-tooltip-pane) * {
   pointer-events: none !important;
+}
+/* ...but with Select a click on the label of a flight shows that flight to the room (1.4.0-beta.60, 62) */
+.brw .brmap.brsel .leaflet-marker-pane .flb.clk div[data-lb],
+.brw .brmap.brsel .leaflet-marker-pane .flb.clk div[data-lb] * {
+  pointer-events: auto !important;
+  cursor: pointer;
 }
 .brw .brhdr {
   position: absolute;

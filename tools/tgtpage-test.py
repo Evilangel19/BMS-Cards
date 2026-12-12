@@ -40,7 +40,7 @@ try:
         pg.evaluate(TD, [list(f) for f in FEATS])
         pg.evaluate("t=>__app.parse(t)", INI); pg.wait_for_timeout(300)
         pg.click('[data-t=wp]'); pg.wait_for_timeout(400)
-        check('the Weapons page has a Target tab after HARM', pg.locator('#wp .wtabs button').all_inner_texts()[-3:] == ['HARM', 'Target', 'Add card'])
+        check('the Weapons page has a Target tab after HARM and TASMO', pg.locator('#wp .wtabs button').all_inner_texts()[-4:] == ['HARM', 'TASMO', 'Target', 'Add card'])
         pg.click('#wp .wtabs [data-mode=tgt]'); pg.wait_for_timeout(900)
         rows = pg.locator('.tgp .tgrowt').all_inner_texts()
         check('one target for the three DTC points on the depot (the town next to it is not a target): %s' % rows, len(rows) == 1 and 'Depot #6' in rows[0] and '3 DMPI' in rows[0])
@@ -52,7 +52,7 @@ try:
         check('the plan of an airbase: its runway (corners from the point files) and a taxi path', T("!!t.air()&&t.air().rwy.length==1&&t.air().taxi.length==1"))
         check('Delete selected is now a bin, off while nothing is chosen; Clear all is the bin of the annotations', pg.inner_text('.tgp .tgdel').endswith('Selected') and pg.locator('.tgp .tgdel').is_disabled() and pg.inner_text('.tgp .tgclr').endswith('Annotations'))
         check('Put on datacard is the light green of the program', pg.evaluate("()=>{const b=document.querySelector('.tgp .tgdc'),a=document.querySelector('#wp [data-tabcard]');return getComputedStyle(b).backgroundColor==getComputedStyle(a).backgroundColor&&getComputedStyle(b).backgroundColor!='rgb(31, 122, 70)'}"))
-        check('the tools are a bar over the picture, in one line, as in the Briefing room (icon and name)', pg.evaluate("()=>{const b=[...document.querySelectorAll('.tgp .tgtb .t')].filter(x=>!x.hidden);return b.length==15&&b.every(x=>x.querySelector('svg')&&x.querySelector('span'))&&new Set(b.map(x=>Math.round(x.getBoundingClientRect().top))).size==1}"))
+        check('the tools are a bar over the picture, in one line, as in the Briefing room (icon and name)', pg.evaluate("()=>{const b=[...document.querySelectorAll('.tgp .tgtb .t')].filter(x=>!x.hidden);return b.length==16&&b.every(x=>x.querySelector('svg')&&x.querySelector('span'))&&new Set(b.map(x=>Math.round(x.getBoundingClientRect().top))).size==1}"))
         check('the page has three columns as the Pop-up tab: the picture as wide as the horizontal envelope', pg.evaluate("()=>{const l=document.querySelector('.tgp .tgleft').getBoundingClientRect(),c=document.querySelector('.tgp .tgc').getBoundingClientRect(),r=document.querySelector('.tgp .tgright').getBoundingClientRect();return Math.round(l.width)==330&&Math.round(r.width)==400&&l.right<c.left&&c.right<r.left}"))
         check('eight filters, in four columns (Targeting pod and NVG among them)', pg.locator('.tgp [data-seg=filt] button').count() == 8 and pg.evaluate("()=>getComputedStyle(document.querySelector('.tgp [data-seg=filt]')).gridTemplateColumns.split(' ').length==4"))
         pg.click('.tgp .tgpen input'); pg.wait_for_timeout(800)
@@ -77,7 +77,8 @@ try:
         # a callout by hand
         cb = pg.locator('.tgp canvas').bounding_box()
         pt = lambda u, v: (cb['x'] + cb['width'] * (10 + u * 1080) / 1100, cb['y'] + cb['height'] * (122 + v * 520) / 850)
-        pg.click('.tgp [data-tool=callout]'); pg.mouse.click(*pt(0.62, 0.6)); pg.mouse.click(*pt(0.75, 0.75)); pg.wait_for_timeout(150)
+        # one gesture: push on the point, drag to the label, let go
+        pg.click('.tgp [data-tool=callout]'); pg.mouse.move(*pt(0.62, 0.6)); pg.mouse.down(); pg.mouse.move(*pt(0.7, 0.7), steps=4); pg.mouse.move(*pt(0.75, 0.75), steps=4); pg.mouse.up(); pg.wait_for_timeout(150)
         pg.fill('.tgp .tged input', 'fuel storage'); pg.press('.tgp .tged input', 'Enter'); pg.wait_for_timeout(150)
         pg.click('.tgp [data-tool=select]'); pg.mouse.move(*pt(0.05, 0.9)); pg.wait_for_timeout(100)
         cur0 = pg.evaluate("()=>document.querySelector('.tgp canvas').style.cursor")
@@ -85,6 +86,21 @@ try:
         cur1 = pg.evaluate("()=>document.querySelector('.tgp canvas').style.cursor")
         check('the pointer: plain on the empty picture (%s), the move cross on a symbol (%s)' % (cur0, cur1), cur0 == 'default' and cur1 == 'move')
         check('a callout drawn by hand: kept as typed (shown in capitals unless Handwritten notes)', T("t.state().ann.plan.map(a=>a.k+':'+a.t).join()") == 'callout:fuel storage')
+        a0 = T('t.state().ann.plan[0]')
+        check('...the label where the drag ended', abs(a0['lu'] - 0.75) < 0.02 and abs(a0['lv'] - 0.75) < 0.02)
+        # Line: shown with a callout selected; it goes Auto, left, top, right, bottom
+        pg.mouse.click(*pt(0.75, 0.75)); pg.wait_for_timeout(150)
+        check('Line shows with the callout selected', pg.locator('.tgp .tglnb').is_visible() and pg.locator('.tgp canvas').bounding_box()['y'] == cb['y'])  # the tool bar stays on one line
+        pg.click('.tgp .tglnb'); pg.click('.tgp .tglnb'); pg.wait_for_timeout(100)
+        check('...two clicks: the line goes to the top side', T('t.state().ann.plan[0].side') == 't')
+        # drag the label alone: the point stays
+        pg.mouse.move(*pt(0.75, 0.75)); pg.mouse.down(); pg.mouse.move(*pt(0.8, 0.65), steps=5); pg.mouse.up(); pg.wait_for_timeout(150)
+        a1 = T('t.state().ann.plan[0]')
+        check('drag the label: the label moves, the point stays', abs(a1['u'] - a0['u']) < 0.001 and abs(a1['lu'] - 0.8) < 0.02)
+        [pg.click('.tgp .tglnb') for _ in range(3)]
+        check('...Line back to Auto', T('t.state().ann.plan[0].side') == 'auto')
+        pg.mouse.click(*pt(0.05, 0.9)); pg.wait_for_timeout(100)
+        check('...Line hides with nothing selected', not pg.locator('.tgp .tglnb').is_visible())
         pg.click('.tgp [data-tool=select]')
         check('the select tool is a mouse pointer', pg.locator('.tgp [data-tool=select] svg').count() == 1)
         # the zoom of the plan: the symbols drawn by hand stay on their ground
@@ -96,6 +112,25 @@ try:
         pg.click('.tgp [data-z="0"]'); pg.wait_for_timeout(300)
         a2 = T('t.state().ann.plan[0]')
         check('...back to all: the callout where it was', T('t.state().pz.k') == 1 and abs(a2['u'] - a0['u']) < 0.002 and abs(a2['v'] - a0['v']) < 0.002)
+        # the size of the symbols (S, M, L, XL) and the colour picker
+        pg.click('.tgp .tgszb'); pg.click('.tgp .tgszb'); pg.click('.tgp .tgszb')
+        check('one Size button: S, M, L, XL', pg.text_content('.tgp .tgszb svg') == 'XL')
+        pg.click('.tgp [data-tool=num]'); pg.mouse.click(*pt(0.3, 0.7)); pg.wait_for_timeout(200)
+        n0 = T('t.state().ann.plan.length')
+        check('Size XL: the next symbol is drawn XL', T('t.state().ann.plan[%d].sz' % (n0 - 1)) == 'xl')
+        pg.click('.tgp [data-tool=select]'); pg.mouse.click(*pt(0.3, 0.7)); pg.wait_for_timeout(200)
+        check('...select it: the Size button shows XL; a click makes it S again', pg.text_content('.tgp .tgszb svg') == 'XL' and (pg.click('.tgp .tgszb') or True) and T('t.state().ann.plan[%d].sz' % (n0 - 1)) == 's')
+        c0 = pg.evaluate("()=>document.querySelector('.tgp canvas').toDataURL().length")
+        pg.click('.tgp [data-seg=lsz] [data-v=xl]'); pg.wait_for_timeout(300)
+        check('Label size XL (Page card) draws the labels of the program again, bigger', pg.evaluate("()=>document.querySelector('.tgp canvas').toDataURL().length") != c0)
+        pg.click('.tgp [data-seg=lsz] [data-v=s]')
+        pg.click('.tgp .tgcpk'); pg.wait_for_timeout(200)
+        check('the colour button opens the colour picker of the program', pg.locator('.cpop .cpsv').is_visible())
+        pg.evaluate("()=>{const w=document.querySelector('.cpop');const i=[...w.querySelectorAll('input')];[18,52,86].forEach((v,n)=>i[n].value=v);i[2].dispatchEvent(new Event('change'))}"); pg.wait_for_timeout(200)
+        check('...a colour picked: a seventh swatch, chosen, and the selected symbol takes it', pg.locator('.tgp .tgccol').is_visible() and 'on' in (pg.get_attribute('.tgp .tgccol', 'class') or '') and T('t.state().ann.plan[%d].col' % (n0 - 1)) == '#123456')
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+        check('...Esc closes the picker', pg.locator('.cpop').count() == 0)
+        pg.keyboard.press('Delete'); pg.wait_for_timeout(200)
         # the turn of the plan
         pg.click('.tgp .tgrot [data-r="+15"]'); pg.wait_for_timeout(300); pg.click('.tgp .tgrot [data-r="+15"]'); pg.wait_for_timeout(300)
         a3 = T('t.state().ann.plan[0]')
@@ -186,6 +221,15 @@ try:
         if shots:
             for i, k in enumerate('gtds'):
                 d = pg.evaluate("k=>__app.ST.tgPage._t.card(k).toDataURL()", k); open(shots + '/tgt-card-%s.png' % k, 'wb').write(base64.b64decode(d.split(',')[1]))
+        # the Smart card: the runway and the taxiway of the airbase, the terrain (a made-up hill: the browser has no height map)
+        TR = pg.evaluate("async()=>{const r=await __app.ST.tgPage._t.terr(async P=>P.map(([x,y])=>Math.max(60,900-Math.hypot(x-%f,y-%f-0.4)*1500)));return {n:r.h&&r.h.length,max:r.h?Math.max(...r.h):0}}" % (CX, CY))
+        check('Smart Target: the terrain of its area is read before the card (%s)' % TR, TR['n'] and TR['max'] > 300)
+        px = pg.evaluate("""async()=>{const K=await import('./js/core/cardink.js'),S=await import('./js/core/smarttgt.js'),rgb=c=>K.themeColor(c).match(/\\d+/g).map(Number),
+          R=rgb(S.RWY),T=rgb(S.TAXI),c=__app.ST.tgPage._t.card('s'),d=c.getContext('2d').getImageData(0,Math.round(168*1600/460),1600,Math.round(300*1600/460)).data;
+          let rw=0,tx=0,grey=0;for(let i=0;i<d.length;i+=4){const q=[d[i],d[i+1],d[i+2]],eq=a=>a.every((v,k)=>Math.abs(v-q[k])<2);if(eq(R))rw++;else if(eq(T))tx++;else if(q[0]==q[1]&&q[1]==q[2]&&q[0]>40&&q[0]<200)grey++}return {rw,tx,grey}}""")
+        check('...the runway and the taxiway drawn, contour lines over the hill %s' % px, px['rw'] > 5000 and px['tx'] > 1000 and px['grey'] > 500)
+        if shots:
+            d = pg.evaluate("()=>__app.ST.tgPage._t.card('s').toDataURL()"); open(shots + '/tgt-card-s2.png', 'wb').write(base64.b64decode(d.split(',')[1]))
         pg.click('.tgp .tgdc'); pg.wait_for_timeout(300)
         check('Put on datacard: first the crop frame of the datacard (its shape on the picture)', pg.locator('.tgp .tgcropbar').is_visible() and 'Datacard format' in pg.inner_text('.tgp .tgcropn'))
         if shots: pg.locator('.tgp .tgc').screenshot(path=shots + '/tgt-crop.png')

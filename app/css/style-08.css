@@ -772,6 +772,103 @@ input[type='number'] + .nst {
   height: 10px;
   border-radius: 5px;
 }
+/* Weather > Vertical profile (1.4.0-beta.80) */
+.wxprof h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wxprof {
+  animation: wxpin 0.25s ease-out;
+}
+@keyframes wxpin {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.wxpday {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 12px;
+  color: var(--mu);
+  margin-bottom: 6px;
+}
+.wxpday b {
+  color: var(--tx);
+}
+.wxpbox {
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0b1016;
+}
+.wxpsvg {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+  font-family: inherit;
+}
+.wxpsvg .wxpax {
+  fill: #8b98a8;
+  font-size: 11px;
+}
+.wxpsvg .wxpstn {
+  fill: #e6e9ee;
+  font-size: 11px;
+  font-weight: 600;
+}
+.wxpsvg .wxpevt {
+  font-size: 11px;
+  font-weight: 600;
+}
+.wxpsvg .wxpcb {
+  fill: #fff;
+  font-size: 7px;
+  font-weight: 700;
+}
+.wxpsvg .wxpcur {
+  pointer-events: none;
+}
+.wxpleg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 11px;
+  margin-top: 8px;
+  color: var(--mu);
+}
+.wxpleg span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.wxpleg i {
+  display: inline-block;
+  width: 14px;
+  box-sizing: border-box;
+}
+.wxpleg b.wxptri {
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: 11px solid #e5484d;
+}
+.wxpread {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 6px 14px;
+  margin-top: 8px;
+  font-size: 12px;
+  min-height: 34px;
+  line-height: 1.45;
+}
+.wxpread.hint {
+  display: block;
+}
 .wxinfo {
   margin-top: 8px;
   font-size: 12px;
@@ -915,4 +1012,23 @@ input[type='number'] + .nst {
   display: flex;
   gap: 8px;
   margin-top: 10px;
+}
+
+/* the wind barbs hide while the map zooms (Weather page: .wxzoom; briefing: .zooming): Leaflet moved the barbs of a deep zoom with the zoom out, so for a
+   moment every cell had one, before the redraw at zoomend (1.4.0-beta.52) */
+.wxzoom .leaflet-wxA-pane,
+.zooming .leaflet-wxA-pane {
+  visibility: hidden;
+}
+
+/* Performance > Fuel plan (1.4.0-beta.83): a narrower table (the third column holds the fuel along the route); the bingo point */
+#pf .fptbl th,
+#pf .fptbl td {
+  padding: 3px 5px;
+}
+#pf .fptbl .fpbg {
+  color: #ef6b6b;
+}
+#pf .fside .wpt {
+  margin-top: 8px;
 }

@@ -2,6 +2,8 @@
 // records what is drawn (no browser): the chart, the profile, the big H and L, the small h and l, the reports, the contrails. Small maps made here.
 import { decodeWx, tafParts, drawWxCard, WXC_W, WXC_H, WIND_LEVELS } from '../app/js/core/wxcard.js';
 import { D } from './wxdata.mjs';
+import { qnhIn } from '../app/js/core/smartwx.js';
+import { rains, storm } from '../app/js/rules/weather.js';
 
 let n = 0,
   bad = 0;
@@ -25,6 +27,10 @@ const ok = (c, m) => {
     /heavy showers of rain/.test(decodeWx('+SHRA')) && /thunderstorm with rain/.test(decodeWx('TSRA')),
     'showers and storms'
   );
+  // the QNH of the Smart Weather card in inHg (1.4.0-beta.68): the A group of the METAR, else the Q group rounded down
+  ok(qnhIn('RKJK 010342Z 06005KT Q1032 A3047') === '30.47', 'Smart QNH from the A group');
+  ok(qnhIn('RKJK Q1004') === '29.64', 'Smart QNH from the Q group: ' + qnhIn('RKJK Q1004'));
+  ok(qnhIn('') === '--', 'Smart QNH without a report');
   ok(/temp -03 \/ dew -05/.test(decodeWx('M03/M05')), 'temperatures below zero');
   const p = tafParts(
     'TAF TGT 010115Z 0103/0107 30005KT 8000 -RA OVC027 FM010400 07003KT 2900 -RASN OVC027 TEMPO 0105/0106 4000 BR'
@@ -88,6 +94,32 @@ for (const st of ['sigwx', 'radar']) {
     st + ': the contrail levels'
   );
   if (st == 'sigwx') ok(T.includes('CB'), 'sigwx: the storm cells');
+}
+
+// rain and storms as the METAR (1.4.0-beta.69): Poor is cloud without rain (no rain dot, no storm, no rain shaft in the profile), a storm only with
+// shower cumulus in Inclement (tower cumulus alone is not a CB)
+{
+  const as = f => {
+    const W0 = D.at(),
+      W1 = { ...W0, cell: (i, j) => f(W0.cell(i, j)), at: (x, y) => f(W0.at(x, y)) };
+    return { ...D, at: () => W1, prof: D.prof.map(p => f(p)) };
+  };
+  const draw = d => {
+    T.length = 0;
+    drawWxCard(/** @type {any} */ (ctx()), d, 'sigwx');
+    return T.slice();
+  };
+  const poor = draw(as(c => (c.cond == 3 ? { ...c, cond: 2, tcu: 1, shower: 1 } : c)));
+  ok(!poor.includes('•') && !poor.includes('CB'), 'Poor: no rain and no storm on the SIGWX chart');
+  const noShower = draw(as(c => (c.cond == 3 ? { ...c, tcu: 1, shower: 0 } : c)));
+  ok(noShower.includes('•') && !noShower.includes('CB'), 'Inclement without shower: rain, no CB (tower cumulus alone)');
+  ok(
+    rains({ cond: 3 }) &&
+      !rains({ cond: 2, dens: 13 }) &&
+      storm({ cond: 3, shower: 1 }) &&
+      !storm({ cond: 2, shower: 1 }),
+    'rains / storm'
+  );
 }
 
 // the WIND card: three levels, no reports

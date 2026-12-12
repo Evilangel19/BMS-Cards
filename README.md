@@ -2,7 +2,7 @@
 
 # BMS Cards
 
-A mission-planning tool for **Falcon BMS 4.38.1**: it reads your campaign and your own BMS installation and prepares the datacard, the DTC and the kneeboard for the flight you pick.
+A mission-planning tool for **Falcon BMS 4.38.2**: it reads your campaign and your own BMS installation and prepares the datacard, the DTC and the kneeboard for the flight you pick.
 
 ![The datacard of a flight](docs/img/datacard.png)
 
@@ -18,12 +18,12 @@ Pick a campaign (or a Tactical Engagement) and a flight from the ATO. The progra
 
 - **Datacard and MDC** - steerpoints, times, fuel, weights, take-off and landing performance, radios, airbases, threats, IFF and Link 16.
 - **Data Cartridge** - opens a DTC `.ini`, edits it (steerpoints, targets, PPTs, lines, avionics settings) and writes it back. The first original of each file is kept in the program folder.
-- **Kneeboard** - arranges cards, imported pictures and PDF pages on the kneeboard pages and writes them as DDS files for the theater you fly. The pages of the program make their own cards, classic or Smart (the plan in one picture), light or dark for the cockpit. The previous files can be restored.
+- **Kneeboard** - arranges cards, imported pictures and PDF pages on the kneeboard pages and writes them as DDS files for the theater you fly. The pages of the program make their own cards, classic or Smart (the plan in one picture), light or dark for the cockpit. Unused cards go in folders; the pages can also be saved for OpenKneeboard. The previous files can be restored.
 - **Map** - the campaign on a map: flight plans, package, airbases, objectives, units, SAM rings and an estimate of the radar coverage. Offline coastlines for Korea, the Balkans and the Mediterranean theaters, the official BMS map, your own picture, or online satellite and topographic layers. Automatic DTC lines and points (threats, bullseye, front line, friendly SAMs, the attack, a low-level valley, the FEZ, tanker tracks), shown before they are written.
-- **A-G** - pop-up, HADB and TOSS geometry with the limits of the manuals, navigation offsets (OA1, OA2, VRP, VIP, pull-up points) that can be placed on the map and written into the DTC; SEAD and DEAD with the HARM; the target picture (Basic Target Graphic) from the plan of the objective, the map or a screenshot.
+- **A-G** - pop-up, HADB and TOSS geometry with the limits of the manuals, navigation offsets (OA1, OA2, VRP, VIP, pull-up points) that can be placed on the map and written into the DTC; SEAD and DEAD with the HARM; the Maverick; TASMO (the attack of a ship); Interdiction (AI, BAI, SCAR: the GARS kill box, the intel and the search pattern); the target picture (Basic Target Graphic) from the plan of the objective, the map or a screenshot.
 - **A-A** - DCA (the area of a CAP flight and its FEZ), QRA (scramble and intercept), OCA (SWEEP and ESCORT of a package), and the BVR timeline: missile range, MAR and the engagement against a target you describe.
-- **Performance** - turn and Ps charts, cruise, take-off and landing, fuel plan with joker and bingo.
-- **Weather** - the campaign weather drawn on the map, with wind and conditions by altitude.
+- **Performance** - turn and Ps charts, cruise, take-off and landing, fuel plan with joker and bingo, air refuelling with the tanker.
+- **Weather** - the campaign weather drawn on the map, with wind and conditions by altitude, and a vertical profile along the route.
 - **Docs** - the PDFs and charts of the Docs folder of your BMS, with pages you can send to the kneeboard.
 - **Squadron** - a squadron profile and roster, missions saved as `.bcrd` files (kept in folders) and sent to the other pilots, packages and flights, logbook.
 - **ROE / SOP** - rules of engagement and SOP by phase of flight, written in short form on the datacard: your presets and the squadron's, a default for each kind of mission, and a full ROE / SOP card for the kneeboard.
@@ -55,7 +55,7 @@ The **User Guide** (in the program: **Settings > Help > User Guide**, also as a 
 
 There is no installer and no updater. Settings, squadrons and everything the program saves live in the same folder as the exe, so moving or deleting the folder moves or removes everything.
 
-**Requirements:** Windows and a Falcon BMS installation. Written and tested on **4.38.1**; the program warns when it sees another version.
+**Requirements:** Windows and a Falcon BMS installation. Written and tested on **4.38.2** (4.38.1 is accepted); the program warns when it sees another version.
 
 ### A new version
 

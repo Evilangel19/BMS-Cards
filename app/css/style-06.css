@@ -256,6 +256,11 @@
 .dcard input.bad {
   border-color: #d44;
 }
+/* a value of the file above the limit of the manual (EWS) */
+.dcard input.over {
+  border-color: #d44;
+  color: #ff8a8a;
+}
 .dcard.ro input {
   background: transparent;
   border-color: transparent;

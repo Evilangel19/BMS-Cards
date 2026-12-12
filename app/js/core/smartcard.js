@@ -125,8 +125,13 @@ export function scFrame(x, title, right) {
   x.fillRect(0, 0, 460, 690);
   x.fillStyle = '#222222';
   x.fillRect(0, 0, 460, 30);
-  txt(x, 12, 20, 13, String(title || ''), { c: '#ffffff', w: 700 });
-  txt(x, 448, 20, 13, String(right || '').slice(0, 26), { c: '#ffffff', w: 700, al: 'right' });
+  // the title smaller when it would run into the right text (a 2 x 2 kill box of four cells, beta.93), down to 9
+  const rt = String(right || '').slice(0, 26),
+    room = 448 - tw(x, 13, rt, 700) - 12 - 12;
+  let ts = 13;
+  while (ts > 9 && tw(x, ts, String(title || ''), 700) > room) ts--;
+  txt(x, 12, 20, ts, String(title || ''), { c: '#ffffff', w: 700 });
+  txt(x, 448, 20, 13, rt, { c: '#ffffff', w: 700, al: 'right' });
   return x;
 }
 export function scEnd(x) {
@@ -166,10 +171,37 @@ export function scKey(x, items) {
     const a = 14 + (i % 4) * 111,
       b = i < 4 ? 52 : 104;
     txt(x, a, b, 11, String(l || ''), { c: red ? RED : GREY, w: 700 });
-    let s = 16;
-    while (s > 11 && tw(x, s, String(v), 700) > 100) s--;
-    txt(x, a, b + 26, s, String(v == null ? '--' : v), { c: red ? RED : INK, w: 700 });
+    const K = keyFit(x, v),
+      o = { c: red ? RED : INK, w: 700 };
+    if (K.l2 == null) txt(x, a, b + 26, K.s, K.l1, o);
+    else {
+      txt(x, a, b + 18, K.s, K.l1, o);
+      txt(x, a, b + 31, K.s, K.l2, o);
+    }
   });
+}
+// a value of the key box in its cell (100 wide): one line from 16 down to 11; then two lines of 10, broken after a "+", a "/" or a space; then the
+// second line cut with "…" (cut: the whole value goes in the text of the card, roepage.js)
+export function keyFit(x, v) {
+  const t = String(v == null ? '--' : v),
+    W = 100;
+  for (let s = 16; s >= 11; s--) if (tw(x, s, t, 700) <= W) return { s, l1: t, l2: null, cut: false };
+  const s = 10,
+    P = t.match(/[^+/ ]+[+/ ]?/g) || [t],
+    fit = q => tw(x, s, q.trim(), 700) <= W;
+  let l1 = '',
+    i = 0;
+  while (i < P.length && fit(l1 + P[i])) l1 += P[i++];
+  if (!l1) return { s, l1: t, l2: null, cut: true };
+  let l2 = P.slice(i).join('');
+  if (fit(l2)) return { s, l1: l1.trim(), l2: l2.trim(), cut: false };
+  const R = P.slice(i);
+  l2 = '';
+  for (const p of R) {
+    if (!fit(l2 + p + '…')) break;
+    l2 += p;
+  }
+  return { s, l1: l1.trim(), l2: l2.replace(/[+/ ]$/, '').trim() + '…', cut: true };
 }
 export function scSec(x, y, label) {
   line(
@@ -211,9 +243,25 @@ export function scLines(x, a, y, rows, s = 13, d = 16) {
 
 // ---- labels that do not cover each other: a box is placed at the first free place of a few around its point, else dropped
 export function labeller(x) {
-  const used = [];
-  const free = b => used.every(u => b[0] >= u[2] || b[2] <= u[0] || b[1] >= u[3] || b[3] <= u[1]);
+  const used = [],
+    soft = []; // the lines drawn (beta.94): a label keeps off them when it can (the ARCP of the Smart AAR was crossed by the push line)
+  const off = (L, b) => L.every(u => b[0] >= u[2] || b[2] <= u[0] || b[1] >= u[3] || b[3] <= u[1]),
+    free = b => off(used, b);
   return {
+    /** a line [[x, y], ...] that labels keep off when another of their places is free */
+    line(pts, close = false) {
+      const P = close && pts.length > 2 ? [...pts, pts[0]] : pts;
+      for (let i = 1; i < P.length; i++) {
+        const [a, b] = P[i - 1],
+          [c, d] = P[i],
+          n = Math.max(1, Math.ceil(Math.hypot(c - a, d - b) / 4));
+        for (let k = 0; k <= n; k++) {
+          const u = a + ((c - a) * k) / n,
+            v = b + ((d - b) * k) / n;
+          soft.push([u - 1.5, v - 1.5, u + 1.5, v + 1.5]);
+        }
+      }
+    },
     /** a box that labels must keep off (a mark) */
     block: (a, b, r = 5) => used.push([a - r, b - r, a + r, b + r]),
     /** a rectangle that labels must keep off (the scale, the north) */
@@ -224,24 +272,31 @@ export function labeller(x) {
         w = tw(x, s, t, o.w || 400),
         h = s;
       const d = o.r || 8,
-        tries = o.at || [
-          [d, 4],
-          [-d - w, 4],
-          [-w / 2, -d],
-          [-w / 2, h + d - 2],
-          [d, -d],
-          [-d - w, -d],
-          [d, h + d - 4],
-          [-d - w, h + d - 4],
-        ];
-      for (const [dx, dy] of tries) {
-        const b0 = [a + dx, b + dy - h, a + dx + w, b + dy + 2];
-        if (o.box && (b0[0] < o.box[0] || b0[2] > o.box[2] || b0[1] < o.box[1] || b0[3] > o.box[3])) continue;
-        if (!o.force && !free(b0)) continue;
-        used.push(b0);
-        txt(x, a + dx, b + dy, s, t, { c: o.c, w: o.w, halo: o.halo === undefined ? true : o.halo });
-        return true;
-      }
+        // at 'c': centred on the point (A-G > Interdiction: the keypad numbers)
+        tries =
+          o.at == 'c'
+            ? [[-w / 2, h / 2]]
+            : o.at || [
+                [d, 4],
+                [-d - w, 4],
+                [-w / 2, -d],
+                [-w / 2, h + d - 2],
+                [d, -d],
+                [-d - w, -d],
+                [d, h + d - 4],
+                [-d - w, h + d - 4],
+              ];
+      // first a place off the lines too, then any place off the other labels
+      for (const strict of soft.length ? [true, false] : [false])
+        for (const [dx, dy] of tries) {
+          const b0 = [a + dx, b + dy - h, a + dx + w, b + dy + 2];
+          if (o.box && (b0[0] < o.box[0] || b0[2] > o.box[2] || b0[1] < o.box[1] || b0[3] > o.box[3])) continue;
+          if (!o.force && !free(b0)) continue;
+          if (strict && !o.force && !off(soft, b0)) continue;
+          used.push(b0);
+          txt(x, a + dx, b + dy, s, t, { c: o.c, w: o.w, halo: o.halo === undefined ? true : o.halo });
+          return true;
+        }
       return false;
     },
   };
@@ -596,6 +651,86 @@ export function scSide(x, S, box) {
   return { SX, SY };
 }
 
+// ---- the terrain of a plan box (Smart PopUp and Smart Target): G {nx, ny, h (ft, row by row from the top; the cells fill the box)}; the sea filled, the
+//      coast, contour lines over the range of the view (dashed; darker at or above `ingress`), up to three spot elevations. Returns the contour labels
+//      [[point, level, hi, length]], put last by the caller. L: the labeller of the box, lbox its bounds. Taken out of scPlan in beta.57 (Smart Target)
+export function scTerrain(x, G, box, L, lbox, ingress) {
+  const [bx, by, bw, bh] = box;
+  const { nx, ny, h } = G,
+    gx = i => bx + ((i + 0.5) / nx) * bw,
+    gy = j => by + ((j + 0.5) / ny) * bh;
+  // the ground smoothed (the small bumps of the height map are noise at this scale), the sea where it is at 0: filled, its coast without the small bits
+  const sm = smooth(h, nx, ny, 5),
+    minLen = Math.min(bw, bh) * 0.22,
+    cw = bw / nx + 0.6,
+    ch = bh / ny + 0.6;
+  x.fillStyle = SEA;
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++)
+      if (sm[j * nx + i] != null && sm[j * nx + i] < 0.5) x.fillRect(gx(i) - cw / 2, gy(j) - ch / 2, cw, ch);
+  contours(sm, nx, ny, 0.5).forEach(c => {
+    const pts = chaikin(
+      c.map(q => [gx(q[0]), gy(q[1])]),
+      2
+    );
+    if (pathLen(pts) >= minLen) line(x, pts, { c: '#888888', w: 1 });
+  });
+  // the lines of a smoothed ground (the small bumps of the height map are noise at this scale): a few levels over the range of the view, the short
+  // pieces and the small rings dropped, the corners rounded; a value on the longest lines only
+  let lo = Infinity,
+    top = 0;
+  for (let k = 0; k < sm.length; k++)
+    if (sm[k] != null) {
+      if (sm[k] > top) top = sm[k];
+      if (sm[k] < lo) lo = sm[k];
+    }
+  const step = levelStep(Math.max(0, lo), top),
+    labs = [];
+  for (let lev = Math.max(step, Math.ceil((lo + 1) / step) * step); lev < top; lev += step) {
+    const hi = lev >= (ingress || 0);
+    contours(sm, nx, ny, lev).forEach(c => {
+      const pts = chaikin(
+          c.map(q => [gx(q[0]), gy(q[1])]),
+          2
+        ),
+        len = pathLen(pts);
+      if (len < minLen) return;
+      line(x, pts, { c: hi ? '#333333' : '#999999', w: hi ? 1.3 : 0.9, dash: hi ? [7, 4] : [4, 4] });
+      labs.push([pts[Math.floor(pts.length / 2)], lev, hi, len]);
+    });
+  }
+  labs.sort((a, b) => b[3] - a[3]);
+  labs.splice(3);
+  // the spot elevations: the highest of the view in bold; red above the ingress altitude
+  const pk = [];
+  for (const q of peaks(h, nx, ny, Math.max(4, Math.round(nx / 12)))) {
+    if (pk.length >= 3) break;
+    if (q[2] - lo < step * 0.75) continue; // not a peak at this scale
+    if (pk.some(o => Math.hypot(gx(o[0]) - gx(q[0]), gy(o[1]) - gy(q[1])) < 70)) continue;
+    pk.push(q);
+  }
+  pk.forEach(([i, j, v], k) => {
+    const a = gx(i),
+      b = gy(j),
+      red = ingress != null && v >= ingress && ingress < 3000;
+    dot(x, a, b, 3, red ? RED : INK);
+    L.block(a, b, 4);
+    L.put(a, b, fmt(v), {
+      s: k ? 12 : 14,
+      w: k ? 400 : 700,
+      c: red ? RED : INK,
+      box: lbox,
+      at: [
+        [6, 4],
+        [-6 - tw(x, k ? 12 : 14, fmt(v), k ? 400 : 700), 4],
+        [-10, -7],
+        [-10, 18],
+      ],
+    });
+  });
+  return labs;
+}
+
 // ---- the plan view: P {segs: [[phase, [{n, e}...]]...], marks: [[{n, e}, label, shape]...], target {n, e}, grid {n0, n1, e0, e1, nx, ny, h}, ingress,
 //      refs: [{k, n, e, label}], scale: true}; box in units; the view fitted to the segments (north up)
 export function scPlan(x, P, box) {
@@ -625,81 +760,7 @@ export function scPlan(x, P, box) {
   x.clip();
   x.fillStyle = LAND;
   x.fillRect(bx, by, bw, bh);
-  if (G) {
-    const { nx, ny, h } = G,
-      gx = i => bx + ((i + 0.5) / nx) * bw,
-      gy = j => by + ((j + 0.5) / ny) * bh;
-    // the ground smoothed (the small bumps of the height map are noise at this scale), the sea where it is at 0: filled, its coast without the small bits
-    const sm = smooth(h, nx, ny, 5),
-      minLen = Math.min(bw, bh) * 0.22,
-      cw = bw / nx + 0.6,
-      ch = bh / ny + 0.6;
-    x.fillStyle = SEA;
-    for (let j = 0; j < ny; j++)
-      for (let i = 0; i < nx; i++)
-        if (sm[j * nx + i] != null && sm[j * nx + i] < 0.5) x.fillRect(gx(i) - cw / 2, gy(j) - ch / 2, cw, ch);
-    contours(sm, nx, ny, 0.5).forEach(c => {
-      const pts = chaikin(
-        c.map(q => [gx(q[0]), gy(q[1])]),
-        2
-      );
-      if (pathLen(pts) >= minLen) line(x, pts, { c: '#888888', w: 1 });
-    });
-    // the lines of a smoothed ground (the small bumps of the height map are noise at this scale): a few levels over the range of the view, the short
-    // pieces and the small rings dropped, the corners rounded; a value on the longest lines only
-    let lo = Infinity,
-      top = 0;
-    for (let k = 0; k < sm.length; k++)
-      if (sm[k] != null) {
-        if (sm[k] > top) top = sm[k];
-        if (sm[k] < lo) lo = sm[k];
-      }
-    const step = levelStep(Math.max(0, lo), top),
-      labs = [];
-    for (let lev = Math.max(step, Math.ceil((lo + 1) / step) * step); lev < top; lev += step) {
-      const hi = lev >= (P.ingress || 0);
-      contours(sm, nx, ny, lev).forEach(c => {
-        const pts = chaikin(
-            c.map(q => [gx(q[0]), gy(q[1])]),
-            2
-          ),
-          len = pathLen(pts);
-        if (len < minLen) return;
-        line(x, pts, { c: hi ? '#333333' : '#999999', w: hi ? 1.3 : 0.9, dash: hi ? [7, 4] : [4, 4] });
-        labs.push([pts[Math.floor(pts.length / 2)], lev, hi, len]);
-      });
-    }
-    labs.sort((a, b) => b[3] - a[3]);
-    labs.splice(3);
-    // the spot elevations: the highest of the view in bold; red above the ingress altitude
-    const pk = [];
-    for (const q of peaks(h, nx, ny, Math.max(4, Math.round(nx / 12)))) {
-      if (pk.length >= 3) break;
-      if (q[2] - lo < step * 0.75) continue; // not a peak at this scale
-      if (pk.some(o => Math.hypot(gx(o[0]) - gx(q[0]), gy(o[1]) - gy(q[1])) < 70)) continue;
-      pk.push(q);
-    }
-    pk.forEach(([i, j, v], k) => {
-      const a = gx(i),
-        b = gy(j),
-        red = P.ingress != null && v >= P.ingress && P.ingress < 3000;
-      dot(x, a, b, 3, red ? RED : INK);
-      L.block(a, b, 4);
-      L.put(a, b, fmt(v), {
-        s: k ? 12 : 14,
-        w: k ? 400 : 700,
-        c: red ? RED : INK,
-        box: lbox,
-        at: [
-          [6, 4],
-          [-6 - tw(x, k ? 12 : 14, fmt(v), k ? 400 : 700), 4],
-          [-10, -7],
-          [-10, 18],
-        ],
-      });
-    });
-    G.labs = labs;
-  }
+  if (G) G.labs = scTerrain(x, G, box, L, lbox, P.ingress);
   // the references
   (P.refs || []).forEach(r => {
     const a = PX(r),
@@ -818,27 +879,55 @@ export function drawSmartAttack(x, A) {
   scEnd(x);
 }
 /** a card of text blocks (ROE / SOP): T {title, right, key, blocks: [[head, [lines]]...], foot, last} */
+// T.emerg (lines): a box under a line at the bottom (the Emergencies of the ROE / SOP card), the blocks above it
 export function drawSmartText(x, T) {
   scFrame(x, T.title, T.right);
   scKey(x, T.key);
   scSec(x, 146);
+  const E = T.emerg || [],
+    eRows = E.map(t => wrap(x, '• ' + t, 13, 432)),
+    eH = eRows.reduce((a, r) => a + r.length * 16, 0),
+    yE = E.length ? 684 - 26 - eH - 22 : 0, // the line over the Emergencies
+    yMax = E.length ? yE - 12 : T.emerg ? 652 : 588;
   let y = 168;
   for (const [head, rows] of T.blocks) {
-    if (y > 580) break;
+    if (y > yMax - 8) break;
     txt(x, 12, y, 13, head, { w: 700 });
     y += 18;
     for (const r of rows) {
-      if (y > 588) break;
-      const [t, red] = Array.isArray(r) ? r : [r, false];
+      if (y > yMax) break;
+      // a row: a text, or [text, red, n]: its first n characters in bold (the tag of a SOP phase: MSN, T/O…)
+      const [t, red, nb] = Array.isArray(r) ? r : [r, false, 0];
       wrap(x, '• ' + t, 13, 432).forEach((l, k) => {
-        if (y > 588) return;
-        txt(x, k ? 24 : 12, y, 13, k ? l.trim() : l, { c: red ? RED : INK });
+        if (y > yMax) return;
+        const c = { c: red ? RED : INK };
+        if (!k && nb) {
+          const b = l.slice(0, nb + 2);
+          txt(x, 12, y, 13, b, { ...c, w: 700 });
+          font(x, 13, 700);
+          const wb = x.measureText(b).width;
+          txt(x, 12 + wb, y, 13, l.slice(nb + 2), c);
+        } else txt(x, k ? 24 : 12, y, 13, k ? l.trim() : l, c);
         y += 16;
       });
     }
     y += 10;
   }
-  scFoot(x, 602, T.foot, T.last);
+  if (T.emerg) {
+    // the Emergencies at the bottom, then the last line
+    if (E.length) {
+      scSec(x, yE, 'EMERGENCIES');
+      let ye = yE + 34;
+      eRows.forEach(L =>
+        L.forEach((l, k) => {
+          txt(x, k ? 24 : 12, ye, 13, k ? l.trim() : l, {});
+          ye += 16;
+        })
+      );
+    }
+    scSec(x, 668);
+    if (T.last) txt(x, 12, 684, 12, String(T.last));
+  } else scFoot(x, 602, T.foot, T.last);
   scEnd(x);
 }
 /** the words of t in lines no wider than w */

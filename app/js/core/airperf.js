@@ -182,7 +182,8 @@ export const turnRadius = (n, V) => (n <= 1 ? Infinity : (V * V) / (G * Math.sqr
 // turn diagram: for each Mach the instantaneous and the sustained (military / afterburner) g and turn rate at one altitude
 export function turnCurve(ac, o) {
   const rows = [];
-  for (let M = 0.2; M <= 2.3 + 1e-9; M += 0.02) {
+  // Mach steps of .01 under Mach .5: near the stall the turn rate rises fast, and .02 steps drew a broken line (1.4.0-beta.83)
+  for (let M = 0.2; M <= 2.3 + 1e-9; M += M < 0.5 ? 0.01 : 0.02) {
     const A = atmos(o.alt, o.dIsa || 0),
       V = M * A.a * KT,
       kc = cas(M, A);
@@ -231,6 +232,7 @@ export function psGrid(ac, o, mode = 'ab') {
   return { machs, alts, ps };
 }
 
+export const LRC = 0.99; // long-range cruise: 99% of the maximum specific range
 // cruise: at each Mach, level flight at 1 g; power, fuel flow (lb/h), specific range (nm/lb). Null rows are those where the thrust is not enough.
 export function cruiseCurve(ac, o) {
   const rows = [];
@@ -252,15 +254,23 @@ export function cruiseCurve(ac, o) {
       sr: pw.ff > 0 ? p.kt / pw.ff : 0,
     });
   }
-  let range = null,
+  // best range = the long-range cruise: the fastest Mach that still gives 99% of the maximum specific range (the usual definition of the long-range
+  // cruise speed, e.g. Boeing AERO Q4 2007 "Fuel conservation strategies: cruise flight"). The curve is flat near its top, so the exact maximum jumps
+  // between far Mach numbers (5 000 ft: Mach .36 for 1% more range); the 99% point is stable and is what the pilots fly (1.4.0-beta.83). mrc: the maximum.
+  let mrc = null,
+    range = null,
     endur = null;
   rows.forEach(r => {
     if (r.mode != 'ab' && r.ff > 0) {
-      if (!range || r.sr > range.sr) range = r;
+      if (!mrc || r.sr > mrc.sr) mrc = r;
       if (!endur || r.ff < endur.ff) endur = r;
     }
   });
-  return { rows, range, endur };
+  if (mrc)
+    rows.forEach(r => {
+      if (r.mode != 'ab' && r.ff > 0 && r.sr >= LRC * mrc.sr && (!range || r.M > range.M)) range = r;
+    });
+  return { rows, range, endur, mrc };
 }
 // fuel burn over a leg at constant Mach and altitude, with the weight falling as the fuel is burned: nm, hours, fuel (lb). `fuel` = usable fuel
 export function cruiseLeg(ac, o) {
@@ -494,14 +504,65 @@ export function climb(ac, o, casKt, machMax) {
   }
   return { minutes: t / 60, fuel, nm };
 }
-// the schedule with the least fuel to reach the altitude at military power, CAS 300..450 (a practical limit: faster always burns less in the tables) and Mach .70..0.90
+// the level acceleration at military power from casFrom to casTo (kt) at an altitude: {sec, fuel, nm}, or null when military power cannot reach it
+// (the acceleration falls under 0.3 ft/s2 or takes more than 6 min)
+export function accelMil(ac, o, casFrom, casTo) {
+  const { W: W0, dIsa = 0, di = 0, from: h = 1500 } = o,
+    A = atmos(h, dIsa);
+  let W = W0,
+    M = machFromCas(casFrom, A),
+    t = 0,
+    fuel = 0,
+    nm = 0;
+  while (cas(M, A) < casTo) {
+    if (t > 360) return null;
+    const p = point(ac, { W, alt: h, M, dIsa, di });
+    if (p.stall) return null;
+    const e = engine(ac, h, M, 'mil'),
+      acc = ((e.T - p.D) / W) * G; // ft/s2
+    if (!(acc > 0.3)) return null;
+    M += acc / A.a / KT;
+    fuel += e.ff / 3600;
+    W -= e.ff / 3600;
+    nm += (M * A.a) / 3600;
+    t += 1;
+  }
+  return { sec: t, fuel, nm };
+}
+// the climb at military power: the schedule (a CAS, then a Mach) that reaches the altitude first, the level acceleration at military power to that CAS
+// counted (1.4.0-beta.96: the schedule with the least fuel, without that acceleration, took 450 KCAS even for a loaded aircraft, a speed it cannot reach
+// without afterburner; user, in the game). The acceleration starts at 250 KCAS, a speed after the take-off (estimate); a CAS that military power
+// cannot reach is left out. CAS 300..450 (the fast jets: a practical climb, as before) and Mach .70..0.90.
+// A slow aircraft (maximum speed of its file under 600 kt, 1.4.0-beta.85): CAS 150 to 85% of its maximum speed and Mach .35 to .80, so that an A-10, a
+// propeller aircraft or a drone gets a climb it can fly; its acceleration starts at 150 KCAS.
+export const CLIMB_FROM_KT = 250;
 export function climbSchedule(ac, o) {
   let best = null;
-  for (let c = 300; c <= 450; c += 25)
-    for (let m = 0.7; m <= 0.9001; m += 0.04) {
-      const r = climb(ac, o, c, m);
+  const slow = ac.af.maxKt < 600,
+    c0 = slow ? 150 : 300,
+    c1 = slow ? Math.max(175, Math.min(450, 0.85 * ac.af.maxKt)) : 450,
+    dc = slow ? 20 : 25,
+    m0 = slow ? 0.35 : 0.7,
+    m1 = slow ? 0.8 : 0.9,
+    dm = slow ? 0.05 : 0.04,
+    v0 = slow ? 150 : CLIMB_FROM_KT;
+  const byCas = [];
+  for (let c = c0; c <= c1; c += dc) {
+    const a = accelMil(ac, o, v0, c);
+    if (!a) continue;
+    let bc = null;
+    for (let m = m0; m <= m1 + 1e-4; m += dm) {
+      const r = climb(ac, { ...o, W: o.W - a.fuel }, c, m);
       if (!r) continue;
-      if (!best || r.fuel < best.fuel - 1e-6) best = { cas: c, mach: +m.toFixed(2), ...r };
+      const sec = a.sec + r.minutes * 60;
+      if (!bc || sec < bc.sec - 1e-6) bc = { cas: c, mach: +m.toFixed(2), ...r, sec, accel: a };
     }
+    if (bc) byCas.push(bc);
+  }
+  if (!byCas.length) return best;
+  // the best rate of climb is flat over some 50 kt: the slowest CAS within 3 % of the quickest time (estimate; F-16 at 33 000 lb, DI 230: 375 KCAS,
+  // the HAF Dash-1 T.O. GR1F16CJ1-1 gives 356 KIAS / M .80)
+  const tMin = Math.min(...byCas.map(r => r.sec));
+  best = byCas.find(r => r.sec <= tMin * 1.03);
   return best;
 }

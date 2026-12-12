@@ -6,6 +6,8 @@
 // deps: {esc, anim(), toast(msg), points() -> Promise<{points, objs}>, features(objId) -> Promise<{feats, pct}|null>, threats() -> {sams, units},
 //   attack() -> {segs, t, hdg, egr, spd, rel, fz, wpn}|null, route() -> [{n, x, y}], info() -> {cs, mis, tot, wpn}, geoLL(x, y), pick() -> Promise<{x, y, name}|null>,
 //   mapFrame(el, [x, y], nm) -> Promise<bool>, mapDetach(), fromLL(lat, lon), kbAdd(blob, name) -> Promise<{side, row}|null>, putShot(canvas), shotDim(), prefs: {load, save}}
+import { northMark } from './northmark.js';
+import { colorPop } from './colorpop.js';
 import { inkCard, otherLook, cardDark } from './cardink.js';
 import { pickAll } from './tgdlg.js';
 import {
@@ -33,7 +35,7 @@ import {
 } from './tgtdraw.js';
 import { OBJ_TYPES } from './targets.js';
 import { toMag } from './magvar.js';
-import { drawSmartTarget } from './smarttgt.js';
+import { drawSmartTarget, tgtArea } from './smarttgt.js';
 import { featKind } from './tgtdraw.js';
 // the headings and bearings the pilot reads: magnetic (BMS 4.38); the heading of the pod picture ("T"), the wind and the turn of the picture stay true
 const brgM = b => brg3(toMag(b));
@@ -60,8 +62,9 @@ const TOOLS = [
 ];
 const HINT = {
   select:
-    'Drag a symbol to move it. Click a symbol to select it, double-click it to change its text. Delete removes the selected symbol.',
-  callout: 'Click the point, then click where the label goes, then type the text.',
+    'Drag a symbol to move it. Drag the label of a callout to move only the label. Click a symbol to select it, double-click it to change its text. Delete removes the selected symbol.',
+  callout:
+    'Push on the point and drag to the place of the label, then type the text. A click puts the label above and to the right. The line goes to the nearest side of the label: select the callout and use Line to choose the side.',
   dmpi: 'Click the aim point: a red triangle with its DMPI number. The boxes under the picture fill themselves.',
   num: 'Click: a black disc with the next number.',
   box: 'Drag to draw a box around a building or a group.',
@@ -95,6 +98,25 @@ const TICON = {
 };
 const tico = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${TICON[k]}</svg>`;
 const COLS = ['#ffffff', '#ff3b30', '#f5d142', '#111111', '#38d6f2', '#4cc38a'];
+// the four sizes of the symbols and of the labels: S, M, L, XL
+const SIZES = [
+  ['s', 'S', 1],
+  ['m', 'M', 1.25],
+  ['l', 'L', 1.5],
+  ['xl', 'XL', 2],
+];
+const szK = s => (SIZES.find(z => z[0] == s) || SIZES[0])[2];
+const szNext = s => SIZES[(SIZES.findIndex(z => z[0] == s) + 1) % SIZES.length][0];
+// the side of the label where the line of a callout goes, and the icon of the Line button (the label, the line out of that side)
+const SIDES = ['auto', 'l', 't', 'r', 'b'];
+const lnIcon = s =>
+  '<svg viewBox="0 0 24 24"><rect x="7" y="8" width="10" height="8" rx="1.5"/>' +
+  ({ l: '<path d="M7 12H1"/>', r: '<path d="M17 12h6"/>', t: '<path d="M12 8V2"/>', b: '<path d="M12 16v6"/>' }[s] ||
+    '<text x="12" y="14.5" text-anchor="middle" font-size="7" font-weight="700" fill="currentColor" stroke="none">A</text>') +
+  '</svg>';
+// the icon of the Size button: the letter of the size
+const szIcon = s =>
+  `<svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="${s == 'xl' ? 11 : 14}" font-weight="700" fill="currentColor" stroke="none">${(SIZES.find(z => z[0] == s) || SIZES[0])[1]}</text></svg>`;
 const SHOWS = [
   ['dmpi', 'DMPI'],
   ['route', 'Route'],
@@ -128,6 +150,8 @@ export function createTargetPage(deps) {
     banner: 'CLASSIFIED', // the top line of the UAV FLIR display
     nscope: 'dmpi', // the names of the sub-objectives: of the DMPIs or all
     pen: false, // handwritten notes: the notes of the picture and the remarks in handwriting (the font only)
+    lsz: 's', // the size of the labels drawn by the program (threats, units, names): S, M, L, XL
+    ccol: '', // the colour chosen with the colour picker (a seventh swatch)
   };
   let pfT = 0;
   const pfSave = () => {
@@ -145,10 +169,11 @@ export function createTargetPage(deps) {
     page = 'g',
     tool = 'select',
     col = '#ffffff',
+    sz = 's', // the size of the next symbol
+    LBOX = new Map(), // the label boxes of the callouts as drawn last (index -> [x, y, w, h]): to drag a label alone
     selA = -1,
     drag = null,
     mv = null,
-    pend = null,
     framing = false,
     built = false;
   // PICTURES: entries with no place (a screenshot to recognise an aircraft in an A-A mission...): only the Screenshot and Map views, the Graphic card
@@ -281,13 +306,34 @@ export function createTargetPage(deps) {
   };
 
   // ---- labels and symbols
+  // where a label goes: its font set, its box [bx, by, w, h] (kept inside the view on the cards and when asked)
+  function tagBox(t, lx, ly, o = {}) {
+    const pen = o.pen,
+      k = o.k || szK(PF.lsz); // a symbol drawn by hand gives its own size; the labels of the program take the one of the Page card
+    x.font = pen ? 21 * k + 'px ' + PEN : '600 ' + 14 * k + 'px ' + FONT;
+    const w = x.measureText(t).width + 14 * k,
+      h = (pen ? 30 : 22) * k;
+    let bx = lx - (o.al == 'c' ? w / 2 : o.al == 'r' ? w : 0),
+      by = ly - h / 2;
+    if (o.clamp || CARDM) {
+      const r = vr();
+      bx = Math.max(r.x + 4, Math.min(r.x + r.w - w - 4, bx));
+      by = Math.max(r.y + 4, Math.min(r.y + r.h - h - 4, by));
+    }
+    return { bx, by, w, h, k };
+  }
+  // a light text on the dark box of the program for a dark colour (black stays readable)
+  const dark = c => {
+    const m = /^#([0-9a-f]{6})$/i.exec(c || '');
+    if (!m) return false;
+    const n = parseInt(m[1], 16);
+    return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 70;
+  };
   function tag(t, lx, ly, o = {}) {
     if (DEFER) return void DEFER.push([t, lx, ly, o]);
     const pen = o.pen,
-      ls = o.ls || PF.lsty;
-    x.font = pen ? '21px ' + PEN : '600 14px ' + FONT;
-    const w = x.measureText(t).width + 14,
-      h = pen ? 30 : 22;
+      ls = o.ls || PF.lsty,
+      { w, h, k } = tagBox(t, lx, ly, { ...o, clamp: false });
     let bx = lx - (o.al == 'c' ? w / 2 : o.al == 'r' ? w : 0),
       by = ly - h / 2;
     const cl = () => {
@@ -334,36 +380,38 @@ export function createTargetPage(deps) {
     x.textBaseline = 'middle';
     if (pen) {
       x.fillStyle = o.col || '#fff';
-      x.fillText(t, bx + 7, by + h / 2 + 1);
+      x.fillText(t, bx + 7 * k, by + h / 2 + 1);
       return;
     }
     const c = o.col;
     if (ls == 'prog') {
       x.fillStyle = 'rgba(15,20,25,.88)';
       x.fillRect(bx, by, w, h);
-      x.strokeStyle = c || '#e6edf3';
-      x.lineWidth = 1.2;
+      x.strokeStyle = c && !dark(c) ? c : '#e6edf3';
+      x.lineWidth = 1.2 * k;
       x.strokeRect(bx + 0.5, by + 0.5, w - 1, h - 1);
-      x.fillStyle = c || '#e6edf3';
+      x.fillStyle = c && !dark(c) ? c : '#e6edf3';
     } else {
+      // white box: the colour of the symbol on its frame and text (white or a very light colour: black)
+      const ink = ls == 'red' ? '#d01818' : c && c != '#ffffff' ? c : '#000';
       x.fillStyle = '#fff';
       x.fillRect(bx, by, w, h);
-      x.strokeStyle = ls == 'red' ? '#d01818' : c && c != '#ffffff' ? c : '#000';
-      x.lineWidth = 1.4;
+      x.strokeStyle = ink;
+      x.lineWidth = 1.4 * k;
       x.strokeRect(bx + 0.5, by + 0.5, w - 1, h - 1);
-      x.fillStyle = ls == 'red' ? '#d01818' : '#000';
+      x.fillStyle = ink;
     }
-    x.fillText(t, bx + 7, by + h / 2 + 1);
+    x.fillText(t, bx + 7 * k, by + h / 2 + 1);
   }
-  function tri(px, py) {
-    if (SYMS) SYMS.push([px - 12, py - 14, 24, 22]);
+  function tri(px, py, k = 1) {
+    if (SYMS) SYMS.push([px - 12 * k, py - 14 * k, 24 * k, 22 * k]);
     x.fillStyle = COL.dmpi;
     x.strokeStyle = '#fff';
-    x.lineWidth = 1.5;
+    x.lineWidth = 1.5 * k;
     x.beginPath();
-    x.moveTo(px, py - 14);
-    x.lineTo(px + 12, py + 8);
-    x.lineTo(px - 12, py + 8);
+    x.moveTo(px, py - 14 * k);
+    x.lineTo(px + 12 * k, py + 8 * k);
+    x.lineTo(px - 12 * k, py + 8 * k);
     x.closePath();
     x.fill();
     x.stroke();
@@ -1150,6 +1198,14 @@ export function createTargetPage(deps) {
     x.fillText('0.0  VS', cx + rr + 70 * u, by - 18 * u);
     x.restore();
   }
+  // the Line button: only with a callout selected, its icon the side of that callout
+  function lineShow() {
+    const b = q('.tglnb'),
+      a = selA >= 0 && A()[selA];
+    if (!b) return;
+    b.hidden = !(a && a.k == 'callout');
+    if (!b.hidden) b.querySelector('svg').outerHTML = lnIcon(a.side || 'auto');
+  }
   // the symbols drawn by hand
   function drawSym(a, i) {
     // the notes: handwritten as typed, else in capitals (the choice of the Filter card)
@@ -1158,62 +1214,82 @@ export function createTargetPage(deps) {
     const [p1x, p1y] = toP(a.u, a.v),
       p2 = a.u2 !== undefined ? toP(a.u2, a.v2) : null,
       c = a.col || '#fff',
-      lo = { pen: a.pen, col: a.pen ? c : undefined };
+      k = szK(a.sz), // the size of the symbol: its lines, heads and texts (not its place)
+      lo = { pen: a.pen, col: c, k }; // the label of a symbol in its colour (box and text)
     x.save();
     x.lineCap = 'round';
     x.lineJoin = 'round';
     const line = (a1, b1, a2, b2, w) => {
       x.strokeStyle = c;
-      x.lineWidth = w || 2.5;
+      x.lineWidth = (w || 2.5) * k;
       x.beginPath();
       x.moveTo(a1, b1);
       x.lineTo(a2, b2);
       x.stroke();
     };
     if (a.k == 'callout') {
-      const [lx, ly] = toP(a.lu, a.lv);
+      // the label centred on (lu, lv); the line to the middle of the side chosen (Line), else of the side nearest to the point
+      const [lx, ly] = toP(a.lu, a.lv),
+        t = a.t || '…',
+        R = tagBox(t, lx, ly, { ...lo, al: 'c' }),
+        cx = R.bx + R.w / 2,
+        cy = R.by + R.h / 2,
+        dx = p1x - cx,
+        dy = p1y - cy,
+        sd =
+          a.side && a.side != 'auto'
+            ? a.side
+            : Math.abs(dx) / (R.w / 2) >= Math.abs(dy) / (R.h / 2)
+              ? dx < 0
+                ? 'l'
+                : 'r'
+              : dy < 0
+                ? 't'
+                : 'b',
+        [ex, ey] = { l: [R.bx, cy], r: [R.bx + R.w, cy], t: [cx, R.by], b: [cx, R.by + R.h] }[sd];
+      if (i >= 0 && x.canvas === cv) LBOX.set(i, [R.bx, R.by, R.w, R.h]); // the page only (not a card drawn after it)
       x.strokeStyle = PF.lsty == 'red' ? '#d01818' : c;
-      x.lineWidth = 2.4;
+      x.lineWidth = 2.4 * k;
       x.beginPath();
       x.moveTo(p1x, p1y);
-      x.lineTo(lx, ly);
+      x.lineTo(ex, ey);
       x.stroke();
-      tag(a.t, lx, ly, { ...lo, al: lx < p1x ? 'r' : 'l' });
+      tag(t, lx, ly, { ...lo, al: 'c' });
     } else if (a.k == 'dmpi') {
-      tri(p1x, p1y);
-      tag(a.t, p1x + 16, p1y - 16, {});
+      tri(p1x, p1y, k);
+      tag(a.t, p1x + 16 * k, p1y - 16 * k, { k });
     } else if (a.k == 'num') {
       x.fillStyle = '#111';
       x.strokeStyle = '#fff';
-      x.lineWidth = 2;
+      x.lineWidth = 2 * k;
       x.beginPath();
-      x.arc(p1x, p1y, 14, 0, 7);
+      x.arc(p1x, p1y, 14 * k, 0, 7);
       x.fill();
       x.stroke();
       x.fillStyle = '#fff';
-      x.font = 'bold 16px ' + FONT;
+      x.font = 'bold ' + 16 * k + 'px ' + FONT;
       x.textAlign = 'center';
       x.textBaseline = 'middle';
       x.fillText(a.t, p1x, p1y + 1);
     } else if (a.k == 'box' && p2) {
       x.strokeStyle = c;
-      x.lineWidth = 3;
+      x.lineWidth = 3 * k;
       x.strokeRect(Math.min(p1x, p2[0]), Math.min(p1y, p2[1]), Math.abs(p2[0] - p1x), Math.abs(p2[1] - p1y));
-      if (a.t) tag(a.t, Math.min(p1x, p2[0]), Math.min(p1y, p2[1]) - 14, lo);
+      if (a.t) tag(a.t, Math.min(p1x, p2[0]), Math.min(p1y, p2[1]) - 14 * k, lo);
     } else if (a.k == 'circle' && p2) {
       x.strokeStyle = c;
-      x.lineWidth = 3;
+      x.lineWidth = 3 * k;
       x.beginPath();
       x.ellipse((p1x + p2[0]) / 2, (p1y + p2[1]) / 2, Math.abs(p2[0] - p1x) / 2, Math.abs(p2[1] - p1y) / 2, 0, 0, 7);
       x.stroke();
-      if (a.t) tag(a.t, (p1x + p2[0]) / 2, Math.max(p1y, p2[1]) + 16, { ...lo, al: 'c' });
+      if (a.t) tag(a.t, (p1x + p2[0]) / 2, Math.max(p1y, p2[1]) + 16 * k, { ...lo, al: 'c' });
     } else if (a.k == 'area' && p2) {
       const cx = (p1x + p2[0]) / 2,
         cy = (p1y + p2[1]) / 2,
         rx = Math.abs(p2[0] - p1x) / 2,
         ry = Math.abs(p2[1] - p1y) / 2;
       x.strokeStyle = c;
-      x.lineWidth = 3.5;
+      x.lineWidth = 3.5 * k;
       x.beginPath();
       x.moveTo(cx, cy - ry);
       x.lineTo(cx + rx, cy);
@@ -1223,21 +1299,23 @@ export function createTargetPage(deps) {
       x.stroke();
     } else if (a.k == 'arrow' && p2) {
       line(p1x, p1y, p2[0], p2[1], 3);
-      head(p1x, p1y, p2[0], p2[1], 16, c);
+      head(p1x, p1y, p2[0], p2[1], 16 * k, c);
       if (a.t) tag(a.t, p1x, p1y, { ...lo, al: 'r' });
     } else if (a.k == 'axis' && p2) {
       x.setLineDash([14, 8]);
       line(p1x, p1y, p2[0], p2[1], 3.5);
       x.setLineDash([]);
-      head(p1x, p1y, p2[0], p2[1], 20, c);
+      head(p1x, p1y, p2[0], p2[1], 20 * k, c);
       const hd = (Math.atan2(p2[0] - p1x, -(p2[1] - p1y)) * 180) / Math.PI - nUp(); // a heading on the ground
-      tag('RUN-IN ' + brgM(hd) + (a.t ? ' · ' + a.t : ''), (p1x + p2[0]) / 2, (p1y + p2[1]) / 2 - 20, {
+      tag('RUN-IN ' + brgM(hd) + (a.t ? ' · ' + a.t : ''), (p1x + p2[0]) / 2, (p1y + p2[1]) / 2 - 20 * k, {
         col: c,
         al: 'c',
+        k,
       });
     } else if (a.k == 'north') {
       const r = (((a.rot || 0) + nUp()) * Math.PI) / 180; // turned by hand from the true north of the picture
       x.translate(p1x, p1y);
+      x.scale(k, k);
       x.rotate(r);
       x.fillStyle = c;
       x.strokeStyle = c;
@@ -1263,21 +1341,21 @@ export function createTargetPage(deps) {
       x.fillText('N', Math.sin(r) * 44, -Math.cos(r) * 44);
     } else if (a.k == 'scale' && p2) {
       line(p1x, p1y, p2[0], p2[1], 3.5);
-      [[p1x, p1y], p2].forEach(([qx, qy]) => line(qx, qy - 8, qx, qy + 8, 3.5));
-      x.font = 'bold 14px ' + FONT;
+      [[p1x, p1y], p2].forEach(([qx, qy]) => line(qx, qy - 8 * k, qx, qy + 8 * k, 3.5));
+      x.font = 'bold ' + 14 * k + 'px ' + FONT;
       x.fillStyle = c;
       x.textAlign = 'center';
       x.textBaseline = 'alphabetic';
-      x.fillText(a.t || '', (p1x + p2[0]) / 2, (p1y + p2[1]) / 2 - 12);
-      x.fillText('0', p1x, p1y - 12);
+      x.fillText(a.t || '', (p1x + p2[0]) / 2, (p1y + p2[1]) / 2 - 12 * k);
+      x.fillText('0', p1x, p1y - 12 * k);
     } else if (a.k == 'text') {
-      x.font = a.pen ? '25px ' + PEN : 'bold 17px ' + FONT;
+      x.font = a.pen ? 25 * k + 'px ' + PEN : 'bold ' + 17 * k + 'px ' + FONT;
       x.fillStyle = c;
       x.textAlign = 'left';
       x.textBaseline = 'middle';
       if (!a.pen) {
         x.strokeStyle = 'rgba(0,0,0,.7)';
-        x.lineWidth = 3;
+        x.lineWidth = 3 * k;
         x.strokeText(a.t, p1x, p1y);
       }
       x.fillText(a.t, p1x, p1y);
@@ -1293,13 +1371,26 @@ export function createTargetPage(deps) {
     x.restore();
   }
   function bbox(a) {
-    const p = toP(a.u, a.v),
-      q = a.u2 !== undefined ? toP(a.u2, a.v2) : a.lu !== undefined ? toP(a.lu, a.lv) : [p[0] + 30, p[1] + 20];
+    if (a.k == 'callout') {
+      const p = toP(a.u, a.v),
+        i = A().indexOf(a),
+        b = LBOX.get(i);
+      if (b)
+        return [
+          Math.min(p[0] - 10, b[0]),
+          Math.min(p[1] - 10, b[1]),
+          Math.max(p[0] + 10, b[0] + b[2]),
+          Math.max(p[1] + 10, b[1] + b[3]),
+        ];
+    }
+    const k = szK(a.sz),
+      p = toP(a.u, a.v),
+      q = a.u2 !== undefined ? toP(a.u2, a.v2) : a.lu !== undefined ? toP(a.lu, a.lv) : [p[0] + 30 * k, p[1] + 20 * k];
     return [
-      Math.min(p[0], q[0]) - 14,
-      Math.min(p[1], q[1]) - 16,
-      Math.max(p[0], q[0]) + (a.k == 'callout' || a.k == 'dmpi' || a.k == 'text' ? 120 : 14),
-      Math.max(p[1], q[1]) + 14,
+      Math.min(p[0], q[0]) - 14 * k,
+      Math.min(p[1], q[1]) - 16 * k,
+      Math.max(p[0], q[0]) + (a.k == 'callout' || a.k == 'dmpi' || a.k == 'text' ? 120 : 14) * k,
+      Math.max(p[1], q[1]) + 14 * k,
     ];
   }
   // the picture with its symbols in IMG
@@ -1333,8 +1424,11 @@ export function createTargetPage(deps) {
         } finally {
           DEFER = SYMS = null;
         }
+      if (x.canvas === cv) LBOX.clear();
       A().forEach((a, i) => drawSym(a, i));
       if (drag && drag.k) drawSym(drag, -1);
+      // the north, on a picture placed on the ground (not a screenshot with no place; not under a sensor view) (user, beta.93)
+      if (p.geo && !HUDS.includes(PF.filt)) northMark(x, IMG.x + IMG.w - 52, IMG.y + 10, nUp(), 0.7);
     } else {
       x.fillStyle = '#8b98a8';
       x.font = '15px ' + FONT;
@@ -1782,6 +1876,7 @@ export function createTargetPage(deps) {
   }
   function draw() {
     styleHint();
+    lineShow();
     if (!cv) return;
     q('.tgdc').disabled = !!CROP || !rawPic(); // Put on datacard: a picture first
     x = cv.getContext('2d');
@@ -2077,16 +2172,33 @@ export function createTargetPage(deps) {
           : [],
       imp: s && s.auto && PF.show.imp && R && R.imp ? R.imp : [],
       near: NEAR.key == t.key ? NEAR.list : [],
+      air: (f && f.air) || null,
       hdg: hdgT != null ? hdg : null,
       hdgTrue: hdgT,
       comps,
       notes: [s && s.rem ? s.rem : ''].filter(Boolean),
     };
   }
+  // the terrain of the Smart card's target area (the BMS height map), read before the cards are made: TERR {key of the view, h}
+  let TERR = { key: '', h: null };
+  async function terrLoad() {
+    const D = smartData();
+    if (!D || !deps.heights) return;
+    const A = tgtArea(D);
+    if (TERR.key == A.key && TERR.h) return;
+    let h = null;
+    try {
+      h = await deps.heights(A.grid);
+    } catch (e) {
+      h = null;
+    }
+    TERR = { key: A.key, h: h && h.length == A.grid.length ? h.map(v => (v == null ? null : Math.max(0, v))) : null };
+  }
   function card(kind) {
     if (kind == 's') {
       const c = document.createElement('canvas'),
-        D = smartData();
+        D0 = smartData(),
+        D = D0 && TERR.h && TERR.key == tgtArea(D0).key ? { ...D0, grid: { h: TERR.h } } : D0;
       c.width = 1600;
       c.height = 2400;
       if (D) drawSmartTarget(/** @type {CanvasRenderingContext2D} */ (c.getContext('2d')), D);
@@ -2297,6 +2409,11 @@ export function createTargetPage(deps) {
      ],
      PF.lsty
    )}</div>
+   <div class="tgrow" title="The size of the labels that the program writes: threats, units and names"><span class="hint">Label size</span>${seg(
+     'lsz',
+     SIZES.map(([v, l]) => [v, l]),
+     PF.lsz
+   )}</div>
    <label class="tgsl"><span>Facility</span><input type="text" class="tgfac"></label>
    <label class="tgsl tgrem"><span>Remarks</span><textarea class="tgremt" placeholder="Shown on the text page"></textarea></label>
 </div>
@@ -2314,7 +2431,7 @@ export function createTargetPage(deps) {
       `<button type="button" class="t${k == tool ? ' on' : ''}" data-tool="${k}" title="${esc(k == 'select' ? 'Select and move' : k == 'axis' ? 'Attack axis' : l)}">${tico(k)}<span>${esc(l)}</span></button>`
   ).join(
     ''
-  )}<i class="vs"></i><span class="tgcols">${COLS.map(c => `<i data-col="${c}" style="background:${c}" class="${c == col ? 'on' : ''}" title="Colour"></i>`).join('')}</span><i class="vs"></i><button type="button" class="t tgbld${PF.bld ? ' on' : ''}" title="The buildings of the objective drawn on the picture of the map (where the objective files put them)" hidden>${tico('bld')}<span>Buildings</span></button><button type="button" class="t tgundo" title="Undo">${tico('undo')}<span>Undo</span></button><button type="button" class="t er tgdel" title="Delete the symbol chosen with the select tool" disabled>${tico('del')}<span>Selected</span></button><button type="button" class="t cl tgclr" title="Delete all the symbols and notes drawn on this background">${tico('clr')}<span>Annotations</span></button></div>
+  )}<i class="vs"></i><span class="tgcols">${COLS.map(c => `<i data-col="${c}" style="background:${c}" class="${c == col ? 'on' : ''}" title="Colour"></i>`).join('')}<i data-col="${PF.ccol}" style="background:${PF.ccol || 'transparent'}" class="tgccol${PF.ccol && PF.ccol == col ? ' on' : ''}" title="Your colour"${PF.ccol ? '' : ' hidden'}></i><button type="button" class="tgcpk" title="Choose a different colour. The colour stays as a swatch."></button></span><i class="vs"></i><button type="button" class="t tgszb" title="Size of the symbol (S, M, L, XL). Click to change the size. Select a symbol to change its size.">${szIcon(sz)}<span>Size</span></button><button type="button" class="t tglnb" title="The side of the label where the line of the callout goes: Auto (the nearest side), left, top, right, bottom. Click to change the side." hidden>${lnIcon('auto')}<span>Line</span></button><i class="vs"></i><button type="button" class="t tgbld${PF.bld ? ' on' : ''}" title="The buildings of the objective drawn on the picture of the map (where the objective files put them)" hidden>${tico('bld')}<span>Buildings</span></button><button type="button" class="t tgundo" title="Undo">${tico('undo')}<span>Undo</span></button><button type="button" class="t er tgdel" title="Delete the symbol chosen with the select tool" disabled>${tico('del')}<span>Selected</span></button><button type="button" class="t cl tgclr" title="Delete all the symbols and notes drawn on this background">${tico('clr')}<span>Annotations</span></button></div>
   <p class="hint tgthint">${esc(HINT[tool])}</p>
   <div class="tgstage"><canvas width="${PW * 2}" height="${PH * 2}"></canvas><div class="tgmap" hidden></div><div class="tged" hidden><input type="text"><button type="button" class="btn">OK</button></div></div>
   <div class="tgbar tgcropbar" hidden><span class="hint tgcropn"></span><span class="tgsp"></span><label class="tgsl" style="margin:0"><span>Size</span><input type="range" class="tgcrops" min="12" max="100" step="1"></label><button type="button" class="btn g tgcropno">Cancel</button><button type="button" class="btn tgcropok">Put on datacard</button></div></div>`;
@@ -2352,6 +2469,10 @@ export function createTargetPage(deps) {
         draw();
       } else if (name == 'lsty') {
         PF.lsty = v;
+        pfSave();
+        draw();
+      } else if (name == 'lsz') {
+        PF.lsz = v;
         pfSave();
         draw();
       } else if (name == 'pst') {
@@ -2393,12 +2514,42 @@ export function createTargetPage(deps) {
         (b.onclick = () => {
           tool = b.dataset.tool;
           selA = -1;
-          pend = null;
           qa('[data-tool]').forEach(z => z.classList.toggle('on', z == b));
           q('.tgthint').textContent = HINT[tool];
           draw();
         })
     );
+    // the colour picker of the program: the colour chosen becomes the seventh swatch, chosen at once
+    const cpk = /** @type {HTMLElement} */ (q('.tgcpk'));
+    cpk.onclick = () =>
+      colorPop(cpk, PF.ccol || col, h => {
+        const s = /** @type {HTMLElement} */ (q('.tgccol'));
+        PF.ccol = h;
+        s.dataset.col = h;
+        s.style.background = h;
+        s.hidden = false;
+        pfSave();
+        s.click();
+      });
+    // Line: shown with a callout selected; each click goes Auto, left, top, right, bottom
+    const lnb = /** @type {HTMLElement} */ (q('.tglnb'));
+    lnb.onclick = () => {
+      const a = selA >= 0 && A()[selA];
+      if (!a || a.k != 'callout') return;
+      a.side = SIDES[(SIDES.indexOf(a.side || 'auto') + 1) % SIDES.length];
+      lineShow();
+      draw();
+    };
+    // Size: one button that goes S, M, L, XL, S…; for the symbol selected, else for the next one
+    const szb = /** @type {HTMLElement} */ (q('.tgszb'));
+    szb.onclick = () => {
+      sz = szNext(selA >= 0 && A()[selA] ? A()[selA].sz || 's' : sz);
+      szb.querySelector('svg').outerHTML = szIcon(sz);
+      if (selA >= 0 && A()[selA]) {
+        A()[selA].sz = sz;
+        draw();
+      }
+    };
     qa('[data-col]').forEach(
       i =>
         (i.onclick = () => {
@@ -2665,56 +2816,57 @@ export function createTargetPage(deps) {
       if (tool == 'select') {
         selA = hit(px, py);
         if (selA >= 0) {
-          mv = { i: selA, u, v, o: JSON.parse(JSON.stringify(A()[selA])) };
+          sz = A()[selA].sz || 's'; // the Size button shows the size of the symbol chosen
+          const sb = q('.tgszb svg');
+          if (sb) sb.outerHTML = szIcon(sz);
+          const a = A()[selA],
+            b = a.k == 'callout' && LBOX.get(selA);
+          // on the label of a callout: the label alone moves; elsewhere the whole symbol
+          mv = {
+            i: selA,
+            u,
+            v,
+            o: JSON.parse(JSON.stringify(a)),
+            lab: !!b && px >= b[0] && px <= b[0] + b[2] && py >= b[1] && py <= b[1] + b[3],
+          };
           cv.setPointerCapture(e.pointerId);
         }
         draw();
         return;
       }
       if (tool == 'callout') {
-        if (!pend) {
-          pend = { k: 'callout', u, v, col };
-          return;
-        }
-        const a = { ...pend, lu: u, lv: v };
-        pend = null;
-        ask(px, py, '', t => {
-          if (t) {
-            a.t = t;
-            A().push(a);
-            draw();
-          }
-        });
+        drag = { k: 'callout', u, v, lu: u, lv: v, col, sz, side: 'auto', px, py };
+        cv.setPointerCapture(e.pointerId);
         return;
       }
       if (tool == 'dmpi') {
         const n = nextN('dmpi');
         ask(px, py, 'DMPI ' + n, t => {
-          A().push({ k: 'dmpi', u, v, t: t || 'DMPI ' + n, d: '' });
+          A().push({ k: 'dmpi', u, v, t: t || 'DMPI ' + n, d: '', sz });
           draw();
         });
         return;
       }
       if (tool == 'num') {
-        A().push({ k: 'num', u, v, t: String(nextN('num')), col });
+        A().push({ k: 'num', u, v, t: String(nextN('num')), col, sz });
         draw();
         return;
       }
       if (tool == 'text') {
         ask(px, py, '', t => {
           if (t) {
-            A().push({ k: 'text', u, v, t, col });
+            A().push({ k: 'text', u, v, t, col, sz });
             draw();
           }
         });
         return;
       }
       if (tool == 'north') {
-        drag = { k: 'north', u, v, col, rot: 0, px, py };
+        drag = { k: 'north', u, v, col, sz, rot: 0, px, py };
         cv.setPointerCapture(e.pointerId);
         return;
       }
-      drag = { k: tool, u, v, u2: u, v2: v, col };
+      drag = { k: tool, u, v, u2: u, v2: v, col, sz };
       cv.setPointerCapture(e.pointerId);
     };
     cv.onpointermove = e => {
@@ -2729,16 +2881,19 @@ export function createTargetPage(deps) {
         const a = A()[mv.i],
           du = u - mv.u,
           dv = v - mv.v;
-        ['u', 'u2', 'lu'].forEach(k => {
+        (mv.lab ? ['lu'] : ['u', 'u2', 'lu']).forEach(k => {
           if (mv.o[k] !== undefined) a[k] = mv.o[k] + du;
         });
-        ['v', 'v2', 'lv'].forEach(k => {
+        (mv.lab ? ['lv'] : ['v', 'v2', 'lv']).forEach(k => {
           if (mv.o[k] !== undefined) a[k] = mv.o[k] + dv;
         });
         draw();
         return;
       }
-      if (drag.k == 'north') {
+      if (drag.k == 'callout') {
+        drag.lu = u;
+        drag.lv = v;
+      } else if (drag.k == 'north') {
         drag.rot = Math.round((Math.atan2(px - drag.px, -(py - drag.py)) * 180) / Math.PI - nUp());
         if (Math.hypot(px - drag.px, py - drag.py) < 12) drag.rot = 0;
       } else {
@@ -2753,6 +2908,19 @@ export function createTargetPage(deps) {
       const a = drag;
       drag = null;
       const [px, py] = pos(e);
+      if (a.k == 'callout') {
+        // a click without a drag: the label above and to the right of the point
+        if (Math.hypot(px - a.px, py - a.py) < 8) [a.lu, a.lv] = toU(a.px + 90, a.py - 50);
+        delete a.px;
+        delete a.py;
+        return ask(px, py, '', t => {
+          if (t) {
+            a.t = t;
+            A().push(a);
+          }
+          draw();
+        });
+      }
       if (a.k != 'north') {
         const p1 = toP(a.u, a.v),
           p2 = toP(a.u2, a.v2);
@@ -2946,6 +3114,7 @@ export function createTargetPage(deps) {
   async function addCards() {
     if (!tgt()) return;
     await nearLoad();
+    await terrLoad();
     const d = document.createElement('dialog'),
       K = tgt().pic
         ? [['g', 'Picture']]
@@ -3186,7 +3355,6 @@ export function createTargetPage(deps) {
     if (framing) unframe();
     sel = k;
     selA = -1;
-    pend = null;
     tlist();
     const s = st(),
       t = tgt();
@@ -3352,6 +3520,7 @@ export function createTargetPage(deps) {
     const t = tgt();
     if (!t) return [];
     await nearLoad();
+    await terrLoad();
     if (t.pic) {
       const nm = (st() && st().fac) || t.name;
       return [
@@ -3456,6 +3625,11 @@ export function createTargetPage(deps) {
       sel: () => sel,
       state: () => st(),
       card,
+      terr: async f => {
+        if (f) deps.heights = f; // a made-up terrain
+        await terrLoad();
+        return TERR;
+      },
       dcShot,
       dmpiList,
       dc,

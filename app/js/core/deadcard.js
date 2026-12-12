@@ -4,6 +4,7 @@
 // scheme (kind 'sch': a lane for each seat), the steps (yours green), the nav offsets of the anchors and the roles of the flight.
 // D: {title, sub, tgt, rings, seatName, box[[label, big, small] x4], telar, alt, steps[{me, s}], oa, seats[{me, seat, role, times}],
 //     lanes[{seat, me, col, name, ph[{a, b, k, l}], mk[{t, s}]}], px (the map picture and the plan in its pixels) | null}
+import { northMark } from './northmark.js';
 import { kbPx, inkCard } from './cardink.js';
 import { SD_COL } from './seadcard.js';
 
@@ -335,6 +336,7 @@ function map(x, D, PX, PY, PW, PH) {
     x.fill();
     x.stroke();
     tag(x, p.sam.name, cx + 22, cy - 14, p.ring);
+    northMark(x, PX + 20, PY + 20); // the north (user, beta.93)
     if (p.nm > 0) {
       const L = 10 * p.nm * s;
       x.fillStyle = 'rgba(0,0,0,.6)';

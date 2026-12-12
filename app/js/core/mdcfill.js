@@ -9,7 +9,7 @@ const shortW = t => {
   if (!m) return t;
   let w = m[2].replace(/^AN\//, '');
   const k = w.match(/^(?:Fuel\s+)?Tank\b.*?(\d{3,4})(?:\s*gal)?\b/i);
-  w = k ? 'TK' + k[1] : w.split(/\s+/)[0].replace(/\(.*$/, '');
+  w = k ? 'TK' + k[1] : /camera/i.test(w) ? 'Camera' : w.split(/\s+/)[0].replace(/\(.*$/, ''); // "Low Altitude Camera": not "Low"
   return m[1] == '1' ? w : m[1] + 'x ' + w;
 };
 // the escorted flights in the short form of the MDC: the two letters of Link 16 (first and last letter of the callsign) and the number:
@@ -21,6 +21,9 @@ export function csShort(cs) {
   return w.length >= 2 ? w[0] + w[w.length - 1] + (k ? k[2] : '') : String(cs || '');
 }
 export function escShort(t) {
+  // HAVCAP (beta.93): "HAVCAP Texaco 3 KC-135R" -> "HAVCAP TO3"
+  const h = /^HAVCAP\s+(.+?\s\d+)\s+\S.*$/.exec(String(t || '').trim());
+  if (h) return 'HAVCAP ' + csShort(h[1]);
   const m = /^escort\s+(.+)$/i.exec(String(t || '').trim());
   if (!m) return t;
   return (

@@ -9,8 +9,9 @@ import {
   rowUsed,
   parsePages,
   cycleNext,
+  cardKind,
 } from '../core/kneeboard.js';
-import { pickAll } from '../core/tgdlg.js';
+import { pickAll, setCardLook, cardLook } from '../core/tgdlg.js';
 import { createDocsPage } from '../core/docspage.js';
 import {
   listDir,
@@ -24,8 +25,11 @@ import {
   writeBytes,
   saveBlob as saveFile,
   makeDir,
+  removeFile,
   loadPrefs,
   savePrefs,
+  saveConfig,
+  findOkb,
 } from '../platform/desktop.js';
 import { pdfOpen, pdfRender, pdfRenderTo, pdfPageText } from '../platform/pdf.js';
 import * as PJ from '../core/mission.js';
@@ -86,6 +90,15 @@ export async function msfCards(dir) {
           ),
           library: [...files.values()],
           looks: alts,
+          folders: Object.fromEntries(
+            Object.entries(KBFOLD).map(([n, fs]) => [
+              n,
+              fs.map(f => ({
+                name: f.name,
+                m: f.m.map(m => (typeof m == 'string' ? m : files.get(m))).filter(Boolean),
+              })),
+            ])
+          ),
         },
         null,
         1
@@ -136,6 +149,16 @@ export async function msfCardsLoad(dir, merge) {
     KBDEF = rs(cj.default || cj.slots);
     KBTH = Object.fromEntries(Object.entries(cj.theaters || {}).map(([n, a]) => [n, rs(a)]));
     KBTHNOW = cj.theater || '';
+    KBFOLD = Object.fromEntries(
+      Object.entries(cj.folders || {}).map(([n, fs]) => [
+        n,
+        (fs || []).map(f => ({
+          name: String(f.name || 'Folder'),
+          m: (f.m || []).map(x => (x == 'dcl' || x == 'dcr' ? x : lib.get(x))).filter(Boolean),
+        })),
+      ])
+    );
+    KBOPENF = null;
     KBFMT = cj.fmt || 'dxt1';
     KBFIT = !!cj.fit;
     return true;
@@ -178,6 +201,10 @@ export async function kbMemSave() {
           .sort()
           .map(n => [n, sg(KBTH[n])]),
         KBLIB.map(i => [i.name, i.blob.size]),
+        Object.entries(KBFOLD).map(([n, fs]) => [
+          n,
+          fs.map(f => [f.name, f.m.map(m => (typeof m == 'string' ? m : m.name))]),
+        ]),
         KBFMT,
         KBFIT,
       ]);
@@ -218,6 +245,86 @@ export let KBFMT = 'dxt1';
 export let KBLIB = [];
 ST.KBG = null;
 export let KBTR = [];
+// FOLDERS of the unused cards (1.4.0-beta.75): kept in the program only, for each theater (KBFOLD: theater -> [{name, m}]); a member is a picture of the
+// library (the object) or 'dcl' / 'dcr' (the datacard pages). A card on the kneeboard leaves its folder; a folder of fewer than 2 cards is dissolved.
+export let KBFOLD = {};
+let KBOPENF = null; // the folder open in the tray (null: the folders and the loose cards)
+export const kbFolds = () => KBFOLD[KBTHNOW] || (KBFOLD[KBTHNOW] = []);
+const kbMem = c => (c.kind == 'pic' ? c.item : c.kind); // a card as a member of a folder
+const kbOfMem = m => (typeof m == 'string' ? { kind: m } : { kind: 'pic', item: m });
+function kbFoldTake(m) {
+  kbFolds().forEach(f => (f.m = f.m.filter(x => x !== m)));
+}
+// the members placed on the kneeboard or gone from the library leave their folder; a folder left with one card or none is dissolved; A-Z
+function kbFoldClean() {
+  const fs = kbFolds();
+  fs.forEach(f => {
+    f.m = f.m.filter(m => (typeof m == 'string' ? !kbUsedKind(m) : KBLIB.includes(m) && !kbUsedItem(m)));
+  });
+  KBFOLD[KBTHNOW] = fs.filter(f => f.m.length >= 2).sort((a, b) => a.name.localeCompare(b.name));
+  if (KBOPENF && !KBFOLD[KBTHNOW].includes(KBOPENF)) KBOPENF = null;
+}
+let KBFANIM = ''; // the tray shows a change of folder at the next draw: 'open', 'close' or 'new'
+// open a folder (or close it with null). back: closed by ‹ Back, the page goes back to where it was when the folder was opened (user request,
+// 1.4.0-beta.76; a click outside closes it where the page is)
+let KBFSCR = [];
+const kbScrollers = () => {
+  const o = [];
+  for (let e = $('kbtray'); e; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1) o.push(e);
+  if (document.scrollingElement && !o.includes(document.scrollingElement)) o.push(document.scrollingElement);
+  return o;
+};
+export function kbFoldOpen(f, how, back) {
+  if (f && !KBOPENF) KBFSCR = kbScrollers().map(e => [e, e.scrollTop]);
+  KBOPENF = f;
+  KBFANIM = how || (f ? 'open' : 'close');
+  kbRender();
+  if (!f && back) KBFSCR.forEach(([e, y]) => e.scrollTo({ top: y, behavior: animOn() ? 'smooth' : 'auto' }));
+  if (!f) KBFSCR = [];
+}
+// the bin (right) and the ⓘ (left) sit outside the box of the unused cards, at the height of its cards, but under the card grid of that side
+// when the box starts beside it (1.4.0-beta.76)
+export function kbTrayPlace() {
+  const w = document.querySelector('#kn .kbtrw'),
+    b = $('kbtrash'),
+    i = document.querySelector('#kn .kbtinfo'),
+    gs = document.querySelectorAll('#kn .kbgrid');
+  if (!w || !b || !i || gs.length < 2) return;
+  const t = w.getBoundingClientRect().top,
+    below = g => g.getBoundingClientRect().bottom - t + 8;
+  b.style.top = Math.max(50, below(gs[1])) + 'px';
+  i.style.top = Math.max(14, below(gs[0])) + 'px';
+}
+let KBTRPL = false;
+// the bin swallows what was dropped on it or deleted by its click
+const kbGulp = () => {
+  const b = $('kbtrash');
+  if (b && animOn())
+    b.animate(
+      [
+        { transform: 'scale(1)' },
+        { transform: 'scale(1.16) rotate(-6deg)' },
+        { transform: 'scale(.94) rotate(4deg)' },
+        { transform: 'scale(1)' },
+      ],
+      { duration: 380, easing: 'ease-out' }
+    );
+};
+// a click outside the unused cards (on a kneeboard card or anywhere else) closes the open folder
+let KBFOUT = false;
+function kbFoldOut(e) {
+  if (!KBOPENF || KBDRAGGED) return;
+  const tr = $('kbtray'),
+    t = /** @type {HTMLElement} */ (e.target);
+  if (!tr || !tr.isConnected || !t.isConnected || t.closest('dialog,.kbtrw')) return;
+  kbFoldOpen(null);
+}
+const kbFoldName = () => {
+  const ns = new Set(kbFolds().map(f => f.name));
+  let i = 1;
+  while (ns.has('Folder ' + i)) i++;
+  return 'Folder ' + i;
+};
 // the look of the datacard pages on the kneeboard (the page of the program stays light): dark by the Light / Dark cards button, or by the ☀ / ☾ of the card
 // (then fixed). A pseudo card: KBCARD is it when a datacard page is chosen.
 export const KBDC = { dc: true, name: 'Datacard', other: true, dark: false, fixed: false };
@@ -276,17 +383,20 @@ const kbProg = it => /^(SEAD|DEAD|Attack|Target|Weather|ROE \/ SOP)\b/.test(Stri
 export let KBCARD = null; // the picture card chosen for "Send card…" (click a card: in a slot or among the unused ones)
 // hooks set by the squadron page (the modules cannot import each other): send(item) opens the choice of pilots
 export const KBX = { send: null, can: () => false, src: {} }; // src: the cards of the pages for Add all cards (set by them)
+// Settings > Kneeboard > Cards: the windows of the cards (core/tgdlg.js) read it
+setCardLook(() => (ST.CFG && ST.CFG.kneeboard && ST.CFG.kneeboard.cards) || 'both');
 export let KBFIT = false;
 export const kbUsedKind = k => KBS.some(r => r.left.kind == k || r.right.kind == k);
 export const kbUsedItem = it =>
   KBS.some(r => (r.left.kind == 'pic' && r.left.item === it) || (r.right.kind == 'pic' && r.right.item === it));
 // Cards not placed in any slot: the datacard pages and the imported pictures.
 export function kbTray() {
-  const t = [];
-  if (!kbUsedKind('dcl')) t.push({ kind: 'dcl' });
-  if (!kbUsedKind('dcr')) t.push({ kind: 'dcr' });
+  const t = [],
+    inF = m => kbFolds().some(f => f.m.includes(m));
+  if (!kbUsedKind('dcl') && !inF('dcl')) t.push({ kind: 'dcl' });
+  if (!kbUsedKind('dcr') && !inF('dcr')) t.push({ kind: 'dcr' });
   KBLIB.forEach(it => {
-    if (!kbUsedItem(it)) t.push({ kind: 'pic', item: it });
+    if (!kbUsedItem(it) && !inF(it)) t.push({ kind: 'pic', item: it });
   });
   return t;
 }
@@ -297,6 +407,7 @@ export const kbKept = it => {
 };
 export function kbDelete(it) {
   KBLIB = KBLIB.filter(x => x !== it);
+  Object.values(KBFOLD).forEach(fs => fs.forEach(f => (f.m = f.m.filter(x => x !== it))));
   Object.values(KBTH).forEach(a =>
     a.forEach(r =>
       ['left', 'right'].forEach(k => {
@@ -333,6 +444,7 @@ export function kbSyncTheater(name) {
   if (KBTHNOW === name) return;
   KBTH[KBTHNOW] = kbCopy(KBS);
   if (KBTH[name]) KBS = kbCopy(KBTH[name]);
+  KBOPENF = null;
   KBTHNOW = name;
   KBSEL = 0;
   kbMemLater();
@@ -416,6 +528,14 @@ export function kbThumbs() {
       x.fillRect(0, 0, c.width, c.height);
     } else kbPage(x, sl, 0, 0, c.width, c.height);
   });
+  document.querySelectorAll('#kn canvas.kbfm').forEach(c => {
+    const f = kbFolds()[+c.dataset.f],
+      m = f && f.m[+c.dataset.k],
+      x = c.getContext('2d');
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.clearRect(0, 0, c.width, c.height);
+    if (m !== undefined) kbPage(x, kbOfMem(m), 0, 0, c.width, c.height);
+  });
   const pv = $('kbpv');
   if (pv) {
     const x = pv.getContext('2d'),
@@ -466,6 +586,8 @@ export async function kbMakeItem(blob, name) {
 }
 // A map screenshot (a canvas of one card, 1024 x 2048) becomes a new card and goes by itself into the first free slot (left column first)
 // alt: the same card in the other look (light / dark), dark: the look of blob; the kneeboard shows the look chosen (kbLook)
+// the cards added together by Add all cards: they never replace each other
+let KBBATCH = null;
 export async function kbAddPic(blob, name, alt, dark) {
   const it = await kbMakeItem(blob, name);
   if (alt) {
@@ -473,7 +595,20 @@ export async function kbAddPic(blob, name, alt, dark) {
     it.dark = !!dark;
   }
   if (it.other && it.dark != cardDark()) await kbSwapLook(it);
+  // "One card of each kind" (Settings > General): a card made by the program replaces the last card of the same kind (cardKind: not the flight, not
+  // the time), made by the program too, where it is
+  const old =
+    alt && ST.CFG && ST.CFG.ui && ST.CFG.ui.oneCard
+      ? [...KBLIB].reverse().find(i => i.other && !(KBBATCH && KBBATCH.has(i)) && cardKind(i.name) == cardKind(name))
+      : null;
+  if (old) {
+    if (KBBATCH) KBBATCH.add(it);
+    const at = kbReplace(old, it);
+    kbRender();
+    return at.tray ? null : at;
+  }
   KBLIB.push(it);
+  if (KBBATCH) KBBATCH.add(it);
   let side = null,
     row = -1;
   for (const sd of ['left', 'right']) {
@@ -492,9 +627,12 @@ export async function kbAddPic(blob, name, alt, dark) {
 const ALL_SRC = [
   ['sead', 'SEAD'],
   ['dead', 'DEAD'],
+  ['tasmo', 'TASMO'],
+  ['int', 'Interdiction'],
   ['atk', 'Attack'],
   ['faor', 'DCA'],
   ['oca', 'OCA'],
+  ['aar', 'AAR'],
   ['wx', 'Weather'],
   ['tgt', 'Target'],
   ['roe', 'ROE / SOP'],
@@ -545,6 +683,7 @@ export async function kbAddAll(kind = 'classic') {
   const on = L.map(c => !c.off),
     d = document.createElement('dialog');
   d.className = 'tgdlg kball';
+  d.dataset.look = kind; // the cards of one kind already (core/tgdlg.js lookOnly)
   d.innerHTML = `<h3>Add all ${kind == 'smart' ? 'Smart' : 'classic'} cards to the Kneeboard</h3><p class="hint">The cards the program can make for this flight, ${cardDark() ? 'dark' : 'light'} as chosen (each keeps the other look too). Click a card to leave it out. They go into the free slots of the Kneeboard; when there is no free slot, among the unused cards.${none.length ? ' Nothing to make for: ' + none.join(', ') + '.' : ''}</p><div class="tgcards"></div><div class="tgbar"><span class="hint tgn"></span><span class="tgsp"></span><button type="button" class="btn g" data-a="no">Cancel</button><button type="button" class="btn" data-a="ok">Add</button></div>`;
   document.body.append(d);
   const cnt = () => {
@@ -589,6 +728,7 @@ export async function kbAddAll(kind = 'classic') {
     close();
     let slots = 0;
     const ab = busyStart('Adding the cards…', true);
+    KBBATCH = new Set();
     try {
       for (const c of pick) {
         const b = await new Promise(r => c.c.toBlob(r, 'image/png')),
@@ -598,6 +738,7 @@ export async function kbAddAll(kind = 'classic') {
       }
     } finally {
       busyEnd(ab);
+      KBBATCH = null;
     }
     kbRender();
     kbMemLater();
@@ -662,8 +803,12 @@ export async function kbAddTray(blob, name) {
 async function kbReplaceShot(blob) {
   const old = [...KBLIB].reverse().find(i => /^Map screenshot/.test(i.name));
   if (!old) return null;
-  const it = await kbMakeItem(blob, 'Map screenshot');
+  return kbReplace(old, await kbMakeItem(blob, 'Map screenshot'));
+}
+// a new picture takes the place of an old one: in the library, every slot that holds it (this theater, the others, the default) and its folder
+function kbReplace(old, it) {
   KBLIB = KBLIB.map(x => (x === old ? it : x));
+  Object.values(KBFOLD).forEach(fs => fs.forEach(f => (f.m = f.m.map(m => (m === old ? it : m)))));
   const swap = a =>
     (a || []).forEach(r =>
       ['left', 'right'].forEach(k => {
@@ -933,20 +1078,37 @@ export function kbRender(keepMenu) {
   kbMemLater();
   if (!keepMenu) closeKbMenu();
   const DM = animOn();
-  KBTR = kbTray();
+  kbFoldClean();
+  KBTR = KBOPENF ? KBOPENF.m.map(kbOfMem) : kbTray();
   const grid = (side, btns) =>
     `<div class="kbside"><div><h3>${side == 'left' ? 'Left' : 'Right'}</h3><div class="kbgrid">${KBS.map((s, r) => `<div class="kbt${r == KBSEL ? ' sel' : ''}" data-s="${side}" data-r="${r}"><canvas class="kbt" width="192" height="288" data-s="${side}" data-r="${r}"></canvas><span>${r + 1}</span></div>`).join('')}</div></div><div class="kbbtns ${side}">${btns}</div></div>`;
+  // the unused cards: a bar (the title, or ‹ Back and the name of the open folder), the folders (A-Z) then the loose cards, the bin at the right;
+  // the ⓘ outside the box, at the left (1.4.0-beta.75)
+  const FS = kbFolds(),
+    OF = KBOPENF;
+  const bar = OF
+    ? `<button type="button" class="btn g sm" id="kbfback" title="Close the folder. Drop a card here to take it out of the folder">‹ Back</button><button type="button" class="btn g rd sm" id="kbfdel" title="Dissolve this folder: its cards become loose cards">✕</button><label class="hint" for="kbfname">Folder</label><input id="kbfname" maxlength="40" value="${esc(OF.name)}"><span class="hint">${OF.m.length} cards</span>`
+    : `<span class="kbtt">Unused cards · ${FS.length} folder${FS.length == 1 ? '' : 's'} · ${KBTR.length} card${KBTR.length == 1 ? '' : 's'}</span>`;
+  const folds = OF
+    ? ''
+    : FS.map(
+        (f, i) =>
+          `<div class="kbt kbfo" data-f="${i}" title="${esc(f.name)}: click to open"><div class="kbfg">${f.m
+            .slice(0, 4)
+            .map((m, k) => `<canvas class="kbfm" width="60" height="90" data-f="${i}" data-k="${k}"></canvas>`)
+            .join('')}<b>${f.m.length}</b></div><div class="kbfl">${esc(f.name)}</div></div>`
+      ).join('');
   const tray = DM
-    ? `<div id="kbtray"><div class="hint" style="margin:0 0 6px">Unused cards — drag them onto the kneeboard · drop a card on the bin to delete it, click the bin to empty this area</div><div class="kbtw">${KBTR.map((c, i) => `<div class="kbt kbtr" data-i="${i}" title="${esc(kbName(c))}"><canvas class="kbt" width="144" height="216" data-i="${i}"></canvas></div>`).join('')}<div id="kbtrash" title="Click to delete all unused imported cards, or drop a card here to delete it">🗑</div></div></div>`
+    ? `<div class="kbtrw"><span class="kbtinfo" tabindex="0" title="Drag a card onto the kneeboard. Drop a card on another unused card to make a folder, or on a folder to put it in. Click a folder to open it; click ‹ Back or outside to close it. Drop a card or a folder on the bin to delete it. Click the bin to delete the unused imported cards (in the open folder only, when a folder is open).">ⓘ</span><div id="kbtray"${OF ? ' class="fopen"' : ''}><div class="kbtbar">${bar}</div><div class="kbtw">${folds}${KBTR.map((c, i) => `<div class="kbt kbtr" data-i="${i}" title="${esc(kbName(c))}"><canvas class="kbt" width="144" height="216" data-i="${i}"></canvas></div>`).join('')}</div></div><div id="kbtrash" title="Click to delete the unused imported cards${OF ? ' of this folder' : ' and the folders'}, or drop a card or a folder here to delete it"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><g class="lid"><path d="M4 7h16"/><path d="M9 7V4h6v3"/></g><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/></svg></div></div>`
     : '';
   el.innerHTML = `<style>.kbw{display:grid;grid-template-columns:auto minmax(300px,1fr) auto;gap:18px;align-items:start;margin-top:6px}.kbside{display:flex;flex-direction:column}.kbbtns{padding-top:14px;display:flex;gap:10px;flex-wrap:wrap}.kbbtns.right{justify-content:flex-end}.kbw h3{margin:0 0 8px;text-align:center}.kbgrid{display:grid;grid-template-columns:repeat(4,100px);gap:8px}@media(max-width:1230px){.kbgrid{grid-template-columns:repeat(3,100px)}}
- div.kbt{position:relative;cursor:pointer;border:2px solid transparent;border-radius:4px;line-height:0}.kbdrag div.kbt{cursor:grab}div.kbt.sel{border-color:#1f7a46}div.kbt.csel{outline:2px solid #4aa3ff;outline-offset:1px}div.kbt:hover{border-color:var(--ac)}div.kbt.ib{box-shadow:inset 8px 0 0 #3ddc84}div.kbt.ia{box-shadow:inset -8px 0 0 #3ddc84}div.kbt.ib::before,div.kbt.ia::after{content:'';position:absolute;top:-3px;bottom:-3px;width:7px;border-radius:4px;background:#3ddc84;box-shadow:0 0 12px 3px #3ddc84cc;z-index:4;pointer-events:none}div.kbt.ib::before{left:-10px}div.kbt.ia::after{right:-10px}div.kbt.ib,div.kbt.ia{border-style:solid;border-color:#3ddc84}div.kbt.dr,#kbtrash.dr,#kbtray.dr{border-color:#e0a030;border-style:dashed}#kbtrash.dr{background:#a12b2b55;border-color:#d44}div.kbt.dg{opacity:.4}div.kbt span{position:absolute;left:2px;top:2px;background:#000b;color:#fff;font:600 11px/1 sans-serif;padding:2px 4px;border-radius:3px}canvas.kbt{width:96px;height:144px;background:#0003;display:block}
- div.kbtr canvas.kbt{width:72px;height:108px}.kbtw{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;justify-content:center}#kbtray{margin-top:14px;padding:10px;border:2px solid transparent;border-radius:8px;background:#ffffff08}#kbtrash{width:76px;height:112px;border:2px dashed var(--line);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:30px;color:var(--mu);transition:background-color .15s,border-color .15s}
+ div.kbt{position:relative;cursor:pointer;border:2px solid transparent;border-radius:4px;line-height:0}.kbdrag div.kbt{cursor:grab}div.kbt.sel{border-color:#1f7a46}div.kbt.csel{outline:2px solid #4aa3ff;outline-offset:1px}div.kbt:hover{border-color:var(--ac)}div.kbt.ib{box-shadow:inset 8px 0 0 #3ddc84}div.kbt.ia{box-shadow:inset -8px 0 0 #3ddc84}div.kbt.ib::before,div.kbt.ia::after{content:'';position:absolute;top:-3px;bottom:-3px;width:7px;border-radius:4px;background:#3ddc84;box-shadow:0 0 12px 3px #3ddc84cc;z-index:4;pointer-events:none}div.kbt.ib::before{left:-10px}div.kbt.ia::after{right:-10px}div.kbt.ib,div.kbt.ia{border-style:solid;border-color:#3ddc84}div.kbt.dr,#kbtrash.dr,#kbtray.dr{border-color:#e0a030;border-style:dashed}#kbtrash.dr{background:#a12b2b77;border-color:#ff6b6b;border-style:solid;transform:scale(1.08)}#kbtrash .lid{transform-box:view-box;transform-origin:20px 7px;transition:transform .18s ease-out}#kbtrash.dr .lid{transform:translateY(-2px) rotate(22deg)}body.dragging #kbtrash:not(.dr){animation:kbbin 1.1s ease-in-out infinite}@keyframes kbbin{50%{background-color:#a12b2b55;box-shadow:0 0 14px #d4444466}}div.kbt.dg{opacity:.4}div.kbt span{position:absolute;left:2px;top:2px;background:#000b;color:#fff;font:600 11px/1 sans-serif;padding:2px 4px;border-radius:3px}canvas.kbt{width:96px;height:144px;background:#0003;display:block}
+ div.kbtr canvas.kbt{width:72px;height:108px}.kbtw{flex:1;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;justify-content:flex-start}.kbtrw{position:relative;margin-top:14px}.kbtinfo{position:absolute;left:-30px;top:14px;width:16px;height:16px;border-radius:8px;border:1px solid var(--mu);color:var(--mu);font-size:11px;line-height:14px;text-align:center;cursor:help}#kbtray{padding:10px;border:2px solid transparent;border-radius:8px;background:#ffffff08;display:flex;flex-direction:column;gap:10px}.kbtbar{display:flex;align-items:center;gap:10px;min-height:28px}.kbtbar .kbtt{font-size:13px;font-weight:600;color:var(--mu)}#kbfname{height:28px;width:220px;box-sizing:border-box;padding:0 8px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--tx);font-weight:600}#kbtrash{position:absolute;left:calc(100% + 12px);top:50px;width:76px;height:112px;border:2px dashed #d44;border-radius:6px;background:#a12b2b33;display:flex;align-items:center;justify-content:center;color:#ff6b6b;cursor:pointer;transition:background-color .15s,border-color .15s,transform .15s}div.kbfo{line-height:1.2;display:flex;flex-direction:column;align-items:center;gap:4px;border-color:transparent}div.kbfo .kbfg{position:relative;width:72px;height:108px;box-sizing:border-box;border:2px solid var(--line);border-radius:6px;background:#222b36;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:5px 4px;align-content:start;justify-items:center}div.kbfo:hover .kbfg,div.kbfo.dr .kbfg{border-color:var(--ac)}div.kbfo canvas.kbfm{width:30px;height:45px;display:block;background:#0003;border-radius:2px}div.kbfo b{position:absolute;right:-6px;top:-6px;min-width:18px;height:18px;border-radius:9px;background:var(--ac);color:#0f1419;font-size:11px;line-height:18px;text-align:center;padding:0 4px;box-sizing:border-box}.kbfl{font-size:11px;font-weight:600;color:var(--tx);max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#kbfdel{min-width:32px;align-self:stretch;padding:0 10px;font-weight:700;margin-left:-4px}#kbfback.dr{outline:2px dashed #e0a030;outline-offset:2px}
  .dropping .kbm{outline:2px dashed #3ddc84;outline-offset:6px;border-radius:8px}.kbm{text-align:center}.kbx{display:flex;gap:14px;align-items:center;justify-content:center;margin-top:10px;flex-wrap:wrap}#kbpv{display:block;margin:0 auto;width:100%;max-width:640px;height:auto;background:#fff;border:1px solid var(--line);aspect-ratio:1/1}
 #kbmenu{position:fixed;z-index:50;width:240px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 24px #000a}#kbmenu .mh{font-weight:600}#kbmenu .mc{display:grid;grid-template-columns:36px 1fr 36px;gap:6px;align-items:center;text-align:center}#kbmenu .mc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}</style>
- <div class="bar" style="margin:0 0 6px;padding-bottom:10px;border-bottom:1px solid var(--line)"><button class="btn g" id="kbinfo" title="How the kneeboard page works">ⓘ Info</button><button class="btn g bl nil" id="kbsend" title="Click a picture card, then send it to the pilots of your squadron">Send card…</button><button class="btn g kblk nil" id="kblk" title="Click a card made by the program or a datacard page, then switch it between light and dark">☀</button><span id="kballw" style="margin-left:auto"><button class="btn g" id="kball" title="All the cards the program can make for the flight (SEAD or DEAD, Attack, Weather, Target, ROE / SOP): first Classic or Smart, then chosen on their pictures and put into the Kneeboard">＋ Add all cards…</button><span id="kballk" hidden><button class="btn g" data-kball="classic" title="The cards of the pages, as before">Classic</button><button class="btn g" data-kball="smart" title="The Smart cards: the look of a smart card, and the mission cards">Smart</button></span></span><span class="dlg" style="margin-left:auto"><button class="btn${KBFMT == 'dxt1' ? '' : ' g'}" id="kbf1" title="DXT1: what BMS needs">DXT1</button><button class="btn${KBFMT == 'dxt5' ? '' : ' g'}" id="kbf5" title="DXT5 with mipmaps">DXT5 + mipmaps</button></span><button class="btn${cardDark() ? '' : ' g'}" id="kbcd" style="margin-left:10px" title="The look of the cards made from now on (SEAD, DEAD, Attack, Weather, Target, ROE / SOP) and of the datacard pages: light or dark. The cards already on the kneeboard change with it, except those switched one by one with the ☀ / ☾ button.">${cardDark() ? '☾ Dark cards' : '☀ Light cards'}</button></div>
+ <div class="bar" style="margin:0 0 6px;padding-bottom:10px;border-bottom:1px solid var(--line)"><button class="btn g" id="kbinfo" title="How the kneeboard page works">ⓘ Info</button><button class="btn g bl nil" id="kbsend" title="Click a picture card, then send it to the pilots of your squadron">Send card…</button><button class="btn g kblk nil" id="kblk" title="Click a card made by the program or a datacard page, then switch it between light and dark">☀</button><span id="kballw" style="margin-left:auto"><button class="btn" id="kball" title="All the cards the program can make for the flight (SEAD or DEAD, Attack, Weather, Target, ROE / SOP): first Classic or Smart, then chosen on their pictures and put into the Kneeboard">＋ Add all cards…</button><span id="kballk" hidden><button class="btn g" data-kball="classic" title="The cards of the pages, as before">Classic</button><button class="btn g" data-kball="smart" title="The Smart cards: the look of a smart card, and the mission cards">Smart</button></span></span><span class="dlg" style="margin-left:auto"><button class="btn${KBFMT == 'dxt1' ? '' : ' g'}" id="kbf1" title="DXT1: what BMS needs">DXT1</button><button class="btn${KBFMT == 'dxt5' ? '' : ' g'}" id="kbf5" title="DXT5 with mipmaps">DXT5 + mipmaps</button></span><button class="btn${cardDark() ? '' : ' g'}" id="kbcd" style="margin-left:10px" title="The look of the cards made from now on (SEAD, DEAD, Attack, Weather, Target, ROE / SOP) and of the datacard pages: light or dark. The cards already on the kneeboard change with it, except those switched one by one with the ☀ / ☾ button.">${cardDark() ? '☾ Dark cards' : '☀ Light cards'}</button></div>
  <div class="kbw${DM ? ' kbdrag' : ''}">${grid('left', '<button class="btn g bl" id="kbdef" title="Remember the current cards as the default arrangement (once missions exist, a backup copy is also kept in the mission folder)">Set Default</button><button class="btn" id="kbldef" title="Put the cards back as saved with Set Default">Load</button><button class="btn g rd" id="kbclr" title="Take every card off the kneeboard">🗑 Clear kneeboard</button>')}<div class="kbm"><canvas id="kbpv" width="1024" height="1024"></canvas><div id="kbcap" class="hint" style="margin-top:6px"></div>
- <div class="kbx">${DM ? '<button class="btn" id="kbimp" title="Add pictures (jpg, png, webp) or the pages of a PDF to the unused cards">📥 Import images…</button>' : ''}<label class="hint"><input type="checkbox" id="kbfit" style="width:auto"${KBFIT ? ' checked' : ''}> Keep page proportions (otherwise images are stretched over the page)</label></div>${tray}<div id="kbst" class="hint" style="margin-top:10px;min-height:1.3em"></div><div id="kbprog"><i></i></div></div>${grid('right', '<button class="btn g" id="kbrest" title="Put back the original BMS files (backups are kept in the program folder)">↺ Restore</button><button class="btn" id="kbsave">Save to BMS folder</button>')}</div>
+ <div class="kbx">${DM ? '<button class="btn" id="kbimp" title="Add pictures (jpg, png, webp) or the pages of a PDF to the unused cards">📥 Import images…</button>' : ''}<label class="hint"><input type="checkbox" id="kbfit" style="width:auto"${KBFIT ? ' checked' : ''}> Keep page proportions (otherwise images are stretched over the page)</label></div>${tray}<div id="kbst" class="hint" style="margin-top:10px;min-height:1.3em"></div><div id="kbprog"><i></i></div></div>${grid('right', '<button class="btn g" id="kbrest" title="Put back the original BMS files (backups are kept in the program folder)">↺ Restore</button><button class="btn" id="kbokb" title="Writes the kneeboard pages as pictures for OpenKneeboard, in the Left and Right folders. In OpenKneeboard, a Folder tab on this folder shows the pages." hidden>Save to OpenKneeboard</button><button class="btn" id="kbsave">Save to BMS folder</button>')}</div>
 `;
   const pickCard = c => {
     KBCARD = c && c.kind == 'pic' && c.item ? c.item : c && (c.kind == 'dcl' || c.kind == 'dcr') ? KBDC : null;
@@ -1015,12 +1177,17 @@ export function kbRender(keepMenu) {
       kbMemLater();
       kbRender();
     };
-  // Add all cards: two choices open under it (Classic, Smart); a click elsewhere closes them
+  // Add all cards: two choices open under it (Classic, Smart); a click elsewhere closes them. Settings > Kneeboard > Cards Smart only or Classic
+  // only: no choice, that kind (user, beta.93)
   if ($('kball')) {
     const k = $('kballk'),
       shut = () => (k.hidden = true);
     $('kball').onclick = e => {
       e.stopPropagation();
+      if (cardLook() != 'both') {
+        shut();
+        return kbAddAll(cardLook());
+      }
       k.hidden = !k.hidden;
       if (!k.hidden && animOn()) {
         k.classList.remove('kbapp');
@@ -1071,7 +1238,7 @@ export function kbRender(keepMenu) {
   );
   $('kbinfo').onclick = () =>
     alert(
-      `${DM ? 'Drag a card onto another to swap them (on the left or right edge of a card it is inserted there: a free slot beside it is filled first, otherwise the cards move on), to the unused cards to take it off, or to the bin to delete it. You can also drop image or PDF files here.' : 'Click a card to cycle it or import images (animations are off, so dragging is off too).'} Each row becomes one DDS: row 1 = ${rowFile(0)} … row ${ROWS} = ${rowFile(ROWS - 1)} in ${kbDir() || '(set the BMS install folder in Settings)'}. "Not saved: Kneeboard" (tab bar) shows when the cards or the datacard changed since the last Save. Settings > General > One map screenshot: a new map screenshot replaces the last one.`
+      `${DM ? 'Drag a card onto another to swap them (on the left or right edge of a card it is inserted there: a free slot beside it is filled first, otherwise the cards move on), to the unused cards to take it off (or onto a folder to put it there), or to the bin to delete it. Drop an unused card on another to make a folder; click a folder to open it. You can also drop image or PDF files here.' : 'Click a card to cycle it or import images (animations are off, so dragging is off too).'} Each row becomes one DDS: row 1 = ${rowFile(0)} … row ${ROWS} = ${rowFile(ROWS - 1)} in ${kbDir() || '(set the BMS install folder in Settings)'}. "Not saved: Kneeboard" (tab bar) shows when the cards or the datacard changed since the last Save. Settings > General > One map screenshot: a new map screenshot replaces the last one. One card of each kind: a new card made by the program replaces the last card of the same kind.`
     );
   $('kbdef').onclick = () => {
     KBDEF = kbCopy(KBS);
@@ -1130,6 +1297,8 @@ export function kbRender(keepMenu) {
   };
   $('kbrest').onclick = kbRestore;
   $('kbsave').onclick = kbSave;
+  $('kbokb').onclick = okbSave;
+  okbSync();
   if ($('kbimp'))
     $('kbimp').onclick = async () => {
       const fs = await pickFiles({
@@ -1141,30 +1310,71 @@ export function kbRender(keepMenu) {
   if ($('kbtrash'))
     $('kbtrash').onclick = async () => {
       if (KBDRAGGED) return;
-      const all = KBTR.filter(c => c.kind == 'pic'),
-        del = all.filter(c => !kbKept(c.item)),
-        kept = all.length - del.length;
-      if (!all.length) {
-        $('kbst').textContent = 'No imported cards among the unused ones.';
+      // no folder open: the loose cards and the cards of every folder, and the folders; a folder open: its cards only. The cards used by another
+      // theater or by the default, and the datacard pages, are kept (loose again when their folder goes). A confirmation names the folders.
+      const OF = KBOPENF,
+        FS = OF ? [] : kbFolds().slice(),
+        all = OF ? OF.m.map(kbOfMem) : KBTR.concat(...FS.map(f => f.m.map(kbOfMem))),
+        del = all.filter(c => c.kind == 'pic' && !kbKept(c.item)),
+        keep = all.length - del.length,
+        inF = FS.reduce((n, f) => n + f.m.filter(m => typeof m == 'string' || kbKept(m)).length, 0),
+        pl = (n, w) => n + ' ' + w + (n == 1 ? '' : 's');
+      if (!del.length && !FS.length) {
+        appToast(
+          OF
+            ? 'No card of this folder can be deleted: they are datacard pages or used by another theater or by the default.'
+            : 'No imported cards among the unused ones.',
+          true
+        );
         return;
       }
-      if (!del.length) {
-        $('kbst').textContent = 'The ' + kept + ' unused card(s) are used by another theater or by the default: kept.';
-        return;
-      }
+      const fq = OF
+          ? keep >= 2
+            ? ' The folder stays, with the ' + pl(keep, 'card') + ' kept.'
+            : keep == 1
+              ? ' The folder is dissolved: the card kept becomes loose.'
+              : ' The folder "' + OF.name + '" is deleted too.'
+          : FS.length
+            ? ' The ' +
+              pl(FS.length, 'folder') +
+              ' (' +
+              FS.map(f => '"' + f.name + '"').join(', ') +
+              ') ' +
+              (FS.length == 1 ? 'is' : 'are') +
+              ' deleted too' +
+              (inF
+                ? '; ' +
+                  pl(inF, 'card') +
+                  ' kept in ' +
+                  (FS.length == 1 ? 'it' : 'them') +
+                  ' become' +
+                  (inF == 1 ? 's' : '') +
+                  ' loose.'
+                : '.')
+            : '',
+        kq = keep
+          ? ' Kept: ' + pl(keep, 'card') + ' (datacard pages, or used by another theater or by the default).'
+          : '';
       if (
         !(await confirm(
-          'Delete the ' +
-            del.length +
-            ' unused imported card(s) and their saved files? (The datacard pages cannot be deleted.' +
-            (kept ? ' ' + kept + ' card(s) used by another theater or by the default are kept.' : '') +
-            ')'
+          (del.length
+            ? 'Delete the ' +
+              pl(del.length, OF ? 'imported card' : 'unused imported card') +
+              (OF ? ' of the folder "' + OF.name + '"' : '') +
+              ' and their saved files?'
+            : 'Delete the folders?') +
+            fq +
+            kq
         ))
       )
         return;
       del.forEach(c => kbDelete(c.item));
+      if (FS.length) KBFOLD[KBTHNOW] = kbFolds().filter(f => !FS.includes(f));
+      if (OF) KBOPENF = null;
       kbRender();
-      $('kbst').textContent = del.length + ' unused card(s) deleted' + (kept ? ', ' + kept + ' kept.' : '.');
+      kbGulp();
+      $('kbst').textContent =
+        (del.length ? pl(del.length, 'card') + ' deleted' : 'Folders deleted') + (keep ? ', ' + keep + ' kept.' : '.');
     };
   if (DM)
     el.querySelectorAll('div.kbt').forEach(t => {
@@ -1172,7 +1382,12 @@ export function kbRender(keepMenu) {
         if (e.button !== 0) return;
         const sx = e.clientX,
           sy = e.clientY,
-          src = t.dataset.i !== undefined ? { tray: +t.dataset.i } : { s: t.dataset.s, r: +t.dataset.r };
+          src =
+            t.dataset.f !== undefined
+              ? { fold: +t.dataset.f }
+              : t.dataset.i !== undefined
+                ? { tray: +t.dataset.i }
+                : { s: t.dataset.s, r: +t.dataset.r };
         let ghost = null,
           over = null,
           zone = '';
@@ -1184,12 +1399,24 @@ export function kbRender(keepMenu) {
           if (!ghost) {
             if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
             closeKbMenu();
-            const r0 = t.getBoundingClientRect(),
-              cv = t.querySelector('canvas'),
+            const r0 = (t.querySelector('.kbfg') || t).getBoundingClientRect(),
               c = document.createElement('canvas');
-            c.width = cv.width;
-            c.height = cv.height;
-            c.getContext('2d').drawImage(cv, 0, 0);
+            if (src.fold !== undefined) {
+              // a folder: its frame and its small cards
+              const g = c.getContext('2d');
+              c.width = 144;
+              c.height = 216;
+              g.fillStyle = '#222b36';
+              g.fillRect(0, 0, 144, 216);
+              t.querySelectorAll('canvas.kbfm').forEach((m, k) =>
+                g.drawImage(m, 10 + (k % 2) * 66, 10 + Math.floor(k / 2) * 96, 58, 87)
+              );
+            } else {
+              const cv = t.querySelector('canvas');
+              c.width = cv.width;
+              c.height = cv.height;
+              c.getContext('2d').drawImage(cv, 0, 0);
+            }
             c.style.cssText = `position:fixed;z-index:60;pointer-events:none;width:${r0.width - 4}px;height:${r0.height - 4}px;box-shadow:0 10px 26px #000b;border-radius:4px;opacity:.95;transform:scale(1.06) rotate(2deg)`;
             document.body.append(c);
             ghost = c;
@@ -1199,7 +1426,10 @@ export function kbRender(keepMenu) {
           ghost.style.left = ev.clientX - ghost.offsetWidth / 2 + 'px';
           ghost.style.top = ev.clientY - ghost.offsetHeight / 2 + 'px';
           const u = document.elementFromPoint(ev.clientX, ev.clientY),
-            hit = u && u.closest ? u.closest('#kbtrash') || u.closest('div.kbt') || u.closest('#kbtray') : null,
+            hit =
+              u && u.closest
+                ? u.closest('#kbtrash') || u.closest('#kbfback') || u.closest('div.kbt') || u.closest('#kbtray')
+                : null,
             nx = hit && hit !== t ? hit : null;
           let z = '';
           if (nx && nx.dataset.s !== undefined) {
@@ -1228,7 +1458,8 @@ export function kbRender(keepMenu) {
           if (over) over.classList.remove('dr', 'ib', 'ia');
           const gr = ghost.getBoundingClientRect(),
             from = { left: gr.left - 2, top: gr.top - 2 },
-            card = src.tray !== undefined ? KBTR[src.tray] : KBS[src.r][src.s];
+            fold = src.fold !== undefined ? kbFolds()[src.fold] : null,
+            card = fold ? null : src.tray !== undefined ? KBTR[src.tray] : KBS[src.r][src.s];
           const fly = (to, cb) => {
             if (!animOn()) {
               ghost.remove();
@@ -1305,15 +1536,109 @@ export function kbRender(keepMenu) {
             ghost.remove();
             return;
           }
+          // FOLDERS (1.4.0-beta.75)
+          if (fold) {
+            // a folder goes only to the bin: its imported cards are deleted, the cards kept elsewhere and the datacard pages are loose again
+            if (over.id != 'kbtrash') return void ghost.remove();
+            fly(over.getBoundingClientRect(), async () => {
+              const ms = fold.m.slice(),
+                kp = ms.filter(m => typeof m == 'string' || kbKept(m)).length,
+                n = ms.length - kp;
+              if (
+                !(await confirm(
+                  (n
+                    ? 'Delete the folder "' +
+                      fold.name +
+                      '" and its ' +
+                      n +
+                      ' imported card' +
+                      (n == 1 ? '' : 's') +
+                      ' (and their saved files)?'
+                    : 'Delete the folder "' + fold.name + '"?') +
+                    (kp
+                      ? ' ' +
+                        kp +
+                        ' card' +
+                        (kp == 1 ? '' : 's') +
+                        ' (datacard pages, or used by another theater or by the default) become' +
+                        (kp == 1 ? 's' : '') +
+                        ' loose.'
+                      : '')
+                ))
+              )
+                return kbRender();
+              KBFOLD[KBTHNOW] = kbFolds().filter(f => f !== fold);
+              ms.forEach(m => {
+                if (typeof m != 'string' && !kbKept(m)) kbDelete(m);
+              });
+              kbRender();
+              kbGulp();
+              $('kbst').textContent =
+                'Folder "' + fold.name + '" deleted' + (kp ? ': ' + kp + ' card(s) kept and loose again.' : '.');
+            });
+            return;
+          }
+          const mem = kbMem(card),
+            unplace = () => {
+              if (src.tray === undefined) KBS[src.r][src.s] = { kind: 'empty', mode: 'fill' };
+            };
+          if (over.dataset.f !== undefined) {
+            // a card on a folder: into the folder (a kneeboard card leaves its slot)
+            const f = kbFolds()[+over.dataset.f];
+            fly(over.getBoundingClientRect(), () => {
+              kbFoldTake(mem);
+              f.m.push(mem);
+              unplace();
+              kbRender();
+              $('kbst').textContent = kbName(card) + ' put in folder "' + f.name + '".';
+            });
+            return;
+          }
+          if (over.id == 'kbfback') {
+            // out of the open folder: loose again
+            ghost.remove();
+            if (KBOPENF && src.tray !== undefined) {
+              kbFoldTake(mem);
+              KBFANIM = 'open';
+              kbRender();
+            }
+            return;
+          }
+          if (over.dataset.i !== undefined && src.tray !== undefined && !KBOPENF) {
+            // a loose card on another loose card: a new folder with the two, open, its name ready to type
+            const o = KBTR[+over.dataset.i];
+            ghost.remove();
+            if (!o || o === card) return;
+            const f = { name: kbFoldName(), m: [kbMem(o), mem] };
+            kbFolds().push(f);
+            kbFoldOpen(f, 'new');
+            return;
+          }
           if (over.id == 'kbtrash') {
             const to = over.getBoundingClientRect();
-            fly(to, () => {
+            fly(to, async () => {
               if (card.kind == 'pic' && kbKept(card.item)) {
                 appToast('This card is used by another theater or by the default: kept in the library.', true);
                 if (src.tray === undefined) KBS[src.r][src.s] = { kind: 'empty', mode: 'fill' };
-              } else if (card.kind == 'pic') kbDelete(card.item);
-              else if (src.tray === undefined) KBS[src.r][src.s] = { kind: 'empty', mode: 'fill' };
+              } else if (card.kind == 'pic') {
+                // the last but one card of the open folder: the folder is dissolved, so ask first
+                if (
+                  KBOPENF &&
+                  KBOPENF.m.length == 2 &&
+                  KBOPENF.m.includes(card.item) &&
+                  !(await confirm(
+                    'Delete ' +
+                      kbName(card) +
+                      '? The folder "' +
+                      KBOPENF.name +
+                      '" is dissolved: its last card becomes loose.'
+                  ))
+                )
+                  return kbRender();
+                kbDelete(card.item);
+              } else if (src.tray === undefined) KBS[src.r][src.s] = { kind: 'empty', mode: 'fill' };
               kbRender();
+              kbGulp();
             });
             return;
           }
@@ -1359,6 +1684,10 @@ export function kbRender(keepMenu) {
             }
           } else if (src.tray === undefined) {
             KBS[src.r][src.s] = { kind: 'empty', mode: 'fill' };
+            if (KBOPENF) {
+              kbFoldTake(mem);
+              KBOPENF.m.push(mem);
+            }
             kbRender();
             const q = after();
             if (q) moved(q);
@@ -1368,6 +1697,63 @@ export function kbRender(keepMenu) {
         document.addEventListener('mouseup', up);
       };
     });
+  kbTrayPlace();
+  requestAnimationFrame(kbTrayPlace);
+  if (!KBTRPL) {
+    KBTRPL = true;
+    // the page around changes size (window, preview, status lines): the bin and the ⓘ follow
+    if (window.ResizeObserver) new ResizeObserver(() => kbTrayPlace()).observe(el);
+    window.addEventListener('resize', kbTrayPlace);
+  }
+  if (!KBFOUT) {
+    KBFOUT = true;
+    document.addEventListener('click', kbFoldOut);
+  }
+  if ($('kbfback'))
+    $('kbfback').onclick = () => {
+      if (!KBDRAGGED) kbFoldOpen(null, '', true);
+    };
+  // the red ✕ beside ‹ Back: the folder goes, its cards stay as loose cards (user request, 1.4.0-beta.79)
+  if ($('kbfdel'))
+    $('kbfdel').onclick = () => {
+      const f = KBOPENF;
+      if (KBDRAGGED || !f) return;
+      KBFOLD[KBTHNOW] = kbFolds().filter(x => x !== f);
+      kbFoldOpen(null, '', true);
+      $('kbst').textContent = 'Folder "' + f.name + '" dissolved: its ' + f.m.length + ' cards are loose again.';
+    };
+  if ($('kbfname'))
+    $('kbfname').oninput = () => {
+      const v = $('kbfname').value.trim();
+      if (KBOPENF && v) {
+        KBOPENF.name = v;
+        kbMemLater();
+      }
+    };
+  el.querySelectorAll('div.kbfo').forEach(t =>
+    t.addEventListener('click', () => {
+      if (!KBDRAGGED) kbFoldOpen(kbFolds()[+t.dataset.f]);
+    })
+  );
+  // the folder opens or closes: its cards come in one after the other; a new folder: its name is ready to type
+  if (KBFANIM) {
+    const how = KBFANIM;
+    KBFANIM = '';
+    if (DM)
+      el.querySelectorAll('#kbtray .kbtw > div, #kbtray .kbtbar > *').forEach((d, i) =>
+        d.animate(
+          [
+            { opacity: 0, transform: how == 'close' ? 'scale(.9)' : 'translateY(8px) scale(.94)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: 200, delay: Math.min(i, 12) * 18, easing: 'ease-out', fill: 'backwards' }
+        )
+      );
+    if (how == 'new' && $('kbfname')) {
+      $('kbfname').focus();
+      $('kbfname').select();
+    }
+  }
   kbThumbs();
   kbDecodeUsed().then(ch => {
     if (ch) kbThumbs();
@@ -1570,6 +1956,152 @@ export async function kbSave() {
   $('kbsave').disabled = false;
 }
 
+// ---- OpenKneeboard: the pages as PNG files in a folder (Left\, Right\) that a "Folder" tab of OpenKneeboard shows and reloads by itself.
+// Nothing else is done with OpenKneeboard: it is only looked for (find_okb: its settings folder), to show the button.
+export const OKB = { settings: '', saved: '' };
+export async function okbFind() {
+  const [s, v] = await findOkb();
+  OKB.settings = s || '';
+  OKB.saved = v || '';
+  okbSync();
+}
+// Settings > Kneeboard: 'auto' = the button when OpenKneeboard is found, 'on' = always, 'off' = never
+export const okbOn = () => {
+  const m = (ST.CFG.kneeboard && ST.CFG.kneeboard.okb) || 'auto';
+  return isDesktop() && (m == 'on' || (m == 'auto' && !!OKB.settings));
+};
+export const okbDefDir = () => (OKB.saved ? joinPath(joinPath(OKB.saved, 'BMS Cards'), 'OpenKneeboard') : '');
+export const okbDir = () => ST.CFG.paths.okbDir || okbDefDir();
+export function okbSync() {
+  const b = $('kbokb');
+  if (b) b.hidden = !okbOn();
+}
+const OKB_OURS = /^\d\d [^\\/]*\.png$/i; // the files written here (the others in the folders are left alone)
+const okbName = (i, sl) =>
+  String(i + 1).padStart(2, '0') +
+  ' ' +
+  (kbName(sl)
+    .replace(/[\\/:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60) || 'Page') +
+  '.png';
+// a page at its true shape: the datacard pages (800 x 1200 page units, stretched to 1024 x 2048 for BMS) back to 2:3 at 1600 x 2400; a picture
+// (the cards of the program are 1600 x 2400) at its own size, at most 4096. No Cockpit tone: OpenKneeboard is not lit by the cockpit.
+function okbPage(sl) {
+  const c = document.createElement('canvas'),
+    x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  if (sl.kind == 'dcl' || sl.kind == 'dcr') {
+    c.width = 1600;
+    c.height = 2400;
+    x.drawImage(kbDcPages(), sl.kind == 'dcl' ? 0 : 1024, 0, 1024, 2048, 0, 0, 1600, 2400);
+    return c;
+  }
+  const it = sl.item,
+    im = it && (it.src || it.mid);
+  if (!im) return null;
+  const k = Math.min(1, 4096 / Math.max(it.w, it.h));
+  c.width = Math.round(it.w * k);
+  c.height = Math.round(it.h * k);
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(im, 0, 0, c.width, c.height);
+  return c;
+}
+export async function okbSave() {
+  if (!$('kbokb')) kbRender();
+  const dir = okbDir(),
+    st = $('kbst'),
+    first = !ST.CFG.paths.okbDir,
+    pages = [];
+  KBS.forEach((r, i) =>
+    ['left', 'right'].forEach(s => {
+      const sl = r[s];
+      if (sl.kind == 'dcl' || sl.kind == 'dcr' || (sl.kind == 'pic' && sl.item)) pages.push({ i, s, sl });
+    })
+  );
+  if (!pages.length) return alert('The kneeboard has no pages. Add cards to the kneeboard first.', 'bad');
+  if (!dir) return alert('Set the OpenKneeboard folder in Settings > Folders.', 'bad');
+  if (
+    pages.some(p => p.sl.kind != 'pic') &&
+    dcEmpty() &&
+    !(await confirm(
+      'The datacard is empty. Its pages will be blank.\n\nTo fill the datacard, select a flight on the Datacard page.\n\nOK = write the pages. Cancel = stop.'
+    ))
+  )
+    return;
+  if (
+    first &&
+    !(await confirm(
+      'The program writes ' +
+        pages.length +
+        ' kneeboard pages as pictures to this folder:\n' +
+        dir +
+        '\n\nThe pages go into the Left and Right folders. To use a different folder, go to Settings > Folders.\n\nOK = write the pages. Cancel = stop.'
+    ))
+  )
+    return;
+  const b = $('kbokb'),
+    bid = busyStart('Writing the pages for OpenKneeboard…', true);
+  b.disabled = true;
+  let done = 0;
+  try {
+    draw();
+    ST.KBG = null;
+    await kbDecodeUsed();
+    // the pages written last time go first: a page taken off the kneeboard does not stay in OpenKneeboard
+    for (const side of ['Left', 'Right']) {
+      const d = joinPath(dir, side);
+      await makeDir(d);
+      for (const e of await listDir(d))
+        if (!e.isDirectory && OKB_OURS.test(e.name)) await removeFile(joinPath(d, e.name));
+    }
+    for (const p of pages) {
+      const msg = 'Writing page ' + (done + 1) + ' of ' + pages.length + '…';
+      st.textContent = msg;
+      busySet(bid, (done / pages.length) * 100, msg);
+      await new Promise(r => setTimeout(r, 20));
+      const c = okbPage(p.sl);
+      if (c) {
+        const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+        await writeBytes(
+          joinPath(joinPath(dir, p.s == 'left' ? 'Left' : 'Right'), okbName(p.i, p.sl)),
+          new Uint8Array(await blob.arrayBuffer())
+        );
+      }
+      done++;
+    }
+    st.textContent = 'Done: ' + done + ' pages written for OpenKneeboard.';
+    if (first) {
+      ST.CFG = { ...ST.CFG, paths: { ...ST.CFG.paths, okbDir: dir } };
+      await saveConfig(ST.CFG);
+      try {
+        await navigator.clipboard.writeText(dir);
+      } catch (e) {}
+      alert(
+        done +
+          ' pages are written.\n\nDo these steps in OpenKneeboard one time:\n1. Open Settings > Tabs.\n2. Click Add a tab, then Folder.\n3. Select this folder (the path is in the clipboard):\n' +
+          dir +
+          '\n\nOpenKneeboard then shows the pages after each save.'
+      );
+    } else appToast('OpenKneeboard: ' + done + ' pages written.');
+  } catch (e) {
+    st.textContent = '';
+    alert(
+      'The program cannot write the pages for OpenKneeboard: ' +
+        ((e && e.message) || e) +
+        '\n\nThe program wrote ' +
+        done +
+        ' pages before the error.',
+      'bad'
+    );
+  } finally {
+    busyEnd(bid);
+    b.disabled = false;
+  }
+}
+
 // run 17: statements that run when the program starts (in the order of the original file)
 // ---- "Kneeboard not saved": what the kneeboard would write now (the cards in the slots, the format, the files of the aircraft and, when the datacard pages are
 // on it, the datacard as it is drawn) against what the last Save wrote. Kept between sessions (kbsaved.json), so the same mission opened again is not "not saved".
@@ -1662,6 +2194,7 @@ function kbWarn() {
   if (sv) sv.classList.toggle('nil', !u);
 }
 export function kbWatch() {
+  if (isDesktop()) okbFind().catch(() => {});
   // the look of the cards (Light / Dark cards) is kept in a file of the program too: the browser storage of the desktop app is not reliable at start
   loadPrefs('cardlook.json')
     .then(async o => {

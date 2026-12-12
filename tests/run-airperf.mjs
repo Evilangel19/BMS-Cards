@@ -165,7 +165,38 @@ ok(
   fp.toFuel === fp.rows[0].min && fp.toFuel > 3000 && fp.toFuel < 12000,
   'TO Fuel is the first Min.Fuel (' + fp.toFuel + ' lb)'
 );
-ok(fp.bingoIdx === 3 && fp.bingo === fp.rows[3].min, 'bingo: the Min.Fuel of the steerpoint after the last activity');
+{
+  // Bingo (beta.54): from the steerpoint after the last activity, along the return route of the plan, at the best-range Mach of each leg (AFMAN 11-2F-16 V3 §3.33.2)
+  const L = fp.bingoLegs;
+  ok(
+    fp.bingoIdx === 3 &&
+      L.length === 1 &&
+      L[0].i === 4 &&
+      fp.bingo === Math.ceil((1500 + L[0].burn) / 100 - 1e-9) * 100 &&
+      L[0].M >= 0.45 &&
+      L[0].M < 0.95,
+    'bingo: from the steerpoint after the last activity at best range (M' +
+      (L[0] && L[0].M.toFixed(2)) +
+      ', ' +
+      fp.bingo +
+      ' lb)'
+  );
+  // the same return flown fast in the plan (Mach .9+ from the times): the Min.Fuel grows, the Bingo does not
+  const fast = plan.map((p, i) => (i === 4 ? { ...p, arr: 44 * 60000, dep: 44 * 60000 } : p)),
+    ff = fuelPlan(ac, fast, { stores: 2500, di: 30, reserve: 1500, jokerMargin: 500 });
+  ok(
+    ff.rows[3].min > fp.rows[3].min + 300 && ff.bingo === fp.bingo,
+    'bingo: a fast return in the plan does not raise it (Min.Fuel ' + ff.rows[3].min + ', bingo ' + ff.bingo + ')'
+  );
+  // a headwind on the way back raises it
+  const hw = fuelPlan(ac, plan, {
+    stores: 2500,
+    di: 30,
+    reserve: 1500,
+    wind: (x, y, t, a) => ({ spd: 80, hdg: 180, alt: a }),
+  });
+  ok(hw.bingo > fp.bingo, 'bingo: an 80 kt headwind on the way back raises it (' + fp.bingo + ' -> ' + hw.bingo + ')');
+}
 ok(fp.joker === Math.ceil((fp.bingo + 500) / 100) * 100, 'joker = bingo + margin');
 ok(
   fp.rows.every(r => r.min % 100 === 0),
@@ -279,6 +310,148 @@ ok(
   );
   const nw = fuelPlan(ac, plan, { stores: 2500, di: 30, reserve: 1500, jokerMargin: 500, wind: () => null });
   ok(nw.toFuel === fp.toFuel, 'wind: no wind data leaves the plan as it was');
+}
+// ---- 1.4.0-beta.83: long-range cruise, wind and temperature every 2 NM, take-off AB / MIL, fuel on board
+{
+  const c5 = P.cruiseCurve(ac, { W: 25000, alt: 5000 });
+  ok(
+    c5.range.sr >= 0.99 * c5.mrc.sr - 1e-9 && c5.range.M >= c5.mrc.M && c5.range.M >= 0.45,
+    'best range is the long-range cruise: 99% of the maximum, the fastest such Mach (5 000 ft: Mach ' +
+      c5.range.M.toFixed(2) +
+      ', maximum at ' +
+      c5.mrc.M.toFixed(2) +
+      ')'
+  );
+  let asks = 0;
+  const wx0 = () => (asks++, { spd: 0, hdg: 0, alt: 0, isa: 0 }),
+    wxHot = () => ({ spd: 0, hdg: 0, alt: 0, isa: 25 }),
+    wxN = () => ({ spd: 60, hdg: 0, alt: 0, isa: 0 }),
+    base = { stores: 2500, di: 30, reserve: 1500, jokerMargin: 500 },
+    p0 = fuelPlan(ac, plan, { ...base, wx: wx0 }),
+    nmAll = p0.rows.reduce((s2, r) => s2 + r.nm, 0);
+  ok(
+    asks >= nmAll / 2 - 4 && asks <= nmAll / 2 + 8,
+    'wx: one weather sample every 2 NM (' + asks + ' samples for ' + nmAll.toFixed(0) + ' NM)'
+  );
+  ok(
+    Math.abs(p0.toFuel - fp.toFuel) <= 300,
+    'wx: calm and standard temperature give about the plan without weather (' + p0.toFuel + ' / ' + fp.toFuel + ' lb)'
+  );
+  const pH = fuelPlan(ac, plan, { ...base, wx: wxHot }),
+    pN = fuelPlan(ac, plan, { ...base, wx: wxN });
+  ok(
+    Math.abs(pH.rows[0].minExact - p0.rows[0].minExact) > 5,
+    'wx: the temperature of the cells changes the burn (ISA +25: ' +
+      pH.rows[0].minExact.toFixed(0) +
+      ' / ' +
+      p0.rows[0].minExact.toFixed(0) +
+      ' lb)'
+  );
+  ok(
+    Math.abs(pN.rows[1].hw - 60) < 1e-6 && Math.abs(pN.rows[3].hw + 60) < 1e-6,
+    'wx: the headwind of the parts (+60 going north, -60 coming back)'
+  );
+  const tAB = fuelPlan(ac, plan, { ...base, to: { power: 'ab', cas: 350, mach: 0.85 } }),
+    tMIL = fuelPlan(ac, plan, { ...base, to: { power: 'mil', cas: 350, mach: 0.85 } });
+  ok(
+    tAB.takeoff &&
+      tMIL.takeoff &&
+      tAB.takeoff.accel.fuel > tMIL.takeoff.accel.fuel &&
+      tAB.takeoff.accel.sec < tMIL.takeoff.accel.sec &&
+      tAB.takeoff.climb,
+    'take-off: AB accelerates faster and burns more than MIL to 350 KCAS (AB ' +
+      tAB.takeoff.accel.fuel.toFixed(0) +
+      ' lb in ' +
+      tAB.takeoff.accel.sec +
+      ' s, MIL ' +
+      tMIL.takeoff.accel.fuel.toFixed(0) +
+      ' lb in ' +
+      tMIL.takeoff.accel.sec +
+      ' s; climb ' +
+      tAB.takeoff.climb.fuel.toFixed(0) +
+      ' lb)'
+  );
+  ok(
+    tAB.toFuel > tMIL.toFuel && tAB.rows[1].min == tMIL.rows[1].min,
+    'take-off: only the first leg changes (' + tAB.toFuel + ' / ' + tMIL.toFuel + ' lb)'
+  );
+  const b = fuelPlan(ac, plan, { ...base, loaded: 12000, taxi: 300 });
+  ok(
+    b.rows[0].board == 11700 &&
+      b.rows.every((r, i) => i == 0 || r.board <= b.rows[i - 1].board) &&
+      b.rows[4].board > 1500,
+    'fuel on board: the take-off fuel (parking - taxi), going down at each steerpoint (' +
+      b.rows.map(r => r.board).join(' ') +
+      ')'
+  );
+  ok(
+    b.rows.every(
+      (r, i) => i == 0 || r.boardExact - r.minExact <= b.rows[i - 1].boardExact - b.rows[i - 1].minExact + 1
+    ) && b.rows[4].boardExact - b.rows[4].minExact > 0.9 * (b.rows[0].boardExact - b.rows[0].minExact),
+    'fuel on board - Min.Fuel: the extra fuel goes down a little (the heavier aircraft burns more): ' +
+      b.rows.map(r => Math.round(r.boardExact - r.minExact)).join(' ')
+  );
+  const t2 = fuelPlan(ac, tk, { ...base, loaded: 9000, onload: 4000 });
+  const ti = tk.findIndex((p2, i) => i > 0 && p2.act == 4);
+  ok(
+    t2.rows[ti + 1].boardExact > t2.rows[ti].boardExact,
+    'fuel on board: the onload is added after the tanker (' + t2.rows.map(r => r.board).join(' ') + ')'
+  );
+  const R = P.turnCurve(ac, { W: 25000, alt: 0 }).rows;
+  ok(
+    R.filter(r => r.M < 0.5).every((r, i, A) => i == 0 || r.M - A[i - 1].M < 0.0101),
+    'turn: steps of Mach .01 under Mach .5'
+  );
+}
+// ---- 1.4.0-beta.96: the military climb of a loaded aircraft is slower (the level acceleration at military power to the climb speed counted;
+// user, in the game: a loaded F-16 cannot reach 450 KCAS without afterburner). HAF Dash-1 T.O. GR1F16CJ1-1: 356 KIAS / M .80 at 33 000 lb, DI 230
+{
+  const hv = P.climbSchedule(ac, { W: 39206, di: 249, to: 22000 }),
+    md = P.climbSchedule(ac, { W: 33000, di: 230, to: 22000 }),
+    lt = P.climbSchedule(ac, { W: 24000, di: 0, to: 22000 });
+  ok(
+    hv && md && lt && hv.cas <= 400 && md.cas >= 325 && md.cas <= 400 && lt.cas > hv.cas,
+    'MIL climb: loaded ' +
+      (hv && hv.cas) +
+      ' KCAS, 33 000 lb DI 230 ' +
+      (md && md.cas) +
+      ' KCAS (Dash-1 356), light ' +
+      (lt && lt.cas) +
+      ' KCAS'
+  );
+  ok(
+    P.accelMil(ac, { W: 39206, di: 249, from: 1500 }, 250, 700) === null,
+    'MIL: a CAS the engine cannot reach is refused'
+  );
+}
+// ---- 1.4.0-beta.85: slow aircraft (maximum speed under 600 kt): their own climb speeds and no 300 kt floor
+{
+  const a10 = AC_FALLBACK['A-10C'];
+  if (a10) {
+    const cs = P.climbSchedule(a10, { W: 38000, to: 15000 }),
+      j = P.climbSchedule(ac, { W: 25000, to: 15000 });
+    ok(
+      cs && cs.cas < 300 && j && j.cas >= 300,
+      'climb: the A-10C climbs at ' +
+        (cs && cs.cas) +
+        ' KCAS / ' +
+        (cs && cs.mach) +
+        ', the F-16 still at ' +
+        (j && j.cas) +
+        ' KCAS'
+    );
+    const slowPlan = [wp(0, 0, 0, 0, 0, 1), wp(0, 100, 1000, 2 * H, 0, 0), wp(0, 0, 0, 4 * H, 0, 7)],
+      pa = fuelPlan(a10, slowPlan, { stores: 2000, reserve: 1500 }),
+      pf = fuelPlan(ac, slowPlan, { stores: 2000, reserve: 1500 });
+    ok(
+      pa.rows[2].mach < 0.42 && pf.rows[2].mach > 0.44,
+      'a slow leg: the A-10C flies its long-range cruise (Mach ' +
+        pa.rows[2].mach.toFixed(2) +
+        '), the F-16 300 kt (Mach ' +
+        pf.rows[2].mach.toFixed(2) +
+        ')'
+    );
+  } else ok(true, 'A-10C tables not here: slow aircraft check skipped');
 }
 console.log(`airperf: ${n - f}/${n} checks passed`);
 process.exit(f ? 1 : 0);

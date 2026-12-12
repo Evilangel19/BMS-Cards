@@ -366,7 +366,7 @@ export function createMissilesPage(deps) {
           !r.seekerOk
         ) +
         `</div></div>
-        <div class="wcard"><h3>Seeker options<span class="wtip" title="From the BMS manual (TO 1F-16CMAM-34-1-1). In POS and HAD the missile flies to the steerpoint and only then opens its seeker; the submode decides where and how wide. The HAS seeker sees 120° in all. Target Isolate (TI) and Glide Inhibit (GI) are two independent switches (the HARM page shows TI, TI highlighted, NC or SD): TI stops the flex, GI stops the glide.">ⓘ</span></h3><div class="kv wkv1">` +
+        <div class="wcard"><h3>Seeker options<span class="wtip" title="In POS and HAD the missile flies to the steerpoint and only then opens its seeker; the submode decides where and how wide. The HAS seeker sees 120° in all. Target Isolate (TI) and Glide Inhibit (GI) are two independent switches (the HARM page shows TI, TI highlighted, NC or SD): TI stops the flex, GI stops the glide.">ⓘ</span></h3><div class="kv wkv1">` +
         (r.has
           ? kv('HAS', 'the missile is the sensor: ±60°, only radars that emit are seen')
           : kv('SEEKER ON', sub.on + ' nm from the steerpoint · ' + sub.fov + ' FOV') +

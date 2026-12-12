@@ -574,7 +574,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-width: 36px;
+  min-width: 31px;
   height: 42px;
   border-radius: 7px;
   font-size: 9.5px;
@@ -583,7 +583,7 @@
   color: var(--tx, #e6e9ee);
   background: none;
   border: 0;
-  padding: 0 3px;
+  padding: 0 2px;
   font-family: inherit;
   transition:
     background 0.15s,
@@ -630,11 +630,11 @@
   width: 1px;
   height: 26px;
   background: var(--line);
-  margin: 0 4px;
+  margin: 0 2px;
 }
 .tgp .tgtb .tgcols {
   display: flex;
-  gap: 4px;
+  gap: 3px;
   margin: 0 2px;
 }
 .tgp .tgthint {
@@ -652,6 +652,20 @@
   box-shadow:
     0 0 0 2px #151a21,
     0 0 0 4px #fff;
+}
+.tgp .tgtb .tgcols i[hidden] {
+  display: none;
+}
+/* the colour picker: a rainbow swatch that opens the colour window of the system */
+.tgp .tgtb .tgcpk {
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #0008;
+  background: conic-gradient(#ff3b30, #f5d142, #4cc38a, #38d6f2, #7b6cff, #ff3bd4, #ff3b30);
+  cursor: pointer;
 }
 /* Weapons > HARM: the SEAD / Single shot switch and the SEAD page */
 .hsub {
@@ -1420,6 +1434,14 @@
   font-size: 12px;
   cursor: pointer;
 }
+.sdout input {
+  width: auto;
+  flex: none;
+  margin: 0;
+}
+.wpg .slr.sdtm {
+  grid-template-columns: 104px 1fr auto;
+}
 .sdtot {
   margin: 6px 0 0;
   font-size: 12px;
@@ -1509,4 +1531,277 @@
 }
 #kballk.kbapp {
   animation: tgapp 0.22s ease-out;
+}
+/* A-G > TASMO (core/tasmopage.js): as DEAD; the rows of buttons, the profile */
+.wpg.sdg.ts {
+  grid-template-columns: 380px minmax(0, 1fr) 380px;
+}
+@media (max-width: 1499px) {
+  .wpg.sdg.ts {
+    grid-template-columns: 380px minmax(0, 1fr);
+  }
+}
+#wptasmo .wrow > label {
+  width: 86px;
+}
+#wptasmo .wrow .seg button {
+  padding: 3px 8px;
+}
+#wptasmo #tsmap {
+  height: 640px;
+}
+#wptasmo select,
+#aarl select {
+  background: #0b0f14;
+  color: var(--tx);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font: inherit;
+  max-width: 62%;
+  cursor: pointer;
+}
+#wptasmo select:hover,
+#wptasmo select:focus,
+#aarl select:hover,
+#aarl select:focus {
+  border-color: var(--ac, #4cc38a);
+  outline: none;
+}
+.tsprof {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 8px;
+}
+/* A-G > Pop-up / HADB with a Maverick: the controls that do not apply, dark (core/weaponspage.js) */
+#wp .woff {
+  opacity: 0.4;
+}
+#wp .woff input,
+#wp .woff button,
+#wp .woff select {
+  cursor: not-allowed;
+}
+/* A-G > TASMO: the checks in one card, one line a check (red, yellow, grey) */
+#wptasmo .tsck {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+#wptasmo .tsck:last-child {
+  margin-bottom: 0;
+}
+/* A-G > Interdiction (core/intpage.js, 1.4.0-beta.86): as TASMO; the pattern buttons in one row, the unit symbols of the map */
+.wpg.sdg.ib {
+  grid-template-columns: 380px minmax(0, 1fr) 380px;
+}
+@media (max-width: 1499px) {
+  .wpg.sdg.ib {
+    grid-template-columns: 380px minmax(0, 1fr);
+  }
+}
+#wpint .wrow > label {
+  width: 86px;
+}
+#wpint .wrow .seg button {
+  padding: 3px 8px;
+}
+#wpint #inmap {
+  height: 640px;
+}
+#wpint select {
+  background: #0b0f14;
+  color: var(--tx);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font: inherit;
+  max-width: 62%;
+  cursor: pointer;
+}
+#wpint select:hover,
+#wpint select:focus {
+  border-color: var(--ac, #4cc38a);
+  outline: none;
+}
+/* the five pattern buttons as one bar (the preview of beta.86) */
+#wpint .seg.inpb {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 2px 0 10px;
+}
+#wpint .seg.inpb {
+  grid-template-columns: 1fr 0.85fr 0.85fr 1.15fr 1.15fr;
+}
+#wpint .seg.inpb button {
+  padding: 5px 0;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+/* the DTC buttons: LINES and PPT, two a row */
+#wpint .indh {
+  display: block;
+  margin: 2px 0 4px;
+  font-size: 11.5px;
+  color: var(--mu, #8b98a8);
+}
+#wpint .indg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+#wpint .indg .btn {
+  padding: 7px 6px;
+  font-size: 12.5px;
+}
+/* the key values at the top of the right column */
+#wpint .invals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 4px 2px 12px;
+}
+#wpint .invals div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+#wpint .invals span {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--mu, #8b98a8);
+}
+#wpint .invals b {
+  font-size: 22px;
+  font-weight: 700;
+}
+#wpint .invals em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--mu, #8b98a8);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#wpint .intab {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin-bottom: 6px;
+}
+#wpint .intab th {
+  text-align: left;
+  color: var(--mu, #8b98a8);
+  font-weight: 600;
+  padding: 3px 5px;
+  border-bottom: 1px solid var(--line);
+}
+#wpint .intab td {
+  padding: 3px 5px;
+  border-bottom: 1px solid var(--line);
+}
+#wpint .intab tr.on td {
+  color: #fff;
+  font-weight: 600;
+}
+#wpint .intab small {
+  color: var(--mu, #8b98a8);
+  font-size: 11px;
+}
+#wpint .intab i {
+  font-style: normal;
+  color: #f5d742;
+}
+#wpint .inbr {
+  font-family: ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  margin: 0 0 4px;
+}
+#wpint #inzoom .seg {
+  margin-right: 6px;
+}
+/* the keypad numbers on the map: small, no box */
+.leaflet-marker-icon.sdtag.sdsm span {
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  font-size: 10px;
+  font-weight: 600;
+  background: none;
+  padding: 0;
+  text-shadow: 0 0 3px #000;
+  opacity: 0.85;
+}
+#wpint .tsck {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+#wpint .tsck:last-child {
+  margin-bottom: 0;
+}
+.intsym {
+  background: none;
+  border: 0;
+}
+.intsym svg {
+  display: block;
+}
+/* A-G > Interdiction (beta.91): the target brief and the ROE side by side under the map; the handle that moves the kill box */
+#wpint .inb2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+#wpint .insm {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.leaflet-marker-icon.inmove {
+  background: none;
+  border: 0;
+  cursor: move;
+}
+.leaflet-marker-icon.inmove span {
+  display: block;
+  width: 24px;
+  height: 24px;
+  line-height: 22px;
+  text-align: center;
+  font-size: 16px;
+  color: #fff;
+  background: #4f8cff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5);
+}
+#wpint .slr em {
+  white-space: nowrap;
+}
+/* Settings > Kneeboard > Cards (beta.93): the cards of the other kind out of the window */
+.tgdlg .tgcard[hidden] {
+  display: none;
+}
+/* A-G > Interdiction, beta.96: All | Hide estimates, two buttons of one width */
+#wpint .seg.inseg2 {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+}
+#wpint .seg.inseg2 button {
+  text-align: center;
+}
+#wpint .intab td.inseen {
+  color: #22d3ee;
+}
+#wpint .intout {
+  margin: 10px 0 4px;
+  color: #f0b040;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }

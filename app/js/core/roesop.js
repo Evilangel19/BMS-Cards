@@ -151,8 +151,9 @@ export const SOP = [
         [
           ['start', 'On / flash at engine start, when ready', 'FLASH START'],
           ['move', 'Flash as soon as the aircraft moves', 'FLASH MOVING'],
-          ['hold', 'Flash after the holding position', 'FLASH HOLD'],
+          ['hold', 'Flash at the end of the runway / holding position', 'FLASH EOR/HOLD'],
           ['rwy', 'Steady while taxiing, flash on the runway', 'FLASH RWY'],
+          ['steady', 'Night: strobe off and position lights steady while taxiing when they distract', 'STEADY TAXI'],
         ],
       ],
       [
@@ -173,7 +174,7 @@ export const SOP = [
           ['single', 'Single file, 300 ft; 25 kt max, 10 kt in turns', 'SINGLE 300FT'],
           [
             'afman',
-            'AFMAN: 150 ft staggered or 300 ft in trail; 30 kt max, 15 kt over a raised cable, 10 kt in turns',
+            '150 ft staggered or 300 ft in trail; 30 kt max, 15 kt over a raised cable, 10 kt in turns',
             '150/300FT 30KT',
           ],
           ['night', 'Night: single file 300 ft on the centerline, taxi light on', 'NIGHT 300FT CL'],
@@ -220,7 +221,7 @@ export const SOP = [
         [
           ['form', 'Formation take-off (element)', 'FORM'],
           ['s10', 'Single ship, 10 s interval (MIL)', '10S'],
-          ['s15', 'Single ship, 15 s interval (the AFMAN minimum in AB)', '15S'],
+          ['s15', 'Single ship, 15 s interval (the minimum in AB)', '15S'],
           ['s20', 'Single ship, 20 s interval (live A-G ordnance or join-up on top)', '20S'],
           ['s30', 'Single ship, 30 s interval', '30S'],
         ],
@@ -269,7 +270,7 @@ export const SOP = [
           ['hightac', 'High tactical: spiral climb within 3 NM of the field, up to 6,500 ft MSL', 'HIGH TAC'],
           [
             'trail3',
-            'Trail departure (AFMAN): 20 s, 350 KCAS, 30° of bank, 2-3 NM, 1,000 ft stack until "Tied", calls every 5,000 ft',
+            'Trail departure: 20 s, 350 KCAS, 30° of bank, 2-3 NM, 1,000 ft stack until "Tied", calls every 5,000 ft',
             'TRAIL 20S/350',
           ],
         ],
@@ -372,9 +373,18 @@ export const SOP = [
         'Rendezvous',
         'AAR',
         [
-          ['pp', 'Point parallel (RV Delta): the tanker turns in front of the flight', 'POINT PARALLEL'],
-          ['enr', 'En route (RV Golf): the flight joins the tanker on its route', 'EN ROUTE'],
-          ['anchor', 'Anchor (RV Alpha): the tanker orbits on its track', 'ANCHOR'],
+          [
+            'enr',
+            'RV Golf (en route): the flight joins the tanker from behind, on its path, at a planned time',
+            'RV GOLF',
+          ],
+          ['anchor', 'RV Echo (anchor): the flight reaches the anchor behind the tanker as it passes it', 'RV ECHO'],
+          // the id 'pp' is kept for the choices saved before (it was the point parallel, which BMS does not fly: its tanker does not turn to meet the flight)
+          [
+            'pp',
+            'RV Head-on: the flight flies the reciprocal of the track, offset, and turns behind the tanker',
+            'RV HEAD-ON',
+          ],
         ],
       ],
       [
@@ -533,6 +543,11 @@ export const SOP = [
             'RADAR TRAIL',
           ],
           ['si', 'Straight-in (instrument approach)', 'STRAIGHT-IN'],
+          [
+            'inst',
+            'Standard arrival (STAR), then a TACAN or ILS approach for each aircraft, radar trail between them, straight-in',
+            'STAR + ILS/TACAN',
+          ],
         ],
       ],
       [
@@ -557,7 +572,7 @@ export const SOP = [
           ],
           [
             'afman',
-            'AFMAN: 3,000 ft same type; 6,000 ft behind another type, a 13° approach, or with a crosswind below 8 kt (wake)',
+            '3,000 ft same type; 6,000 ft behind another type, a 13° approach, or with a crosswind below 8 kt (wake)',
             '3000/6000 WAKE',
           ],
         ],
@@ -573,7 +588,7 @@ export const SOP = [
             'Formation approach: symmetric loads, 500 ft / 1.5 SM, the wingman upwind with more than 5 kt of crosswind, 10 ft wingtip',
             'SYM, 500/1.5, UPWIND',
           ],
-          ['no', 'Not allowed', 'NO'],
+          ['no', 'Not allowed', 'PROHIBITED'],
         ],
       ],
       [
@@ -718,7 +733,7 @@ export const SOP = [
           ],
           [
             'afman',
-            'AFMAN: up above 2,000 ft AGL in VMC after take-off; stowed 5 min before landing; stowed from the stern to the disconnect at the tanker',
+            'Up above 2,000 ft AGL in VMC after take-off; stowed 5 min before landing; stowed from the stern to the disconnect at the tanker',
             '>2000AGL, STOW 5MIN',
           ],
         ],
@@ -764,6 +779,12 @@ export const SOP = [
             'AFTER G-EX',
           ],
         ],
+      ],
+      [
+        'ntolt',
+        'Night take-off lights',
+        'T/O LTS',
+        [['afman', 'Anti-collision light on, position lights flash for the take-off', 'AC ON, POS FLASH']],
       ],
     ],
   ],
@@ -845,7 +866,7 @@ export const SOP = [
           ['std', "Change altitude by 1,000 ft or more from the lead's last altitude, and call", '±1000FT + CALL'],
           [
             'afman',
-            'AFMAN: away 15° of bank for 15 s (#4 30° for 30 s) and call; outside the turn reverse, inside it power back; separate clearance, rejoin when cleared',
+            'Away 15° of bank for 15 s (#4 30° for 30 s) and call; outside the turn reverse, inside it power back; separate clearance, rejoin when cleared',
             '15°/15S, #4 30/30',
           ],
         ],
@@ -977,8 +998,10 @@ export const emptySel = () => ({
   sop: {},
   free: '', // other ROE lines
   sfree: '', // other SOP lines
-  faor: null, // the A-A block, written by A-A > DCA / OCA (core/faor.js): its weapons control and commit win over those above
+  faor: null, // the A-A block, written by A-A > DCA / OCA (core/faor.js): its weapons control and commit unless the pilot chose them above
   ag: null, // the A-G block, written by the A-G pages (core/agrules.js): on the ROE card, not in the ROE box of the datacard
+  mode: 'auto', // SOP AUTO / MANUAL: the program chooses the SOP of the Smart card and adapts them to the mission, or only the topics ticked Smart, as chosen
+  manroe: false, // ROE MANUAL: the ROE of the pilot only, without those of the mission (the A-A and A-G pages), on the datacard and on the Smart card
 });
 const str = (v, n) => String(v == null ? '' : v).slice(0, n);
 // a choice that comes from outside (a file, a preset, the network) is checked: unknown ids are dropped
@@ -988,7 +1011,8 @@ export function cleanSel(s) {
   ROE.forEach(([id, , k, , opts]) => {
     const ok = x => opts.some(p => p[0] === x),
       v = s.roe && s.roe[id];
-    if (k == 'many') o.roe[id] = Array.isArray(v) ? [...new Set(v.filter(ok))] : [];
+    if (k == 'many')
+      o.roe[id] = Array.isArray(v) ? opts.map(p => p[0]).filter(x => v.includes(x)) : []; // in the order of the list
     else o.roe[id] = ok(v) ? v : null;
   });
   topicsAll().forEach(([id, , , opts]) => {
@@ -998,6 +1022,7 @@ export function cleanSel(s) {
       o: opts.some(p => p[0] === v.o) ? v.o : null,
       t: str(v.t, 120).trim(),
       c: !!v.c,
+      s: !!v.s, // on the Smart card first
     };
     if (t.o || t.t) o.sop[id] = t;
   });
@@ -1005,13 +1030,16 @@ export function cleanSel(s) {
   if (s.sop && typeof s.sop == 'object')
     for (const [id, v] of Object.entries(s.sop)) {
       if (o.sop[id] || !/^x[a-z0-9]{3,12}$/.test(id) || !v || typeof v != 'object') continue;
-      const t = { o: /^o\d{1,2}$/.test(v.o) ? v.o : null, t: str(v.t, 120).trim(), c: !!v.c };
+      const t = { o: /^o\d{1,2}$/.test(v.o) ? v.o : null, t: str(v.t, 120).trim(), c: !!v.c, s: !!v.s };
       if (t.o || t.t) o.sop[id] = t;
     }
   o.free = str(s.free, 600);
   o.sfree = str(s.sfree, 600);
   o.faor = cleanFaor(s.faor);
   o.ag = cleanAg(s.ag);
+  // (Adapt to mission, before 1.4.0-beta.19: off gave the ROE of the pilot only and no change for the mission: ROE and SOP MANUAL)
+  o.mode = s.mode === 'man' || s.adapt === false ? 'man' : 'auto';
+  o.manroe = !!s.manroe || s.adapt === false;
   return o;
 }
 // the short text of a SOP topic: the option, or what was typed for it
@@ -1021,18 +1049,39 @@ export function sopShort(topic, v) {
   const p = topic[3].find(x => x[0] === v.o);
   return p ? p[2] : '';
 }
+// the ROE of the mission (the A-A and A-G blocks) count: ROE AUTO. The blocks stay in the choices, they are only not written.
+export const msnOn = s => !!(s && !s.manroe);
+const eff = s => (msnOn(s) ? s : { ...s, faor: null, ag: null });
+// the lines of the A-A block without those that a choice of the pilot replaces (weapons status, commit): a choice of the pilot wins
+export function faorOwn(s, long) {
+  if (!s.faor) return [];
+  return faorLines(s.faor, long).filter(
+    l => !(s.roe.ws && /^(FEZ )?(WPN|Weapons) /.test(l)) && !(s.roe.commit && /^(COMMIT |Commit:)/.test(l))
+  );
+}
+// a rule that the A-G block of the mission already writes (the pilot's choice is not written twice): the minimum release altitude (pop-up, HADB,
+// toss with an altitude), the positive ID (not SEAD), one more cue at night
+export function agCovers(s, v) {
+  const b = msnOn(s) && s.ag;
+  if (!b) return false;
+  if (v == 'minrls') return !['SEAD', 'DEAD'].includes(b.kind) && b.mra != null;
+  if (v == 'pid') return b.kind != 'SEAD';
+  if (v == 'nightcue') return !['SEAD', 'DEAD'].includes(b.kind) && !!b.night;
+  return false;
+}
 // the ROE box of the card: one rule a line ("WPN TIGHT", "ID: AWACS DECLARE+L16", "COMMIT 40NM", "BUGOUT: BINGO/WINCH", ...), then the other ROE lines
 export function roeText(sel) {
-  const s = cleanSel(sel),
+  const s = eff(cleanSel(sel)),
     R = [];
   ROE.forEach(([id, , k, tag, opts]) => {
     const sh = x => (opts.find(p => p[0] === x) || [])[2];
-    // the A-A block of the flight: its weapons control and commit in place of these, then its main rule
-    if (s.faor && id == 'ws') return R.push('WPN ' + s.faor.wpn.toUpperCase());
-    if (s.faor && id == 'commit') return R.push('COMMIT ' + s.faor.commit + 'NM', faorBox(s.faor));
+    // the A-A block of the flight: its weapons control and commit when the pilot did not choose them, then its main rule
+    if (s.faor && id == 'ws' && !s.roe.ws) return R.push('WPN ' + s.faor.wpn.toUpperCase());
+    if (s.faor && id == 'commit')
+      return R.push(s.roe.commit ? tag + ' ' + sh(s.roe.commit) : 'COMMIT ' + s.faor.commit + 'NM', faorBox(s.faor));
     if (k == 'many') {
       const v = s.roe[id]
-        .filter(x => !(s.ag && (x == 'minrls' || x == 'pid'))) // in the A-G block
+        .filter(x => !agCovers(s, x))
         .map(sh)
         .filter(Boolean);
       if (!v.length) return;
@@ -1130,34 +1179,46 @@ export function sopText(sel) {
   if (s.sfree.trim()) R.push(...s.sfree.split('\n').filter(l => l.trim()));
   return R.join('\n');
 }
-// a topic ticked for the card adds a line only when its phase has none yet
-export function sopPhaseOn(sel, id) {
-  const ph = sopAll().find(([, T]) => T.some(t => t[0] == id));
-  return !!ph && ph[1].some(t => t[0] != id && sel.sop[t[0]] && sel.sop[t[0]].c);
+// the topics of one phase that have a choice: [{id, o (the option, '' when typed), txt (the short form, with its MINI)}] (the SOP box of the Smart AAR card)
+export function sopPhase(sel, phase) {
+  const s = cleanSel(sel),
+    P = sopAll().find(([ph]) => ph === phase);
+  if (!P) return [];
+  return P[1]
+    .filter(t => s.sop[t[0]] && sopShort(t, s.sop[t[0]]))
+    .map(t => {
+      const v = s.sop[t[0]],
+        mini = P[2] ? t[2] : MINI[t[0]];
+      return { id: t[0], o: v.t ? '' : v.o, txt: v.t || (mini ? mini + ' ' : '') + sopShort(t, v) };
+    });
 }
-// each box of the card holds BOX_MAX lines (one rule or one topic a line; a long one may wrap on the card, it still counts once)
+// what a box of the card holds: the program measures the text in the box (setBoxFit, app/roepage.js: as much as fits at the smallest size); without
+// it (the tests in Node) BOX_MAX lines
 export const BOX_MAX = 5;
 const nl = t => (t ? t.split('\n').filter(l => l.trim()).length : 0);
+let FITS = t => nl(t) <= BOX_MAX;
+export const setBoxFit = f => (FITS = f);
+export const boxFits = t => FITS(t);
 // a choice cut to the boxes: the last SOP topics on the card lose the tick, the last ROE choices of the lists go, then the other lines
 export function capSel(sel) {
   const s = cleanSel(sel);
   const sf = s.sfree.split('\n').filter(l => l.trim());
-  while (nl(sopText(s)) > BOX_MAX && sf.length) {
+  while (!boxFits(sopText(s)) && sf.length) {
     sf.pop();
     s.sfree = sf.join('\n');
   }
   // the last phases on the card lose their ticks
   const T = topicsAll().filter(t => s.sop[t[0]] && s.sop[t[0]].c);
-  for (let i = T.length - 1; i >= 0 && nl(sopText(s)) > BOX_MAX; i--) s.sop[T[i][0]].c = false;
+  for (let i = T.length - 1; i >= 0 && !boxFits(sopText(s)); i--) s.sop[T[i][0]].c = false;
   const rf = s.free.split('\n').filter(l => l.trim());
-  while (nl(roeText(s)) > BOX_MAX && rf.length) {
+  while (!boxFits(roeText(s)) && rf.length) {
     rf.pop();
     s.free = rf.join('\n');
   }
   for (const [id, , kind] of [...ROE].reverse()) {
-    while (kind == 'many' && s.roe[id].length && nl(roeText(s)) > BOX_MAX) s.roe[id].pop();
+    while (kind == 'many' && s.roe[id].length && !boxFits(roeText(s))) s.roe[id].pop();
   }
-  for (const [id, , kind] of [...ROE].reverse()) if (kind == 'one' && nl(roeText(s)) > BOX_MAX) s.roe[id] = null;
+  for (const [id, , kind] of [...ROE].reverse()) if (kind == 'one' && !boxFits(roeText(s))) s.roe[id] = null;
   return s;
 }
 // the mission categories a squadron preset can be the default of (the categories of the ATO, core/ato.js)
@@ -1249,15 +1310,15 @@ export function cleanPresets(a) {
 // the whole text of the choices (the card for the kneeboard): ROE by section with the full text of each choice, SOP by phase with the topic and the full
 // text of its option (every topic chosen, ticked for the card or not), then the other lines
 export function fullText(sel) {
-  const s = cleanSel(sel),
+  const s = eff(cleanSel(sel)),
     roe = [],
     sop = [];
-  if (s.faor) roe.push(['A-A' + (s.faor.kind ? ' · ' + s.faor.kind : ''), faorLines(s.faor, true)]);
+  if (s.faor) roe.push(['A-A' + (s.faor.kind ? ' · ' + s.faor.kind : ''), faorOwn(s, true)]);
   if (s.ag) roe.push(['A-G · ' + s.ag.kind, agLines(s.ag, true)]);
   ROE.forEach(([id, lab, k, , opts]) => {
-    if (s.faor && (id == 'ws' || id == 'commit')) return; // in the A-A block
+    if (s.faor && (id == 'ws' || id == 'commit') && !s.roe[id]) return; // in the A-A block
     const L = (k == 'many' ? s.roe[id] : s.roe[id] ? [s.roe[id]] : [])
-      .filter(v => !(s.ag && (v == 'minrls' || v == 'pid'))) // in the A-G block
+      .filter(v => !agCovers(s, v))
       .map(v => (opts.find(o => o[0] === v) || [])[1])
       .filter(Boolean);
     if (L.length) roe.push([lab, L]);
@@ -1271,4 +1332,300 @@ export function fullText(sel) {
   });
   const lines = t => t.split('\n').filter(l => l.trim());
   return { roe, sop, roeFree: lines(s.free), sopFree: lines(s.sfree) };
+}
+
+// ---- THE SMART ROE / SOP CARD (app/roepage.js): which SOP topics go on it, in which order of importance.
+// The conditions of the mission (pages.js roeCtx), in the order they win when more than one is true: IMC at the departure / landing field, marginal
+// weather (MVFR or worse) at the departure field / landing field / target, night, training, a tanker, an A-G mission, over the enemy.
+export const SMART_CONDS = ['imcDep', 'imcArr', 'wxDep', 'wxArr', 'wxTgt', 'night', 'train', 'tank', 'ag', 'enemy'];
+// THE RULES of each SOP topic: [tier, fixed, {condition: rule}]. Tier: A flight safety, B procedures, C routine (A goes first when everything does
+// not fit). Fixed: always on the Smart card when it has a value. Rule of a condition that is true (the first one in SMART_CONDS wins): 'in' (the
+// topic goes on the card when it has a value), 'first' (an Emergency at the top), 'out' (not on the card), {o, ok} / {t} (on the card with this
+// option or text, even without a choice; a choice in ok is already right). The topics of the own sections: tier C, no rule.
+// Checked with AFMAN 11-2F-16V3 (16 April 2026).
+export const SMART_RULES = {
+  // Mission
+  push: ['B', 1],
+  spare: ['C', 1],
+  abortcw: ['B', 0],
+  bda: ['C', 0, { enemy: 'in' }],
+  iff: ['B', 1],
+  // Ground
+  lights: ['C', 0, { night: { o: 'steady' } }],
+  tlight: ['C', 0],
+  taxi: ['C', 0, { night: { o: 'night' } }],
+  checkin: ['C', 0],
+  eor: ['C', 0],
+  // Take-off and departure
+  lineup: ['C', 0],
+  takeoff: ['B', 1],
+  power: ['B', 0],
+  cms: ['B', 0],
+  dep: ['B', 1, { imcDep: { o: 'sid', ok: ['trail', 'trail3'] }, wxDep: { o: 'trail', ok: ['trail3', 'sid'] } }],
+  rejoin: ['B', 1],
+  // En route
+  form2: ['C', 0],
+  form4: ['C', 0],
+  turns: ['C', 1, { imcDep: { o: 'called' }, imcArr: { o: 'called' }, enemy: { o: 'silent' } }],
+  blind: ['B', 1],
+  lchg: ['C', 0],
+  ops: ['B', 1, { enemy: 'in' }],
+  // Tanker
+  rv: ['B', 0, { tank: 'in' }],
+  obs: ['B', 0, { tank: 'in' }],
+  order: ['B', 0, { tank: 'in' }],
+  offload: ['B', 0, { tank: 'in' }],
+  aarlost: ['A', 0, { tank: 'in' }],
+  aarnordo: ['A', 0, { tank: 'in' }],
+  breakaway: ['A', 0, { tank: 'in' }],
+  aarjoin: ['B', 0, { tank: 'in' }],
+  // FENCE, comms and fuel
+  fence: ['B', 1],
+  intra: ['C', 0],
+  chatter: ['B', 0],
+  bull: ['B', 1],
+  fuel: ['A', 0],
+  fuelmin: ['A', 1],
+  // Recovery
+  rec: ['B', 1, { imcArr: { o: 'inst', ok: ['trail', 'si'] }, wxArr: { o: 'trail', ok: ['inst', 'si'] } }],
+  brk: ['B', 1, { imcArr: { t: 'SINGLE SHIP' }, wxArr: { t: 'STRAIGHT-IN, NO OVHD' } }],
+  sep: ['B', 0],
+  formland: ['B', 1, { imcArr: { o: 'no' }, wxArr: { o: 'no' } }],
+  hung: ['B', 0, { ag: 'in' }],
+  bdchk: ['B', 1, { ag: 'in' }],
+  gear: ['C', 0],
+  // Weather
+  wxvfr: ['B', 0, { wxDep: 'in', wxArr: 'in', wxTgt: 'in' }],
+  wxdep: ['B', 0, { wxDep: 'in' }],
+  wxclr: ['C', 0, { wxDep: 'in', wxArr: 'in', wxTgt: 'in' }],
+  imc: ['A', 0, { wxDep: 'in', wxArr: 'in', wxTgt: 'in' }],
+  recall: ['A', 0, { wxArr: 'in' }],
+  // Night
+  nlights: ['C', 0, { night: 'in' }],
+  strobe: ['C', 0, { night: 'in' }],
+  lightsout: ['B', 0, { night: 'in' }],
+  nvg: ['B', 0, { night: 'in' }],
+  nmin: ['A', 0, { night: 'in' }],
+  nform: ['B', 0, { night: 'in' }],
+  nchg: ['C', 0, { night: 'in' }],
+  n30: ['A', 0, { night: 'in' }],
+  // Training
+  kio: ['A', 0, { train: 'in' }],
+  floor: ['A', 0, { train: 'in' }],
+  bubble: ['A', 0, { train: 'in' }],
+  marm: ['B', 0, { train: 'in' }],
+  gawe: ['C', 0, { train: 'in' }],
+  shots: ['C', 0, { train: 'in' }],
+  wxag: ['B', 0, { train: 'in' }],
+  popup: ['A', 0, { train: 'in' }],
+  // Emergencies
+  lost: ['A', 0],
+  nordo: ['A', 0],
+  csar: ['A', 0, { enemy: 'first' }],
+  jett: ['A', 0],
+  airabort: ['A', 0],
+  toabort: ['A', 0],
+  // Night
+  ntolt: ['B', 0, { night: 'in' }],
+};
+// for the page: a condition in words, and its tag on the card
+const WHY = {
+  imcDep: 'IMC at take-off',
+  imcArr: 'IMC at landing',
+  wxDep: 'marginal weather at take-off',
+  wxArr: 'marginal weather at landing',
+  wxTgt: 'marginal weather at the target',
+  night: 'night',
+  train: 'training',
+  tank: 'tanker',
+  ag: 'A-G mission',
+  enemy: 'over the enemy',
+};
+const TAG = { night: 'NIGHT', train: 'TRNG', tank: 'AAR', ag: 'A-G', enemy: 'THREAT' };
+// THE RULES IN USE: the defaults above with the rows that the pilot or the squadron changed (rulesSet). A changed row:
+// {tier: 'A' | 'B' | 'C', fx: true | false, c: {condition: rule}} (the rows of the table of the page, and of its Export / Import text)
+let RULES = SMART_RULES;
+const RULE_ID = /^x[a-z0-9]{3,12}$/; // a topic of an own section
+const cleanRule = v =>
+  v === 'in' || v === 'first' || v === 'out'
+    ? v
+    : v && typeof v == 'object' && typeof v.o == 'string' && /^[\w-]{1,12}$/.test(v.o)
+      ? { o: v.o }
+      : v && typeof v == 'object' && typeof v.t == 'string' && v.t.trim()
+        ? {
+            t: v.t
+              .replace(/[\r\n]+/g, ' ')
+              .trim()
+              .slice(0, 60),
+          }
+        : null;
+// the changed rows that come from outside (this PC, the squadron, a text pasted) are checked: unknown topics, conditions and values are dropped
+export function cleanRules(o) {
+  const out = {};
+  if (!o || typeof o != 'object') return out;
+  for (const [id, r] of Object.entries(o)) {
+    if (!(SMART_RULES[id] || RULE_ID.test(id)) || !r || typeof r != 'object') continue;
+    const c = {};
+    if (r.c && typeof r.c == 'object')
+      SMART_CONDS.forEach(k => {
+        const v = cleanRule(r.c[k]);
+        if (v) c[k] = v;
+      });
+    out[id] = { tier: ['A', 'B', 'C'].includes(r.tier) ? r.tier : 'C', fx: !!r.fx, c };
+  }
+  return out;
+}
+// a row of the defaults in the form of a changed row (the page compares and shows them)
+export function ruleRow(id) {
+  const d = SMART_RULES[id] || ['C', 0, {}],
+    c = {};
+  Object.entries(d[2] || {}).forEach(([k, v]) => (c[k] = typeof v == 'string' ? v : v.o ? { o: v.o } : { t: v.t }));
+  return { tier: d[0], fx: !!d[1], c };
+}
+// the same as the default: the row is not kept
+export const ruleSame = (id, r) => JSON.stringify(cleanRules({ [id]: r })[id]) === JSON.stringify(ruleRow(id));
+// put the changed rows in use (none: the defaults). An option of the default keeps the options that are already right for it (ok)
+export function rulesSet(over) {
+  const o = cleanRules(over);
+  RULES = { ...SMART_RULES };
+  for (const [id, r] of Object.entries(o)) {
+    const d = (SMART_RULES[id] && SMART_RULES[id][2]) || {},
+      c = {};
+    Object.entries(r.c).forEach(([k, v]) => (c[k] = typeof v == 'object' && v.o && d[k] && d[k].o === v.o ? d[k] : v));
+    RULES[id] = [r.tier, r.fx ? 1 : 0, c];
+  }
+}
+export const tierOf = id => (RULES[id] ? 'ABC'.indexOf(RULES[id][0]) : 2);
+const fixedOf = id => !!(RULES[id] && RULES[id][1]);
+// the rule of a topic that applies today: [condition, rule], or null
+function ruleOf(id, ctx) {
+  const R = RULES[id] && RULES[id][2];
+  if (!R || !ctx) return null;
+  const k = SMART_CONDS.find(c => ctx[c] && R[c]);
+  return k ? [k, R[k]] : null;
+}
+// the change of a topic on the Smart card today (SOP AUTO), or null: {o (the option of the day, or null), t (a text), tag, say (for the page)}
+export function smartLink(sel, id, ctx) {
+  const s = cleanSel(sel),
+    r = s.mode == 'auto' && ruleOf(id, ctx);
+  if (!r || typeof r[1] == 'string') return null;
+  const [k, x] = r,
+    v = s.sop[id];
+  if (v && v.o && x.o && (v.o === x.o || (x.ok || []).includes(v.o))) return null; // the choice is already right for the day
+  const T = topicsAll().find(t => t[0] === id),
+    sh = x.o ? ((T && T[3].find(o => o[0] === x.o)) || [])[2] || x.o : x.t;
+  return { o: x.o || null, t: x.t || '', tag: TAG[k] || 'WX', say: sh + ' (' + WHY[k] + ')' };
+}
+// the SOP topics of the Smart card, most important first (what the pilot wrote comes before the fixed topics): [{id, ph (phase), txt (short, with its MINI), tag}]; emerg: the Emergencies, for the
+// box at the bottom. ctx: the conditions of SMART_CONDS (true / false). The rules: SMART_RULES. MANUAL: only the topics ticked Smart, as they were
+// chosen (the mission changes nothing), nothing to fill the space.
+export function smartSop(sel, ctx0 = {}) {
+  const s = cleanSel(sel),
+    man = s.mode === 'man',
+    ctx = man ? {} : ctx0 || {},
+    all = sopAll(),
+    T = all.flatMap(([ph, L, ctag]) => L.map(t => ({ t, ph, ctag }))),
+    item = (x, lk) => {
+      const v = lk && lk.o ? { o: lk.o, t: lk.t } : lk && lk.t ? { t: lk.t } : s.sop[x.t[0]],
+        mini = x.ctag ? x.t[2] : MINI[x.t[0]],
+        sh = v ? v.t || sopShort(x.t, v) : '';
+      return sh
+        ? { id: x.t[0], ph: x.ph, txt: v.t && !lk ? v.t : (mini ? mini + ' ' : '') + sh, tag: lk ? lk.tag : '' }
+        : null;
+    },
+    out = [],
+    seen = new Set(),
+    kind = x => {
+      const r = ruleOf(x.t[0], ctx);
+      return r ? (typeof r[1] == 'string' ? r[1] : 'set') : '';
+    },
+    add = (x, force) => {
+      if (!x || seen.has(x.t[0]) || kind(x) == 'out') return;
+      const lk = smartLink(s, x.t[0], ctx);
+      if (!force && !s.sop[x.t[0]] && !lk) return;
+      const it = item(x, lk);
+      if (it) {
+        seen.add(x.t[0]);
+        out.push(it);
+      }
+    },
+    byTier = L => [...L].sort((a, b) => tierOf(a.t[0]) - tierOf(b.t[0])),
+    body = x => x.ph != 'Emergencies';
+  if (man) {
+    // the topics that the day changes first, then by tier
+    const lk = x => (smartLink(s, x.t[0], ctx) ? 1 : 0),
+      E = byTier(T.filter(x => s.sop[x.t[0]] && s.sop[x.t[0]].s)).sort((a, b) => lk(b) - lk(a));
+    E.filter(body).forEach(x => add(x));
+    return {
+      items: out,
+      fill: [],
+      emerg: E.filter(x => !body(x))
+        .map(x => item(x, null))
+        .filter(Boolean),
+    };
+  }
+  // 1. the topics that the day changes (written even without a choice)
+  byTier(T.filter(x => body(x) && smartLink(s, x.t[0], ctx))).forEach(x => add(x, true));
+  // 2. what the pilot wrote (a free text, a topic of an own section): always, first
+  byTier(
+    T.filter(x => {
+      const v = s.sop[x.t[0]];
+      return body(x) && v && ((v.t && !v.o) || !!x.ctag);
+    })
+  ).forEach(x => add(x));
+  // 3. the topics that a condition of the mission brings in, in the order of the conditions (IMC and weather first)
+  SMART_CONDS.forEach(
+    k => ctx[k] && byTier(T.filter(x => body(x) && kind(x) == 'in' && ruleOf(x.t[0], ctx)[0] == k)).forEach(x => add(x))
+  );
+  // 4. the fixed topics
+  byTier(T.filter(x => fixedOf(x.t[0]))).forEach(x => add(x));
+  const core = out.length;
+  // 5. to fill the space left after the Emergencies: the other topics chosen, by tier
+  byTier(T.filter(x => body(x) && s.sop[x.t[0]])).forEach(x => add(x));
+  // the Emergencies: those that a condition puts first (CSAR over the enemy), then by tier
+  const E = byTier(T.filter(x => !body(x) && s.sop[x.t[0]] && kind(x) != 'out'))
+    .sort((a, b) => (kind(b) == 'first') - (kind(a) == 'first'))
+    .map(x => item(x, null))
+    .filter(Boolean);
+  return { items: out.slice(0, core), fill: out.slice(core), emerg: E };
+}
+// the items that fit, back in the order of the flight (phase by phase, as the SOP lists them), one line for each phase: [tag of the phase, text]
+export function smartSopLines(items) {
+  const all = sopAll(),
+    ord = id =>
+      all.findIndex(([, T]) => T.some(t => t[0] === id)) * 100 +
+      all.flatMap(([, T]) => T).findIndex(t => t[0] === id) / 1000,
+    S = [...items].sort((a, b) => ord(a.id) - ord(b.id)),
+    out = [];
+  S.forEach(it => {
+    const ctag = (all.find(([ph]) => ph === it.ph) || [])[2],
+      head = ctag || PHASE_TAG[it.ph] || it.ph.toUpperCase(),
+      t = it.txt + (it.tag ? ' (' + it.tag + ')' : ''),
+      last = out[out.length - 1];
+    if (last && last[0] === head) last[1] += ' · ' + t;
+    else out.push([head, t]);
+  });
+  // [text, red, n]: the tag of the phase and its bar (n characters) in bold on the card: "ENR| TURNS CALLED · …"
+  return out.map(([h, t]) => [h + '| ' + t, false, h.length + 1]);
+}
+// the four ROE of the key box of the Smart card, short: weapons status, ID, commit, bugout (the A-A block gives its weapons control and commit when
+// the pilot did not choose them)
+export function roeKey(sel) {
+  const s = eff(cleanSel(sel)),
+    sh = (id, v) => {
+      const r = ROE.find(x => x[0] === id),
+        o = r && r[4].find(x => x[0] === v);
+      return o ? o[2] : '';
+    },
+    many = (id, j) =>
+      (Array.isArray(s.roe[id]) ? s.roe[id] : [])
+        .map(v => sh(id, v))
+        .filter(Boolean)
+        .join(j);
+  return {
+    wpn: s.faor && !s.roe.ws ? s.faor.wpn.toUpperCase() : sh('ws', s.roe.ws).replace(/^WPN(S)?\s*/i, ''),
+    id: many('id', '+'),
+    commit: s.faor && !s.roe.commit ? s.faor.commit + 'NM' : sh('commit', s.roe.commit).replace(/^COMMIT\s*/i, ''),
+    bugout: many('abort', '/'),
+  };
 }

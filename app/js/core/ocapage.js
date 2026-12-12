@@ -301,7 +301,7 @@ export function createOcaPage(deps) {
   const valOf = k => (k == 'a0' ? S.alt[0] : k == 'a1' ? S.alt[1] : k == 'cur' ? (now() - WIN.t0) / 60000 : S[k]);
   function build() {
     if (!X || !X.ok) {
-      root.innerHTML = `<div class="wcard sdnone fx"><h3>OCA</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a SWEEP or ESCORT flight.')}</p><p class="hint">OCA plans the SWEEP and the ESCORT of a package: where to fly ahead or beside it, the commit, the stop, the target area. Choose a SWEEP or ESCORT flight in the ATO.</p></div>`;
+      root.innerHTML = `<div class="wcard sdnone fx${X && X.mis ? ' wlow' : ''}"><h3>OCA</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a SWEEP or ESCORT flight.')}</p><p class="hint">OCA plans the SWEEP and the ESCORT of a package: where to fly ahead or beside it, the commit, the stop, the target area. Choose a SWEEP or ESCORT flight in the ATO.</p></div>`;
       return;
     }
     const sw = X.me.kind == 'SWEEP',
@@ -386,7 +386,7 @@ export function createOcaPage(deps) {
               'PLAN LEAD',
               pl == null ? 'no steerpoint near the target' : (pl >= 0 ? '+' : '') + Math.round(pl * 2) / 2 + ' min'
             )
-      }</div><div class="wbtns"><button class="btn g" type="button" data-ocdtc title="The sweep area (its outline, two lines) or, for an escort, the area of the target at the TOT (a box open on the side of arrival, touching the STOP and COMMIT circles, its sides bent back to the push), as lines of the DTC (LINE1-4 of the F-16; the SIT line MISC of the F-15). Lines this page wrote before are replaced, after asking.">DTC lines</button><button class="btn g" type="button" data-ocreset title="The values of the NATO manual for this mission">Reset profile</button></div>`;
+      }</div><div class="wbtns"><button class="btn" type="button" data-ocdtc title="The sweep area (its outline, two lines) or, for an escort, the area of the target at the TOT (a box open on the side of arrival, touching the STOP and COMMIT circles, its sides bent back to the push), as lines of the DTC (LINE1-4 of the F-16; the SIT line MISC of the F-15). Lines this page wrote before are replaced, after asking.">DTC lines</button><button class="btn g" type="button" data-ocreset title="The values of the NATO manual for this mission">Reset profile</button></div>`;
     const sn = q('#ocsun'),
       su = sun();
     if (sn)
@@ -480,6 +480,7 @@ export function createOcaPage(deps) {
     }
   }
   function paint() {
+    dtcSync();
     if (!X || !X.ok) return;
     if (!M) {
       if (!failed && !pend)
@@ -590,23 +591,33 @@ export function createOcaPage(deps) {
   async function dtc() {
     const r = await dtcAuto();
     if (r && r.msg) deps.toast(r.msg, !!r.bad);
+    dtcSync();
+  }
+  // DTC lines: dimmed when the DTC already holds the plan as this page writes it (1.4.0-beta.78; deps.dtcSame, mapview autoSame)
+  function dtcSync() {
+    const b = root.querySelector('[data-ocdtc]');
+    if (!b) return;
+    let same = false;
+    try {
+      const F = X && X.ok && deps.dtcSame ? linesOf() : null;
+      same = !!F && deps.dtcSame(F);
+    } catch (e) {
+      same = false;
+    }
+    b.classList.toggle('nil', same);
   }
   // the lines of the plan into the DTC (also the AUTO menu of the Map page): {msg, bad} or null
   async function dtcAuto() {
     compute();
     if (!X || !X.ok) return { msg: 'OCA: ' + (X ? X.why : 'no SWEEP or ESCORT flight'), bad: true };
     if (!deps.dtcLines) return null;
+    const F = linesOf();
+    if (!F) return { msg: 'OCA: nothing to write as lines.', bad: true };
+    return deps.dtcLines(F, X.me.name);
+  }
+  function linesOf() {
     const parts = ocaDtcLines(T, X.main.w, X.main.tgt, S, mode() == 'sweep', WIN.t0);
-    if (!parts.length) return { msg: 'OCA: nothing to write as lines.', bad: true };
-    return deps.dtcLines(
-      {
-        parts,
-        sit: 9,
-        sitName: 'MISC',
-        key: 'oca',
-      },
-      X.me.name
-    );
+    return parts.length ? { parts, sit: 9, sitName: 'MISC', key: 'oca' } : null;
   }
 
   // ---- the cards
@@ -653,6 +664,7 @@ export function createOcaPage(deps) {
         ['BINGO', X.bingo || '--', true],
       ],
       plan: toInk(spec(), {
+        coast: true, // user, beta.93
         bull: X.bull,
         be: be(g),
         legend: 'PKG grey · your track dashed · STOP red: from the PKG',

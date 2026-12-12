@@ -29,11 +29,12 @@
     "format": "string",
     "mapshot": "string",
     "mapstyle": {
-     "col": "object",
-     "lbl": "object"
+      "col": "object",
+      "lbl": "object"
     },
     "minReader": "string",
     "name": "string",
+    "osquad": "string",
     "package": {
       "bull": "object",
       "flight": "string",
@@ -51,6 +52,7 @@
     },
     "saved": "string",
     "settings": null,
+    "squadron": "string",
     "tanks": ["list"],
     "theater": {
       "lat": "number",
@@ -60,7 +62,12 @@
     "version": "number",
     "weapons": {
       "bvr": "object",
+      "dead": "object",
+      "faor": "object",
       "harm": "object",
+      "oca": "object",
+      "qra": "object",
+      "sead": "object",
       "wp": "object"
     },
     "weather": {

@@ -270,6 +270,12 @@ textarea {
   flex-direction: column;
   gap: 12px;
 }
+/* A-G > Pop-up, HADB, TOSS: the map and the impact pattern follow the page (top set by weaponspage stickPlace) */
+.wpc.wstick {
+  position: sticky;
+  top: 8px;
+  align-self: start;
+}
 .wpg.w2 {
   grid-template-columns: 340px minmax(0, 760px);
 }
@@ -357,6 +363,7 @@ textarea {
   width: 60px;
 }
 .wpg .seg,
+#cfg .seg,
 #wx .seg {
   display: inline-flex;
   border: 1px solid var(--line);
@@ -364,6 +371,7 @@ textarea {
   overflow: hidden;
 }
 .wpg .seg button,
+#cfg .seg button,
 #wx .seg button {
   padding: 3px 10px;
   color: var(--mu);
@@ -378,15 +386,18 @@ textarea {
     color 0.15s;
 }
 .wpg .seg button:last-child,
+#cfg .seg button:last-child,
 #wx .seg button:last-child {
   border-right: 0;
 }
 .wpg .seg button.on,
+#cfg .seg button.on,
 #wx .seg button.on {
   background: #1f7a46;
   color: #fff;
 }
 .wpg .seg button:not(.on):hover,
+#cfg .seg button:not(.on):hover,
 #wx .seg button:not(.on):hover {
   background: #1a212b;
   color: var(--tx);
@@ -648,6 +659,27 @@ textarea {
 .wpg .kv.wkv1 {
   grid-template-columns: 72px 1fr;
 }
+/* A-G > Maverick: the turn data and the Results side by side in the card (1.4.0-beta.69) */
+.wpg .wduo {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 14px;
+  align-items: start;
+}
+.wpg .wduo .wres {
+  border-left: 1px solid var(--line);
+  padding-left: 12px;
+}
+.wpg .wduo .wres .wsubh {
+  margin-top: 0;
+}
+.wpg .wduo .wres .kv {
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+}
+.wpg .wduo .wres .kv b {
+  white-space: nowrap;
+}
 .wbad {
   color: #ff6b6b !important;
 }
@@ -655,6 +687,75 @@ textarea {
   color: #ff6b6b;
   font-size: 12px;
   margin: 4px 0 6px;
+}
+/* Performance > AAR: the tanker of the package that is not on station during the flight (beta.67), orange as the other warnings */
+.wpg .aroff {
+  color: #ffb347;
+  font-weight: 600;
+  margin-left: 6px;
+  animation: aroff 0.3s ease-out;
+}
+.wpg .seg button.aroffb,
+.wpg select.aroffs,
+.wpg .aroffk {
+  color: #ffb347;
+}
+/* the whole button orange (1.4.0-beta.78): chosen, orange fill; not chosen, an orange tint */
+.wpg .seg button.aroffb {
+  background: #ffb34722;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+.wpg .seg button.aroffb.on {
+  background: #ffb347;
+  color: #1a1206;
+  border-color: #ffb347;
+}
+/* Performance > AAR: Write OA1 / OA2, Write PPT RVP, Write PPT TNK in one row, the same width (1.4.0-beta.78) */
+.wpg .wbtns.aarbt {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.wpg .wbtns.aarbt {
+  gap: 6px;
+}
+.wpg .wbtns.aarbt .btn {
+  padding: 6px 4px;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: normal;
+}
+/* A-G: the loadout is not enough for the weapon set (beta.72): the Weapon settings card and the TOSS tab orange, the page stays usable for practice */
+.wcard.wlow {
+  border-color: #ffb347;
+  transition: border-color 0.2s;
+}
+.wcard.wlow > h3,
+.wcard.wlow > p.hint:first-of-type,
+.wtabs button:not(.btn).warn {
+  color: #ffb347;
+}
+.wtabs button:not(.btn).warn.on {
+  border-bottom-color: #ffb347;
+}
+.wpg .wload {
+  margin: -2px 0 8px;
+  color: #ffb347;
+  font-size: 12.5px;
+  font-weight: 600;
+  animation: aroff 0.3s ease-out;
+}
+@keyframes aroff {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wpg .aroff,
+  .wpg .wload {
+    animation: none;
+  }
 }
 .wpg label small {
   color: #8b98a8;
@@ -701,6 +802,9 @@ textarea {
   .wpr {
     grid-column: 1;
     grid-row: auto;
+  }
+  .wpc.wstick {
+    position: static;
   }
 }
 .sec,

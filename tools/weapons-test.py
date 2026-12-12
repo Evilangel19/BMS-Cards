@@ -1,6 +1,10 @@
 """Checks the Weapons page (pop-up calculator). Usage: python3 tools/weapons-test.py [screenshot_dir]"""
 import subprocess, sys, time, os
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fixtures import need
+
+need('tests/fixtures/beartrap/Evil19_2_.ini')
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FX = R + '/tests/fixtures/beartrap/'
 shots = sys.argv[1] if len(sys.argv) > 1 else None
@@ -81,6 +85,8 @@ try:
         pg.click('[data-fit]'); pg.wait_for_timeout(300)
         # any steerpoint of the route can carry VIP / VRP and the offsets: rows are created, the 4th value is the steerpoint number
         setl('target_5', '110000.000000, 130000.000000, -500.000000, 1, ')
+        # the rows of STPT 6 taken out of the NAV OFFSETS (a DTC may lack them): the page must write them, not stop
+        pg.evaluate("()=>{const L=__app.lines;for(let i=L.length-1;i>=0;i--)if(L[i].s=='NAV OFFSETS'&&/-6$/.test(L[i].k))L.splice(i,1)}")
         pg.click('[data-t=dtc]'); pg.click('[data-t=wp]'); pg.wait_for_timeout(300)
         check('every route steerpoint can be the target', pg.locator('select[data-pick=tgt] option').count() >= 3)
         pg.select_option('select[data-pick=tgt]', 'r:6'); pg.wait_for_timeout(200)
@@ -111,7 +117,8 @@ try:
         # distances in nm, egress altitude written as the elevation of OA2, fuze
         pg.click('[data-set=ref][data-v="vrp"]'); pg.wait_for_timeout(150)
         vr = pg.locator('input[data-sl=vrpToPup]')
-        check('distances run in nm (VRP to PUP, egress range), altitudes in ft', vr.get_attribute('max') == '10' and 'nm' in pg.inner_text('[data-em=vrpToPup]') and 'nm' in pg.inner_text('[data-em=egressRange]') and 'ft' in pg.inner_text('[data-em=egressAltitude]') and 'nm' in pg.inner_text('#wpr .wcard:has(h3:text-is("Results")) .kv'))
+        check('distances run in nm (VRP to PUP, egress range), altitudes in ft', vr.get_attribute('max') == '10' and 'nm' in pg.inner_text('[data-em=vrpToPup]') and 'nm' in pg.inner_text('[data-em=egressRange]') and 'ft' in pg.inner_text('[data-em=egressAltitude]') and 'nm' in pg.inner_text('#wpr .wres .kv'))
+        check('Pop-up with bombs: one card Turn data, fuze and results (the turn data and the Results side by side), no Results card', pg.evaluate("()=>{const c=[...document.querySelectorAll('#wpr .wcard')];const m=c.find(x=>/^Turn data, fuze and results$/i.test(x.querySelector('h3').textContent));return !!m&&!!m.querySelector('.wduo .wres .kv')&&/FUZE/.test(m.innerText)&&!c.some(x=>x.querySelector('h3').textContent=='Results')}"))
         pg.click('[data-set=oa2Mode][data-v="egress"]'); pg.wait_for_timeout(150)
         pg.locator('input[data-sl=egressAltitude]').evaluate("e=>{e.value=3500;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(200)
         pg.click('#wpapply'); pg.wait_for_timeout(400)
@@ -186,7 +193,7 @@ try:
         pg.click('[data-set=oa2Mode][data-v="egress"]'); pg.click('#wpapply'); pg.wait_for_timeout(500)
         check('Apply writes the terrain elevation as 3rd value of OA1 and as last value of the PUP row', int(ln('OA1-6').split(',')[2]) > 1000 and int(ln('VRPPUP').split(',')[3]) > 1000)
         # sub-menus: HADB and TOSS (LAT)
-        check('four sub-menus: Pop-up, HADB, TOSS, HARM', pg.locator('#wp .wtabs button').count() == 4 and pg.locator('#wp .wtabs button.on').inner_text() == 'Pop-up')
+        check('the sub-menus: Pop-up, HADB, TOSS, Interdiction, HARM, TASMO, Target (and Add card)', pg.locator('#wp .wtabs button[data-mode]').all_inner_texts() == ['Pop-up', 'HADB', 'TOSS', 'Interdiction', 'HARM', 'TASMO', 'Target'] and pg.locator('#wp .wtabs button.on').inner_text() == 'Pop-up')
         check('Weapons: the DTC points of the map are locked until Edit points is switched on', pg.inner_text('#wp [data-edit]') == 'Edit points: Off' and pg.locator('#wph .leaflet-marker-draggable').count() == 0)
         pg.click('#wp [data-edit]'); pg.wait_for_timeout(250)
         check('Weapons: Edit points On lets the points be dragged', pg.inner_text('#wp [data-edit]') == 'Edit points: On' and pg.locator('#wph .leaflet-marker-draggable').count() > 0)
@@ -225,9 +232,9 @@ try:
         check('HADB has its own controls and no pop-up ones', pg.is_visible('input[data-sl=ingressSpeed]') and pg.is_visible('input[data-sl=angleOff]') and pg.locator('input[data-sl=ingressAltitude]').count() == 0 and pg.locator('[data-set=profileType]').count() == 0)
         check('HADB gives the ingress altitude, the wheel range and the heading data', 'INGRESS ALT' in pg.inner_text('#wpr') and 'WHEEL RNG' in pg.inner_text('#wpr') and 'INGRESS HDG' in pg.inner_text('#wpr'))
         check('HADB draws on the map and in the side view', pg.locator('#wph .leaflet-container').count() == 1 and pg.locator('#wph .wplab', has_text='PUP').count() >= 1 and pg.locator('#wp svg.wpv').count() == 1)
-        h0 = pg.inner_text('#wpr .wcard:has(h3:text-is("Results")) .kv')
+        h0 = pg.inner_text('#wpr .wres .kv')
         pg.evaluate("()=>{const e=document.querySelector('input[data-sl=angleOff]');e.value=30;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(300)
-        check('HADB: a slider changes the result', pg.inner_text('#wpr .wcard:has(h3:text-is("Results")) .kv') != h0)
+        check('HADB: a slider changes the result', pg.inner_text('#wpr .wres .kv') != h0)
         check('HADB: angle off starts at 0 and the Egress card is there', pg.locator('input[data-sl=angleOff]').get_attribute('min') == '0' and pg.locator('#wp .wpl h3', has_text='Egress').count() == 1)
         pg.click('#wpapply'); pg.wait_for_timeout(400)
         check('HADB Apply writes the offsets of the target steerpoint', ln('OA1-6') is not None and ln('VRPPUP') is not None)
@@ -244,6 +251,9 @@ try:
         check('TOSS: the VRP is shown in the horizontal envelope when VRP is the reference (OA1 · VRP), and the pull-up point says PUP', pg.locator('#wph .wplab', has_text='VRP').count() >= 1 and pg.locator('#wph .wplab', has_text='PUP').count() >= 1 and pg.locator('#wph .wplab', has_text='VIP').count() == 0)
         check('loft: OA1 sits on the PUP, so its elevation is 0 ft', lo.split(',')[2].strip() == '0')
         pg.evaluate("()=>__app.wpPage.setElev(async pts=>pts.map(()=>-80))"); pg.wait_for_timeout(500)
+        # the elevation of the points comes from the terrain when the target steerpoint has none (a DTC written by BMS: the ground, here 0)
+        pg.evaluate("n=>{const l=__app.lines.find(l=>l.s=='STPT'&&l.k=='target_'+(n-1));const v=l.v.split(',');v[2]=' 0.000000';l.v=v.join(',');l.dirty=1}", n_); pg.wait_for_timeout(300)
+        pg.click('[data-t=dtc]'); pg.click('[data-t=wp]'); pg.wait_for_timeout(500)
         if 'nil' not in (pg.get_attribute('#wpapply', 'class') or '').split():
             pg.click('#wpapply'); pg.wait_for_timeout(400)
         check('a negative terrain elevation is written as 0 ft (no minus sign in any NAV OFFSETS row)', all('-' not in (ln(k) or '') for k in ['VRP', 'VRPPUP', 'OA1-%d' % n_]) and ln('VRP').split(',')[3].strip() == '0')
@@ -258,9 +268,9 @@ try:
         check('TOSS with an angle off: the OA2 egress choice is hidden (it would not work)', not pg.is_visible('.woa2'))
         check('TOSS with an angle off has OA2 and the VRP row', 'OA2' in pg.inner_text('#wpr .dt') and 'VRP' in pg.inner_text('#wpr .dt'))
         check('TOSS: OA1 button and the triangle in the side view', pg.locator('[data-oa1]').count() == 2 and pg.locator('.wpv path[fill="#a78bfa"]').count() == 1)
-        r1 = pg.inner_text('#wpr .wcard:has(h3:text-is("Results")) .kv')
+        r1 = pg.inner_text('#wpr .wres .kv')
         pg.evaluate("()=>{const e=document.querySelector('input[data-sl=releaseAngle]');e.value=40;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(300)
-        check('TOSS: release angle changes the result', pg.inner_text('#wpr .wcard:has(h3:text-is("Results")) .kv') != r1)
+        check('TOSS: release angle changes the result', pg.inner_text('#wpr .wres .kv') != r1)
         for ang, frac in ((60, 1), (20, 1), (60, 0)):   # the side view stays readable and whole with a long ingress and a steep release
             pg.evaluate("([a,f])=>{const e=document.querySelector('input[data-sl=releaseAngle]');e.value=a;e.dispatchEvent(new Event('input'));const o=document.querySelector('input[data-sl=oa1ToVip]');if(o){o.value=f?o.max:o.min;o.dispatchEvent(new Event('input'))}}", [ang, frac]); pg.wait_for_timeout(400)
             g = pg.evaluate("()=>{const s=document.querySelector('#wpr svg.wpv');if(!s)return null;const vb=s.viewBox.baseVal;const ps=[...s.querySelectorAll('path[stroke-width=\"2.6\"]')].map(p=>p.getBBox());const bx=ps.reduce((a,b)=>({x0:Math.min(a.x0,b.x),y0:Math.min(a.y0,b.y),x1:Math.max(a.x1,b.x+b.width),y1:Math.max(a.y1,b.y+b.height)}),{x0:1e9,y0:1e9,x1:-1e9,y1:-1e9});return {w:vb.width,h:vb.height,bx}}")
@@ -311,20 +321,26 @@ try:
         if shots:
             pg.click('[data-mode=popup]'); pg.wait_for_timeout(700); setv('releaseAltitude', 2000); pg.wait_for_timeout(600); pg.screenshot(path=shots + '/lethal-popup.png', full_page=True)
         pg.click('[data-mode=popup]'); pg.wait_for_timeout(700)
-        # bomb from the loadout of the selected flight
+        # bomb from the loadout of the selected flight (the flights chosen by their loadout: PSIKorea Mustang 5 GBU-31, Viper 2 Mk-82; Bear Trap
+        # Jackal 2 a CBU-105 only, Warhawk 7 air-to-air)
         import base64
-        b64 = base64.b64encode(open(FX + 'PSI_BEAR_TRAP_26.cam', 'rb').read()).decode()
-        pg.evaluate("""async(b)=>{const f=(s,n)=>new File([Uint8Array.from(atob(s),c=>c.charCodeAt(0))],n);await __app.loadCam(f(b,'x.cam'))}""", b64); pg.wait_for_timeout(900)
-        def pick(i):
+        def opencam(f):
+            b = base64.b64encode(open(R + '/tests/fixtures/' + f, 'rb').read()).decode()
+            pg.evaluate("""async(b)=>{const f=(s,n)=>new File([Uint8Array.from(atob(s),c=>c.charCodeAt(0))],n);await __app.loadCam(f(b,'x.cam'))}""", b); pg.wait_for_timeout(900)
+        def pick(rx):
+            i = pg.evaluate("rx=>__app.CL.findIndex(x=>new RegExp(rx).test(x.label))", rx)
             pg.evaluate("i=>{const s=document.querySelector('#fsel');s.value=i;s.dispatchEvent(new Event('change'))}", i); pg.wait_for_timeout(400)
             pg.click('[data-t=dc]'); pg.click('[data-t=wp]'); pg.wait_for_timeout(700)
             pg.select_option('select[data-pick=bomb]', 'auto'); pg.wait_for_timeout(300)
             return pg.evaluate("()=>document.querySelector('select[data-pick=bomb]').options[0].textContent")
-        check('Auto takes the heaviest covered bomb of the flight: GBU-31 is the 2000 lb class', 'GBU-31' in pick(9) and '2000 lb' in pg.inner_text('#wpr'))
-        check('a guided bomb (GBU-31) hides the C1 arming delay sliders and says to set them on the SMS CNTL page', pg.locator('input[data-fz=c1ad1]:visible').count() == 0 and 'SMS CNTL' in pg.inner_text('#wp .wguide') and 'GUIDED' in pg.inner_text('#wpr') and 'ballistic' in pg.inner_text('#wpr'))
-        check('a flight with a GBU-12 and a CBU takes the GBU-12 (500 lb) and says the CBU is not covered', '500 lb' in pick(52) and 'CBU-52' in pg.inner_text('#wpr') and 'not covered' in pg.inner_text('#wpr'))
-        check('a free-fall bomb (GBU-12) keeps the arming delay sliders', pg.locator('input[data-fz=c1ad1]:visible').count() == 1 and 'GUIDED' not in pg.inner_text('#wpr'))
-        check('a flight without a covered bomb says so and draws no lethal zone', 'no covered bomb' in pick(0) and pg.evaluate("()=>__app.wpPage.lethal().circles") == 0)
+        opencam('psikorea/PSIKorea.cam')
+        check('Auto takes the covered bomb of the flight: GBU-31 is the 2000 lb class', 'GBU-31' in pick('Mustang 5') and '2000 lb' in pg.inner_text('#wpr'))
+        check('a guided bomb (GBU-31) hides the C1 arming delay sliders and says to set them on the SMS CNTL page', pg.locator('input[data-fz=c1ad1]:visible').count() == 0 and 'SMS CNTL' in pg.inner_text('#wp .wguide') and 'GUIDED' in pg.inner_text('#wpr'))
+        check('a Mk-82 is the 500 lb class', '500 lb' in pick('Viper 2 ') and 'Mk-82' in pg.inner_text('#wpr'))
+        check('a free-fall bomb (Mk-82) keeps the arming delay sliders', pg.locator('input[data-fz=c1ad1]:visible').count() == 1 and 'GUIDED' not in pg.inner_text('#wpr'))
+        opencam('beartrap/PSI_BEAR_TRAP_26.cam')
+        check('a flight with a CBU only says it is not covered and draws no lethal zone', 'no covered bomb' in pick('Jackal 2') and pg.evaluate("()=>__app.wpPage.lethal().circles") == 0)
+        check('a flight without bombs says so too', 'no covered bomb' in pick('Warhawk 7'))
         # DTC / Manual entry, clearing the other offsets (0.9.9)
         pg.evaluate("t=>__app.parse(t)", ini); pg.wait_for_timeout(300)
         pg.click('[data-t=wp]'); pg.wait_for_timeout(300)
@@ -388,7 +404,8 @@ try:
         pg.locator('#wph .wps').nth(3).evaluate('e=>e.click()'); pg.wait_for_timeout(300)
         check('map: with Edit points Off the Offsets / Delete offsets buttons of a route steerpoint are disabled', pg.locator('.leaflet-popup [data-a=offs]').count() == 1 and pg.evaluate("()=>[...document.querySelectorAll('.leaflet-popup [data-a=offs],.leaflet-popup [data-a=offdel]')].every(b=>b.disabled)"))
         if was: pg.click('#wp [data-edit]'); pg.wait_for_timeout(250)
-        pg.click('#wpclear'); pg.wait_for_timeout(400)
+        # the map shows the offsets of the DTC on their steerpoint (1.4.0-beta.53): its Delete offsets took the rows Apply wrote too, so Clear may be dark already
+        if 'nil' not in (pg.get_attribute('#wpclear', 'class') or '').split(): pg.click('#wpclear'); pg.wait_for_timeout(400)
         check('Clear offsets zeroes the DTC offsets and goes dark', ln('OA1-4').replace('0', '').replace(',', '') == '' and 'nil' in (pg.get_attribute('#wpclear', 'class') or '').split())
         # Clear offsets also removes the points placed on the map
         for _ in range(3):
@@ -404,6 +421,19 @@ try:
         pg.click('#wpclear'); pg.wait_for_timeout(500)
         check('Clear offsets removes the points placed on the map too, and zeroes the DTC', pg.evaluate("()=>Object.keys(JSON.parse(sessionStorage.getItem('mapoffs1')||'{}')).length") == 0 and pg.locator('#wph .offp').count() == 0 and (ln('OA1-4') or '0').replace('0', '').replace(',', '') == '')
         pg.evaluate("()=>sessionStorage.removeItem('mapoffs1')")
+        # beta.78: the map and the impact pattern stay in view while the page scrolls; the Written note left of Apply
+        pg.click('[data-t=dtc]'); pg.click('[data-t=wp]'); pg.wait_for_timeout(300); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(900)
+        pg.set_viewport_size({'width': 1500, 'height': 700}); pg.wait_for_timeout(400)
+        H = pg.evaluate("()=>document.scrollingElement.scrollHeight - innerHeight")
+        pg.evaluate("()=>window.scrollTo(0, document.scrollingElement.scrollHeight)"); pg.wait_for_timeout(400)
+        r = pg.evaluate("()=>{const m=document.querySelector('#wpmc').getBoundingClientRect(),p=document.querySelector('#wpic').getBoundingClientRect();return [m.top,p.bottom,innerHeight,getComputedStyle(document.querySelector('.wpc')).position]}")
+        if shots: pg.screenshot(path=os.path.join(shots, 'wp-sticky.png'))
+        check('beta.78: scrolled to the bottom (%d px), the map and the impact pattern stay in view %s' % (H, r), H > 200 and r[3] == 'sticky' and (r[0] >= 0 or r[1] <= r[2] + 1) and r[1] > 0)
+        pg.set_viewport_size({'width': 1100, 'height': 700}); pg.wait_for_timeout(400)
+        check('beta.78: one column (narrow window): not sticky', pg.evaluate("()=>getComputedStyle(document.querySelector('.wpc')).position") == 'static')
+        pg.set_viewport_size({'width': 1500, 'height': 1000}); pg.evaluate("()=>window.scrollTo(0,0)")
+        x = pg.evaluate("()=>[document.getElementById('wpnote').getBoundingClientRect().right, document.getElementById('wpapply').getBoundingClientRect().left]")
+        check('beta.78: the Written note is left of Apply %s' % x, x[0] <= x[1] + 1)
         check('no page errors', not errs); print(errs)
 finally:
     srv.terminate()

@@ -1,4 +1,5 @@
 // Map page: Leaflet map of the theater with switchable base maps and layers. Leaflet is loaded the first time the page opens.
+import { northMark } from './northmark.js';
 import { wezOf, wezText, wezSams } from './wez.js';
 import { radarUnits, neededCells, coverage, CELL_KM } from './radarcov.js';
 import basemap from '../data/basemap.js';
@@ -55,7 +56,8 @@ import {
 } from './mapdata.js';
 import { warpImageAsync } from './mapwarp.js';
 import { createSkyLayer } from './skylayer.js';
-import { unitSymbol, placeIcon } from './mapsymbols.js';
+import { unitSymbol, placeIcon, glyphOf } from './mapsymbols.js';
+import { legendSections, legendHtml, GLYPH_WORD, SIDE_WORD } from './maplegend.js';
 import { msaSymbol } from './msamap.js';
 import { teamName } from './ato.js';
 import { defaultStart, diffLines, kindRange, rangeText, slotName, startOptions } from './l16plan.js';
@@ -87,6 +89,7 @@ import {
   tgtName,
 } from './mapconst.js';
 import { magAt } from './magvar.js';
+import { patrolBoat } from './tasmo.js';
 export function createMap(host, deps) {
   let map = null,
     G = {},
@@ -178,7 +181,7 @@ export function createMap(host, deps) {
     Object.assign(PREF, {
       base: st.base,
       coastLight: st.cl,
-      on: PLANMODE && PLANSAVE ? { ...st.on, ...PLANSAVE } : st.on,
+      on: OWNON ? ownOn() : PLANMODE && PLANSAVE ? { ...st.on, ...PLANSAVE } : st.on,
       closed: st.closed,
       dtcOpen: st.dtcOpen,
       dtcFilOpen: st.dtcFilOpen,
@@ -187,7 +190,25 @@ export function createMap(host, deps) {
       filOpen: st.filOpen,
     });
     persist();
+    // the Briefing room sends the filters of its briefer
+    if (!OWNON)
+      try {
+        window.dispatchEvent(new Event('bms:mapfilters'));
+      } catch (e) {}
   };
+  // THE FILTERS OF THE BRIEFER (Briefing room, 1.4.0-beta.63): while the room is on screen and the briefer has "Everyone follows my view" on,
+  // a pilot sees the filters of the briefer (layers, their "only" switches, Display, objects, Ring fill, band opacity, radar altitude); his own
+  // come back after (OWNON, kept on disk meanwhile). Not the DTC filters (each pilot has his own DTC) nor the opacity of the base map
+  let OWNON = null;
+  const ROOM_NO = ['bgop'],
+    dtcKeys = () => MAP_LAYERS.filter(l => l[3] == 'DTC steerpoints').map(l => l[0]),
+    roomKey = k => !dtcKeys().includes(k) && !ROOM_NO.includes(k),
+    // one's own filters with the DTC filters as they are now
+    ownOn = () => {
+      const o = { ...OWNON };
+      dtcKeys().forEach(k => (o[k] = st.on[k]));
+      return o;
+    };
   // the map (and its frame) may be borrowed by another page, the LEVELS menu by the Target tab (LEVW, declared below)
   const $ = id =>
     host.querySelector('#' + id) || (away && away.querySelector('#' + id)) || (LEVW && LEVW.querySelector('#' + id));
@@ -280,6 +301,7 @@ export function createMap(host, deps) {
       if (p) p.style.opacity = '';
     });
     home.insertBefore(c, home.firstChild);
+    legLend(false);
     planHome();
     bgOp();
     map.invalidateSize();
@@ -334,7 +356,7 @@ export function createMap(host, deps) {
     }
     mergeTanks();
     host.innerHTML =
-      '<div id="mpmap"></div><div id="mpfilw"><button class="btn" id="mpfilb">FILTERS <i>▾</i></button><div id="mpbar" class="mpp" style="display:none"></div></div><div id="mpnote" class="mpp" style="display:none"></div><div id="mpll" class="mpp"><span id="mpllc"></span><span id="mptm"></span></div><div id="mptm" class="mpp"></div><div id="mptoast" class="mpp" style="display:none"></div><div id="mpbasew"><button class="btn" id="mpbaseb">LEVELS <i>▾</i></button><div id="mpbase" class="mpp" style="display:none"></div></div><div id="mpdtcw"><div id="mpdtc" style="display:none"></div><div id="mpdrow"><button class="btn" id="mpdtcb">DTC <i>▴</i></button><div id="mpdfun"></div></div></div><div id="mpshots"><button class="btn" id="mpshotkb" title="Take a picture of the map as a new kneeboard card (1 : 2)">Screenshot for kneeboard</button><button class="btn" id="mpshot" title="Take a picture of the map for the empty space of the datacard (page 2)">Screenshot for datacard</button><button class="btn" id="mpcopy" title="Copy the map as it is shown (with everything on it) to the clipboard, to paste it elsewhere">Copy</button></div><input type="file" id="mpfile" accept="image/*" style="display:none">';
+      '<div id="mpmap"></div><div id="mpfilw"><button class="btn" id="mpfilb">FILTERS <i>▾</i></button><div id="mpbar" class="mpp" style="display:none"></div></div><div id="mpnote" class="mpp" style="display:none"></div><div id="mpll" class="mpp"><span id="mpllc"></span><span id="mptm"></span></div><div id="mptm" class="mpp"></div><div id="mptoast" class="mpp" style="display:none"></div><div id="mpbasew"><button class="btn" id="mpbaseb">LEVELS <i>▾</i></button><div id="mpbase" class="mpp" style="display:none"></div></div><div id="mpdtcw"><div id="mpdtc" style="display:none"></div><div id="mpdrow"><button class="btn" id="mpdtcb">DTC <i>▴</i></button><div id="mpdfun"></div></div></div><div id="mpshots"><button class="btn" id="mplegb" title="Show the meaning of the symbols on the map">LEGEND <i>▴</i></button><div id="mpssw"><div id="mpssm" style="display:none"><button class="btn" id="mpshot" title="Take a picture of the map for the empty space of the datacard (page 2)">For datacard</button><button class="btn" id="mpshotkb" title="Take a picture of the map as a new kneeboard card (1 : 2)">For kneeboard</button><button class="btn" id="mpcopy" title="Copy the map as it is shown (with everything on it) to the clipboard, to paste it elsewhere">Copy to clipboard</button></div><button class="btn" id="mpssb" title="Take a picture of the map">SCREENSHOT <i>▴</i></button></div></div><input type="file" id="mpfile" accept="image/*" style="display:none">';
     map = L.map('mpmap', {
       preferCanvas: true,
       zoomControl: true,
@@ -449,6 +471,27 @@ export function createMap(host, deps) {
     G.off = L.layerGroup().addTo(map); // offsets placed on a route steerpoint
     G.msaS = L.layerGroup(); // MSA symbols (airbase of the flight, the one under the mouse)
     G.su = L.layerGroup().addTo(map); // SAM units: shown with their unit layer or with their range layer
+    // the legend: a panel inside the map container, so it goes with the map to the Briefing room; out of the pictures (ignoreElements of the shots)
+    const lg = document.createElement('div');
+    lg.id = 'mpleg';
+    lg.style.display = 'none';
+    map.getContainer().appendChild(lg);
+    L.DomEvent.disableClickPropagation(lg);
+    L.DomEvent.disableScrollPropagation(lg);
+    let lgT = 0;
+    // a control opened, closed or grown (Filters, DTC, a side panel): the legend makes room
+    const lgP = () => legOn() && requestAnimationFrame(legPlace);
+    window.addEventListener('resize', lgP);
+    document.addEventListener('click', () => (lgP(), setTimeout(lgP, 320)), true);
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(lgP);
+      ['mpbar', 'mpdtc', 'mpdfun', 'mpdrow', 'mpdfrows'].forEach(i => $(i) && ro.observe($(i)));
+    }
+    map.on('moveend zoomend layeradd layerremove', () => {
+      if (!legOn()) return;
+      clearTimeout(lgT);
+      lgT = setTimeout(legendDraw, 150);
+    });
     heavyMap();
     map.fitBounds(PREF.view ? PREF.view.b : theaterBounds());
     map.on('moveend', () => {
@@ -470,9 +513,10 @@ export function createMap(host, deps) {
     map.on('zoomend', zc);
     map.on('zoomend', msaSyms);
     map.on('zoomend', () => st.on.hm && !away && harmDraw()); // the texts of the HARM drawing placed again for the scale
-    map.on('zoomend', () => (st.on.fa || st.on.oc) && !away && faorDraw());
+    map.on('zoomend', () => (st.on.fa || st.on.oc || st.on.ar || st.on.ts || st.on.ib) && !away && faorDraw());
     zc();
-    host.addEventListener(
+    // on the map container (not the page): the labels answer a click also on a map lent to another page (the Briefing room selects a flight with it)
+    map.getContainer().addEventListener(
       'click',
       e => {
         const d = e.target.closest && e.target.closest('.flb div[data-lb]');
@@ -544,6 +588,9 @@ export function createMap(host, deps) {
     hm: 'SEAD/DEAD',
     fa: 'DCA',
     oc: 'OCA',
+    ts: 'TASMO',
+    ib: 'Interdiction',
+    ar: 'Tanker and rendezvous',
   };
   // the details of the filters, in the tooltips (the rows stay on one line)
   const TIP = {
@@ -563,6 +610,9 @@ export function createMap(host, deps) {
     hm: 'The drawing of A-G > HARM for the flight: its SEAD plan, its DEAD tactic, or else the Single shot',
     fa: 'The FAOR of the selected CAP flight (A-A > DCA): the FEZ, COMMIT, STOP and the HARDWALL',
     oc: 'The SWEEP or ESCORT of the selected flight (A-A > OCA): the package, your track, the sweep area, COMMIT, STOP and the target area',
+    ts: 'The ship attacked by the selected flight (A-G > TASMO): its SAM rings, its area, the radar horizon, the launch and the descent',
+    ib: 'The kill box of the selected AI, BAI or SCAR flight (A-G > Interdiction): the box, the intel, the search pattern',
+    ar: 'The tanker of the selected flight (Performance > AAR): its racetrack, the anchor, the ARIP, the join and your path to it',
     msa: 'Minimum safe altitude: 5 NM each side of the route and around the airbases (MSA), 22 NM (ERAA)',
   };
   // the two "only ..." switches sit under their layer; when on, the layer's row is amber and says so
@@ -576,7 +626,7 @@ export function createMap(host, deps) {
     if (se && sx) {
       ltxt(se.querySelector('.lt'), SAMTXT.se[st.on.sx ? 1 : 0]);
       se.classList.toggle('fl', !!st.on.sx);
-      ltxt(sx.querySelector('.lt'), SAMTXT.sx + (st.on.sx && !deps.getSel() ? ' (select a flight)' : ''));
+      ltxt(sx.querySelector('.lt'), SAMTXT.sx + (st.on.sx && !shownSel() ? ' (select a flight)' : ''));
     }
     const uf = bar.querySelector('[data-row=uf]'),
       sj = bar.querySelector('[data-row=sj]');
@@ -586,7 +636,7 @@ export function createMap(host, deps) {
       ltxt(
         sj.querySelector('.lt'),
         SAMTXT.sj +
-          (st.on.sj && !jtacOf() ? (deps.getSel() ? ' (no JTAC for this flight)' : ' (select a CAS flight)') : '')
+          (st.on.sj && !jtacOf() ? (shownSel() ? ' (no JTAC for this flight)' : ' (select a CAS flight)') : '')
       );
     }
     if (ff && fs) {
@@ -638,8 +688,9 @@ export function createMap(host, deps) {
     'Objects',
   ]; // sections with a switch for all their layers
   const secKeys = n => MAP_LAYERS.filter(l => l[3] == n).map(l => l[0]); // the "only ..." switches are not part of a section's master switch
-  // the box of a section: the Objects panel holds the political places too, so its box switches them as well
-  const mstKeys = n => (n == 'Objects' ? secKeys('Objects').concat(secKeys('Political')) : secKeys(n));
+  // the box of a section switches its layers. Objects: the objectives only; the political places (cities, towns, villages) only with their own
+  // political button of the Objects panel (user request, 1.4.0-beta.78; before, the box switched them as well)
+  const mstKeys = n => secKeys(n);
   // the all / none button of the Objects panel says what its next click does; the political button is lit while its three layers are on
   function objBtns() {
     const t = $('mpobj') && $('mpobj').querySelector('a[data-a=tog]'),
@@ -693,6 +744,230 @@ export function createMap(host, deps) {
   };
   const layerRow = l =>
     `<label class="mpr${l[3] ? ' sub' : ''}" data-row="${l[0]}"${TIP[l[0]] ? ` title="${TIP[l[0]]}"` : ''}><input type="checkbox" data-k="${l[0]}"${st.on[l[0]] ? ' checked' : ''}> <span class="lt">${fe(l[1])}</span></label>`;
+  // THE LEGEND (1.4.0-beta.59): the symbols of the layers that are on, in the part of the map on the screen, as the map draws them (a copy of the icon
+  // of a marker, its numbers and names taken out). Sorted and written by core/maplegend.js. ssSet / legSet: the SCREENSHOT and LEGEND buttons
+  let ssSet = () => {},
+    legSet = () => {};
+  const NAV_WORD = { vor: 'VOR', vordme: 'VOR/DME', dme: 'DME', vortac: 'VORTAC', tacan: 'TACAN', ndb: 'NDB' };
+  function legendItems() {
+    if (!map) return [];
+    const b = map.getBounds(),
+      on = k => G[k] && map.hasLayer(G[k]),
+      out = [],
+      add = (sec, label, icon) => out.push({ sec, label, icon }),
+      opt = l => l.options && l.options.icon && l.options.icon.options,
+      inView = l => l.getLatLng && b.contains(l.getLatLng()),
+      clean = h =>
+        String(h || '')
+          .replace(/<i class="(nm|dtn)"[^>]*>[\s\S]*?<\/i>/g, '')
+          .replace(/<b[^>]*>[\s\S]*?<\/b>/g, '')
+          .replace(/<span class="trl"[\s\S]*?<\/span>/g, '')
+          .replace(/<span>[A-Z ]+<\/span>$/, ''),
+      icon = l => {
+        const o = opt(l);
+        return o ? `<span class="${o.className} lgk">${clean(o.html)}</span>` : '';
+      },
+      line = (c, w, dash) =>
+        `<svg width="34" height="12" class="lgln"><path d="M2 6H32" stroke="${pal.halo}" stroke-width="${w + 3}"/><path d="M2 6H32" stroke="${c}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash}"` : ''}/></svg>`,
+      ring = (c, dash) =>
+        `<svg width="22" height="22"><circle cx="11" cy="11" r="9" fill="${c}" fill-opacity=".14" stroke="${c}" stroke-width="1.5"${dash ? ` stroke-dasharray="${dash}"` : ''}/></svg>`,
+      sw = c =>
+        `<svg width="22" height="14"><rect x="1" y="2" width="20" height="10" fill="${c}" fill-opacity=".35"/></svg>`,
+      any = k => {
+        let n = false;
+        G[k].eachLayer(l => {
+          if (n) return;
+          const bb = l.getBounds ? l.getBounds() : l.getLatLng ? null : null;
+          if (bb ? b.intersects(bb) : inView(l)) n = true;
+        });
+        return n;
+      };
+    // the selected flight and its package
+    if (on('fp') && any('fp')) {
+      add('Selected flight', 'Flight plan', line(pal.plan, 2.5));
+      G.fp.eachLayer(l => {
+        const o = opt(l);
+        if (!o || o.className != 'wps' || !inView(l)) return;
+        add(
+          'Selected flight',
+          /<rect/.test(o.html) ? 'Refuel' : /<path/.test(o.html) ? 'Activity' : 'Steerpoint',
+          icon(l)
+        );
+      });
+    }
+    if (on('pk') && any('pk')) {
+      add('Selected flight', 'Package flight', line(pal.mate, 1.8));
+      add('Selected flight', 'Package flight, after landing', line(pal.mate, 1.8, '7 6'));
+    }
+    // airbases (by their colour), navaids (by their shape), the bullseye
+    if (on('ab')) {
+      const T = pal === PAL.game ? { ...AB_COL, ...AB_GAME, unknown: '#000000' } : pal === PAL.dark ? AB_DARK : AB_COL,
+        W = {
+          own: 'Airbase, friendly',
+          ally: 'Airbase, friendly',
+          enemy: 'Airbase, enemy',
+          neutral: 'Airbase, neutral',
+          unknown: 'Airbase',
+        };
+      G.ab.eachLayer(l => {
+        const o = opt(l);
+        if (!o || !inView(l)) return;
+        const c = (/--c:([^;"]+)/.exec(o.html) || [])[1],
+          k = Object.keys(W).find(z => T[z] && c && T[z].toLowerCase() == c.toLowerCase());
+        add('Navigation', W[k] || 'Airbase', icon(l));
+      });
+    }
+    if (on('nav'))
+      G.nav.eachLayer(l => {
+        const o = opt(l);
+        if (!o || !inView(l)) return;
+        const sub = Object.keys(NAV_WORD).find(z => String(o.html).startsWith(placeIcon('nav', z, null).html));
+        add('Navigation', NAV_WORD[sub] || 'Navaid', icon(l));
+      });
+    if (on('bull'))
+      G.bull.eachLayer(l => {
+        const o = opt(l);
+        if (o && o.className == 'bulls' && inView(l)) add('Navigation', 'Bullseye (rings 20 NM)', icon(l));
+      });
+    // the units on the screen: side and inner sign
+    if (on('uf') || on('ue') || on('se'))
+      UL.forEach(m => {
+        if (!m.mk || !map.hasLayer(m.mk) || !inView(m.mk)) return;
+        const sd = (/class="u-(\w+)"/.exec((opt(m.mk) || {}).html || '') || [])[1] || 'neutral',
+          g = glyphOf(m.carrier ? 'Carrier' : m.cat);
+        add('Units in view', (SIDE_WORD[sd] || 'Neutral') + ' ' + (GLYPH_WORD[g] || g), icon(m.mk));
+      });
+    if (on('se') && any('se')) add('SAM range', 'Enemy SAM: missile range', ring(pal.sam.foe.c, pal.sam.foe.d));
+    if (on('sf') && any('sf')) add('SAM range', 'Friendly SAM: missile range', ring(pal.sam.ally.c, pal.sam.ally.d));
+    // DTC steerpoints: the group and its colour
+    ['dp', 'dq', 'dl', 'ds'].forEach(k => {
+      if (!on(k)) return;
+      G[k].eachLayer(l => {
+        const o = opt(l);
+        if (!o || !/^dts /.test(o.className) || !inView(l)) return;
+        const gr = o.className.split(' ')[1],
+          c = ((/--c:([^;"]+)/.exec(o.html) || [])[1] || '').toLowerCase(),
+          t =
+            gr == 'prec'
+              ? c == '#ef4444'
+                ? 'Precision target, weapon set'
+                : 'Precision target'
+              : gr == 'ppt'
+                ? c == String(pal.dtc.pptO).toLowerCase()
+                  ? 'Pre-planned point'
+                  : 'Pre-planned threat'
+                : gr == 'sit'
+                  ? 'SIT line point'
+                  : 'Geo line point';
+        add('DTC steerpoints', t, icon(l));
+      });
+    });
+    // the flights in the air
+    ['ff', 'fe'].forEach(k => {
+      if (on(k))
+        G[k].eachLayer(l => {
+          const o = opt(l);
+          if (o && /^trk/.test(o.className) && inView(l))
+            add('In flight', / al/.test(o.className) ? 'Friendly flight' : 'Enemy flight', icon(l));
+        });
+    });
+    // the enemy radar coverage: the colour of its first area on the screen, the altitude asked for (Filters > Display)
+    if (on('rc')) {
+      let c = null;
+      G.rc.eachLayer(l => {
+        if (!c && l.getBounds && b.intersects(l.getBounds())) c = l.options.color;
+      });
+      if (c)
+        add(
+          'Display',
+          'Enemy radar coverage (' + rcAlt().toLocaleString('en-US') + ' ft)',
+          `<svg width="22" height="14"><rect x="1.5" y="2.5" width="19" height="9" fill="${c}" fill-opacity=".12" stroke="${c}" stroke-opacity=".7"/></svg>`
+        );
+    }
+    if (st.on.msa && (st.on.msaop == null ? 14 : st.on.msaop) > 0) {
+      add('Display', 'MSA band (5 NM)', sw('#ff5d5d'));
+      add('Display', 'ERAA band (22 NM)', sw('#4f8cff'));
+    }
+    return out;
+  }
+  // the map lent to another page: the legend shows only when that page asks for it (the Briefing room has its own Legend button); back home: as LEGEND says
+  let LEGL = null; // null = at home; true / false = lent, the legend on / off
+  function legLend(lent) {
+    const g = $('mpleg');
+    LEGL = lent ? false : null;
+    if (!g) return;
+    g.classList.toggle('lent', !!lent);
+    g.style.display = !lent && st.legOpen ? '' : 'none';
+    legendDraw();
+  }
+  const legOn = () => (LEGL === null ? !!st.legOpen : LEGL);
+  // closed, the panel holds nothing: its copies of the icons (.nsym, .wps ...) would be found among the symbols of the map
+  function legendDraw() {
+    const g = $('mpleg');
+    if (!g) return;
+    // closing: the panel keeps its content while it fades out (1.4.0-beta.79; before, it emptied at once and an empty box faded)
+    const fade = !legOn() && g.getAnimations && g.getAnimations().find(x => x.playState == 'running');
+    if (fade) {
+      fade.finished.then(() => legOn() || (g.innerHTML = '')).catch(() => null);
+      return;
+    }
+    g.innerHTML = legOn() ? legendHtml(legendSections(legendItems())) : '';
+    legPlace();
+  }
+  // the place of the legend (1.4.0-beta.60): low on the map, above the buttons at the bottom (DTC and its functions, LEGEND / SCREENSHOT), between
+  // the controls on the left (DTC filters and edit buttons) and on the right (Filters and its side panels, the tools of the Briefing room). Only
+  // the controls beside its band count. Two passes: the height of the panel changes with its width
+  const LEG_LOW = '#mpdrow, #mpdfun > *, #mpshots',
+    LEG_SIDE = '#mpdfil, #mpdham > *, #mpfilw, #mpdsp, #mpobj, .leaflet-control-scale, .brw .brside';
+  function legPlace() {
+    const g = $('mpleg');
+    if (!g || !map || g.style.display == 'none' || !g.firstChild) return;
+    const c = map.getContainer().getBoundingClientRect(),
+      host = g.offsetParent ? g.offsetParent.getBoundingClientRect() : c,
+      rects = q =>
+        [...document.querySelectorAll(q)]
+          .filter(e => !g.contains(e) && e.offsetParent)
+          .map(e => {
+            const r = e.getBoundingClientRect();
+            return {
+              left: r.left,
+              right: r.right,
+              top: r.top,
+              bottom: r.bottom,
+              width: r.width,
+              height: r.height,
+              k: e.id == 'mpdfil' ? 'dfil' : ['mpfilw', 'mpdsp', 'mpobj'].includes(e.id) ? 'fil' : '',
+            };
+          })
+          .filter(
+            r => r.width && r.height && r.right > c.left && r.left < c.right && r.bottom > c.top && r.top < c.bottom
+          ),
+      side = rects(LEG_SIDE);
+    // above the buttons at the bottom
+    let B = 10;
+    rects(LEG_LOW).forEach(o => (B = Math.max(B, c.bottom - o.top + 8)));
+    for (let k = 0; k < 2; k++) {
+      const top = c.bottom - B - g.offsetHeight,
+        lr = n => {
+          let l = 10,
+            r = 10;
+          side.forEach(o => {
+            if (o.bottom < top - 6 || o.top > c.bottom - B || n.includes(o.k)) return;
+            const left = (o.left + o.right) / 2 < c.left + c.width / 2;
+            if (left) l = Math.max(l, o.right - c.left + 10);
+            else r = Math.max(r, c.right - o.left + 10);
+          });
+          return [l, r];
+        };
+      // too narrow: first the DTC filters, then the Filters of the map are covered (both can be closed), never the buttons
+      let [l, r] = lr([]);
+      if (c.width - l - r < 420) [l, r] = lr(['dfil']);
+      if (c.width - l - r < 420) [l, r] = lr(['dfil', 'fil']);
+      g.style.left = l + (c.left - host.left) + 'px';
+      g.style.right = r + (host.right - c.right) + 'px';
+      g.style.bottom = B + (host.bottom - c.bottom) + 'px';
+    }
+  }
   // a menu that opens from a button (like LEVELS): open state kept in st[key]; up = the menu opens upward
   function ddown(b, m, key, up) {
     const show = o => {
@@ -857,7 +1132,7 @@ export function createMap(host, deps) {
     const f = fly(
       el,
       'mpdsp',
-      `<div class="mph"><b>Display</b></div>${layerRow(['rc', DSPTXT.rc])}<label class="mpr sub" title="Altitude (MSL) of the target the radars are asked to see"><span class="lt" id="mprcv"></span><input type="range" id="mprca" min="0" max="${RC_LEVELS.length - 1}" step="1" value="${RC_LEVELS.indexOf(rcAlt())}" style="flex:1;min-width:0"></label>${layerRow(['msa', DSPTXT.msa])}<label class="mpr sub" title="Opacity of the bands: red = 5 NM each side of the route (MSA), blue = 22 NM (ERAA). 0 = no bands, the labels stay"><span class="lt">Band opacity</span><input type="range" id="mpmsao" min="0" max="40" value="${st.on.msaop == null ? 14 : st.on.msaop}" style="flex:1;min-width:0"></label>${layerRow(['da', DSPTXT.da])}${layerRow(['hm', DSPTXT.hm])}${layerRow(['fa', DSPTXT.fa])}${layerRow(['oc', DSPTXT.oc])}`
+      `<div class="mph"><b>Display</b></div>${layerRow(['rc', DSPTXT.rc])}<label class="mpr sub" title="Altitude (MSL) of the target the radars are asked to see"><span class="lt" id="mprcv"></span><input type="range" id="mprca" min="0" max="${RC_LEVELS.length - 1}" step="1" value="${RC_LEVELS.indexOf(rcAlt())}" style="flex:1;min-width:0"></label>${layerRow(['msa', DSPTXT.msa])}<label class="mpr sub" title="Opacity of the bands: red = 5 NM each side of the route (MSA), blue = 22 NM (ERAA). 0 = no bands, the labels stay"><span class="lt">Band opacity</span><input type="range" id="mpmsao" min="0" max="40" value="${st.on.msaop == null ? 14 : st.on.msaop}" style="flex:1;min-width:0"></label><div class="mpsh">A-A</div>${layerRow(['fa', DSPTXT.fa])}${layerRow(['oc', DSPTXT.oc])}<div class="mpsh">A-G</div>${layerRow(['da', DSPTXT.da])}${layerRow(['hm', DSPTXT.hm])}${layerRow(['ts', DSPTXT.ts])}${layerRow(['ib', DSPTXT.ib])}<div class="mpsh">AAR</div>${layerRow(['ar', DSPTXT.ar])}`
     );
     if (!f) return;
     const lab2 = () => {
@@ -910,7 +1185,7 @@ export function createMap(host, deps) {
       $('mpfill').oninput = () => {
         st.on.ringfill = +$('mpfill').value;
         save();
-        sams(deps.getC(), deps.getSel());
+        sams(deps.getC(), shownSel());
         DT.forEach(e => e.it.group == 'ppt' && e.ring && e.ring.setStyle({ fillOpacity: st.on.ringfill / 100 }));
       };
     }
@@ -940,26 +1215,49 @@ export function createMap(host, deps) {
           save();
           if (i.dataset.k == 'sx') {
             samRows();
-            sams(deps.getC(), deps.getSel());
+            sams(deps.getC(), shownSel());
           }
           if (i.dataset.k == 'sj') {
             samRows();
           }
           if (i.dataset.k == 'wz') {
-            sams(deps.getC(), deps.getSel());
-            plan(deps.getC(), deps.getSel());
+            sams(deps.getC(), shownSel());
+            plan(deps.getC(), shownSel());
           }
           if (i.dataset.k == 'fs') {
             samRows();
-            flights(deps.getC(), deps.getView(), deps.getSel());
+            flights(deps.getC(), deps.getView(), shownSel());
           }
           masters();
           sync();
         })
     );
-    $('mpshot').onclick = () => shotStart('dc');
-    $('mpshotkb').onclick = () => shotStart('kb');
-    $('mpcopy').onclick = () => copyMap();
+    // SCREENSHOT opens its three buttons above it (no panel, as the DTC functions); a choice closes them. LEGEND and SCREENSHOT: one open at a time
+    st.ssOpen = false;
+    ssSet = ddown($('mpssb'), $('mpssm'), 'ssOpen', true);
+    legSet = ddown($('mplegb'), $('mpleg'), 'legOpen', true);
+    const ssFlip = $('mpssb').onclick,
+      lgFlip = $('mplegb').onclick;
+    $('mpssb').onclick = () => {
+      if (!st.ssOpen && st.legOpen) {
+        legSet(false, true);
+        legendDraw();
+      }
+      ssFlip();
+    };
+    $('mplegb').onclick = () => {
+      if (!st.legOpen && st.ssOpen) ssSet(false, true);
+      lgFlip();
+      legendDraw();
+    };
+    const pick = f => () => {
+      ssSet(false);
+      f();
+    };
+    $('mpshot').onclick = pick(() => shotStart('dc'));
+    $('mpshotkb').onclick = pick(() => shotStart('kb'));
+    $('mpcopy').onclick = pick(() => copyMap());
+    legendDraw();
     $('mpfa').onclick = () => {
       // every section open, or - when all are open - every section folded
       const hs = [...el.querySelectorAll('.mps:not(.mpo)')],
@@ -1110,8 +1408,8 @@ export function createMap(host, deps) {
   // everything that depends on the "only" switches is drawn again
   function refilter() {
     samRows();
-    sams(deps.getC(), deps.getSel());
-    flights(deps.getC(), deps.getView(), deps.getSel());
+    sams(deps.getC(), shownSel());
+    flights(deps.getC(), deps.getView(), shownSel());
     sync();
   }
   // The DTC menu: bottom left of the map. Opens upward from its button. Filters and editing tools (only with an open DTC), then the function buttons.
@@ -1175,13 +1473,12 @@ export function createMap(host, deps) {
           <button class="btn g bb tl" id="mpdatk" title="Two LINEs from the attack page of A-G (Pop-up, HADB, TOSS) with its target: the attack (IP, PUP, apex, release, target, egress) and the run-in V (the axis IP to target, 15° either side)"><span>ATTACK</span></button>
           <button class="btn g bb tl" id="mpdnoe" title="Two LINEs, VALLEY L and VALLEY R: the walls of the valley of the low part of the flight plan (steerpoints under 5 000 ft, not the take-off nor the landing): where the terrain rises to the altitude of the leg, up to 5 NM each side. Needs the terrain of the BMS folder."><span>NOE</span></button>
           <button class="btn g bb tl" id="mpdfez" title="The plan of the A-A page of the selected flight as lines: a CAP flight (DCA: the FEZ, COMMIT / STOP, the HARDWALL), a QRA (the scramble line or the vector), a SWEEP or ESCORT (OCA: the track and the target area); a whole LINE each (F-15: a SIT line). The lines it wrote before are replaced, after asking."><span>FEZ</span></button>
+          <button class="btn g bb tl" id="mpdkb" title="The kill box of the selected AI, BAI or SCAR flight (A-G > Interdiction): LINE 1 the box, LINE 2 its quadrant lines (F-15: SIT line KILL). The search pattern is AUTO PATTERN of that page. The lines it wrote before are replaced, after asking. The FLOT is AUTO > FLOT."><span>KILL BOX</span></button>
           <button class="btn g bb tl sitrow" id="mpdcoast" title="F-15, Korea: the coast of the peninsula as the SIT lines ECOAST (6: the east coast and half of the south coast) and WCOAST (7: the other half and the west coast), 30 points each; lines 6 and 7 are replaced"><span>COAST</span></button></div>
           <div class="fh">Tankers ${ICON.fuel}</div><div class="tg" id="mpdtkl"></div></div></div></div>`;
     $('mpdfun').innerHTML =
       `<div class="mpcol"><button class="btn g" id="mpdopen" title="Open a DTC .ini" style="display:none">DTC</button><button class="btn g rd" id="mpdrev" disabled title="Undo every change made to the DTC since it was opened or last saved" style="display:none">↺ Reset</button></div><div class="mpcol" id="mpdcol2" style="display:none"><button class="btn g bl" id="mpdsave" disabled title="Write the changes into the open DTC file (the original is kept once in the program folder, backup\\dtc)">${ICON.save} DTC</button><button class="btn g bl" id="mpmsave" title="Save the mission: a folder with the mission file (package, DTC, datacard and weapons data) and the settings">${ICON.save} Mission</button></div>`;
-    $('mpshotkb').innerHTML = ICON.cam + ' Screenshot for kneeboard';
-    $('mpshot').innerHTML = ICON.cam + ' Screenshot for datacard';
-    $('mpcopy').innerHTML = ICON.cam + ' Copy';
+    $('mpssb').innerHTML = ICON.cam + ' SCREENSHOT <i>' + (st.ssOpen ? '▾' : '▴') + '</i>';
     // closing the Filters macro switches every DTC filter off (the points disappear), opening it brings back what was on
     const keys = rows.map(l => l[0]),
       mst = () => {};
@@ -1278,6 +1575,11 @@ export function createMap(host, deps) {
       if (r && r.msg) toast(r.msg, !!r.bad);
       autoRefresh();
     });
+    $('mpdkb').onclick = fitAfter(async () => {
+      const r = deps.intAuto ? await deps.intAuto() : null;
+      if (r && r.msg) toast(r.msg, !!r.bad);
+      autoRefresh();
+    });
     $('mpdfront').onclick = fitAfter(autoFront);
     $('mpdsam').onclick = fitAfter(autoSam);
     $('mpdatk').onclick = fitAfter(autoAttack);
@@ -1299,12 +1601,16 @@ export function createMap(host, deps) {
       ['mpdatk', autoAttack],
       ['mpdnoe', autoNoe],
       ['mpdfez', () => (deps.aaAuto ? deps.aaAuto() : null)],
+      ['mpdkb', () => (deps.intAuto ? deps.intAuto() : null)],
     ].forEach(([id, run]) => {
       const b = $(id);
       if (!b) return;
       b.addEventListener('mouseenter', () => autoPreview(run));
-      b.addEventListener('mouseleave', autoUnpreview);
-      b.addEventListener('click', autoUnpreview);
+      b.addEventListener('mouseleave', () => {
+        AUQ++;
+        autoUnpreview();
+      });
+      autoClickGuard(b);
     });
     // hamburgers: a button is replaced by its sub-buttons (150 ms fade); opening one closes the others; a leaf button, or a click on an empty spot of the map, closes them all
     // keep a panel clear of the DTC function buttons at the bottom and of the top of the map: shift it up, or let it scroll
@@ -1551,7 +1857,38 @@ export function createMap(host, deps) {
   // ---- THE PREVIEW OF AN AUTO: the pointer on its button runs it on a copy of the DTC (deps.dtc swapped for the time of the run, the helpers silent,
   // AU and the tanker labels put back) and draws what it would write, dashed and faint; a line or a threat it would replace blinks red
   let AUP = 0; // the preview in course (a newer one, or leaving the button, makes it go)
-  async function autoPreview(run) {
+  // 1.4.0-beta.79: the previews run one at a time, and a click on an AUTO waits for the end of a preview. Before, a second preview (or the real run)
+  // that started while NOE read the terrain took the copy of the DTC for the real one and left it in deps.dtc: the lines were drawn, never written,
+  // and could not be deleted. PREVQ: the previews in course, in a row; AUQ: the last pointer request (leaving the button cancels the waiting ones).
+  let PREVQ = Promise.resolve(),
+    PREVN = 0,
+    AUQ = 0;
+  function autoPreview(run) {
+    const q = ++AUQ;
+    PREVN++;
+    PREVQ = PREVQ.then(() => (q == AUQ ? autoPreview1(run) : null))
+      .catch(() => null)
+      .finally(() => PREVN--);
+    return PREVQ;
+  }
+  // a click on an AUTO: no preview half done (capture phase, before the handler of the button)
+  function autoClickGuard(b) {
+    b.addEventListener(
+      'click',
+      e => {
+        AUQ++;
+        if (!PREVN && !DRY) return autoUnpreview();
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        PREVQ.then(() => {
+          autoUnpreview();
+          b.click();
+        });
+      },
+      true
+    );
+  }
+  async function autoPreview1(run) {
     const real = deps.dtc,
       P0 = real && real.points();
     autoUnpreview();
@@ -1707,6 +2044,16 @@ export function createMap(host, deps) {
       fz.classList.toggle('used', !ok);
       fz.title = ok ? fz.dataset.tip : 'Choose a CAP, QRA, SWEEP or ESCORT flight: ' + fz.dataset.tip;
     }
+    // KILL BOX: only for an AI, BAI or SCAR flight (A-G > Interdiction)
+    const kb = $('mpdkb');
+    if (kb) {
+      if (!kb.dataset.tip) kb.dataset.tip = kb.title;
+      const ok = !!deps.intCan && deps.intCan(),
+        same = ok && !!P0 && !!deps.intSame && deps.intSame(); // the DTC holds these lines already: dimmed, as the other AUTO
+      kb.disabled = !ok || !P0 || same;
+      kb.classList.toggle('used', !ok || same);
+      kb.title = ok ? kb.dataset.tip : 'Choose an AI, BAI or SCAR flight: ' + kb.dataset.tip;
+    }
     const noTk = !P0 || !lineRoom(P0, true);
     document.querySelectorAll('#mpdtkl [data-tk]').forEach(b => {
       const u = auUsed('tk:' + b.textContent) || noTk;
@@ -1850,7 +2197,7 @@ export function createMap(host, deps) {
     if (!P) return { msg: 'Open a DTC first: the point is added to it.', bad: true };
     const same = P.ppt.find(p => !p.empty && Math.hypot(p.x - m.x, p.y - m.y) < 0.5);
     const lb = m.label || m.name;
-    if (same) return { msg: lb + ' is already PPT ' + same.stpt + ' of the DTC.' };
+    if (same) return { msg: lb + ' is already PPT ' + same.stpt + ' of the DTC.', slot: same.slot };
     const slot = freeSlot(P, 'ppt');
     if (slot < 0) return { msg: 'No free PPT slot in the DTC.', bad: true };
     deps.dtc.set('ppt', slot, { x: m.x, y: m.y, altFt: 0, name: String(m.name), rngNm: 0 });
@@ -1861,7 +2208,22 @@ export function createMap(host, deps) {
     }
     const Q = deps.dtc.points(),
       q = Q && Q.ppt.find(p => !p.empty && Math.hypot(p.x - m.x, p.y - m.y) < 0.5);
-    return { msg: lb + ' added to the DTC' + (q ? ' as PPT ' + q.stpt : '') + ' (' + m.name + ').' };
+    return {
+      msg: lb + ' added to the DTC' + (q ? ' as PPT ' + q.stpt : '') + ' (' + m.name + ').',
+      slot: q ? q.slot : slot,
+    };
+  }
+  // a PPT that a page wrote (the Boresight of the A-G page, the rendezvous and the anchor of the AAR page), by its slot: moved to {x, y} (km; its name,
+  // altitude and ring stay) or removed. false = no DTC.
+  function pagePpt(slot, m) {
+    if (!(deps.dtc && deps.dtc.points())) return false;
+    if (m) deps.dtc.set('ppt', slot, { x: m.x, y: m.y });
+    else deps.dtc.clear('ppt', slot);
+    if (map) {
+      sync();
+      dtc();
+    }
+    return true;
   }
   // CLEAR opens three buttons: PPT, TGT, LINES
   async function clearPoints(g) {
@@ -1973,7 +2335,11 @@ export function createMap(host, deps) {
         foldAll();
       };
       b.addEventListener('mouseenter', () => autoPreview(() => tankAdd(TK[+b.dataset.tk][1])));
-      b.addEventListener('mouseleave', autoUnpreview);
+      b.addEventListener('mouseleave', () => {
+        AUQ++;
+        autoUnpreview();
+      });
+      autoClickGuard(b);
     });
     autoRefresh();
   }
@@ -2236,6 +2602,43 @@ export function createMap(host, deps) {
   // A-A (DCA, OCA): the lines of the plan of a page into the DTC. Fz: {parts [[key, label, pts]], sit (the SIT line of the F-15), sitName, key}.
   // F-16: a whole LINE each part, the lines written before by the same page taken back first; F-15: the SIT line given, the parts with a break between
   // them. -> {msg, bad} or null (not wanted)
+  // does the DTC already hold the plan of a page, as autoAA would write it? Then its button has nothing new to write and is dimmed (1.4.0-beta.78).
+  // The points are compared within 10 m; SIT line: the same points in the same slots; LINE1-4: each part is a whole line of the DTC.
+  function autoSame(Fz) {
+    const P = deps.dtc && deps.dtc.points();
+    if (!P || !Fz || !Fz.parts || !Fz.parts.length) return false;
+    const at = (a, b) => !!a && !!b && Math.hypot(a.x - b.x, a.y - b.y) < 0.01;
+    const full = n =>
+      lnPts(P, n)
+        .filter(q => !q.empty)
+        .sort((a, b) => a.slot - b.slot);
+    if (sitOn()) {
+      const { a } = lineSpec(Fz.sit),
+        seq = [];
+      Fz.parts.forEach(([, , q], k) => {
+        if (k) seq.push(null);
+        q.forEach(p => seq.push(p));
+      });
+      const have = full(Fz.sit);
+      return (
+        have.length == seq.filter(Boolean).length &&
+        seq.every(
+          (p, k) =>
+            !p ||
+            at(
+              p,
+              have.find(z => z.slot == a + k)
+            )
+        )
+      );
+    }
+    return Fz.parts.every(([, , q]) =>
+      LNS().some(n => {
+        const h = full(n);
+        return h.length == q.length && q.every((p, i) => at(p, h[i]));
+      })
+    );
+  }
   async function autoAA(Fz, name) {
     let P = deps.dtc && deps.dtc.points();
     if (!P) return { msg: 'Open a DTC first: the lines are added to it.', bad: true };
@@ -2473,11 +2876,11 @@ export function createMap(host, deps) {
       }
     if (ch && map) {
       refresh();
-      plan(deps.getC(), deps.getSel());
+      plan(deps.getC(), shownSel());
       dtc();
       bull(deps.getC());
-      flights(deps.getC(), deps.getView(), deps.getSel());
-      sams(deps.getC(), deps.getSel());
+      flights(deps.getC(), deps.getView(), shownSel());
+      sams(deps.getC(), shownSel());
     }
   }
   async function setBase() {
@@ -3055,7 +3458,7 @@ export function createMap(host, deps) {
     const d = document.createElement('div');
     d.className = 'dtp';
     const nm = (short && String(short) !== name ? String(short) + WT_SEP + name : name).slice(0, NAME_MAX);
-    d.innerHTML = `<div><b>${deps.esc(nm)}</b></div><div class="hint" style="min-height:0">${deps.esc(sub)} · ${fmtLL(...toLL(e / FT_KM, n / FT_KM))}</div><div class="bar" style="margin:6px 0 0"><button type="button" class="btn g" data-a="wt">Add as weapon target</button><button type="button" class="btn g gn" data-a="st" title="Keep it as a TGT steerpoint (STPT ${STPT_RANGE.prec})">＋ TGT STPT</button></div><div class="hint err" style="color:#ff6b6b;min-height:0"></div>`;
+    d.innerHTML = `<div><b>${deps.esc(nm)}</b></div><div class="hint" style="min-height:0">${deps.esc(sub)} · ${fmtLL(...toLL(e / FT_KM, n / FT_KM))}</div><div class="bar" style="margin:6px 0 0"><button type="button" class="btn" data-a="wt">Add as weapon target</button><button type="button" class="btn" data-a="st" title="Keep it as a TGT steerpoint (STPT ${STPT_RANGE.prec})">＋ TGT STPT</button></div><div class="hint err" style="color:#ff6b6b;min-height:0"></div>`;
     const err = t => {
       d.querySelector('.err').textContent = t;
     };
@@ -3091,17 +3494,22 @@ export function createMap(host, deps) {
     if (nb) nb.classList.toggle('g', !st.on.names);
     host.classList.toggle('nofd', !st.on.fd);
     host.classList.toggle('ocol', !!st.on.ocol);
+    const vw = !!(VIEWF && VIEWC === deps.getC());
     MAP_LAYERS.forEach(([k]) => {
-      if (st.on[k]) G[k].addTo(map);
+      if (st.on[k] && !(vw && VIEWHIDE.includes(k))) G[k].addTo(map);
       else map.removeLayer(G[k]);
     });
+    if (G.off) {
+      if (vw) map.removeLayer(G.off);
+      else G.off.addTo(map);
+    }
     if (st.on.msa) G.msaS.addTo(map);
     else map.removeLayer(G.msaS);
     if (!!st.on.hm !== HMON) {
       HMON = !!st.on.hm;
       harmDraw();
     }
-    ['fa', 'oc'].forEach(k => {
+    ['fa', 'oc', 'ar', 'ts', 'ib'].forEach(k => {
       if (!!st.on[k] !== AAON[k]) {
         AAON[k] = !!st.on[k];
         aaDraw(k);
@@ -3141,7 +3549,8 @@ export function createMap(host, deps) {
         deps.esc(m.cat) +
         ' · ' +
         deps.esc(teamName(C.D, m.owner)) +
-        (m.sam ? '<br>Range ' + m.rng + ' km (low ' + m.low + ' km)' : '') +
+        (m.sam || m.navSam ? '<br>Range ' + m.rng + ' km (low ' + m.low + ' km)' : '') +
+        (m.u.kind == 'sea' && patrolBoat(m) ? '<br>MANPADS ' + m.low + ' km, under 15,000 ft' : '') +
         (m.telar >= 0
           ? m.telar
             ? '<br>TELARs ' + m.telar
@@ -3191,8 +3600,8 @@ export function createMap(host, deps) {
     UL.forEach(m => {
       m.hit = false;
     });
-    UL.filter(m => m.sam && !m.noFcr).forEach(m => {
-      // no FCR: no ring
+    UL.filter(m => (m.sam && !m.noFcr) || m.navSam).forEach(m => {
+      // no FCR: no ring; a ship with a SAM has its ring too
       const hit = !m.ally && only && crossesRoute(r, m.u.x, m.u.y, m.rng);
       m.hit = hit;
       if (!m.ally && only && !hit) return;
@@ -3210,6 +3619,18 @@ export function createMap(host, deps) {
         interactive: false,
       }).addTo(G[m.ally ? 'sf' : 'se']);
       if (!m.ally) SAMR.push(m);
+    });
+    // the enemy patrol boats (no SAM of their class, a ring against low targets: their MANPADS, under 15,000 ft): a thin dashed ring
+    UL.filter(m => m.u.kind == 'sea' && m.hostile && patrolBoat(m)).forEach(m => {
+      if (only && !crossesRoute(r, m.u.x, m.u.y, m.low)) return;
+      L.circle(m.ll, {
+        radius: m.low * 1000,
+        color: pal.sam.foe.c,
+        weight: 1.2,
+        dashArray: '3 4',
+        fill: false,
+        interactive: false,
+      }).addTo(G.se);
     });
     // WEZ exposure time of the selected flight: on every enemy ring it crosses, the minutes spent inside (the total is in the label of the flight)
     if (st.on.wz && f && f.wps) {
@@ -3239,7 +3660,7 @@ export function createMap(host, deps) {
   // the JTAC unit of the selected flight (CAS missions): the same rule as the datacard
   function jtacOf() {
     const C = deps.getC(),
-      f = deps.getSel();
+      f = shownSel();
     if (!C || !f) return null;
     try {
       const b = jtacPick(C, f);
@@ -3452,7 +3873,7 @@ export function createMap(host, deps) {
     const tk = ++MSAT,
       L = window.L,
       C = deps.getC(),
-      f = deps.getSel();
+      f = shownSel();
     G.msa.clearLayers();
     MSAHOME = null;
     msaSyms();
@@ -3554,7 +3975,7 @@ export function createMap(host, deps) {
     LBL = [];
     const r = C && f ? flightRoute(C, f) : [];
     OFFR = r.map(p => ({ n: p.n, ll: p.ll }));
-    offDraw();
+    if (!offFromDtc()) offDraw();
     if (!r.length) return;
     els0(C, f)
       .filter(m => m !== f && m.wps && m.wps.length > 1)
@@ -3675,7 +4096,7 @@ export function createMap(host, deps) {
     const mk = L.marker(at, {
       icon: L.divIcon({
         className: 'flb ' + cls + (still ? ' still' : '') + (o.key ? ' drg' : ''),
-        html: `<div style="--o:${k * 34}px${o.sty ? ';' + o.sty : ''}"${pick ? ` data-lb="${++LBN}"` : ''}${o.key ? ' title="Drag along the route to move it; double click: back to its place"' : ''}>${html}</div>`,
+        html: `<div style="--o:${k * 34}px${o.sty ? ';' + o.sty : ''}"${pick ? ` data-lb="${++LBN}"` : ''}${o.key ? ` data-k="${o.key}"` : ''}${o.key ? ' title="Drag along the route to move it; double click: back to its place"' : ''}>${html}</div>`,
         iconSize: [0, 0],
       }),
       interactive: false,
@@ -3801,6 +4222,70 @@ export function createMap(host, deps) {
         /* the map is not ready */
       }
     });
+  // The NAV OFFSETS of the DTC on the map (1.4.0-beta.53): the offsets the pages write (A-G, AAR, DEAD, TASMO: Write OA1 / OA2, Apply) go into the DTC,
+  // not into the points of the map, so the menu of a steerpoint did not show them. Each row of the DTC for a route steerpoint becomes its point here
+  // when the map has none there (or one more than 100 ft away). The rows as the A-G page writes them (mapWrite): OA1-n / OA2-n, VRP and VRPPUP from the
+  // steerpoint, VIP to the steerpoint, VIPPUP from the VIP (stpt, bearing, range ft, elevation).
+  const OFFK = new Set();
+  let OFFT = 0;
+  const polar = (a, brg, rng, sign = 1) => {
+    const r = (brg * Math.PI) / 180;
+    return { n: a.n + sign * rng * Math.cos(r), e: a.e + sign * rng * Math.sin(r) };
+  };
+  // only: the keys of the rows to read (a page wrote them); none: all of them (a DTC opened, the route drawn)
+  function offFromDtc(only) {
+    if (!deps.offs || !deps.dtc || !deps.dtc.nav) return false;
+    let n0 = 0;
+    const row = (key, stpt) => {
+      if (only && !only.has(key)) return null;
+      const a = String(deps.dtc.nav(key) || '')
+          .split(',')
+          .map(t => +t.trim()),
+        r = stpt ? { stpt: a[0], brg: a[1], rng: a[2], elev: a[3] } : { brg: a[0], rng: a[1], elev: a[2] };
+      return r.rng > 0 && isFinite(r.brg) ? r : null;
+    };
+    // the route of the flight: the one drawn, else the one chosen (the map may not have drawn it yet)
+    let R = OFFR;
+    if (!R.length && deps.getC)
+      try {
+        const f = (deps.cardFlight && deps.cardFlight()) || (deps.getSel && deps.getSel());
+        R = f ? flightRoute(deps.getC(), f).map(p => ({ n: p.n, ll: p.ll })) : [];
+      } catch (e) {
+        R = [];
+      }
+    R.forEach(rp => {
+      if (rp.n < 1 || rp.n > 24) return;
+      const at = neOf(rp.ll),
+        have = deps.offs.get(rp.n, at),
+        put = (k, pos, el) => {
+          const q = have[k];
+          if (q && Math.hypot(q.n - pos.n, q.e - pos.e) < 100) return;
+          deps.offs.set(rp.n, at, k, { ...pos, alt: isFinite(el) && el > 0 ? el : undefined }, 'dtc');
+          n0++;
+        };
+      [
+        ['oa1', 'OA1-' + rp.n],
+        ['oa2', 'OA2-' + rp.n],
+      ].forEach(([k, key]) => {
+        const r = row(key, false);
+        if (r) put(k, polar(at, r.brg, r.rng), r.elev);
+      });
+      const v = key => {
+        const r = row(key, true);
+        return r && r.stpt == rp.n ? r : null;
+      };
+      const vrp = v('VRP'),
+        vrpPup = v('VRPPUP'),
+        vip = v('VIP'),
+        vipPup = v('VIPPUP');
+      if (vrp) put('vrp', polar(at, vrp.brg, vrp.rng), vrp.elev);
+      if (vrpPup) put('vrpPup', polar(at, vrpPup.brg, vrpPup.rng), vrpPup.elev);
+      const vp = vip ? polar(at, vip.brg, vip.rng, -1) : null;
+      if (vip) put('vip', vp, vip.elev);
+      if (vipPup) put('vipPup', polar(vp || at, vipPup.brg, vipPup.rng), vipPup.elev);
+    });
+    return n0 > 0;
+  }
   function offDraw() {
     if (!G.off) return;
     G.off.clearLayers();
@@ -3974,16 +4459,37 @@ export function createMap(host, deps) {
   // other flights of the selected package: white, dimmer, dashed after the first landing; a click selects the flight (when it can be loaded)
   const fid = m => m.id.n + ':' + m.id.c;
   // THE COLOUR OF A FLIGHT (the selected one or one of its package): a row of a popup, the colour picker of the program under it
-  const colOf = m => (/^[0-9A-F]{6}$/i.test(MSTY.col[fid(m)] || '') ? '#' + MSTY.col[fid(m)] : null);
+  // in the Briefing room a pilot sees the colours of the briefer (RCOL: flight id -> RRGGBB, beta.60); a change made there goes to the briefer (RCOLSET)
+  let RCOL = null,
+    RCOLSET = null;
+  // THE FLIGHT SHOWN (Briefing room, 1.4.0-beta.62): another flight drawn as if it were the selected one (yellow, its label, distances, MSA, SAMs on its
+  // route); the selected flight is drawn as a flight of its package. Nothing else changes (datacard, DTC, ATO). The drawings of the pages and the
+  // NAV OFFSETS belong to the selected flight: hidden meanwhile (VIEWHIDE)
+  let VIEWF = null,
+    VIEWC = null;
+  const VIEWHIDE = ['da', 'hm', 'fa', 'oc', 'ts', 'ib', 'ar'];
+  const shownSel = () => (VIEWF && VIEWC === deps.getC() ? VIEWF : deps.getSel());
+  const colHex = id => {
+    const v = (RCOL || MSTY.col)[id];
+    return /^[0-9A-F]{6}$/i.test(v || '') ? v.toUpperCase() : '';
+  };
+  const colOf = m => (colHex(fid(m)) ? '#' + colHex(fid(m)) : null);
   const colRow = cur =>
     `<div class="bar" style="margin:6px 0 0;align-items:center;gap:6px"><span class="hint" style="min-height:0;margin:0">Colour</span><button class="btn g" type="button" data-a="col" title="The colour of this flight on the map and on its pictures (kept with the mission)" style="min-width:34px;padding:4px 8px;background:${cur ? '#' + cur : 'transparent'}">${cur ? '&nbsp;' : 'Pick'}</button><button class="btn g" type="button" data-a="cold"${cur ? '' : ' disabled'} title="The colour of the map palette again">Default</button></div><div class="sitpk" data-a="colpk" hidden></div>`;
   function colWire(w, m, cur, grown) {
     const setCol = h => {
+      if (RCOL) {
+        if (RCOLSET) RCOLSET(fid(m), h ? h.toUpperCase() : '');
+        return;
+      }
       if (h) MSTY.col[fid(m)] = h.toUpperCase();
       else delete MSTY.col[fid(m)];
       PREF.msty = MSTY;
       persist();
       refresh();
+      try {
+        window.dispatchEvent(new Event('bms:mapstyle')); // the Briefing room sends the colours of its briefer
+      } catch (e) {}
     };
     const cb = /** @type {HTMLElement} */ (w.querySelector('[data-a=col]')),
       cw = /** @type {HTMLElement} */ (w.querySelector('[data-a=colpk]'));
@@ -4005,7 +4511,7 @@ export function createMap(host, deps) {
   // the label of the selected flight clicked: a small window with its colour
   function ownColour(f, at) {
     const w = document.createElement('div'),
-      cur = MSTY.col[fid(f)] || '';
+      cur = colHex(fid(f));
     w.className = 'dtp';
     w.innerHTML = `<div><b>${deps.esc(deps.flightInfo(f).cs)}</b></div>${colRow(cur)}`;
     let pop = null;
@@ -4106,7 +4612,7 @@ export function createMap(host, deps) {
     const home = () => {
       const can = A ? A.can() : { ok: false, why: 'Link 16 is not available here' },
         in2 = d ? ['A', 'B'].map(f => [f, A.has(f, d.cs)]).filter(z => z[1].length) : [],
-        cur = MSTY.col[fid(m)] || '';
+        cur = colHex(fid(m));
       w.innerHTML = `<div><b>${esc(parts[0])}</b></div><div class="hint" style="min-height:0">${esc(parts.slice(1).join(' · '))}</div>${
         in2.length
           ? `<div class="hint" style="min-height:0">Link 16: ${in2.map(z => 'file ' + z[0] + ' · slot ' + rangeText(z[1])).join(' · ')}</div>`
@@ -4359,7 +4865,7 @@ export function createMap(host, deps) {
     faorDraw();
     const P = deps.dtc && deps.dtc.points();
     dtcInfo();
-    sams(deps.getC(), deps.getSel());
+    sams(deps.getC(), shownSel());
     autoRefresh();
     if (!P) return;
     ['prec', 'ppt', 'line', ...(sitOn() ? ['sit'] : [])].forEach(g =>
@@ -4383,7 +4889,7 @@ export function createMap(host, deps) {
       const mk = L.marker(toLL(w.x, w.y), {
         icon: L.divIcon({ className: 'nxr red', html: '<i></i>', iconSize: [34, 34] }),
         keyboard: false,
-        zIndexOffset: 880,
+        zIndexOffset: 1040, // above the units, as the DTC points (1.4.0-beta.79; was 880)
       }).addTo(G.dp);
       mk.bindTooltip(deps.esc('Wpn TGT ' + (w.n + 1) + ' · ' + w.name), { direction: 'top', offset: [0, -14] });
       mk.bindPopup(() => wtPopup(w), { className: 'mpop', closeButton: false, autoPan: false, minWidth: 210 });
@@ -4393,7 +4899,7 @@ export function createMap(host, deps) {
   function wtPopup(w) {
     const d = document.createElement('div');
     d.className = 'dtp';
-    d.innerHTML = `<div><b>Wpn TGT ${w.n + 1}</b> · ${deps.esc(w.name)}</div><div class="hint">${fmtLL(...toLL(w.x, w.y))} · ${w.altFt} ft</div><div class="bar" style="margin:6px 0 0"><button class="btn g gn" data-a="tgt"${EDIT ? '' : ' disabled'} title="Keep this target as a TGT steerpoint (STPT ${STPT_RANGE.prec})">＋ Add to TGT STPTs</button><button class="btn g rd" data-a="wdel"${EDIT ? '' : ' disabled'} title="Remove this weapon target from the DTC">− Remove</button></div><div class="err"></div>`;
+    d.innerHTML = `<div><b>Wpn TGT ${w.n + 1}</b> · ${deps.esc(w.name)}</div><div class="hint">${fmtLL(...toLL(w.x, w.y))} · ${w.altFt} ft</div><div class="bar" style="margin:6px 0 0"><button class="btn" data-a="tgt"${EDIT ? '' : ' disabled'} title="Keep this target as a TGT steerpoint (STPT ${STPT_RANGE.prec})">＋ Add to TGT STPTs</button><button class="btn g rd" data-a="wdel"${EDIT ? '' : ' disabled'} title="Remove this weapon target from the DTC">− Remove</button></div><div class="err"></div>`;
     d.querySelector('[data-a=tgt]').onclick = () => {
       const P = deps.dtc.points(),
         slot = P ? freeSlot(P, 'prec') : -1,
@@ -4421,10 +4927,11 @@ export function createMap(host, deps) {
   // page draws it itself while it has the map. Drawn again at every zoom (the texts of DEAD are placed for the scale); the last call wins.
   let HMN = 0,
     HMON = false;
-  // Display > DCA and OCA: the pages of A-A draw the plan of the flight in a group given to them (deps.faor, deps.oca), as the HARM page does
-  const AAN = { fa: 0, oc: 0 },
-    AAON = { fa: false, oc: false },
-    AADEP = { fa: 'faor', oc: 'oca' };
+  // Display > DCA, OCA and AAR: the pages of A-A and Performance > AAR draw the plan of the flight in a group given to them (deps.faor, deps.oca, deps.aar),
+  // as the HARM page does
+  const AAN = { fa: 0, oc: 0, ar: 0, ts: 0, ib: 0 },
+    AAON = { fa: false, oc: false, ar: false, ts: false, ib: false },
+    AADEP = { fa: 'faor', oc: 'oca', ar: 'aar', ts: 'tasmo', ib: 'int' };
   function aaDraw(k) {
     const n = ++AAN[k],
       dep = deps[AADEP[k]];
@@ -4447,6 +4954,9 @@ export function createMap(host, deps) {
   const faorDraw = () => {
     aaDraw('fa');
     aaDraw('oc');
+    aaDraw('ar');
+    aaDraw('ts');
+    aaDraw('ib');
   };
   function harmDraw() {
     const n = ++HMN;
@@ -4520,7 +5030,7 @@ export function createMap(host, deps) {
       mk = L.marker(toLL(it.x, it.y), {
         icon: dtcIcon(it),
         draggable: EDIT,
-        zIndexOffset: it.group == 'ppt' ? 1100 : 700,
+        zIndexOffset: it.group == 'ppt' ? 1100 : 1050, // above the units (SAM 800-990): a TGT STPT made on a SAM can be picked (1.4.0-beta.79; was 700)
         keyboard: false,
       }).addTo(G[g.layer]),
       e = { it, mk, ring: null };
@@ -4571,7 +5081,7 @@ export function createMap(host, deps) {
       dtcInfo();
       G.da.clearLayers();
       attackDraw();
-      if (it.group == 'ppt') sams(deps.getC(), deps.getSel());
+      if (it.group == 'ppt') sams(deps.getC(), shownSel());
     });
     DT.push(e);
     dtcRing(e);
@@ -4714,11 +5224,9 @@ export function createMap(host, deps) {
       '<div class="bar' +
       (isLn ? ' bar3' + (it.group == 'sit' ? ' barw' : '') : '') +
       '" style="margin:6px 0 0">' +
-      (more
-        ? '<button class="btn g gn" data-a="addn" title="Add the next point of this line">＋ Add point</button>'
-        : '') +
+      (more ? '<button class="btn" data-a="addn" title="Add the next point of this line">＋ Add point</button>' : '') +
       (it.group == 'sit'
-        ? '<button class="btn g" data-a="ins" title="A new point between this one and the next (half way)">＋ Insert after</button><button class="btn g" data-a="brk" title="A break after this point: the line goes on in a new piece">⌇ Break after</button>'
+        ? '<button class="btn" data-a="ins" title="A new point between this one and the next (half way)">＋ Insert after</button><button class="btn g" data-a="brk" title="A break after this point: the line goes on in a new piece">⌇ Break after</button>'
         : '') +
       (isLn
         ? ''
@@ -4777,7 +5285,7 @@ export function createMap(host, deps) {
         put({ name: en[0], rngNm: pptRng(en) });
         dtcRing(e);
         e.mk.setIcon(dtcIcon(it));
-        sams(deps.getC(), deps.getSel());
+        sams(deps.getC(), shownSel());
         autoRefresh();
       };
     if (f('pos'))
@@ -5302,6 +5810,9 @@ export function createMap(host, deps) {
   function toast(msg, warn) {
     if (DRY) return; // an AUTO previewed: nothing is drawn, said or kept
     const t = $('mptoast');
+    // the Map page not shown (an AUTO pressed on another page, A-G > Interdiction): the message of the app
+    // (1.4.0-beta.95: the page that holds the toast, not the toast itself, which is hidden between two messages: every message of the Map went to the app)
+    if ((!t || !t.parentElement || !t.parentElement.offsetParent) && deps.toastOut) return deps.toastOut(msg, !!warn);
     if (!t) return;
     clearTimeout(toastT);
     if (toastA) {
@@ -5329,6 +5840,8 @@ export function createMap(host, deps) {
   function shotBtn() {
     const s = $('mpshots');
     if (s) s.style.display = shotOn ? 'none' : '';
+    const g = $('mpleg');
+    if (g) g.classList.toggle('shot', !!shotOn); // the legend is not in the frame of a picture
   }
   // the frame shows the area that will be saved, with the shape of the free space on the datacard
   function sizeFrame() {
@@ -5447,7 +5960,10 @@ export function createMap(host, deps) {
   }
   // THE PICTURE OF THE MAP (html2canvas) of a box of #mpmap {x, y, width, height} ({}: all of it) at a scale: {c, warn}. A base map that cannot be exported (a
   // cross-origin picture: html2canvas leaves it blank without an error) is replaced by the offline coastlines, with a warning
-  async function mapPicture(box, scale, el) {
+  // turn: the angle of a turned screenshot frame (degrees). The picture is turned back by it to straighten the frame, so the names and labels are
+  // turned by it first, each round its point (a label of the map) or its middle (a text next to a symbol, a unit symbol): they come out level in
+  // the card
+  async function mapPicture(box, scale, el, turn = 0) {
     const h2c = await loadH2C(),
       mp = $('mpmap');
     const run = () =>
@@ -5459,7 +5975,10 @@ export function createMap(host, deps) {
         backgroundColor: st.base == 'coast' ? (st.cl ? COAST.light : COAST.dark).sea : '#000',
         ignoreElements: e =>
           e.classList &&
-          (e.classList.contains('leaflet-control-container') || e.classList.contains('brhdr') || e.id == 'mpfr'),
+          (e.classList.contains('leaflet-control-container') ||
+            e.classList.contains('brhdr') ||
+            e.id == 'mpfr' ||
+            e.id == 'mpleg'),
         onclone: doc => {
           // SVG symbols take their colours from the page style sheet: copy them into the SVG so they survive the conversion
           const w = doc.defaultView,
@@ -5479,6 +5998,24 @@ export function createMap(host, deps) {
             const cs = w.getComputedStyle(e);
             props.forEach(p => e.style.setProperty(p, cs.getPropertyValue(p)));
           });
+          if (turn) {
+            const rot = (e, origin) => {
+              const t = w.getComputedStyle(e).transform;
+              e.style.transformOrigin = origin;
+              e.style.transform = (t && t != 'none' ? t + ' ' : '') + 'rotate(' + turn + 'deg)';
+            };
+            doc.querySelectorAll('#mpmap .leaflet-marker-icon').forEach(ic => {
+              const e = /** @type {HTMLElement} */ (ic);
+              if (e.style.width == '0px' && !e.querySelector('svg')) rot(e, '0 0');
+              else if (e.classList.contains('nsym'))
+                rot(e, 'center'); // a unit (friendly, enemy, SAM): its symbol and name upright, as a label
+              else
+                e.querySelectorAll('span, b, i.nm').forEach(t => {
+                  if (!t.querySelector('svg')) rot(t, 'center');
+                });
+            });
+            doc.querySelectorAll('#mpmap .leaflet-tooltip').forEach(t => rot(t, 'center'));
+          }
         },
       });
     let c,
@@ -5566,9 +6103,13 @@ export function createMap(host, deps) {
             : deps.mdcShot && deps.mdcShot()
               ? 'the datacard (MDC format, the big white box)'
               : 'the datacard (page 2, bottom left)';
-      let { c, warn } = await mapPicture(
-        { x: fb.left - mb.left, y: fb.top - mb.top, width: fw, height: fh },
-        shotDim().out / cw
+      let { c, warn } = await busyRun('Taking the screenshot…', () =>
+        mapPicture(
+          { x: fb.left - mb.left, y: fb.top - mb.top, width: fw, height: fh },
+          shotDim().out / cw,
+          undefined,
+          shotAng
+        )
       );
       if (shotAng && c) {
         // straighten: turn the picture back by the angle of the frame and keep the middle, of the proportions of the card
@@ -5586,6 +6127,15 @@ export function createMap(host, deps) {
         q.drawImage(c, -c.width / 2, -c.height / 2);
         c = r;
       }
+      // the north on the screenshot (turned with the frame; the target picture has its own, on the Target page) (user, beta.93)
+      if (c && shotK != 'tg')
+        northMark(
+          /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')),
+          c.width * 0.012,
+          c.width * 0.012,
+          -shotAng,
+          c.width / 1600
+        );
       // the target picture: where its corners are (the frame may be turned: its corners go round its middle)
       let geo = null;
       if (shotK == 'tg') {
@@ -5745,7 +6295,7 @@ export function createMap(host, deps) {
   function refresh() {
     if (!map) return;
     const C = deps.getC(),
-      f = deps.getSel(),
+      f = shownSel(),
       L = window.L,
       view = deps.getView();
     ['ab', 'nav'].forEach(k => G[k].clearLayers());
@@ -5844,18 +6394,45 @@ export function createMap(host, deps) {
       })),
     refresh,
     fromLL,
+    // the NAV OFFSETS of the DTC changed (a page wrote them, or another DTC was opened): their points on the map
+    // rows of the NAV OFFSETS written (key): read once the writing is over (a page writes several rows one after the other; the map, when it deletes
+    // its points, zeroes them one by one: a row read in the middle would bring a deleted point back)
+    offsFromDtc: key => {
+      OFFK.add(key);
+      clearTimeout(OFFT);
+      OFFT = setTimeout(() => {
+        const k = new Set(OFFK);
+        OFFK.clear();
+        offFromDtc(k);
+      }, 0);
+    },
+    offsAll: () => (deps.offs ? deps.offs.all() : {}), // the points of the offsets (tests)
     refreshDtc: () => {
       if (map) {
         dtc();
         sync();
       }
+      offFromDtc(); // a DTC opened: its NAV OFFSETS on the steerpoints
     },
     refreshDtcButtons: () => {
       if (map) dtcInfo();
     },
     autoPptFor: list => autoPptFor(list),
     autoAA: (Fz, name) => autoAA(Fz, name),
+    autoSame: Fz => autoSame(Fz),
+    // AUTO > PPT and AUTO > FLOT for a page (A-G > Interdiction); they say what they did
+    autoPpt: () => autoPpt(),
+    // an AUTO of the DTC editing already in the DTC (its button dims): 'front', 'ppt', ...
+    autoUsed: k => auUsed(k),
+    sitOn: () => sitOn(), // the DTC of an F-15 (SIT lines)
+    autoFront: () => autoFront(),
     addPpt: m => addPpt(m),
+    // the PPT of the DTC ([] without a DTC), and one of them moved (m {x, y}) or removed (no m)
+    ppts: () => {
+      const P = deps.dtc && deps.dtc.points();
+      return P ? P.ppt.filter(p => !p.empty) : [];
+    },
+    pagePpt: (slot, m) => pagePpt(slot, m),
     isSamPpt: n => !(PPT.length > 0) || isSamPpt(n),
     samRng: (name, rng) => samRng(name, rng),
     // the PPT types of the threat list (Ppt.ini) that are not SAMs: [name]
@@ -5935,7 +6512,8 @@ export function createMap(host, deps) {
     state: () => st,
     // number of objects drawn in a layer (0 when the layer is off); picture overlay (for tests)
     objectsAll: on => {
-      OBJ_ALL.forEach(([t]) => {
+      // the Objects switch of the pages (A-G, HARM): the objectives, not the political places (1.4.0-beta.78)
+      OBJ_LAYERS.forEach(([t]) => {
         st.on['o' + t] = !!on;
         const c = host.querySelector(`input[data-k=o${t}]`);
         if (c) c.checked = !!on;
@@ -5966,6 +6544,7 @@ export function createMap(host, deps) {
       MO = new MutationObserver(mirror);
       MO.observe(host, { attributes: true, attributeFilter: ['class', 'style'] });
       setEdit(view ? false : WEDIT);
+      legLend(true);
       planLent();
       map.invalidateSize();
       refresh();
@@ -5990,6 +6569,82 @@ export function createMap(host, deps) {
       }
     },
     detach: () => detach(),
+    // the legend of a lent map (the Briefing room): on, off or switched (no argument); returns the new state
+    legend: on => {
+      if (LEGL === null) return !!st.legOpen;
+      LEGL = on == null ? !LEGL : !!on;
+      const g = $('mpleg');
+      if (g) {
+        g.style.display = LEGL ? '' : 'none';
+        if (LEGL && !(deps.anim && !deps.anim()))
+          g.animate(
+            [
+              { opacity: 0, transform: 'translateY(6px)' },
+              { opacity: 1, transform: 'none' },
+            ],
+            { duration: 150, easing: 'ease-out' }
+          );
+      }
+      legendDraw();
+      return LEGL;
+    },
+    // the Briefing room (beta.60): the colours of the briefer's flights shown instead of one's own (null: one's own again); set(id, hex) gets the
+    // changes made while they are shown (they go to the briefer)
+    roomCols: (col, set) => {
+      const was = JSON.stringify(RCOL);
+      RCOL = col && typeof col == 'object' ? col : null;
+      RCOLSET = RCOL ? set || null : null;
+      if (map && JSON.stringify(RCOL) !== was) refresh();
+    },
+    // the colours of one's flights (the briefer sends them to the room)
+    colours: () => ({ ...MSTY.col }),
+    // the Briefing room shows another flight as if it were selected (null, or the selected flight: the map as it is). True when it changed
+    viewAs: f => {
+      const C = deps.getC();
+      if (!f || f === deps.getSel() || !C) f = null;
+      if (f === VIEWF && (!f || VIEWC === C)) return false;
+      VIEWF = f;
+      VIEWC = f ? C : null;
+      if (map) {
+        sync();
+        refresh();
+      }
+      return true;
+    },
+    viewing: () => (VIEWF && VIEWC === deps.getC() ? VIEWF : null),
+    // the filters the briefer sends to his room
+    filters: () => Object.fromEntries(Object.entries(st.on).filter(([k]) => roomKey(k))),
+    // the filters of the briefer on this map (null: one's own again)
+    roomFilters: on => {
+      if (on && typeof on == 'object') {
+        if (!OWNON) OWNON = { ...st.on };
+        const n = { ...st.on };
+        Object.keys(on).forEach(k => {
+          if (roomKey(k)) n[k] = on[k];
+        });
+        if (JSON.stringify(n) === JSON.stringify(st.on)) return;
+        st.on = n;
+      } else {
+        if (!OWNON) return;
+        st.on = ownOn();
+        OWNON = null;
+      }
+      if (!map) return;
+      // the controls of the Filters menu show the filters on the map
+      host.querySelectorAll('input[type=checkbox][data-k]').forEach(c => (c.checked = !!st.on[c.dataset.k]));
+      const v = (id, x) => $(id) && ($(id).value = String(x));
+      v('mpfill', st.on.ringfill == null ? 8 : st.on.ringfill);
+      v('mpmsao', st.on.msaop == null ? 14 : st.on.msaop);
+      v('mprca', RC_LEVELS.indexOf(rcAlt()));
+      if ($('mprcv')) $('mprcv').textContent = 'Altitude ' + rcAlt().toLocaleString('en-US') + ' ft';
+      masters();
+      refilter();
+      refresh();
+    },
+    legendText: () => {
+      const g = $('mpleg');
+      return g && g.style.display != 'none' ? g.innerText : '';
+    },
     copy: o => copyMap(o && o.toast, o && o.el),
     zoomLock,
     toggleEdit: () => {

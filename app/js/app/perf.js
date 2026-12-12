@@ -2,19 +2,22 @@ import { loadPrefs, readBytes, savePrefs } from '../platform/desktop.js';
 import { parseObjectives, phdPath, pdxPath } from '../core/targets.js';
 import { runwayLengths, parseRunways, describeRunways, ilsOrder } from '../bmsdata/runways.js';
 import * as PA from '../core/airperf.js';
-import { climbAltitude, fuelPlan, tankerJB } from '../core/fuelplan.js';
+import { climbAltitude, climbScheduleOf, fuelPlan, tankerJB } from '../core/fuelplan.js';
 import { CAM } from '../core/cam-core.js';
 import { isShipBase } from '../core/carriers.js';
 import { isStovl } from '../core/flight.js';
 import { ST } from './state.js';
-import { F, dEl, MIR, TOPOWER, pushOne } from './datacard.js';
+import { F, dEl, MIR, TOPOWER, FUELCOL, pushOne } from './datacard.js';
 import { $, jp } from './base.js';
 import { pfPage } from './pages.js';
-import { wxAt, wxWind, landMs } from './campaign.js';
+import { wxAt, wxWind, wxAir, landMs } from './campaign.js';
 import { perfAcGet, terrain, heightsOf } from './gamefiles.js';
 import { markMan } from './selection.js';
 import { draw } from './cardview.js';
 import { lines } from './dtcfile.js';
+import { fkey } from './selection.js';
+import { stationLoads } from '../core/fillcard.js';
+import { rollTrim, trimText } from '../core/trim.js';
 
 /* Datacard fields from the performance data: TO Spec, Rotation, Refusal, Mil Power, Mil Climb, TO Fuel, Joker, Bingo and the Min.Fuel of every steerpoint. Fields the user typed are left alone. */
 export const TAXIMIN = 10; // minutes of engine start and taxi at idle between the parking spot and the take-off roll (estimate)
@@ -257,16 +260,29 @@ export async function perfCalc(i) {
     const id = PA.engine(ac, elev, 0, 'idle');
     if (id && id.ff > 0) taxi = (id.ff * TAXIMIN) / 60;
   } catch (e) {}
+  // the roll trim of an asymmetric take-off (F-16 chart, core/trim.js): the loadout chosen for the flight, at the lift-off speed
+  let trim = null;
+  if (/^F-16/.test(an) && !to.stuck) {
+    const LG0 = CAM.loadGroups(f),
+      L0 = LG0[Math.max(0, Math.min((ST.LDX && ST.LDX.get(fkey(f))) | 0, LG0.length - 1))];
+    trim = L0 ? rollTrim(stationLoads(ST.C.D, L0, ty), to.vlof) : null;
+  }
+  const climb = climbScheduleOf(ac, { W: gw, dIsa, di, to: alt });
+  let onload = null;
+  try {
+    onload = ST.aarOnload ? ST.aarOnload() : null;
+  } catch (e) {}
   return {
     ac,
     ew,
     stores,
+    trim,
     to,
     taxi,
     rpm: PA.milRpm(ac),
     ship,
     refusal: rwy && !ship ? PA.refusal(ac, { W: gw, elev, dIsa, hw, power: TOPOWER, di, rwy }) : null,
-    climb: PA.climbSchedule(ac, { W: gw, dIsa, di, to: alt }),
+    climb,
     plan: fuelPlan(ac, f.wps, {
       empty: ew,
       stores,
@@ -275,7 +291,11 @@ export async function perfCalc(i) {
       reserve: PERFP.reserve,
       jokerMargin: PERFP.joker,
       loaded: fuel,
+      taxi,
+      onload: onload > 0 ? onload : null,
       wind: wxWind,
+      wx: wxAir,
+      to: { power: TOPOWER, cas: climb && climb.cas, mach: climb && climb.mach },
       imc: imcOpt(f),
     }),
   };
@@ -346,6 +366,7 @@ export async function perfFill(i) {
     put('tospec', (TOPOWER == 'mil' || r.ac.hasAb === false ? 'MIL ' : 'AB ') + Math.round(r.to.aLO) + '°');
     put('rot', Math.round(r.to.vr));
   }
+  put('trim', trimText(r.trim)); // empty with symmetric stores
   if (r.rpm) put('mp', r.rpm + '%');
   if (r.ship) put('ref', '---');
   else if (r.refusal != null) put('ref', r.refusal >= 224.5 ? '225+' : Math.round(r.refusal));
@@ -363,8 +384,10 @@ export async function perfFill(i) {
     const t = F.su0_0 ? tankerJB(r.plan, ST.CL[i].f.wps, F.__tkxy, PERFP.joker) : null;
     put('tk_jb', t ? t.joker + ' / ' + t.bingo : '');
   }
+  // the fuel column: Min.Fuel or the fuel on board (the choice of the head of the column, 1.4.0-beta.83)
   r.plan.rows.forEach((x, j) => {
-    if (j < 24 && x.min != null) put(`fp${j}_6`, x.min);
+    const v = FUELCOL == 'board' && x.board != null ? x.board : x.min;
+    if (j < 24 && v != null) put(`fp${j}_6`, v);
   });
   markMan();
   draw();

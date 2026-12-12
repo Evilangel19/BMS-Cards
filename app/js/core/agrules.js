@@ -4,6 +4,7 @@
 // 200 ms); the minimum acceptable release altitude is core/lethal.js. AFMAN 11-2F-16 Vol 3 (April 2026): 6.6 a pop-up is aborted under 350 KCAS (300
 // KCAS above 10 000 ft AGL); 6.5 no climbing or diving delivery under a ceiling of 2 000 ft AGL (1 500 ft for a level one); 6.7 the target positively
 // identified before the release, at night one more cue than the eyes.
+import { roeLines, kft } from './interdiction.js';
 export const POPUP_KCAS = 350,
   POPUP_KCAS_HIGH = 300,
   HIGH_AGL = 10000,
@@ -30,8 +31,7 @@ export function agChecks(o) {
       lim = agl > HIGH_AGL ? POPUP_KCAS_HIGH : POPUP_KCAS,
       cas = casOf(+v.releaseSpeed, agl + elev);
     if (cas < lim) {
-      const m =
-        'Pop-up at ' + Math.round(cas) + ' KCAS: under ' + lim + ' KCAS the attack is aborted (AFMAN 11-2F-16V3 6.6).';
+      const m = 'Pop-up at ' + Math.round(cas) + ' KCAS: under ' + lim + ' KCAS the attack is aborted.';
       flags.releaseSpeed = m;
       list.push(m);
     }
@@ -50,7 +50,7 @@ export function agChecks(o) {
         Math.round(ms) +
         ' ms between bombs, under the ' +
         RACK_MS +
-        ' ms of the racks (TO 4.2.7.6).';
+        ' ms of the racks.';
       flags.stickSpacing = m;
       list.push(m);
     }
@@ -63,7 +63,7 @@ export function agChecks(o) {
         Math.max(0, Math.round(b / 100) * 100) +
         ' ft AGL over the target: no climbing or diving delivery under ' +
         CEIL_AGL +
-        ' ft (AFMAN 11-2F-16V3 6.5).';
+        ' ft.';
       list.push(m);
     }
   }
@@ -72,10 +72,22 @@ export function agChecks(o) {
 
 // THE A-G BLOCK of the ROE (core/roesop.js sel.ag): kind POP-UP | HADB | TOSS | SEAD | DEAD; mra (ft AGL), abort (KCAS), night, ceil (ft AGL).
 // No weapon and no tactic: they are on the datacard already (the HARM page, the attack, the stores)
-const KINDS = ['POP-UP', 'HADB', 'TOSS', 'SEAD', 'DEAD'];
+// INT (A-G > Interdiction, 1.4.0-beta.86): the kill box (box: its GARS name, open, floor, ceil ft) and bai (no release on the friendly side of the FLOT)
+const KINDS = ['POP-UP', 'HADB', 'TOSS', 'SEAD', 'DEAD', 'INT'];
 export function cleanAg(b) {
   if (!b || typeof b != 'object' || !KINDS.includes(b.kind)) return null;
   const n = (x, a, c) => Math.max(a, Math.min(c, Math.round(+x || 0)));
+  if (b.kind == 'INT')
+    return {
+      kind: 'INT',
+      box: String(b.box || '')
+        .replace(/[^0-9A-Z-]/gi, '')
+        .slice(0, 10),
+      open: !!b.open,
+      floor: n(b.floor, 0, 60000),
+      ceil: n(b.ceil, 0, 60000),
+      bai: !!b.bai,
+    };
   return {
     kind: b.kind,
     mra: b.mra == null ? null : n(b.mra, 0, 60000),
@@ -85,14 +97,37 @@ export function cleanAg(b) {
   };
 }
 const ft = v => Math.round(v).toLocaleString('en-US').replace(/,/g, ' ');
+// THE HARM RULES of a SEAD / DEAD block (1.4.0-beta.58):
+// - the emitter identified before a launch: friendly, enemy and neutral radars look alike to an ARM (Multiservice Procedures for Antiradiation Missile
+//   Employment in a Joint Environment, July 2002), and the ALIC table of BMS has friendly types too (HAWK 130 / 230 / 430, PATRIOT 693: BMS Training
+//   Manual 4.38.2, 12.1); the SEAD form of "PID before the release" (AFMAN 11-2F-16V3 6.7)
+// - HAD with PGM 1-2: the HTS options of every SAM of the BMS Training Manual (SEAD / DEAD options, "HTS (PGM 1-2)"); a PGM 5 can miss by several miles
+//   (TO 1F-16CMAM-34-1-1 BMS 4.2.5.1.8.2)
+// - the calls, Multi-Service Brevity Codes (ATP 1-02.1, 25 April 2025): MAGNUM [system, location] = launch of a friendly ARM; SLAPSHOT [type, bearing] /
+//   SNIPER [type, location] = employ an ARM at once against the threat called; ARIZONA = no ARM ordnance left (WINCHESTER = no ordnance at all)
+const SEAD_LONG = [
+    'Emitter identified before every HARM launch: no shot at a friendly radar type',
+    'HAD: PGM 1-2 before a launch',
+    'MAGNUM + system + location at every HARM launch',
+    'SLAPSHOT / SNIPER calls answered at once',
+    'ARIZONA when no HARM is left',
+  ],
+  SEAD_SHORT = ['EMITTER ID BEF LAUNCH', 'HAD: PGM 1-2', 'MAGNUM CALLS', 'SLAPSHOT ON CALL', 'ARIZONA CALL'];
 /** its lines: short (the ROE page, the Smart ROE card) or long (the ROE card) */
 export function agLines(b, long) {
   if (!b) return [];
-  if (b.kind == 'SEAD') return long ? ['MAGNUM call at every HARM launch'] : ['MAGNUM CALLS'];
+  if (b.kind == 'INT')
+    return roeLines({ name: b.box, open: b.open, floor: b.floor, ceil: b.ceil, kind: b.bai ? 'BAI' : 'AI' }, long);
+  if (b.kind == 'SEAD') return (long ? SEAD_LONG : SEAD_SHORT).slice();
   if (b.kind == 'DEAD')
     return long
-      ? ['Positive ID of the SAM before the release', 'MAGNUM (HARM) / RIFLE (Maverick) call at every launch']
-      : ['PID BEF RLS', 'MAGNUM / RIFLE CALLS'];
+      ? [
+          'Positive ID of the SAM before the release',
+          'HAD: PGM 1-2 before a HARM launch',
+          'MAGNUM (HARM) / RIFLE (Maverick) call at every launch',
+          'ARIZONA when no HARM is left',
+        ]
+      : ['PID BEF RLS', 'HAD: PGM 1-2', 'MAGNUM / RIFLE CALLS', 'ARIZONA CALL'];
   return long
     ? [
         ...(b.mra != null ? ['Minimum release altitude ' + ft(b.mra) + ' ft AGL'] : []),
@@ -112,8 +147,13 @@ export function agLines(b, long) {
 /** the lines of the datacard box (core/roesop.js roeText): short, joined two by two */
 export function agBox(b) {
   if (!b) return [];
-  if (b.kind == 'SEAD') return ['MAGNUM CALLS'];
-  if (b.kind == 'DEAD') return ['PID BEF RLS · MAGNUM/RIFLE'];
+  if (b.kind == 'INT')
+    return [
+      'KB ' + b.box + ' ' + (b.open ? 'OPEN' : 'CLSD') + ' ' + kft(b.floor).slice(0, -1) + '-' + kft(b.ceil),
+      'PID BEF RLS' + (b.bai ? ' · NO RLS OWN SIDE FLOT' : ''),
+    ];
+  if (b.kind == 'SEAD') return ['EMITTER ID · HAD PGM 1-2', 'MAGNUM · SLAPSHOT · ARIZONA'];
+  if (b.kind == 'DEAD') return ['PID BEF RLS · HAD PGM 1-2', 'MAGNUM/RIFLE · ARIZONA'];
   return [
     [b.mra != null ? 'MIN RLS ' + ft(b.mra) : '', b.abort ? 'ABORT <' + b.abort + 'KCAS' : '']
       .filter(Boolean)

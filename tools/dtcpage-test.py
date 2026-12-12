@@ -1,6 +1,10 @@
 """Checks the Data Cartridge page (vertical sections, cards, sync with the datacard). Usage: python3 tools/dtcpage-test.py [screenshot_dir]"""
 import base64, subprocess, sys, time, os, re
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fixtures import need
+
+need('tests/fixtures/beartrap/Evil19_2_.ini')
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FX = R + '/tests/fixtures/beartrap/'
 shots = sys.argv[1] if len(sys.argv) > 1 else None
@@ -37,6 +41,10 @@ try:
         check('a locked card ignores its buttons', ln('Reqjam') == '1')
         unlock('ewsp'); check('Edit unlocks the card and turns into Done', 'Done' in pg.inner_text('[data-card=ewsp] [data-edit]') and pg.evaluate("getComputedStyle(document.querySelector('[data-card=ewsp] input')).pointerEvents") != 'none')
         i = pg.locator('[data-card=ewsp] input[data-k="PGM 1 Chaff BQ"]'); i.fill('7'); i.press('Tab'); pg.wait_for_timeout(200)
+        # the limits of the Dash-34 (2.7.2.3; 1.4.0-beta.69): BI up to 10,000 ms, a higher value is refused
+        b0 = ln('PGM 1 Chaff BI'); j = pg.locator('[data-card=ewsp] input[data-k="PGM 1 Chaff BI"]'); j.fill('12000'); j.press('Tab'); pg.wait_for_timeout(200)
+        b1 = ln('PGM 1 Chaff BI'); j.fill('9000'); j.press('Tab'); pg.wait_for_timeout(200)
+        check('EWS: BI above 10,000 ms refused, 9,000 taken (Dash-34 limits) %s' % [b0, b1, ln('PGM 1 Chaff BI')], b1 == b0 and ln('PGM 1 Chaff BI') == '9000' and pg.get_attribute('[data-card=ewsp] input[data-k="PGM 1 Chaff BI"]', 'data-max') == '10000')
         check('typing writes the ini line', ln('PGM 1 Chaff BQ') == '7')
         check('the section is marked as changed, Save and Reset light up', pg.evaluate("document.querySelector('#dnav [data-k=ews] i').classList.contains('m')") and not nil('#saveow') and not nil('#dtcrev'))
         unlock('ewsc'); pg.locator('[data-card=ewsc] .dseg button[data-k=Reqjam][data-v="0"]').click(); pg.wait_for_timeout(150)
@@ -57,7 +65,7 @@ try:
         # systems: numbers shown without the 6 decimals, written the way the file has them
         go('sys'); check('Laser comes before Manual wingspan', pg.evaluate("()=>{const a=[...document.querySelectorAll('[data-card]')].map(e=>e.dataset.card);return a.indexOf('laser')>=0 && a.indexOf('laser')<a.indexOf('wspan')}"))
         check('Manual wingspan is its own card, not in the ICP card', pg.locator('[data-card=wspan] input[data-k="Manual Wingspan"]').count() == 1 and pg.locator('[data-card=icp] input[data-k="Manual Wingspan"]').count() == 0); unlock('icp')
-        b = pg.locator('[data-card=icp] input[data-k=Bingo_Fuel]'); check('bingo is shown as a plain number', b.input_value() == '3300')
+        b = pg.locator('[data-card=icp] input[data-k=Bingo_Fuel]'); bg = re.search(r'^Bingo_Fuel=([\d.]+)', ini, re.M); check('bingo is shown as a plain number (%s)' % b.input_value(), bg and b.input_value() == str(int(float(bg.group(1)))))
         b.fill('3500'); b.press('Tab'); pg.wait_for_timeout(200)
         check('and written with the format of the file (6 decimals)', ln('Bingo_Fuel') == '3500.000000')
         # weapons
@@ -114,7 +122,10 @@ try:
         # IFF and Link 16: the Mode 2 / Mode 3 codes and the flight lead flag follow the seat chosen on the Datacard (switches "from Datacard" of the IFF Status card and of the File A card of Link 16)
         for fn, nm, dn in (('loadL16', 'PSI_BEAR_TRAP_26.l16.txtpb', 'x.txtpb'), ('loadIFF', 'PSI_BEAR_TRAP_26.iff', 'x.iff')):
             pg.evaluate("async(a)=>{const f=(s,n)=>new File([Uint8Array.from(atob(s),c=>c.charCodeAt(0))],n);await __app[a[0]](f(a[1],a[2]))}", [fn, base64.b64encode(open(FX + nm, 'rb').read()).decode(), dn]); pg.wait_for_timeout(500)
-        cy = pg.evaluate("rx=>__app.CL.findIndex(x=>new RegExp(rx).test(x.label))", 'Cyborg 5')
+        # a 4-ship of the package of the DTC (the test DTC is the one of Jackal 6: tools/make-testdtc.mjs); the values are read from the files
+        cy = pg.evaluate("rx=>__app.CL.findIndex(x=>new RegExp(rx).test(x.label))", 'Jackal 6')
+        csn = '6'
+        o8 = lambda c, d: format(int(c, 8) + d, '04o')
         pg.evaluate("i=>{document.getElementById('fsel').value=i;__app.apply(i)}", cy); pg.wait_for_timeout(900)
         go('iff'); sw = '[data-card=iffs] [data-sync=iff]'
         check('the IFF Status card has the "from Datacard" switch, on by default, with a tip and a hint that tell how to choose the seat', pg.evaluate("s=>document.querySelector(s).classList.contains('on')", sw) and pg.evaluate("()=>__app.ST.DCS.iff===true") and 'Mode 3' in pg.get_attribute(sw, 'title') and 'round button' in pg.evaluate("()=>document.querySelector('[data-card=iffs] .hint').textContent"))
@@ -122,7 +133,7 @@ try:
         check('the File A card of Link 16 has it too (flight lead flag and position)', pg.evaluate("s=>document.querySelector(s).classList.contains('on')", sw2) and pg.evaluate("()=>__app.ST.DCS.l16===true") and 'flight lead' in pg.get_attribute(sw2, 'title') and 'Datacard' in pg.evaluate("()=>document.querySelector('[data-card=l16a] .hint').textContent"))
         check('Link 16 channels: the labels are MC / FC / SC, with the whole name on the tip',
               pg.evaluate("()=>[...document.querySelectorAll('[data-card=l16a] .drow > label span')].map(e=>e.textContent+'='+e.title).join('|')") == 'MC=Mission channel|FC=Fighter channel|SC=Special channel')
-        check('the channels of the flight are on the page (Mission 001, Fighter 065, Special 000)', [pg.input_value('[data-card=l16a] input[data-k=%s]' % k) for k in ('FILE_A_MISSION_CHANNEL', 'FILE_A_FIGHTER_CHANNEL', 'FILE_A_SPECIAL_CHANNEL')] == ['001', '065', '000'])
+        check('the channels of the flight are on the page (Mission 001, Fighter 065, Special 000)', [pg.input_value('[data-card=l16a] input[data-k=%s]' % k) for k in ('FILE_A_MISSION_CHANNEL', 'FILE_A_FIGHTER_CHANNEL', 'FILE_A_SPECIAL_CHANNEL')] == pg.evaluate("()=>[__app.F.dl0_mc,__app.F.dl0_fc,__app.F.dl0_sc].map(v=>String(+v>0?+v:0).padStart(3,'0'))"))
         # the donors are one under the other (the two files side by side, wide window), as the flight and the team STNs
         pg.set_viewport_size({'width': 1500, 'height': 1000}); pg.wait_for_timeout(300)
         dn = pg.evaluate("()=>[1,2,3].map(i=>document.querySelector('[data-card=l16a] input[data-k=FILE_A_DONOR_'+i+'_STN]').getBoundingClientRect()).map(r=>[Math.round(r.left),Math.round(r.top)])")
@@ -132,37 +143,38 @@ try:
         d5 = pg.evaluate("()=>Math.round(document.querySelector('[data-card=l16a] input[data-k=FILE_A_DONOR_5_STN]').getBoundingClientRect().left)")
         check('the donors sit under the flight and team STNs, 5-8 in a second column %s' % [tb, dn[0], d5], dn[0][1] > tb and d5 > dn[0][0] + 50)
         m3 = [ln('Mode3A Code'), ln('FILE_A_CALLSIGN_NUMBER'), ln('FILE_A_FLIGHT_LEAD')]
-        check('the DTC is the one of the leader (%s) until a seat is chosen' % m3, m3 == ['4730', '31', '1'])
+        m0 = m3[0]
+        check('the DTC is the one of the leader (%s) until a seat is chosen' % m3, m3[1:] == [csn + '1', '1'] and len(m0) == 4)
         pg.evaluate("()=>__app.seat.pick(2)"); pg.wait_for_timeout(500)
-        check('switches on, seat 3 chosen on the Datacard: Mode 3 code 4732, Link 16 number 53 (flight 5, position 3), not the flight lead', [ln('Mode3A Code'), ln('FILE_A_CALLSIGN_NUMBER'), ln('FILE_A_FLIGHT_LEAD')] == ['4732', '53', '0'])
+        check('switches on, seat 3 chosen on the Datacard: Mode 3 code 4732, Link 16 number 53 (flight 5, position 3), not the flight lead', [ln('Mode3A Code'), ln('FILE_A_CALLSIGN_NUMBER'), ln('FILE_A_FLIGHT_LEAD')] == [o8(m0, 2), csn + '3', '0'])
         go('iff'); pg.click(sw); pg.wait_for_timeout(300)
         pg.evaluate("()=>__app.seat.pick(3)"); pg.wait_for_timeout(500)
-        check('IFF switch off: the codes stay, Link 16 (switch on) follows the seat', [ln('Mode3A Code'), ln('FILE_A_CALLSIGN_NUMBER')] == ['4732', '54'] and pg.evaluate("()=>__app.ST.DCS.iff===false&&__app.ST.DCS.l16===true"))
+        check('IFF switch off: the codes stay, Link 16 (switch on) follows the seat', [ln('Mode3A Code'), ln('FILE_A_CALLSIGN_NUMBER')] == [o8(m0, 2), csn + '4'] and pg.evaluate("()=>__app.ST.DCS.iff===false&&__app.ST.DCS.l16===true"))
         pg.click(sw); pg.wait_for_timeout(1200)
         check('switch on is remembered in the preferences file', pg.evaluate("()=>{const s=(JSON.parse(localStorage.getItem('bmscards.dtcprefs.json')||'null')||{}).sync||{};return s.iff===true&&s.l16===true}"))
-        check('switching on writes the codes of the seat (Mode 3 code 4733)', ln('Mode3A Code') == '4733')
+        check('switching on writes the codes of the seat (Mode 3 code 4733)', ln('Mode3A Code') == o8(m0, 3))
         go('l16'); pg.click(sw2); pg.wait_for_timeout(300)
         pg.evaluate("()=>__app.seat.pick(1)"); pg.wait_for_timeout(500)
-        check('Link 16 switch off: the number stays (54), the IFF codes follow the seat (4731)', ln('FILE_A_CALLSIGN_NUMBER') == '54' and ln('Mode3A Code') == '4731')
+        check('Link 16 switch off: the number stays (54), the IFF codes follow the seat (4731)', ln('FILE_A_CALLSIGN_NUMBER') == csn + '4' and ln('Mode3A Code') == o8(m0, 1))
         pg.click(sw2); pg.wait_for_timeout(1200)
-        check('Link 16 switch on again: the number of the seat is written (52)', ln('FILE_A_CALLSIGN_NUMBER') == '52' and ln('FILE_A_FLIGHT_LEAD') == '0')
-        check('the page shows the values written by the seat, not the old ones (File A number input)', pg.evaluate("()=>{const e=document.querySelector('[data-card=l16a] input[data-k=FILE_A_CALLSIGN_NUMBER]');return !!e&&e.value==='52'}"))
+        check('Link 16 switch on again: the number of the seat is written (52)', ln('FILE_A_CALLSIGN_NUMBER') == csn + '2' and ln('FILE_A_FLIGHT_LEAD') == '0')
+        check('the page shows the values written by the seat, not the old ones (File A number input)', pg.evaluate("n=>{const e=document.querySelector('[data-card=l16a] input[data-k=FILE_A_CALLSIGN_NUMBER]');return !!e&&e.value===n}", csn + '2'))
         go('iff')
-        check('and the IFF Status card too (Mode 3 code input)', pg.evaluate("()=>{const e=document.querySelector('[data-card=iffs] input[data-k=\"Mode3A Code\"]');return !!e&&e.value==='4731'}"))
+        check('and the IFF Status card too (Mode 3 code input)', pg.evaluate("c=>{const e=document.querySelector('[data-card=iffs] input[data-k=\"Mode3A Code\"]');return !!e&&e.value===c}", o8(m0, 1)))
         unlock('iffs'); e = pg.locator('[data-card=iffs] input[data-k="Mode3A Code"]'); e.fill('5500'); e.press('Tab'); pg.wait_for_timeout(300)
         check('a code typed on the page stays in the DTC: the card does not take it back', ln('Mode3A Code') == '5500')
         pg.evaluate("()=>__app.seat.pick(1)"); pg.wait_for_timeout(300)
         pg.evaluate("()=>__app.seat.pick(1)"); pg.wait_for_timeout(300)
         pg.evaluate("()=>__app.seat.pick(0)"); pg.wait_for_timeout(500)
-        check('a code that is not one of this flight (5500) is left alone by the seat; the Link 16 flags follow it (lead 1, number 51)', ln('Mode3A Code') == '5500' and ln('FILE_A_FLIGHT_LEAD') == '1' and ln('FILE_A_CALLSIGN_NUMBER') == '51')
-        e = pg.locator('[data-card=iffs] input[data-k="Mode3A Code"]'); e.fill('5555'); e.press('Tab'); pg.wait_for_timeout(300)
+        check('a code that is not one of this flight (5500) is left alone by the seat; the Link 16 flags follow it (lead 1, number 51)', ln('Mode3A Code') == '5500' and ln('FILE_A_FLIGHT_LEAD') == '1' and ln('FILE_A_CALLSIGN_NUMBER') == csn + '1')
+        e = pg.locator('[data-card=iffs] input[data-k="Mode3A Code"]'); e.fill(o8(m0, 1)); e.press('Tab'); pg.wait_for_timeout(300)
         pg.evaluate("()=>__app.seat.pick(2)"); pg.wait_for_timeout(500)
-        check('a code of this flight typed on the page (5555 = block 44, aircraft 2) is written for the chosen seat (seat 3: 5556)', ln('Mode3A Code') == '5556')
+        check('a code of this flight typed on the page (aircraft 2) is written for the chosen seat (seat 3)', ln('Mode3A Code') == o8(m0, 2))
         # the radio presets follow the flight on the Datacard
         go('iff'); check('IFF: a note says the codes are the ones BMS saved, of the flight saved before', 'BMS saved' in pg.inner_text('[data-card=iffs] .hint') and 'saved before' in pg.inner_text('[data-card=iffs] .hint'))
         go('com'); swr = '[data-card=uhf] [data-sync=radio]'
         check('Radio: the UHF card has the "from Datacard" switch, on by default, with a tip', pg.evaluate("s=>document.querySelector(s).classList.contains('on')", swr) and pg.evaluate("()=>__app.ST.DCS.radio===true") and 'tanker' in pg.get_attribute(swr, 'title'))
-        check('Radio: the presets of the flight are in the DTC (6 = the own flight, 13 = the first tanker, 5 = the AWACS)', [ln(k) for k in ('UHF_6', 'UHF_13', 'UHF_5')] == ['377875', '253325', '290125'])
+        check('Radio: the presets of the flight are in the DTC (6 = the own flight, 13 = the first tanker, 5 = the AWACS)', [ln(k) for k in ('UHF_6', 'UHF_13', 'UHF_5')] == pg.evaluate("async()=>{const p=(await import('/app/js/core/radioplan.js')).radioPlan(__app.F);return ['UHF_6','UHF_13','UHF_5'].map(k=>(p.find(x=>x.k==k)||{}).v||null)}"))
         check('Radio: the hint tells what is written while the switch is on', 'tanker' in pg.inner_text('[data-card=uhf] .hint'))
         pg.click(swr); pg.wait_for_timeout(300)
         check('Radio: switched off, the hint says the presets are the ones BMS saved, of the flight saved before', 'saved before' in pg.inner_text('[data-card=uhf] .hint') and pg.evaluate("()=>__app.ST.DCS.radio===false"))
@@ -176,18 +188,25 @@ try:
         else: check('(no package frequency in this campaign: owner check skipped)', True)
         if shots: pg.screenshot(path=shots + '/dtcpage.png', full_page=True)
         # MFD page: file saved by WDP with a known screen (MFD1 A-G FCR/FLCS/FLIR, MFD2 MSL WPN/DTE/FCR ...)
-        pg.evaluate("t=>__app.parse(t)", open(FX + 'Evil19_5.ini', encoding='latin1').read()); pg.wait_for_timeout(400)
+        pg.evaluate("t=>__app.parse(t)", open(FX + 'Evil19_2_.ini', encoding='latin1').read()); pg.wait_for_timeout(400)
         go('mfd'); txt = lambda sel: pg.locator(sel).all_inner_texts()
         rows = pg.locator('table.mfd tr').all()[1:]
         scr = [[c for c in r.locator('.mfp').all_inner_texts()] for r in rows]
-        check('MFD 1 / MFD 2 pages match what WDP shows', scr[0] == ['FCR', 'FLCS', 'FLIR', 'HAD', 'HSD', 'HUD'] and scr[3] == ['TEST', 'TFR', 'TGP', 'WPN', 'DTE', 'FCR'] and scr[4][:3] == ['WPN', 'DTE', '\u2014'] and scr[4][3:] == ['FCR', 'FLCS', 'FLIR'])
-        check('the first button of each MFD is the selected one (csel is reversed)', pg.evaluate("[...document.querySelectorAll('.mfs.on')].filter(e=>e.dataset.ms.split(':')[2]=='0').length") >= 10)
+        # the pages of each mode from the codes of the file (core/dtcpage.js MFD_PG), the third slot first (the order of the buttons of BMS and WDP)
+        PG = {5: 'DTE', 11: 'FCR', 6: 'FLCS', 3: 'FLIR', 16: 'HAD', 10: 'HSD', 14: 'HUD', 13: 'RWR', 12: 'SMS', 9: 'TCN', 4: 'TEST', 2: 'TFR', 8: 'TGP', 7: 'WPN'}
+        want = [[PG.get(int(float(ln('Display%d-%d-%d' % (d, r, k)) or 0)), '\u2014') for d in (0, 1) for k in (2, 1, 0)] for r in range(len(scr))]
+        check('MFD 1 / MFD 2: the pages of the file, the third slot first, as BMS shows them (%s)' % scr[0], scr == want)
+        on = pg.evaluate("()=>[...document.querySelectorAll('.mfs.on')].map(e=>e.dataset.ms)")
+        cs = lambda d, m: int(float(ln('Display%s-%s-csel' % (d, m)) or 0))
+        check('the selected button of each MFD is the csel of the file, reversed (%d)' % len(on), len(on) >= 10 and all(int(k) == 2 - cs(d, m) for d, m, k in (x.split(':') for x in on)))
         check('MFD page is locked until Edit', pg.evaluate("getComputedStyle(document.querySelector('.mfp')).pointerEvents") == 'none')
         unlock('mfd')
+        b0, b1, b2 = ln('Display0-0-0'), ln('Display0-0-1'), ln('Display0-0-2')
         pg.click('[data-mp="0:0:1"]'); pg.wait_for_timeout(200)
-        check('a menu of buttons opens, pages already used on that MFD are disabled', pg.locator('.mfpick button').count() == 15 and pg.locator('.mfpick button:disabled').count() == 2)
+        used = len({int(float(b0)), int(float(b2))} - {0, int(float(b1))})
+        check('a menu of buttons opens, pages already used on that MFD are disabled (%d)' % used, pg.locator('.mfpick button').count() == 15 and pg.locator('.mfpick button:disabled').count() == used)
         pg.locator('.mfpick button', has_text='TEST').click(); pg.wait_for_timeout(250)
-        check('choosing a page writes the code in the reversed slot', ln('Display0-0-1') == '4' and ln('Display0-0-0') == '3' and ln('Display0-0-2') == '11')
+        check('choosing a page writes the code in the reversed slot', ln('Display0-0-1') == '4' and ln('Display0-0-0') == b0 and ln('Display0-0-2') == b2)
         pg.click('[data-ms="1:2:2"]'); pg.wait_for_timeout(250)
         check('the start button writes csel', ln('Display1-2-csel') == '0')
         check('the MFD section is marked as changed and is not in Other', pg.evaluate("document.querySelector('#dnav [data-k=mfd] i').classList.contains('m')"))
@@ -266,10 +285,15 @@ try:
         go('com'); check('the notes of COMM 1 / 2 sit in the start presets beside their preset', pg.locator('[data-card=comdef] input[data-k=Comm1_Comment]').count() == 1 and pg.locator('[data-card=comdef] input[data-k=Comm2_Comment]').count() == 1)
         go('wpn'); check('missiles are in Weapons', pg.locator('[data-card=aim]').count() == 1 and pg.locator('[data-card=agm]').count() == 1)
         go('nav'); check('Map pop-up options are no longer on the Nav page', pg.locator('[data-card=mappop]').count() == 0 and 'Map pop-up' not in pg.inner_text('#view'))
-        check('the other offsets are in Nav offsets', pg.locator('[data-card=navo] input').count() == 12)
+        oa = re.findall(r'^(OA[12]-\d+)=', ini.split('[NAV OFFSETS]')[1].split('\n[')[0], re.M)
+        check('the other offsets are in Nav offsets (%d rows of the file)' % len(oa), pg.locator('[data-card=navo] input').count() == 3 * len(oa))
         i = pg.locator('[data-card=navo] input').first; unlock('navo'); i.fill('5'); i.press('Tab'); pg.wait_for_timeout(150)
-        check('an offset aimpoint keeps its 3 values', ln('OA1-3') == '5,0,0')
-        go('mfd'); pg.evaluate("__app.parse(%r)" % open(FX + 'Evil19_5.ini', encoding='latin1').read()); pg.wait_for_timeout(300); go('stpt'); go('mfd')
+        k0 = i.get_attribute('data-nv'); check('an offset aimpoint keeps its 3 values (%s)' % k0, ln(k0).split(',')[0] == '5' and len(ln(k0).split(',')) == 3)
+        # beta.68: Clear offsets on the Nav offsets page, as on the A-G page
+        pg.once('dialog', lambda d: d.accept()); pg.click('[data-navclr]'); pg.wait_for_timeout(300)
+        held = pg.evaluate("()=>__app.lines.filter(l=>l.s=='NAV OFFSETS'&&/^(VIP|VIPPUP|VRP|VRPPUP|OA[12]-\\d+)$/.test(l.k)&&l.v.split(',').some(x=>+x)).map(l=>l.k)")
+        check('Clear offsets: every offset row zero (%s), the button dimmed' % held, not held and ln(k0) == '0,0,0' and nil('[data-navclr]'))
+        go('mfd'); pg.evaluate("__app.parse(%r)" % open(FX + 'Evil19_2_.ini', encoding='latin1').read()); pg.wait_for_timeout(300); go('stpt'); go('mfd')
         check('MFD default buttons: Save is active, Load is not until a default exists', 'nil' not in pg.get_attribute('[data-def="mfd:save"]', 'class') and 'nil' in pg.get_attribute('[data-def="mfd:load"]', 'class'))
         pg.once('dialog', lambda d: d.accept()) if False else None
         pg.click('[data-def="mfd:save"]'); pg.wait_for_timeout(300)
@@ -277,9 +301,9 @@ try:
         unlock('mfd'); pg.click('[data-mp="0:0:1"]'); pg.locator('.mfpick button', has_text='TEST').click(); pg.wait_for_timeout(250)
         check('changing a page lights Save and Load', 'nil' not in pg.get_attribute('[data-def="mfd:save"]', 'class') and 'nil' not in pg.get_attribute('[data-def="mfd:load"]', 'class'))
         pg.once('dialog', lambda d: d.accept()); pg.click('[data-def="mfd:load"]'); pg.wait_for_timeout(400)
-        check('Load puts the default back', ln('Display0-0-1') == '6')
+        check('Load puts the default back', ln('Display0-0-1') == b1)
         # v47: flight plan never editable (file route without a campaign), defaults for EWS / Systems, MFD 3-4, missile values, HARM colours
-        pg.reload(); pg.wait_for_timeout(800); pg.click('[data-t=dtc]'); pg.wait_for_timeout(300); pg.evaluate("t=>__app.parse(t)", open(FX + 'Evil19_6.ini', encoding='latin1').read()); pg.wait_for_timeout(400)
+        pg.reload(); pg.wait_for_timeout(800); pg.click('[data-t=dtc]'); pg.wait_for_timeout(300); pg.evaluate("t=>__app.parse(t)", open(FX + 'Evil19_2_.ini', encoding='latin1').read()); pg.wait_for_timeout(400)
         go('stpt'); vt = pg.inner_text('[data-card=fplan]')
         check('without a campaign the flight plan shows the route points of the file, read-only, no North/East ft columns', 'FLIGHT PLAN IN THE FILE' in vt.upper() and pg.locator('[data-card=fplan] input').count() == 0 and 'North (ft)' not in pg.inner_text('#view') and pg.locator('[data-card=route]').count() == 0)
         hd = pg.evaluate("[...document.querySelectorAll('[data-card=fplan] th')].map(x=>x.textContent)")
@@ -292,9 +316,12 @@ try:
         check('A-A missile values are buttons: Spot/Scan, BP/TD, Unkn..Large', pg.locator('[data-card=aim] .dseg').count() == 3 and pg.locator('[data-card=aim] .dseg button').all_inner_texts() == ['Spot', 'Scan', 'BP', 'TD', 'Unkn', 'Small', 'Medium', 'Large'])
         pg.locator('[data-card=aim] button', has_text='Large').click(); pg.locator('[data-card=aim] button', has_text='TD').click(); pg.wait_for_timeout(150)
         check('they write the numbers of the file', ln('AIM120_TargetSize') == '3' and ln('AIM-9_TD/BP') == '1')
-        check('A-G missile: OFF/ON, North/East/South/West of, steerpoint 0-7', pg.locator('[data-card=agm] .dseg button').all_inner_texts() == ['OFF', 'ON', 'North of', 'East of', 'South of', 'West of', '0', '1', '2', '3', '4', '5', '6', '7'])
-        pg.locator('[data-card=agm] button', has_text='West of').click(); pg.locator('[data-card=agm] button:text-is("5")').click(); pg.locator('[data-card=agm] button:text-is("ON")').click(); pg.wait_for_timeout(150)
-        check('they write the numbers of the file too', ln('Maverick_AutoPwrDir') == '3' and ln('Maverick_AutoPwrWpt') == '5' and ln('Maverick_AutoPwr') == '1')
+        check('A-G missile: OFF/ON, North/East/South/West of, a steerpoint box (1-99, beta.68)', pg.locator('[data-card=agm] .dseg button').all_inner_texts() == ['OFF', 'ON', 'North of', 'East of', 'South of', 'West of'] and pg.locator('[data-card=agm] input[data-k=Maverick_AutoPwrWpt]').count() == 1)
+        pg.locator('[data-card=agm] button', has_text='West of').click(); pg.locator('[data-card=agm] button:text-is("ON")').click()
+        w = pg.locator('[data-card=agm] input[data-k=Maverick_AutoPwrWpt]'); w.fill('150'); w.press('Tab'); pg.wait_for_timeout(150)
+        check('...a steerpoint over 99 is refused', ln('Maverick_AutoPwrWpt') != '150')
+        w.fill('5'); w.press('Tab'); pg.wait_for_timeout(150)
+        check('they write the numbers of the file too (West = 4: 1 North ... 4 West, tested in the game, 1.4.0-beta.96)', ln('Maverick_AutoPwrDir') == '4' and ln('Maverick_AutoPwrWpt') == '5' and ln('Maverick_AutoPwr') == '1')
         for g, k in (('ews', 'ews'),):
             go(k); check('%s page has the blue default buttons in the header' % g, pg.locator('#view .dtophead [data-def="%s:save"]' % g).count() == 1 and pg.locator('#view .dtophead [data-def="%s:load"]' % g).count() == 1 and 'bl' in pg.get_attribute('[data-def="%s:save"]' % g, 'class').split())
         go('ews'); pg.click('[data-def="ews:save"]'); pg.wait_for_timeout(300)

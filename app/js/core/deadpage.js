@@ -5,6 +5,7 @@
 // (OA1 from the target steerpoint, written to the DTC; the anchor as a PPT). Buttons that ask before they write: HARM tables, Auto PPT, Add card.
 // deps: {esc, toast, confirm, ctx() -> {ok, why} | {ok, me, sams, target, seat, harms, hts}, harm(), toLL, attach, detach, cyclePlan, planMode, layerOn,
 //   pal, dtc: {harm(), setHarm(t, n, code), has(sec), setOA(key, value)}, ppt([{x, y, rng, name}]), addPpt({x, y, name}), planLines(mode, {x, y}), pptTypes(), snap, kbAdd}
+import { oaHeld } from './pageppt.js';
 import { otherLook, cardDark } from './cardink.js';
 import { pickAll } from './tgdlg.js';
 import { deadPlan, defaultRoles, rolesOf, partnerRole, ALT_BLOCKS, at } from './dead.js';
@@ -335,11 +336,11 @@ export function createDeadPage(deps) {
     const r = root;
     seen.clear();
     if (!X || !X.ok || !sam()) {
-      r.innerHTML = `<div class="wcard sdnone fx"><h3>DEAD</h3><p class="hint">${esc(X && !X.ok ? X.why : 'No enemy SAM near the task of the flight.')}</p></div>`;
+      r.innerHTML = `<div class="wcard sdnone fx${X && X.mis ? ' wlow' : ''}"><h3>DEAD</h3><p class="hint">${esc(X && !X.ok ? X.why : 'No enemy SAM near the task of the flight.')}</p></div>`;
       acts.innerHTML = '';
       return;
     }
-    r.innerHTML = `<div class="wpg sdg dg"><div class="wpl sdl"><div class="wcard" id="ddtg"><div class="wh"><h3 id="ddtgh"></h3><span style="flex:1"></span><select data-ddtgt aria-label="Target"></select></div><div id="ddtgk"></div><div class="slr"><label>ECM on WEZ</label><input type="range" min="30" max="100" step="5" value="${st.ecm}" data-ddecm><em data-ddecme>${st.ecm}%</em></div></div><div class="wcard" id="ddtc"></div><div class="wcard" id="ddro"></div><div class="wcard" id="ddal"><div class="wh"><h3>Altitude · speed</h3><button type="button" class="ddinfo" aria-label="The altitude blocks of the manual" data-ddinfo>!</button></div><div id="ddalt"></div><div class="ddpop" hidden>${ALT_BLOCKS.map(([a, b, c]) => `<div style="background:${c}">${a}</div><div style="background:${c}">${b}</div>`).join('')}<p class="hint">BMS Training Manual 28.4 (the flight plan gives MSL)</p></div></div></div>
+    r.innerHTML = `<div class="wpg sdg dg"><div class="wpl sdl"><div class="wcard" id="ddtg"><div class="wh"><h3 id="ddtgh"></h3><span style="flex:1"></span><select data-ddtgt aria-label="Target"></select></div><div id="ddtgk"></div><div class="slr"><label>ECM on WEZ</label><input type="range" min="30" max="100" step="5" value="${st.ecm}" data-ddecm><em data-ddecme>${st.ecm}%</em></div></div><div class="wcard" id="ddtc"></div><div class="wcard" id="ddro"></div><div class="wcard" id="ddal"><div class="wh"><h3>Altitude · speed</h3><button type="button" class="ddinfo" aria-label="The altitude blocks of the manual" data-ddinfo>!</button></div><div id="ddalt"></div><div class="ddpop" hidden>${ALT_BLOCKS.map(([a, b, c]) => `<div style="background:${c}">${a}</div><div style="background:${c}">${b}</div>`).join('')}<p class="hint">The flight plan gives MSL altitudes.</p></div></div></div>
       <div class="wpc"><div class="wcard"><div class="wh"><h3>Horizontal plan</h3><span class="seg sdvw">${[
         ['map', 'Map'],
         ['sch', 'Scheme'],
@@ -352,7 +353,7 @@ export function createDeadPage(deps) {
       <div class="wpr"><div class="wcard" id="ddst"></div><div class="wcard" id="dddt"></div><div id="ddoa"></div><div id="ddwn"></div></div></div>
       <div class="sdbar"><span class="hint" id="ddnote"></span></div>`;
     // the buttons of the page at the top, in the bar of the HARM tab (harmTab puts them there)
-    acts.innerHTML = `<button type="button" class="btn g" data-ddtab title="Checks the HARM tables of the DTC for the target: adds it only after asking">HARM tables</button><button type="button" class="btn g" data-ddppt title="The target as a pre-planned threat of the DTC (the AUTO PPT of the Map page), after asking">Auto PPT</button>`;
+    acts.innerHTML = `<button type="button" class="btn g" data-ddtab title="Checks the HARM tables of the DTC for the target: adds it only after asking">HARM tables</button><button type="button" class="btn" data-ddppt title="The target as a pre-planned threat of the DTC (the AUTO PPT of the Map page), after asking">Auto PPT</button>`;
     wire();
   }
   const kv = (a, b, c) => `<span>${a}</span><b${c ? ` class="${c}"` : ''}>${b}</b>`;
@@ -401,9 +402,12 @@ export function createDeadPage(deps) {
     const ec = q('[data-ddecm]');
     if (ec && document.activeElement !== ec) ec.value = st.ecm;
     put(q('[data-ddecme]'), st.ecm + '%');
+    // a HARM tactic with no HARM in the loadout: the card orange, the page stays usable for practice (1.4.0-beta.72)
+    const noHarm = t != 'bomb' && !!X.harms && !X.harms.some(h => h > 0);
+    if (q('#ddtc')) q('#ddtc').classList.toggle('wlow', noHarm);
     put(
       q('#ddtc'),
-      `<h3>Tactic</h3><span class="seg">${[
+      `<h3>Tactic</h3>${noHarm ? '<p class="wload">No HARM in the loadout: practice only</p>' : ''}<span class="seg">${[
         ['hs', 'HARM standoff'],
         ['hk', 'Hunter-Killer'],
         ['bomb', 'Bombs / Maverick'],
@@ -587,7 +591,7 @@ export function createDeadPage(deps) {
       );
       put(
         q('#dd' + k + 'p'),
-        `<select data-ddpptt="${k}" aria-label="The PPT type of ${nmS}"${T.length ? '' : ' disabled'}>${T.length ? T.map(e => `<option value="${esc(e.name)}"${e.name == v ? ' selected' : ''}>${esc(e.label)}</option>`).join('') : '<option>Ppt.ini not read: open the BMS folder</option>'}</select><button type="button" class="btn g ddadd" data-ddadd="${k}"${T.length ? '' : ' disabled'} title="Add ${nmS} to the DTC as a pre-planned point of this type (not a SAM)">+ PPT</button>`
+        `<select data-ddpptt="${k}" aria-label="The PPT type of ${nmS}"${T.length ? '' : ' disabled'}>${T.length ? T.map(e => `<option value="${esc(e.name)}"${e.name == v ? ' selected' : ''}>${esc(e.label)}</option>`).join('') : '<option>Ppt.ini not read: open the BMS folder</option>'}</select><button type="button" class="btn ddadd" data-ddadd="${k}"${T.length ? '' : ' disabled'} title="Add ${nmS} to the DTC as a pre-planned point of this type (not a SAM)">+ PPT</button>`
       );
       const i = q('[data-ddel="' + k + '"]');
       if (i && document.activeElement !== i) i.value = String(elOf(k));
@@ -601,6 +605,7 @@ export function createDeadPage(deps) {
           : `<button type="button" class="btn g ddman" disabled title="STPT ${o.n} is not in the flight plan (1-24): BMS does not take its offsets from the DTC">Manual</button>`
       }</div><p class="hint wnote">${route ? 'BMS takes the offsets of a flight plan steerpoint from the DTC. ' : 'Type OA1 in the DED. '}Offsets from a PPT or a markpoint are not taken from the DTC: type them on board (DED).</p>`
     );
+    oaSync();
   }
   const sw = (c, d, w = 3) =>
     `<svg width="26" height="8" aria-hidden="true"><path d="M0 4H26" stroke="${c}" stroke-width="${w}"${d ? ` stroke-dasharray="${d}"` : ''}/></svg>`;
@@ -1354,6 +1359,16 @@ export function createDeadPage(deps) {
     const r = deps.addPpt({ x: p.x, y: p.y, name: e.name, label: an });
     deps.toast(r.msg, r.bad);
   }
+  // Write OA1: dimmed when the DTC already holds the row (1.4.0-beta.78)
+  function oaSync() {
+    const b = root && root.querySelector('[data-ddoaw]'),
+      o = P && P.oa;
+    if (b && o)
+      b.classList.toggle(
+        'nil',
+        !!deps.dtc.getOA && oaHeld(deps.dtc.getOA, [['OA1-' + o.n, [o.oa1.brg, o.oa1.rngFt, elOf('oa1')].join(',')]])
+      );
+  }
   async function writeOA() {
     const o = P.oa;
     if (!o || !(o.n >= 1 && o.n <= 24)) return;
@@ -1367,6 +1382,7 @@ export function createDeadPage(deps) {
       return;
     deps.dtc.setOA('OA1-' + o.n, [o.oa1.brg, o.oa1.rngFt, elOf('oa1')].join(','));
     deps.toast('OA1 of STPT ' + o.n + ' written to the DTC.');
+    oaSync();
   }
   async function tables() {
     const T = deps.dtc.harm(),
@@ -1735,7 +1751,7 @@ export function createDeadPage(deps) {
       ];
       events = [
         [P.tL, 'HARM launch, ' + P.dL.toFixed(0) + ' NM ' + h3(toMag(P.th + 180)) + '°'],
-        [P.tImp, 'impact (TOF ' + P.tof + ' s)'],
+        [P.tImp, 'impact (TOF ' + Math.round(P.tof) + ' s)'],
         [P.tTurn, 'turn in, bait arc ' + P.Rb.toFixed(0) + ' NM, ECM as needed'],
         [P.tEnd, 'egress'],
       ];
@@ -1769,7 +1785,7 @@ export function createDeadPage(deps) {
               [P.tA, 'both at the OA1 anchor'],
               [P.tArc0, 'hunter on the bait arc ' + P.Rb.toFixed(0) + ' NM, ECM as needed'],
               [P.tHL, 'killer HARM when the SAM shoots at the hunter'],
-              [P.tImpK, 'impact (TOF ' + P.tofK + ' s)'],
+              [P.tImpK, 'impact (TOF ' + Math.round(P.tofK) + ' s)'],
               [P.tBack, 'back to the anchor, egress'],
             ]
           : [

@@ -25,6 +25,14 @@ export function msfFreeze(fl) {
 }
 export function applyDTC(fl) {
   applyDTC0(fl);
+  // AAR fuel: the onload of Performance > AAR with its Fill to (1.4.0-beta.79), unless typed by hand
+  if (ST.aarOnload && !(ST.MANK && ST.MANK.has('setf')))
+    try {
+      const v = ST.aarOnload();
+      F.setf = v ? String(v) : '';
+    } catch (e) {
+      /* no refuelling for this flight */
+    }
   msfFreeze(fl);
   seatCodes(); // B. CODE of the weapon profiles: the CONF-LSR code of the chosen seat
 }

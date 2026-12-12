@@ -190,7 +190,7 @@ export function createFaorPage(deps) {
   };
   function build() {
     if (!X || !X.ok) {
-      root.innerHTML = `<div class="wcard sdnone fx"><h3>DCA</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a CAP flight.')}</p><p class="hint">The FAOR is planned for the CAP flights: BARCAP, CAP, AMBUSHCAP, TARCAP, DCA, HAVCAP and RESCAP. Choose one in the ATO.</p></div>`;
+      root.innerHTML = `<div class="wcard sdnone fx${X && X.mis ? ' wlow' : ''}"><h3>DCA</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a CAP flight.')}</p><p class="hint">The FAOR is planned for the CAP flights: BARCAP, CAP, AMBUSHCAP, TARCAP, DCA, HAVCAP and RESCAP. Choose one in the ATO.</p></div>`;
       return;
     }
     const L = limits(X.me.kind, planned());
@@ -229,7 +229,7 @@ export function createFaorPage(deps) {
       c0 = X.cap[0],
       c1 = X.cap[X.cap.length - 1];
     q('#fafl').innerHTML =
-      `<h3>${esc(me.name)} · ${esc(me.kind)}</h3><div class="kv">${kv('FLIGHT', esc(me.n + '× ' + me.ac + ' · PKG ' + me.pkgNo))}${kv('CAP', X.cap.length ? 'STPT ' + X.cap.map(p => p.n).join(' · ') : 'no CAP steerpoint', X.cap.length ? '' : 'wbad')}${kv('ON STATION', c0 && c0.arr ? hm(c0.arr) + ' – ' + hm(c1.dep || c1.arr) + (pl ? ' · ' + pl + ' min' : '') : '--')}${kv('ANCHOR', esc(P.anchor))}</div><div class="wbtns"><button class="btn g" type="button" data-fadtc title="The FEZ, COMMIT / STOP and the HARDWALL as lines of the DTC (LINE1-4 of the F-16; the SIT line FEZ of the F-15). Lines this page wrote before are replaced, after asking.">DTC lines</button><button class="btn g" type="button" data-fareset title="The values of the profile of the kind of mission">Reset profile</button></div>`;
+      `<h3>${esc(me.name)} · ${esc(me.kind)}</h3><div class="kv">${kv('FLIGHT', esc(me.n + '× ' + me.ac + ' · PKG ' + me.pkgNo))}${kv('CAP', X.cap.length ? 'STPT ' + X.cap.map(p => p.n).join(' · ') : 'no CAP steerpoint', X.cap.length ? '' : 'wbad')}${kv('ON STATION', c0 && c0.arr ? hm(c0.arr) + ' – ' + hm(c1.dep || c1.arr) + (pl ? ' · ' + pl + ' min' : '') : '--')}${kv('ANCHOR', esc(P.anchor))}</div><div class="wbtns"><button class="btn" type="button" data-fadtc title="The FEZ, COMMIT / STOP and the HARDWALL as lines of the DTC (LINE1-4 of the F-16; the SIT line FEZ of the F-15). Lines this page wrote before are replaced, after asking.">DTC lines</button><button class="btn g" type="button" data-fareset title="The values of the profile of the kind of mission">Reset profile</button></div>`;
     const en = G.enemy;
     q('#faax').textContent =
       'Threat ' +
@@ -385,6 +385,7 @@ export function createFaorPage(deps) {
   }
   const layers = (L, map, WL) => drawLeaflet(L, map._faR, WL, deps.toLL, spec(), esc);
   function paint() {
+    dtcSync();
     if (!X || !X.ok) return;
     if (!M) {
       if (!failed && !pend)
@@ -485,27 +486,45 @@ export function createFaorPage(deps) {
   async function dtc() {
     const r = await dtcAuto();
     if (r && r.msg) deps.toast(r.msg, !!r.bad);
+    dtcSync();
+  }
+  // DTC lines: dimmed when the DTC already holds the plan as this page writes it (1.4.0-beta.78; deps.dtcSame, mapview autoSame)
+  function dtcSync() {
+    const b = root.querySelector('[data-fadtc]');
+    if (!b) return;
+    let same = false;
+    try {
+      const F = X && X.ok && deps.dtcSame ? linesOf() : null;
+      same = !!F && deps.dtcSame(F);
+    } catch (e) {
+      same = false;
+    }
+    b.classList.toggle('nil', same);
   }
   // the lines of the FAOR into the DTC (also AUTO > FEZ of the Map page): {msg, bad} or null
   async function dtcAuto() {
     compute();
     if (!X || !X.ok) return { msg: 'FEZ: ' + (X ? X.why : 'no CAP flight'), bad: true };
     if (!deps.dtcLines) return null;
+    return deps.dtcLines(linesOf(), X.me.name);
+  }
+  function linesOf() {
     const L = faorDtcLines(G, HW);
-    return deps.dtcLines(
-      {
-        parts: [['fez', 'FEZ', L.fez], ['cs', 'COMMIT / STOP', L.cs], ...(L.hw ? [['hw', 'HARDWALL', L.hw]] : [])],
-        sit: 8,
-        sitName: 'FEZ',
-        key: 'dca',
-      },
-      X.me.name
-    );
+    return {
+      parts: [['fez', 'FEZ', L.fez], ['cs', 'COMMIT / STOP', L.cs], ...(L.hw ? [['hw', 'HARDWALL', L.hw]] : [])],
+      sit: 8,
+      sitName: 'FEZ',
+      key: 'dca',
+    };
   }
 
   // ---- the cards
   function planData() {
-    return toInk(spec(), {
+    // the flight plan under the drawing, thin grey, not fitted to (user, beta.93); the coast under it
+    const rt =
+      X.route && X.route.length > 1 ? [{ t: 'poly', pts: X.route, w: 1, fit: false, ink: { w: 0.8, grey: true } }] : [];
+    return toInk([...rt, ...spec()], {
+      coast: true,
       bull: X.bull,
       be: X.bull ? 'BE ' + h3(toMag(bearing(X.bull, G.anchor))) + '/' + Math.round(distNm(X.bull, G.anchor)) : '',
       legend: 'COMMIT, HARDWALL dashed · STOP red · rings ' + STN_NM + ' NM: station',
@@ -526,7 +545,7 @@ export function createFaorPage(deps) {
       key: [
         ['AXIS', h3(toMag(G.brg)) + '°'],
         ['FEZ', S.w + '×' + S.d],
-        ['ALT', altBlock(S.alt)],
+        ['BLOCK', altBlock(S.alt)],
         ['WPN', S.wpn.toUpperCase(), S.wpn == 'free'],
         ['COMMIT', S.commit + ' NM'],
         ['STOP', S.stop + ' NM', true],

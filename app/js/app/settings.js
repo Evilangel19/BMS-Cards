@@ -17,11 +17,12 @@ import { ST } from './state.js';
 import { $, animOn, applyAnim, esc, osNoMotion } from './base.js';
 import { campDir, dtcDir, fillCampaigns, selectCampaign } from './campaign.js';
 import { verCheck } from './ready.js';
-import { kbDir, kbMemLoad, kbRender, kbToneSample } from './kneeboard.js';
+import { kbDir, kbMemLoad, kbRender, kbToneSample, OKB, okbDefDir, okbSync } from './kneeboard.js';
 import { toneRGBA } from '../core/tone.js';
 import { GAMEDATA, loadGameData } from './gamedata.js';
 import { applyFormToggle, closeEd } from './editor.js';
 import { mapV, sqPage } from './pages.js';
+import { roeRefreshPage } from './roepage.js';
 import { view, openDtc } from './dtcfile.js';
 import { initAppear } from './appear.js';
 import { ic, setOpen, setSwitch, swRow, top } from './settingsui.js';
@@ -36,8 +37,14 @@ export const CFG_PATHS = [
   ['dtc', 'DTC folder'],
   ['kneeboardDir', 'Kneeboard DDS folder'],
   ['missions', 'Missions folder'],
+  ['okbDir', 'OpenKneeboard folder'],
 ];
-export const AUTO_HINT = { campaigns: () => campDir(), dtc: () => dtcDir(), kneeboardDir: () => kbDir() };
+export const AUTO_HINT = {
+  campaigns: () => campDir(),
+  dtc: () => dtcDir(),
+  kneeboardDir: () => kbDir(),
+  okbDir: () => okbDefDir(),
+};
 // start-up option: the last DTC and the last campaign / tactical engagement are opened again (desktop app)
 export async function autoLoadLast() {
   const u = ST.CFG.ui || {};
@@ -64,13 +71,18 @@ export async function autoLoadLast() {
 // The sections of the window. The switches and boxes of a section tell which section has unsaved changes (a dot on its entry).
 const SECTIONS = ['folders', 'diag', 'general', 'datacard', 'kneeboard', 'mission', 'map', 'data', 'help'];
 const SW_OF = {
-  general: ['autoLoad', 'anim', 'upd', 'oneShot', 'editTrain'],
+  general: ['autoLoad', 'anim', 'upd', 'oneShot', 'oneCard', 'editTrain'],
   datacard: ['form', 'others', 'mfd'],
   kneeboard: ['toneOn', 'toneDark'],
+  mission: ['rulesEdit'],
   map: ['sat'],
 };
 let LAST = 'folders'; // the section shown the last time
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+// Mission radius: the default of config.js (60 NM) is the value tested with whole packages (tests/run-mission.mjs: every datacard the same after the trip
+// through the file). Under it the mission still opens, but the targets of the other flights of the package can be left out (their names lost on the card).
+const RAD_OK = 60;
+const radLow = r => r !== '' && r != null && +r < RAD_OK;
 
 // What the pilot has typed or switched, as plain values (the same shape for the values at the start, to see what changed)
 function readForm(dlg) {
@@ -88,6 +100,8 @@ function readForm(dlg) {
     radius: rad === '' ? '' : clamp(+rad || 0, 0, 300),
     trackers: q('c-trk').value.trim(),
     tone: { bright: +q('c-tb').value, contrast: +q('c-tc').value },
+    okb: /** @type {HTMLElement} */ (q('c-okb').querySelector('.on')).dataset.v,
+    cards: /** @type {HTMLElement} */ (q('c-cards').querySelector('.on')).dataset.v,
     sat: {
       url: q('c-url').value.trim(),
       key: q('c-key').value.trim(),
@@ -99,10 +113,10 @@ function readForm(dlg) {
 // the part of the values that belongs to a section
 const OF = {
   folders: v => v.paths,
-  general: v => [v.sw.autoLoad, v.sw.anim, v.sw.upd, v.sw.oneShot, v.sw.editTrain],
+  general: v => [v.sw.autoLoad, v.sw.anim, v.sw.upd, v.sw.oneShot, v.sw.oneCard, v.sw.editTrain],
   datacard: v => [v.sw.form, v.sw.others, v.sw.mfd],
-  kneeboard: v => [v.sw.toneOn, v.sw.toneDark, v.tone],
-  mission: v => [v.radius, v.trackers],
+  kneeboard: v => [v.sw.toneOn, v.sw.toneDark, v.tone, v.okb, v.cards],
+  mission: v => [v.radius, v.trackers, v.sw.rulesEdit],
   map: v => [v.sw.sat, v.sat],
 };
 
@@ -135,7 +149,9 @@ export async function openSettings() {
       ? 'C:\\Games\\Falcon BMS 4.38'
       : k === 'missions'
         ? 'default: ' + (app ? join(app, 'missions') : 'the missions folder next to BMS-Cards.exe')
-        : 'automatic: ' + (AUTO_HINT[k]() || 'set the BMS install folder');
+        : k === 'okbDir'
+          ? 'automatic: ' + (okbDefDir() || 'Saved Games\\BMS Cards\\OpenKneeboard')
+          : 'automatic: ' + (AUTO_HINT[k]() || 'set the BMS install folder');
   const nav = (id, label, icon, extra = '') =>
     '<button type="button" class="s-nv" data-a="go" data-p="' +
     id +
@@ -175,6 +191,9 @@ export async function openSettings() {
         (k === 'missions'
           ? '<p class="hint" style="margin-top:6px">Saved missions go here, one folder for each.</p>'
           : '') +
+        (k === 'okbDir'
+          ? '<p class="hint" style="margin-top:6px">Save to OpenKneeboard writes the kneeboard pages to the Left and Right folders in this folder. In OpenKneeboard, add a Folder tab on this folder.</p>'
+          : '') +
         '</div>'
     ).join('') +
     '</div>';
@@ -204,6 +223,12 @@ export async function openSettings() {
       'One map screenshot',
       'A new map screenshot replaces the last one, on the same kneeboard page. Off: each screenshot is a new card.',
       !!ui.oneMapShot
+    ) +
+    sw(
+      'oneCard',
+      'One card of each kind',
+      'A new card made by the program (classic or Smart) replaces the last card of the same kind, of any flight, on the same kneeboard page. Each target keeps its own cards. Off: each card is a new card.',
+      !!ui.oneCard
     ) +
     sw(
       'editTrain',
@@ -262,6 +287,10 @@ export async function openSettings() {
       'The kneeboard pages written darker and with more contrast (all of them: cards, pictures, datacard, documents; the mipmaps too). The cards are kept as they are: change the values and write the kneeboard again.',
       kb.toneOn !== false
     ) +
+    // the values of the Cockpit tone: shown only when it is on
+    '<div class="s-xp' +
+    (kb.toneOn !== false ? ' open' : '') +
+    '" id="tonebox"><div>' +
     slider(
       'c-tb',
       'Brightness',
@@ -286,6 +315,46 @@ export async function openSettings() {
     ) +
     '<div class="s-rw"><div class="tx"><div class="tt">Preview</div><p class="hint">The top of the left page of the Kneeboard row chosen: as it is, and as it is written.</p></div><button type="button" class="btn g" data-a="tonedef" title="Brightness -50, Contrast 100: the values tried in the cockpit">Default (−50 / 100)</button></div>' +
     '<div class="s-tonepv"><canvas id="c-tpv0" width="360" height="250"></canvas><canvas id="c-tpv1" width="360" height="250"></canvas></div>' +
+    '</div></div>' +
+    '<div class="s-rw"><div class="tx"><div class="tt">Save to OpenKneeboard</div><p class="hint">Shows the Save to OpenKneeboard button on the Kneeboard page. Automatic: the button shows when the program finds OpenKneeboard on this computer (' +
+    (OKB.settings ? 'found' : 'not found') +
+    '). Always: use this when the program does not find OpenKneeboard. Never: the button does not show.</p></div><span class="seg" id="c-okb">' +
+    [
+      ['auto', 'Automatic'],
+      ['on', 'Always'],
+      ['off', 'Never'],
+    ]
+      .map(
+        ([v, l]) =>
+          '<button type="button" data-a="okb" data-v="' +
+          v +
+          '"' +
+          ((kb.okb || 'auto') == v ? ' class="on"' : '') +
+          '>' +
+          l +
+          '</button>'
+      )
+      .join('') +
+    '</span></div>' +
+    // Cards (user, beta.93): Both as before; Smart only or Classic only: Add all cards makes them with no choice, Add card of each page shows only that look
+    '<div class="s-rw"><div class="tx"><div class="tt">Cards</div><p class="hint">The cards that Add all cards and Add card make. Both: you choose. Smart only or Classic only: only that kind.</p></div><span class="seg" id="c-cards">' +
+    [
+      ['both', 'Both'],
+      ['smart', 'Smart only'],
+      ['classic', 'Classic only'],
+    ]
+      .map(
+        ([v, l]) =>
+          '<button type="button" data-a="okb" data-v="' +
+          v +
+          '"' +
+          ((kb.cards || 'both') == v ? ' class="on"' : '') +
+          '>' +
+          l +
+          '</button>'
+      )
+      .join('') +
+    '</span></div>' +
     '</div>';
   const mission =
     top('mission', 'Mission & squadron', 'What a saved mission keeps, and how your squadron finds its pilots.').replace(
@@ -300,8 +369,22 @@ export async function openSettings() {
     ic('up') +
     '</button><button type="button" aria-label="Decrease" data-a="step" data-d="-1">' +
     ic('down') +
-    '</button></span><span style="color:var(--mu)">NM</span></div></div></div>' +
-    '<h3 class="s-gt">Squadron</h3><div class="s-gp"><div class="s-fr"><label for="c-trk">Squadron trackers</label><textarea id="c-trk" class="s-fd" rows="3" spellcheck="false" placeholder="empty = the built-in public trackers (wss://tracker.openwebtorrent.com …)">' +
+    '</button></span><span style="color:var(--mu)">NM</span></div></div>' +
+    '<div class="s-xp' +
+    (radLow(C.mission && C.mission.radiusNm != null ? C.mission.radiusNm : 60) ? ' open' : '') +
+    '" id="radbox"><div><p class="s-radw">' +
+    ic('warn', 's') +
+    'Less than ' +
+    RAD_OK +
+    ' NM: the mission works. A very low value can remove the targets of the other flights of the package from the mission.</p></div></div></div>' +
+    '<h3 class="s-gt">Squadron</h3><div class="s-gp">' +
+    sw(
+      'rulesEdit',
+      'Edit the Smart card rules',
+      'Shows the RULES sub-page in Squadron > ROE / SOP: the table of the rules that choose the SOP topics of the Smart ROE / SOP card. Your rules stay on this PC; the commander can change the rules of the squadron. The rules apply also when this is off.',
+      !!(C.squadron && C.squadron.rulesEdit)
+    ) +
+    '<div class="s-fr"><label for="c-trk">Squadron trackers</label><textarea id="c-trk" class="s-fd" rows="3" spellcheck="false" placeholder="empty = the built-in public trackers (wss://tracker.openwebtorrent.com …)">' +
     esc((C.squadron && C.squadron.trackers) || '') +
     '</textarea><p class="hint" style="margin-top:8px">WebTorrent trackers (ws:// or wss://, one per line) used to see which pilots of the squadron are online. You can use your own.</p></div></div>';
   const map =
@@ -397,6 +480,7 @@ export async function openSettings() {
       note.classList.add('wn');
       note.textContent = 'Restart BMS Cards to use the imported data.';
     } else note.textContent = '';
+    q('radbox').classList.toggle('open', radLow(v.radius));
     q('cfgsave').disabled = !any || loading || busy || !!(rs && rs.cfg);
     q('cfgsave').title = rs && rs.cfg ? 'The settings were imported: restart BMS Cards first.' : '';
     q('cfgcancel').textContent = any ? 'Cancel' : 'Close';
@@ -449,6 +533,13 @@ export async function openSettings() {
       const b = GAMEDATA && GAMEDATA.info && GAMEDATA.info.bms,
         ver = b && b.version && v === C.paths.bmsInstall ? ' · Falcon BMS ' + b.version : '';
       return { c: 'ok', t: 'Found' + ver };
+    }
+    if (k === 'okbDir') {
+      const d = v || okbDefDir();
+      if (!d) return { c: 'nf', t: 'Set this folder to use Save to OpenKneeboard' };
+      return (await fileExists(d))
+        ? { c: 'ok', t: v ? 'Found' : 'Automatic · found' }
+        : { c: 'nf', t: 'The program makes this folder at the first Save to OpenKneeboard' };
     }
     if (k === 'missions') {
       const d = v || join(app, 'missions');
@@ -514,16 +605,19 @@ export async function openSettings() {
       showMfd34: v.sw.mfd,
       autoLoad: v.sw.autoLoad,
       oneMapShot: v.sw.oneShot,
+      oneCard: v.sw.oneCard,
       checkUpdates: v.sw.upd,
       editTraining: v.sw.editTrain,
     };
-    n.squadron = { ...(n.squadron || {}), trackers: v.trackers };
+    n.squadron = { ...(n.squadron || {}), trackers: v.trackers, rulesEdit: v.sw.rulesEdit };
     n.kneeboard = {
       ...(n.kneeboard || {}),
       toneOn: v.sw.toneOn,
       toneBright: v.tone.bright,
       toneContrast: v.tone.contrast,
       toneDark: v.sw.toneDark,
+      okb: v.okb,
+      cards: v.cards,
     };
     n.mission = {
       ...(n.mission || {}),
@@ -543,7 +637,8 @@ export async function openSettings() {
       for (const [k, lab] of CFG_PATHS) {
         const p = n.paths[k];
         // the missions folder is made when the first mission is saved
-        if (k != 'missions' && p && p !== ST.CFG.paths[k] && !(await fileExists(p))) missing.push(lab + ': ' + p);
+        if (k != 'missions' && k != 'okbDir' && p && p !== ST.CFG.paths[k] && !(await fileExists(p)))
+          missing.push(lab + ': ' + p);
       }
       if (
         missing.length &&
@@ -576,6 +671,8 @@ export async function openSettings() {
         } catch (e) {}
       }
       applyAnim();
+      okbSync();
+      roeRefreshPage();
       if (trk) sqPage.restart();
       try {
         mapV.rebase();
@@ -617,7 +714,10 @@ export async function openSettings() {
     else if (a === 'close') dlg.close();
     else if (a === 'save') save();
     else if (a === 'guidepdf') helpPdf();
-    else if (a === 'tonedef') {
+    else if (a === 'okb') {
+      b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      refresh();
+    } else if (a === 'tonedef') {
       /** @type {HTMLInputElement} */ (q('c-tb')).value = '-50';
       /** @type {HTMLInputElement} */ (q('c-tc')).value = '100';
       tonePreview();
@@ -626,6 +726,7 @@ export async function openSettings() {
       const on = !b.classList.contains('on');
       setSwitch(b, on);
       if (b.dataset.k === 'sat') setOpen(q('satbox'), on);
+      if (b.dataset.k === 'toneOn') setOpen(q('tonebox'), on);
       if (b.dataset.k === 'toneOn' || b.dataset.k === 'toneDark') tonePreview();
       refresh();
     } else if (a === 'report') {

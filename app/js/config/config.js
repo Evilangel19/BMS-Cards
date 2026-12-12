@@ -7,6 +7,7 @@ export const DEFAULTS = {
     dtc: '', // folder opened by "Open DTC"
     kneeboardDir: '', // where the kneeboard DDS files go (empty = BMS Data\TerrData\Objects\KoreaObj)
     missions: '', // folder where the mission folders are made (empty = "missions" next to the program)
+    okbDir: '', // where Save to OpenKneeboard writes the pages, in Left and Right folders (empty = Saved Games\BMS Cards\OpenKneeboard)
   },
   ui: {
     animations: true, // short transitions and animations (also off when the system asks for reduced motion)
@@ -17,6 +18,7 @@ export const DEFAULTS = {
     wxTaf: 'TGT', // the forecast of the Weather page and of the datacard: 'TGT' = the target airfield, 'LDG' = the landing one
     checkUpdates: true, // true = once a day the program asks GitHub whether a newer version exists (only a notice: nothing is downloaded)
     oneMapShot: false, // true = one map screenshot on the kneeboard: a new one takes the place (and the page) of the previous one
+    oneCard: false, // true = a card made by the program (classic or Smart) takes the place (and the page) of the card of the same name (user request, 1.4.0-beta.76)
     osMotion: '', // Windows without animations: '' not asked yet, 'on' = the animations anyway (the answer Yes at start), 'off' = No
     editTraining: false, // true = Write DTC may change the DTC of a training mission (the .ini next to its .tac or .trn), after a warning
   },
@@ -25,12 +27,15 @@ export const DEFAULTS = {
     toneBright: -50, // Brightness as in Photoshop (-100 … 100)
     toneContrast: 100, // Contrast as in Photoshop (-50 … 100)
     toneDark: false, // true = also on the dark pages (the dark cards)
+    okb: 'auto', // the Save to OpenKneeboard button: 'auto' = when OpenKneeboard is found, 'on' = always, 'off' = never
+    cards: 'both', // the cards Add all cards and Add card make: 'both' (the pilot chooses), 'smart' or 'classic' only (user, 1.4.0-beta.93)
   },
   mission: {
     radiusNm: 60, // a mission file keeps the units and flights within this distance of the route (the support flights of the datacard are always kept)
   },
   squadron: {
     trackers: '', // WebTorrent trackers (ws:// or wss://, one per line or separated by spaces) used to find the pilots of the squadron; empty = the built-in public ones
+    rulesEdit: false, // true = Squadron > ROE / SOP shows the RULES sub-page (the rules of the Smart ROE / SOP card)
   },
   map: {
     satOn: false, // true = the satellite layer of the maps uses the provider below instead of the built-in one (Sentinel-2 by EOX)

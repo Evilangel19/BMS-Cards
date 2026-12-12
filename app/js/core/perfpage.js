@@ -1,15 +1,18 @@
 // Performance page: turn and energy (Ps), cruise and range, take-off and landing, from the BMS aircraft tables (bmsdata/acperf.js, maths in airperf.js).
-// deps: {root, esc, aircraft: {list() -> [names], get(name) -> Promise<perf data | null>}, loadout() -> {ac, gw, fuel, drag, label} | null, runway?() }
+// deps: {root, esc, aircraft: {list() -> [names], get(name) -> Promise<perf data | null>}, loadout() -> {ac, gw, fuel, drag, label} | null, runway?(),
+//   aar?: the AAR page (core/aarpage.js), drawn under the AAR tab }
 import * as P from './airperf.js';
 import { resolveAcName } from '../bmsdata/bmsdata.js';
-import { fuelPlan, climbAltitude } from './fuelplan.js';
+import { fuelPlan, climbAltitude, climbScheduleOf } from './fuelplan.js';
 import { isStovl } from './flight.js';
+import { rollTrim } from './trim.js';
 
 const MODES = [
   ['field', 'Take-off & landing'],
   ['cruise', 'Cruise & range'],
   ['turn', 'Turn & energy'],
   ['plan', 'Fuel plan'],
+  ['aar', 'AAR'],
 ];
 const fmt = (v, d = 0) =>
   Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/,/g, ' ');
@@ -100,10 +103,42 @@ export function createPerfPage(deps) {
     const r = SL[f] || [0, 0, -1e9, 1e9];
     return Math.min(r[3], Math.max(r[2], Math.round(env()[f])));
   };
+  // the most fuel the aircraft takes: its internal fuel (its FM file) and the drop tanks of the load of the datacard (st.tank); the Fuel and Landing fuel
+  // sliders are red above it
+  const fuelMax = () => (ac ? ac.af.fuelLb + (st.tank || 0) : Infinity);
+  const overMax = (f, v) => ((f == 'fuel' || f == 'lfuel') && +v > fuelMax()) || (f == 'lres' && lowRes(v));
+  const maxLab = (f, v) =>
+    f == 'lres'
+      ? lowRes(v)
+        ? ' · min ' + fmt(fuelRefs().min)
+        : ''
+      : overMax(f, v)
+        ? ' · max ' + fmt(fuelMax()) + (st.tank ? '' : ' (internal: no tanks known)')
+        : '';
+  // the fuel levels at the landing field: normal recovery fuel, Minimum Fuel (declared at this or less), Emergency Fuel (this or less). Other aircraft: none known.
+  // F-16 (1.4.0-beta.84): AFMAN 11-2F-16 V3 (16 April 2026) §3.33.3, §3.33.4.1-2: Blocks 10-32 1 000 / 800 / 600 lb, Blocks 40 and higher 1 200 / 1 000 / 800 lb.
+  // F-15 (1.4.0-beta.85): A-D, AFMAN 11-2F-15 V3 (25 November 2020) §3.21.3, §3.21.4.1-2: 2 000 / 1 200 / 800 lb; F-15E and its family (F-15I, F-15K),
+  // AFMAN 11-2F-15E V3 §3.19.2, §3.19.3.1-2: 2 500 / 1 900 / 800 lb.
+  const fuelRefs = () => {
+    const n = (ac && ac.name) || st.ac || '',
+      m = /^F-16\D*-(\d+)/.exec(n);
+    if (m) {
+      const hi = +m[1] >= 40;
+      return { recovery: hi ? 1200 : 1000, min: hi ? 1000 : 800, emergency: hi ? 800 : 600 };
+    }
+    if (/^F-15[EIK]/.test(n)) return { recovery: 2500, min: 1900, emergency: 800 };
+    if (/^F-15/.test(n)) return { recovery: 2000, min: 1200, emergency: 800 };
+    return null;
+  };
+  // the Landing reserve slider is red under the Minimum Fuel: the plan would land with less than the fuel that makes the pilot declare it
+  const lowRes = v => {
+    const r = fuelRefs();
+    return !!r && +v < r.min;
+  };
   const slider = f => {
     const [l, u, a, b, s] = SL[f],
       v = f == 'mach' && !st.mach ? '' : V(f);
-    return `<div class="slr"><label>${l}${isAuto(f) ? ' <small class="hint" title="From the flight chosen in the Datacard: move the slider to set your own value">auto</small>' : ''}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v === '' ? 0.8 : v}" data-sl="${f}"><em data-em="${f}">${fmtV(f, v === '' ? bestMach() : v)}${u}</em></div>`;
+    return `<div class="slr${overMax(f, v) ? ' bad' : ''}"><label>${l}<span data-max="${f}">${maxLab(f, v)}</span>${isAuto(f) ? ' <small class="hint" title="From the flight chosen in the Datacard: move the slider to set your own value">auto</small>' : ''}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v === '' ? 0.8 : v}" data-sl="${f}"><em data-em="${f}">${fmtV(f, v === '' ? bestMach() : v)}${u}</em></div>`;
   };
   const fmtV = (f, v) =>
     f == 'mach' ? (+v).toFixed(2) : f == 'g' ? (+v).toFixed(1) : f == 'slope' ? (+v).toFixed(1) : fmt(v);
@@ -149,7 +184,9 @@ export function createPerfPage(deps) {
   };
   // an aircraft without afterburner has only the military power: no choice to offer
   const noAb = () => !!(ac && ac.hasAb === false);
-  const pwr = () => (noAb() ? 'mil' : st.power);
+  // the take-off power is the one of the Datacard (TO Spec) when the program gives it (deps.toPower, 1.4.0-beta.83)
+  const pwr = () => (noAb() ? 'mil' : deps.toPower ? deps.toPower.get() : st.power);
+  const fuelCol = () => (deps.fuelCol ? deps.fuelCol.get() : st.fuelcol || 'min');
   const psm = () => (noAb() ? 'mil' : st.ps);
   const shipNote = () => {
     const k = shipKindNow();
@@ -171,6 +208,7 @@ export function createPerfPage(deps) {
       : ' · no weather for this flight';
     return `<p class="hint wnote" data-envnote>Auto: ${esc(e.name)}${e.ship ? ' · ship deck, about 60 ft above the sea (assumed)' : ''}${w}${ov.size ? ' · <a href="#" data-envreset style="color:#ff5d5d">use the flight values again</a>' : ''}</p>`;
   };
+  const aarOn = () => st.mode == 'aar' && !!deps.aar;
   const empty = () => (ac ? ac.af.emptyLb : 0);
   const gw = () => empty() + st.fuel + st.stores;
   const base = () => ({ W: gw(), dIsa: V('isa'), di: st.di });
@@ -219,6 +257,7 @@ export function createPerfPage(deps) {
       st.fuel = l.fuel ? Math.round(l.fuel) : ac ? ac.af.fuelLb : st.fuel;
       st.stores = l.gw && e ? Math.max(0, Math.round(l.gw - e - st.fuel)) : 0;
       st.di = Math.max(0, Math.round(l.drag || 0));
+      st.tank = Math.max(0, Math.round(l.tank || 0));
       save();
       draw(false);
     };
@@ -550,6 +589,21 @@ export function createPerfPage(deps) {
       H = a.h + 8 + b.h;
     return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Take-off and landing distances on the runway, to scale" font-family="system-ui,sans-serif">${a.g}${b.g}</svg>`;
   }
+  // the roll trim of an asymmetric take-off (F-16, core/trim.js): the stores of the flight, at the lift-off speed of the Take-off card
+  function trimCard(t) {
+    const S = deps.stations && deps.stations();
+    if (!S || !/^F-16/.test(ac.name) || t.stuck) return '';
+    const r = rollTrim(S.w, t.vlof);
+    if (!r) return ''; // symmetric stores: no card (1.4.0-beta.74)
+    // compact (1.4.0-beta.74): two tiles and the pairs that are not balanced; it goes to the right column (splitSide)
+    const body = `<div class="wpt">${tile('Roll trim', r.full ? '> FULL ' + r.side : r.dots.toFixed(1) + ' ' + r.side, 'dots, away from the heavy wing')}${tile('Take-off speed', '+' + r.kt + ' kt', 'lift-off ' + fmt(t.vlof + r.kt) + ' kt')}</div><div class="kv">${r.pairs
+      .filter(p => p.diff)
+      .map(p => `<span>STA ${p.l} / ${p.r}</span><b>${p.diff > 0 ? 'left' : 'right'} +${fmt(Math.abs(p.diff))} lb</b>`)
+      .join(
+        ''
+      )}</div>${r.full ? '<p class="wperr">The roll trim cannot hold this load. Change the load before the take-off.</p>' : ''}`;
+    return `<div class="wcard trimc"><h3>Roll trim</h3>${body}</div>`;
+  }
   function fieldTab() {
     const hw = V('hw'),
       o = { W: gw(), elev: V('elev'), dIsa: V('isa'), hw, slope: st.slope / 100, power: pwr(), di: st.di },
@@ -569,6 +623,7 @@ export function createPerfPage(deps) {
       tiles: '',
       body: `<div class="wcard"><h3>Take-off · ${fmt(gw())} lb · ${pwr() == 'ab' ? 'afterburner' : 'military'}</h3>${tTiles}<p class="hint wnote">Model: thrust and drag from the BMS tables with the gear down, wheel friction ${ac.ground.roll}, rotation at the optimum pitch of the file; the distance to 50 ft assumes a constant climb. A guide, not a figure of the simulator.</p></div>
       <div class="wcard"><h3>Landing · ${fmt(wl)} lb</h3>${lTiles}<p class="hint wnote">Approach at ${/^F-16/.test(ac.name) ? '13°, the alpha flown by the F-16' : ac.cat3Aoa ? '90% of the gear-down alpha limit of the file (' + fmt(ac.cat3Aoa) + '°)' : 'half of the maximum alpha'}, touchdown at 97% of the approach speed, two seconds of free roll, then brakes (friction ${ac.ground.brake}). Landing weight = empty + stores + landing fuel.</p>${shipNote()}</div>
+      ${trimCard(t)}
       <div class="wcard"><h3>${isShip() ? 'Ship deck' : 'Runway'}<span class="wtip" title="The distances of the two cards drawn to scale on the runway length of the page (the Runway box); without a length they are drawn to scale only against each other. Red: beyond the runway. A guide, like the figures above.">ⓘ</span></h3>${isShip() && !stovl() ? shipChart(shipKindNow()) : runwayChart(t, l, rw)}</div>`,
     };
   }
@@ -580,6 +635,9 @@ export function createPerfPage(deps) {
         tiles: '',
         body: '<p class="hint">Pick a flight in the Datacard: the fuel plan is calculated on its steerpoints.</p>',
       };
+    const alt = climbAltitude(fp.wps),
+      cl = climbScheduleOf(ac, { W: gw(), dIsa: V('isa'), di: st.di, to: alt }),
+      onl = deps.onload ? deps.onload() : null;
     const o = {
         ...base(),
         empty: empty(),
@@ -587,12 +645,15 @@ export function createPerfPage(deps) {
         reserve: st.lres,
         jokerMargin: st.jok,
         loaded: st.fuel,
+        taxi: deps.taxi ? deps.taxi(ac) : 0,
+        onload: onl > 0 ? onl : null,
         wind: deps.wind,
+        wx: deps.wx,
+        to: { power: pwr(), cas: cl && cl.cas, mach: cl && cl.mach },
         imc: fp.imc ? { ...fp.imc, hold: st.imch, alt: st.imca } : null,
       },
       pl = fuelPlan(ac, fp.wps, o),
-      alt = climbAltitude(fp.wps),
-      cl = P.climbSchedule(ac, { W: gw(), dIsa: V('isa'), di: st.di, to: alt });
+      col = fuelCol();
     const bad = pl.short > 0,
       hm = s => {
         s = Math.round(s);
@@ -602,7 +663,7 @@ export function createPerfPage(deps) {
             ? Math.floor(s / 3600) + ':' + String(Math.floor((s % 3600) / 60)).padStart(2, '0') + ' h'
             : Math.round(s / 60) + ' min';
       };
-    const tiles = `<div class="wpt">${tile('Fuel at take-off', fmt(pl.toFuel) + ' lb', bad ? 'short by ' + fmt(pl.short) + ' lb: only ' + fmt(st.fuel) + ' loaded' : 'loaded: ' + fmt(st.fuel) + ' lb')}${tile('Bingo', fmt(pl.bingo) + ' lb' + (pl.imc ? ' IMC' : ''), 'Min.Fuel of STPT ' + (pl.bingoIdx + 1) + (pl.imc ? ' + IMC at ' + pl.imc.field + ' (' + pl.imc.code + '): ' + pl.imc.hold + ' min hold ' + fmt(pl.imc.holdLb) + ' lb, alternate ' + fmt(pl.imc.alt) + ' lb' : ''))}${tile('Joker', fmt(pl.joker) + ' lb', '+' + fmt(st.jok) + ' lb over the bingo')}${tile('Mil climb', cl ? fmt(cl.cas) + ' / .' + String(Math.round(cl.mach * 100)).padStart(2, '0') : '—', cl ? 'to ' + fmt(alt) + ' ft: ' + cl.minutes.toFixed(1) + ' min, ' + fmt(cl.fuel) + ' lb' : 'no climb')}</div>`;
+    const tiles = `<div class="wpt">${tile('Fuel at take-off', fmt(pl.toFuel) + ' lb', bad ? 'short by ' + fmt(pl.short) + ' lb: only ' + fmt(st.fuel) + ' loaded' : 'loaded: ' + fmt(st.fuel) + ' lb')}${tile('Bingo', fmt(pl.bingo) + ' lb' + (pl.imc ? ' IMC' : ''), 'From STPT ' + (pl.bingoIdx + 1) + (pl.imc ? ' · IMC at ' + pl.imc.field + ': ' + pl.imc.hold + ' min hold ' + fmt(pl.imc.holdLb) + ' lb, alternate ' + fmt(pl.imc.alt) + ' lb' : ''))}${tile('Joker', fmt(pl.joker) + ' lb', '+' + fmt(st.jok) + ' lb over the bingo')}${tile('Mil climb', cl ? fmt(cl.cas) + ' / .' + String(Math.round(cl.mach * 100)).padStart(2, '0') : '—', cl ? 'to ' + fmt(alt) + ' ft: ' + cl.minutes.toFixed(1) + ' min, ' + fmt(cl.fuel) + ' lb' : 'no climb')}</div>`;
     const windTxt = w =>
       String(Math.round(w.hdg) % 360 || 360).padStart(3, '0') +
       '/' +
@@ -611,16 +672,140 @@ export function createPerfPage(deps) {
       fmt(w.alt / 1000) +
       'k</span>';
     const lab = i => esc((fp.labels && fp.labels[i]) || '');
+    const hasB = pl.rows.some(r => r.board != null),
+      hasW = pl.rows.some(r => r.wind),
+      cm = col == 'board' && hasB ? 'board' : 'min',
+      cell = (r, k) => {
+        const v = r[k];
+        if (v == null) return '';
+        const t =
+          fmt(v) +
+          (k == 'min' && r.i == pl.bingoIdx ? ' <span class="fpbg" title="Bingo point">◄</span>' : '') +
+          (k == 'min' && r.tanker ? ' <span class="hint">AAR</span>' : '');
+        return k == cm ? `<b>${t}</b>` : t;
+      };
     const rows = pl.rows
       .map(
         r =>
-          `<tr${r.min == null ? ' class="hint"' : ''}><td>${r.i + 1}</td><td style="text-align:left">${lab(r.i)}</td><td>${fmt(r.alt)}</td><td>${r.nm ? r.nm.toFixed(0) : ''}</td><td>${hm(r.t)}</td><td>${r.mach ? r.mach.toFixed(2) : ''}</td><td>${r.wind ? windTxt(r.wind) : ''}</td><td>${r.burn || r.dwell ? fmt(r.burn) : ''}${r.dwell ? ' <span class="hint">+ ' + hm(r.dwell) + ' hold</span>' : ''}</td><td><b>${r.min == null ? '' : fmt(r.min)}${r.i == pl.bingoIdx ? ' ◄ bingo' : ''}${r.tanker ? ' (tanker)' : ''}</b></td></tr>`
+          `<tr${r.min == null ? ' class="hint"' : ''}${r.board != null && r.board < r.min ? ' style="color:var(--bad,#ef6b6b)"' : ''}><td>${r.i + 1}</td><td style="text-align:left">${lab(r.i)}</td><td>${fmt(r.alt)}</td><td>${r.nm ? r.nm.toFixed(0) : ''}</td><td>${hm(r.t)}</td><td>${r.mach ? r.mach.toFixed(2) : ''}</td>${hasW ? `<td>${r.wind ? windTxt(r.wind) : ''}</td>` : ''}<td>${r.burn || r.dwell ? fmt(r.burn) : ''}${r.dwell ? '<br><span class="hint">+ ' + hm(r.dwell) + ' hold</span>' : ''}</td><td>${cell(r, 'min')}</td>${hasB ? `<td>${cell(r, 'board')}</td>` : ''}</tr>`
       )
       .join('');
     return {
       tiles,
-      body: `<div class="wcard"><h3>Fuel along the flight plan · ${fmt(gw())} lb<span class="wtip" title="Worked back from the landing: Min.Fuel is what each steerpoint needs to fly the rest of the plan and land with the reserve. Burn: planned speed and altitude with the BMS tables, the wind aloft of the weather maps and the temperature (ISA deviation) of the departure; holds at Mach .5-.85; 1000 lb at a tanker. Stops at the first landing. Bingo: the steerpoint after the last activity, plus holding and alternate fuel when the landing field is IMC.">ⓘ</span></h3><div class="wtbl"><table><tr><th>STPT</th><th style="text-align:left">Action</th><th>Alt (ft)</th><th>nm</th><th>Time</th><th>Mach</th><th>Wind aloft</th><th>Burn (lb)</th><th>Min.Fuel (lb)</th></tr>${rows}</table></div></div>`,
+      body: `<div class="wcard"><h3>Fuel along the flight plan · ${fmt(gw())} lb<span class="wtip" title="Min.Fuel: the fuel each steerpoint needs to fly the rest of the plan and land with the reserve. On board: the take-off fuel minus the burn. The burn uses the BMS tables, the planned speeds, and the wind and temperature of the weather maps every 2 NM. The first leg starts with the take-off and the Mil climb. Bold: the column on the Datacard. Altitudes in ft, fuel in lb. Red row: the fuel on board is less than Min.Fuel.">ⓘ</span></h3><div class="wtbl fptbl"><table><tr><th>STPT</th><th style="text-align:left">Action</th><th>Alt</th><th>nm</th><th>Time</th><th>Mach</th>${hasW ? '<th>Wind</th>' : ''}<th>Burn</th><th>Min.Fuel</th>${hasB ? '<th>On board</th>' : ''}</tr>${rows}</table></div></div>${fuelChecks(pl)}${fuelSide(pl, hasB, cm)}`,
     };
+  }
+  // the Checks of the fuel plan (1.4.0-beta.84), as the Checks of the AAR page: red = the plan does not work as it is, grey = to know
+  function fuelChecks(pl) {
+    const W = [],
+      R = pl.rows.filter(r => r.min != null),
+      last = R[R.length - 1],
+      refs = fuelRefs(),
+      lb = v => fmt(Math.round(v / 10) * 10) + ' lb';
+    if (pl.short > 0)
+      W.push(['The fuel loaded is ' + lb(st.fuel) + '. The plan needs ' + lb(pl.toFuel) + ' at take-off.', true]);
+    const k = R.findIndex(r => r.boardExact != null && r.boardExact < r.minExact - 1);
+    const dry = R.find(r => r.boardExact != null && r.boardExact <= 0);
+    if (dry) W.push(['The fuel runs out before STPT ' + (dry.i + 1) + '.', true]);
+    else if (k >= 0 && last && last.boardExact != null)
+      W.push([
+        'From STPT ' +
+          (R[k].i + 1) +
+          ', the fuel on board is less than Min.Fuel. You land with ' +
+          lb(last.boardExact) +
+          ', ' +
+          lb(pl.reserve - last.boardExact) +
+          ' less than the Landing reserve.',
+        true,
+      ]);
+    if (refs && last && last.boardExact != null && !dry) {
+      const f = last.boardExact;
+      if (f <= refs.emergency)
+        W.push([
+          'You land with ' + lb(Math.max(0, f)) + ': Emergency Fuel (' + fmt(refs.emergency) + ' lb or less).',
+          true,
+        ]);
+      else if (f <= refs.min)
+        W.push(['You land with ' + lb(f) + ': Minimum Fuel (' + fmt(refs.min) + ' lb or less).', true]);
+    }
+    if (refs && pl.reserve < refs.min)
+      W.push([
+        'The Landing reserve is less than the Minimum Fuel (' +
+          fmt(refs.min) +
+          ' lb). Set ' +
+          fmt(refs.recovery) +
+          ' lb or more (normal recovery fuel).',
+        true,
+      ]);
+    else if (refs && pl.reserve < refs.recovery)
+      W.push(['The Landing reserve is less than the normal recovery fuel (' + fmt(refs.recovery) + ' lb).', false]);
+    if (pl.flags && pl.flags.length)
+      W.push([
+        'At the planned speed, the leg to STPT ' + pl.flags.map(i => i + 1).join(', ') + ' needs afterburner.',
+        false,
+      ]);
+    if (!W.length) return '';
+    return `<div class="wcard fchk"><h3>Checks</h3>${W.map(([t, red]) => `<div class="${red ? 'wbad' : 'hint'}">${esc(t)}</div>`).join('')}</div>`;
+  }
+  // the right column of the fuel plan (1.4.0-beta.83): the fuel along the route (Min.Fuel, on board, Bingo, Joker), a short summary and the Datacard column
+  function fuelSide(pl, hasB, cm) {
+    const R = pl.rows.filter(r => r.min != null);
+    let d = 0;
+    const X = R.map(r => (d += r.nm || 0));
+    const minPts = R.map((r, k) => [X[k], r.minExact]),
+      bPts = [];
+    R.forEach((r, k) => {
+      if (r.boardExact == null) return;
+      bPts.push([X[k], r.boardExact]);
+      // the onload at the tanker: the line goes up at the same place
+      if (r.tanker && k + 1 < R.length && R[k + 1].boardExact != null)
+        bPts.push([X[k], R[k + 1].boardExact + (R[k + 1].burn || 0) + (r.dwLb || 0)]);
+    });
+    const ymax = Math.max(pl.joker, ...minPts.map(p => p[1]), ...bPts.map(p => p[1])) * 1.08,
+      x1 = Math.max(1, d),
+      flat = v => [
+        [0, v],
+        [x1, v],
+      ];
+    const g = chart({
+      series: [
+        { c: '#ef6b6b', w: 1.4, d: '5 4', pts: flat(pl.bingo) },
+        { c: '#fbbf24', w: 1.4, d: '5 4', pts: flat(pl.joker) },
+        { c: '#9aa8b8', w: 2.2, pts: minPts },
+        ...(bPts.length ? [{ c: '#38bdf8', w: 2.6, pts: bPts }] : []),
+      ],
+      x0: 0,
+      x1,
+      y0: 0,
+      y1: Math.ceil(ymax / 1000) * 1000,
+      xl: 'Distance (nm)',
+      yl: 'Fuel (lb)',
+      w: 420,
+      h: 260,
+      marks: [{ x: X[pl.bingoIdx] != null ? X[pl.bingoIdx] : 0, y: pl.bingo, c: '#ef6b6b', t: 'bingo' }],
+    });
+    const lg = leg([
+      ['#9aa8b8', 'Min.Fuel'],
+      ...(bPts.length ? [['#38bdf8', 'On board']] : []),
+      ['#ef6b6b', 'Bingo'],
+      ['#fbbf24', 'Joker'],
+    ]);
+    const burn = R.reduce((s2, r) => s2 + (r.burn || 0) + (r.dwLb || 0), 0),
+      last = R[R.length - 1],
+      extra = last && last.boardExact != null ? last.boardExact - pl.reserve : null,
+      T = pl.takeoff;
+    const tl = `<div class="wpt">${tile('Burn', fmt(Math.round(burn / 10) * 10) + ' lb', 'take-off to landing')}${tile('Extra at landing', extra == null ? '—' : fmt(Math.round(extra / 100) * 100) + ' lb', extra == null ? 'no fuel loaded' : 'over the reserve of ' + fmt(pl.reserve) + ' lb')}${T ? tile('Take-off', fmt(Math.round(T.fuel / 10) * 10) + ' lb', (T.mode == 'ab' ? 'AB' : 'MIL') + ' to ' + fmt(T.cas) + ' KCAS: ' + fmt(Math.round(T.accel.fuel)) + ' lb · climb ' + fmt(Math.round(T.climb ? T.climb.fuel : 0)) + ' lb') : ''}</div>`;
+    const sw = hasB
+      ? `<div class="wrow"><label>Datacard column</label>${seg(
+          'fuelcol',
+          [
+            ['min', 'Min.Fuel'],
+            ['board', 'On board'],
+          ],
+          cm
+        )}</div>`
+      : '';
+    return `<div class="wcard fside"><h3>Fuel along the route</h3>${g}${lg}${tl}${sw}</div>`;
   }
   function inputs() {
     const names2 = names.length ? names : [st.ac],
@@ -650,7 +835,17 @@ export function createPerfPage(deps) {
           ? s(['alt', 'reserve', 'mach']) +
             `<div class="wrow"><button class="btn g" type="button" data-bestm>Best range Mach</button></div>`
           : st.mode == 'plan'
-            ? s(['lres', 'jok', 'imch', 'imca', 'ohalt', 'ohspd']) +
+            ? (noAb()
+                ? ''
+                : `<div class="wrow"><label>Take-off</label>${seg(
+                    'power',
+                    [
+                      ['mil', 'MIL'],
+                      ['ab', 'AB'],
+                    ],
+                    pwr()
+                  )}</div>`) +
+              s(['lres', 'jok', 'imch', 'imca', 'ohalt', 'ohspd']) +
               `<div class="wrow"><label>Landing</label>${seg(
                 'lmode',
                 [
@@ -669,7 +864,7 @@ export function createPerfPage(deps) {
                     st.lstores
                   )}</div>`
                 : '') +
-              `<p class="hint wnote">Reserve and Joker margin feed Min.Fuel, Bingo and Joker on the Datacard. IMC (landing field GRN or worse at the landing time): the Bingo also carries the holding (10,000 ft above the field, Mach .5) and the alternate fuel. Landing steerpoint: Overhead = the altitude and speed above; Direct = the field elevation and the touchdown speed (${st.lmode == 'direct' && st.lstores == 'off' ? 'empty + reserve' : 'empty + reserve + stores on board'}).</p>`
+              `<p class="hint wnote">These values go to the Datacard. Take-off: the same choice as TO Spec. IMC at the landing field: the Bingo adds the holding and the alternate fuel. Landing: Overhead uses the altitude and speed above. Direct uses the field and the touchdown speed.</p>`
             : `${
                 noAb()
                   ? ''
@@ -679,10 +874,10 @@ export function createPerfPage(deps) {
                         ['mil', 'MIL'],
                         ['ab', 'AB'],
                       ],
-                      st.power
+                      pwr()
                     )}</div>`
               }${s(['elev', 'hw', 'slope', 'lfuel'])}${envNote()}<div class="wrow"><label>Runway</label><input type="number" data-rwy min="0" max="20000" step="100" value="${rwMan() || ''}" placeholder="${rwAuto() || 'length, ft'}" style="width:110px"> <span class="hint">${rwHint()}</span></div>`;
-    return `<div class="wcard"><h3>Aircraft and load</h3>${acsel}${loadBtn}${note ? `<p class="hint wnote">${esc(note)}</p>` : ''}${ac ? s(['fuel', 'stores', 'di', 'isa']) : ''}${w}</div><div class="wcard"><h3>${MODES.find(m => m[0] == st.mode)[1]}</h3>${ac ? per : ''}</div>`;
+    return `<div class="wcard"><h3>Aircraft and load</h3>${acsel}${loadBtn}${note ? `<p class="hint wnote">${esc(note)}</p>` : ''}${ac ? s(['fuel', 'stores', 'di', 'isa']) : ''}${w}</div>${aarOn() ? deps.aar.left() : `<div class="wcard"><h3>${MODES.find(m => m[0] == st.mode)[1]}</h3>${ac ? per : ''}</div>`}`;
   }
 
   function draw(keepLeft) {
@@ -717,7 +912,22 @@ export function createPerfPage(deps) {
       pick(st.ac);
       return;
     }
-    const tabs = `<div class="wtabs" role="tablist">${MODES.map(([k, l]) => `<button type="button" role="tab" class="${st.mode == k ? 'on' : ''}" data-mode="${k}">${l}</button>`).join('')}</div>`;
+    const tabs = `<div class="wtabs" role="tablist">${MODES.filter(([k]) => k != 'aar' || deps.aar)
+      .map(
+        ([k, l]) =>
+          `<button type="button" role="tab" class="${st.mode == k ? 'on' : ''}" data-mode="${k}">${l}</button>`
+      )
+      .join(
+        ''
+      )}${aarOn() ? '<button type="button" class="btn wtcard" data-aarcard title="Kneeboard cards of the refuelling: Smart AAR and the classic card with the map">Add card</button>' : ''}</div>`;
+    // AAR: its own page in the middle and right columns (core/aarpage.js); a slider of the left column only computes it again
+    if (aarOn()) {
+      if (keepLeft && root.querySelector('#aarl')) return deps.aar.update();
+      root.innerHTML = `${tabs}<div class="wpg w3 ar"><div class="wpl">${inputs()}</div><div class="wpc" id="pfr" style="grid-column:2;grid-row:1;display:flex;flex-direction:column;gap:12px"></div><div class="wpr" id="pfr2"></div></div>`;
+      wire(root, false);
+      deps.aar.mount(root);
+      return;
+    }
     let r = { tiles: '', body: '' };
     if (ac) {
       try {
@@ -757,15 +967,18 @@ export function createPerfPage(deps) {
     const old = grid.querySelector('#pfr2');
     if (old) old.remove();
     const two = st.mode == 'turn' || st.mode == 'cruise',
-      cards = root.querySelectorAll('#pfr > .wcard');
-    grid.classList.toggle('w3', two && cards.length > 1);
-    grid.classList.toggle('w2', !(two && cards.length > 1));
-    if (!two || cards.length < 2) return;
-    const side = document.createElement('div');
-    side.id = 'pfr2';
-    side.className = 'wpr';
-    side.append(cards[cards.length - 1]);
-    grid.append(side);
+      cards = root.querySelectorAll('#pfr > .wcard'),
+      trim = st.mode == 'field' && root.querySelector('#pfr > .wcard.trimc'), // Take-off & landing: the Roll trim card at the right (1.4.0-beta.74)
+      side = st.mode == 'plan' && root.querySelector('#pfr > .wcard.fside'), // Fuel plan: the fuel along the route (1.4.0-beta.83)
+      to = trim || side || (two && cards.length > 1 && cards[cards.length - 1]);
+    grid.classList.toggle('w3', !!to);
+    grid.classList.toggle('w2', !to);
+    if (!to) return;
+    const sd = document.createElement('div');
+    sd.id = 'pfr2';
+    sd.className = 'wpr';
+    sd.append(to);
+    grid.append(sd);
   }
   const prefs = () => ({
     reserve: st.lres,
@@ -789,6 +1002,7 @@ export function createPerfPage(deps) {
       root.querySelectorAll('[data-mode]').forEach(
         b =>
           (b.onclick = () => {
+            if (aarOn() && b.dataset.mode != 'aar') deps.aar.leave();
             st.mode = b.dataset.mode;
             save();
             draw(false);
@@ -800,6 +1014,9 @@ export function createPerfPage(deps) {
             st[b.dataset.set] = b.dataset.v;
             b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
             save();
+            // the same choice as the Datacard (TO Spec, the head of the fuel column): the program draws the page again
+            if (b.dataset.set == 'power' && deps.toPower) return deps.toPower.set(b.dataset.v);
+            if (b.dataset.set == 'fuelcol' && deps.fuelCol) return deps.fuelCol.set(b.dataset.v);
             if (deps.prefs && (b.dataset.set == 'lmode' || b.dataset.set == 'lstores')) deps.prefs.set(prefs());
             draw(false);
           })
@@ -826,6 +1043,11 @@ export function createPerfPage(deps) {
           }
           const em = root.querySelector(`[data-em="${f}"]`);
           if (em) em.textContent = fmtV(f, i.value) + SL[f][1];
+          if (f == 'fuel' || f == 'lfuel' || f == 'lres') {
+            i.closest('.slr').classList.toggle('bad', overMax(f, i.value));
+            const mx = root.querySelector(`[data-max="${f}"]`);
+            if (mx) mx.textContent = maxLab(f, i.value);
+          }
           upd(f);
         };
       });
@@ -833,6 +1055,7 @@ export function createPerfPage(deps) {
         s =>
           (s.onchange = () => {
             st.ac = s.value;
+            st.tank = 0; // an aircraft chosen by hand: its tanks are not known
             ac = null;
             save();
             pick(s.value, true);
@@ -845,6 +1068,8 @@ export function createPerfPage(deps) {
           ov.clear();
           draw(false);
         };
+      const ab = /** @type {HTMLButtonElement|null} */ (root.querySelector('[data-aarcard]'));
+      if (ab) ab.onclick = () => deps.aar.addCard(ab);
       const dc = root.querySelector('[data-dc]');
       if (dc) dc.onclick = fromDatacard;
       const bm = root.querySelector('[data-bestm]');
@@ -899,5 +1124,35 @@ export function createPerfPage(deps) {
     },
     calc: () => ac,
     fromDatacard,
+    leave: () => {
+      if (aarOn()) deps.aar.leave();
+    },
+    // AAR (core/aarpage.js): the fuel plan of a flight with the aircraft and load of the page; need(k): the fuel to fly on from the steerpoint k and land
+    fuelFor: wps => {
+      if (!ac || !wps || wps.length < 2) return null;
+      const o = {
+        ...base(),
+        empty: empty(),
+        stores: st.stores,
+        reserve: st.lres,
+        jokerMargin: st.jok,
+        loaded: st.fuel,
+        wind: deps.wind,
+        wx: deps.wx, // the same weather every 2 NM and the same take-off as the Fuel plan (1.4.0-beta.83)
+        to: { power: pwr() },
+      };
+      // need(k) is asked many times while the AAR page looks for the join: each k is worked out once (1.4.0-beta.83)
+      const needs = new Map();
+      return {
+        plan: fuelPlan(ac, wps, o),
+        need: k => {
+          if (!needs.has(k)) needs.set(k, fuelPlan(ac, wps.slice(k), { ...o, loaded: null }).rows[0].minExact);
+          return needs.get(k);
+        },
+        loaded: st.fuel,
+        joker: st.jok,
+        cap: Number.isFinite(fuelMax()) ? fuelMax() : st.fuel, // the tanks full: internal and drop tanks
+      };
+    },
   };
 }

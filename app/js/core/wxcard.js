@@ -9,6 +9,7 @@
 //     prof: [{d, x, y, t, alt, elev, cond, cu, dens, size, tcu, fogEnd, tt, contrail}], coast: [[[x, y]...]] (km), reports: [{lab, text, col}], contrail: [4]}
 import { kbPx, inkCard, cardDark, darkRGB } from './cardink.js';
 import { barbPath } from './wxlayer.js';
+import { rains, storm } from '../rules/weather.js';
 
 export const WXC_W = 1600,
   WXC_H = 2400;
@@ -481,7 +482,7 @@ function chart(x, D, B, W, mode, alt = 0) {
     const GW = 190,
       GH = Math.round((GW * PH) / PW),
       cov = field(W, c => (c.cond > 0 && c.cu !== 10000 ? c.dens : 0)),
-      rain = field(W, c => (c.cond >= 2 && c.dens > 7 ? 1 : 0)),
+      rain = field(W, c => (rains(c) ? 1 : 0)),
       fogF = field(W, c => (c.fogEnd < 5 ? 1 : 0)),
       gC = raster(cov, V, GW, GH, 2),
       gR = raster(rain, V, GW, GH, 2);
@@ -518,7 +519,7 @@ function chart(x, D, B, W, mode, alt = 0) {
     for (let j = 0; j < W.Y; j++)
       for (let i = 0; i < W.X; i++) {
         const c = W.cell(i, j);
-        if (c.cond >= 3 && c.tcu) {
+        if (storm(c)) {
           const [u, v] = V.px((i + 0.5) * W.cs, (j + 0.5) * W.cs);
           if (u > 0 && v > 0 && u < PW && v < PH) x.fillText('CB', u, v);
         }
@@ -532,10 +533,8 @@ function chart(x, D, B, W, mode, alt = 0) {
       GH = Math.round((GW * PH) / PW),
       cov = field(W, c => (c.cond > 0 && c.cu !== 10000 ? c.dens : 0)),
       echo = field(W, c => {
-        if (!(c.cond >= 2 && c.dens > 7 && c.cu !== 10000)) return 0;
-        let v = c.cond == 2 ? 1 : c.dens >= 12 ? 2.6 : 2;
-        if (c.tcu && c.cond >= 3) v = 3.6;
-        return v + (c.shower ? 0.4 : 0);
+        if (!rains(c)) return 0;
+        return storm(c) ? 3.6 : c.dens >= 12 ? 2.6 : 2;
       }),
       tF = field(W, c => c.t),
       gC = raster(cov, V, GW, GH, 2),
@@ -558,7 +557,7 @@ function chart(x, D, B, W, mode, alt = 0) {
     for (let j = 0; j < W.Y; j++)
       for (let i = 0; i < W.X; i++) {
         const c = W.cell(i, j);
-        if (c.cond >= 3 && c.tcu) {
+        if (storm(c)) {
           const [u, v] = V.px((i + 0.5) * W.cs, (j + 0.5) * W.cs);
           if (u > 0 && v > 0 && u < PW && v < PH) {
             // a storm cell: a lightning mark
@@ -959,7 +958,7 @@ export function drawWxCard(x, D, style = 'sigwx') {
         x.ellipse((qx(p.d) + qx(q.d)) / 2, qy(p.cu + th(p)), Math.max(8, (qx(q.d) - qx(p.d)) * 2), 12, 0, 0, 7);
         x.fill();
       }
-      if (p.cond >= 2 && p.dens > 7 && k % 2 == 0) {
+      if (rains(p) && k % 2 == 0) {
         x.strokeStyle = 'rgba(46,155,85,.8)';
         x.lineWidth = 2;
         x.beginPath();

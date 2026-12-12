@@ -212,7 +212,7 @@
     <div class="cover">
       <div>
         <h1>BMS Cards</h1>
-        <div class="sub">User Guide · version 1.3 · for Falcon BMS 4.38.1</div>
+        <div class="sub">User Guide · version 1.4 · for Falcon BMS 4.38.2</div>
       </div>
       <img src="logo.png" alt="BMS Cards logo" />
     </div>
@@ -302,8 +302,9 @@
     <div class="tip">
       <b>To install a new version:</b> put it in a new folder. Then use
       <span class="ui">Settings &gt; Import &amp; backup &gt; Import from another version</span>. This copies your
-      settings, squadrons, missions, kneeboard cards and the original files that the program kept. It does not change
-      the old folder. <span class="ui">Export my data</span> keeps the same data in one <code>.zip</code> file.
+      settings, the choices of the pages, squadrons, missions, kneeboard cards and the original files that the program
+      kept. It does not change the old folder. <span class="ui">Export my data</span> keeps the same data in one
+      <code>.zip</code> file.
     </div>
 
     <h2>3. From campaign to datacard</h2>
@@ -387,24 +388,15 @@
               </li>
               <li>
                 The <span class="ui">DTC</span> menu shows the groups of DTC points. The DTC tool bar adds, removes and
-                makes points automatically (threats, bullseye, front line, the edge of the friendly SAMs, the A-A plan,
-                the attack of the A-G page, the walls of the valley of a low-level route, tanker tracks). Put the
-                pointer on an automatic button to see what it will write; a line that it will replace blinks red. With
-                <span class="ui">Fit</span> on, the map then moves to show what was written. A button that cannot write
-                (no DTC open, the wrong flight or theater) is dimmed.
+                makes points automatically (threats, bullseye, front line, tanker tracks and more). Put the pointer on
+                an automatic button to see what it writes; a line that it replaces blinks red. Click a point to change
+                it; drag it to move it. Drag the label of a flight along its line to move it; a double click puts it
+                back.
               </li>
               <li>
-                Click a point to change it. Drag it to move it. A steerpoint also takes its offsets, and a flight of the
-                package can go into the Link 16 plan or get a colour of its own.
-              </li>
-              <li>
-                Drag the label of a flight (yours or one of the package) or of a tanker track along its line to move it.
-                A double click puts it back. A click on the label of your flight gives it a colour.
-              </li>
-              <li>
-                The buttons below the map save the DTC and the mission, and make a picture of the map for the kneeboard
-                or the datacard. <span class="ui">Copy</span> puts the map, as it is shown, in the clipboard (the
-                Briefing room has the same button).
+                The buttons below the map save the DTC and the mission. <span class="ui">SCREENSHOT</span> makes a
+                picture of the map for the datacard or the kneeboard. <span class="ui">Copy to clipboard</span> puts the
+                map in the clipboard. <span class="ui">LEGEND</span> shows the symbols of the layers that are on.
               </li>
             </ul>
           </li>
@@ -413,6 +405,11 @@
             <span class="ui">HADB</span> or <span class="ui">TOSS</span> (VRP or VIP, offsets, fuzes). Then click
             <span class="ui">Apply to the DTC</span>. The limits of the manuals are shown in red (a pop-up under 350
             KCAS, a cloud base under 2 000 ft over the target); the page writes an A-G block in the ROE of the flight.
+            With a Maverick on Pop-up or HADB, set the launch altitude and range.
+            <span class="ui">Weapon settings</span> writes the auto power into the DTC: its steerpoint and its side (1
+            North, 2 East, 3 South, 4 West). Red sliders show the limits of the missile. The boresight point of the TGP
+            is OA1 of a steerpoint or a PPT; drag it with Edit points on. With an AGM-65L and the flight split, the
+            element can <span class="ui">LASE (buddy)</span>.
             <ul>
               <li>
                 <span class="ui">HARM</span>: <b>SEAD</b>, the HARM shots of your flight that protect its package;
@@ -421,33 +418,55 @@
                 <span class="ui">Auto PPT</span> add the threats to the DTC after asking.
               </li>
               <li>
+                <span class="ui">Interdiction</span>: the search and attack of enemy ground units by an AI, BAI or SCAR
+                flight. The kill box is made of GARS quadrants around your S&amp;D steerpoints; drag its handle to move
+                it. The intel shows each unit at the TOT as an area: SEEN (cyan), LOST hh:mm or EST (white, dashed).
+                <span class="ui">Hide estimates</span> removes the EST units. An arrow on the edge gives the time a unit
+                goes IN or OUT. The page chooses a search pattern; the buttons change it. The playtime is the smaller of
+                the S&amp;D window and the fuel for the search. The buttons write the box, the pattern and the FLOT as
+                LINEs, and ENT, ECH and EGF as PPTs.
+              </li>
+              <li>
+                <span class="ui">TASMO</span>: the attack of a ship with an anti-ship missile of the load. A ship that
+                your side did not spot is in a large area. The page gives the launch point outside the SAM rings and
+                under the radar horizon, the Harpoon options (RBL, BOL, LOS), the steps and the checks. Red sliders show
+                the alerts of the WPN page. <span class="ui">Write OA1 / OA2</span> and
+                <span class="ui">Write HPN STPT 90</span> write the launch and the ship. With a Maverick or bombs, use
+                <span class="ui">Attack in A-G &gt; Pop-up</span>.
+              </li>
+              <li>
                 <span class="ui">Target</span>: the target picture (Basic Target Graphic). The plan of the objective, a
                 picture of the Map page or a screenshot that you paste (Ctrl+V), with the DMPI of the DTC, the threats,
                 filters (IR, UAV, targeting pod, NVG) and symbols that you draw. <span class="ui">＋ Picture</span> adds
-                a screenshot with no target, for example an aircraft to recognise.
-                <span class="ui">Put on datacard</span> puts the picture in the map box of the datacard, which travels
-                with the mission.
+                a screenshot with no target, for example an aircraft to recognise. A callout is one drag, from the point
+                to the label. <span class="ui">Size</span> and the colours of the tool bar set the symbol;
+                <span class="ui">Label size</span> sets the labels. <span class="ui">Put on datacard</span> puts the
+                picture in the map box of the datacard, which travels with the mission.
               </li>
             </ul>
           </li>
           <li>
-            <b>Performance</b>: the fuel plan and the Joker margin. They give Bingo, Min.Fuel and the take-off data.
+            <b>Performance</b>: the fuel plan and the Joker margin. They give Bingo, Min.Fuel and the take-off data. The
+            fuel column of the datacard shows Min.Fuel or On board: click its head. The fuel plan uses the winds of the
+            weather maps, the take-off in AB or MIL (TO Spec) and a Mil climb speed that comes from your load.
           </li>
           <li>
-            <b>Weather</b>: the weather along the route. Select which TAF the card shows (target or landing field).
+            <b>Weather</b>: the weather along the route. Select which TAF the card shows (target or landing field). The
+            <span class="ui">Vertical profile</span> under the map shows the weather at the time you pass each point:
+            clouds, 0 °C, rain, CB, wind, terrain, day and night. Move the pointer over it to read the values.
           </li>
           <li>
-            <b>A-A</b> (air-to-air): <span class="ui">DCA</span>, the area (FAOR) of a CAP flight (the FEZ on the threat
-            axis, its lines; for a QRA flight the scramble line on alert, the vector and the intercept once launched);
-            <span class="ui">OCA</span>, the SWEEP or ESCORT of a package (your position on it, commit, stop, target
-            area); both write an A-A block in the ROE of the flight. <span class="ui">Timeline</span>, the air-to-air
-            timeline. <span class="ui">Fill datacard</span> sends it to the card.
+            <b>A-A</b> (air-to-air): <span class="ui">DCA</span>, the area of a CAP flight or the scramble of a QRA;
+            <span class="ui">OCA</span>, the SWEEP or ESCORT of a package. Both write an A-A block in the ROE.
+            <span class="ui">Timeline</span>: the air-to-air timeline; <span class="ui">Fill datacard</span> sends it to
+            the card.
           </li>
           <li>
             <b>Add card</b>, at the right of the tabs of A-G, A-A, Weather and ROE / SOP, puts the page on kneeboard
             cards: the classic card with the map, the <b>Smart</b> card (the plan in one picture, light or dark for the
             cockpit) and the Smart mission card (the pages of your flight together). It is dimmed when the page has
-            nothing to put on a card.
+            nothing to put on a card. With <span class="ui">Settings &gt; General &gt; One card of each kind</span>, a
+            new card replaces the last card of the same kind.
           </li>
           <li>
             <b>Squadron &gt; ROE / SOP</b>: click the ROE box or the SOP box of the card to open it. Click a preset to
@@ -469,6 +488,8 @@
         <p>
           Click <span class="ui">DTC</span> (the disk icon) to write the file. The program keeps the first original file
           one time in <code>backup\dtc</code>. <span class="ui">↺ Reset</span> cancels the changes after the last save.
+          On <span class="ui">Nav offsets</span>, <span class="ui">Clear offsets</span> sets all offsets to zero, as on
+          the A-G page.
         </p>
       </div>
     </div>
@@ -482,6 +503,19 @@
           card can be the datacard, a picture, a PDF page of the Docs page or the ROE / SOP card. Click
           <span class="ui">Save to BMS folder</span> to write the DDS files. <span class="ui">↺ Restore</span> puts the
           original BMS files back.
+        </p>
+        <p>
+          Drop an unused card on another to make a folder, then type its name. Click a folder to open it;
+          <span class="ui">‹ Back</span> closes it. The red ✕ dissolves it.
+        </p>
+        <p>
+          With OpenKneeboard, <span class="ui">Save to OpenKneeboard</span> writes the pages as pictures in a folder. In
+          OpenKneeboard, add a <b>Folder</b> tab on that folder once.
+        </p>
+        <p>
+          <span class="ui">Settings &gt; Kneeboard &gt; Cards</span>: Both, Smart only or Classic only. With one kind,
+          <span class="ui">Add all cards</span> and <span class="ui">Add card</span> make only that kind. BLOCK on a
+          card is an altitude block (floor and ceiling).
         </p>
         <p><span class="ui">Set Default</span> keeps an arrangement that you use frequently.</p>
       </div>
@@ -553,30 +587,30 @@
         <td><b>Map</b></td>
         <td>
           The campaign map: flights, objectives, SAM and radar rings, the political layer, the DTC points. You can set
-          NAV OFFSETS and Link 16 on the map.
+          NAV OFFSETS and Link 16 on the map. The Objects box shows the objectives; the
+          <span class="ui">political</span> button shows the cities.
         </td>
       </tr>
       <tr>
         <td><b>A-G</b></td>
         <td>
           The attack planner: delivery profiles, offsets, fuzes, stick and the DLZ of the weapons.
-          <span class="ui">Apply to the DTC</span> writes the attack. HARM: the SEAD and DEAD of a flight. Target: the
-          target picture and pictures without a target.
+          <span class="ui">Apply to the DTC</span> writes the attack. HARM: the SEAD and DEAD of a flight. TASMO: the
+          attack of a ship. Target: the target picture and pictures without a target.
         </td>
       </tr>
       <tr>
         <td><b>A-A</b></td>
         <td>
-          DCA: the Fighter Area Of Responsibility of a CAP flight (BARCAP, CAP, AMBUSHCAP, TARCAP, DCA, HAVCAP, RESCAP),
-          with sliders from the profile of the mission down to the minimums of BMS; for a QRA flight, the scramble and
-          the intercept. OCA: the SWEEP or ESCORT of a package, with the lead, the position (FS-1 / FS-2 / FS-3 of the
-          NATO manual) and the commit of the manual. Timeline: an air-to-air engagement (ranges, A-pole, F-pole) against
-          the threat classes that you select.
+          DCA: the area of a CAP flight, or the scramble and the intercept of a QRA. OCA: the SWEEP or ESCORT of a
+          package. Timeline: an engagement (ranges, A-pole, F-pole) against the threats that you select.
         </td>
       </tr>
       <tr>
         <td><b>Performance</b></td>
-        <td>Take-off and landing data, the fuel plan, Joker and Bingo.</td>
+        <td>
+          Take-off and landing data, the fuel plan, Joker and Bingo, the roll trim (F-16) and air refuelling (AAR).
+        </td>
       </tr>
       <tr>
         <td><b>Weather</b></td>
@@ -616,8 +650,11 @@
           <li><b>Flight</b>: your presets and your Standard.</li>
           <li><b>Squadron</b>: the presets of the squadron. Only the commander changes them.</li>
         </ul>
-        A preset can be the default for one or more kinds of mission. A mission from a different pilot always uses the
-        presets of the squadron.
+        The page has two sub-pages, <b>ROE</b> and <b>SOP</b>, each with <b>AUTO / MANUAL</b> and <b>Clear</b>. AUTO
+        uses the mission and your choices; MANUAL uses only your choices. The right column shows the Smart ROE / SOP
+        card. <b>CARD</b> writes a topic in the SOP box of the datacard. <b>Edit the Smart card rules</b> (Settings)
+        adds the RULES sub-page. A preset can be the default for one or more kinds of mission. A mission from a
+        different pilot always uses the presets of the squadron.
       </li>
       <li>
         <b>Organization</b>: packages, flights and seats. The commander, the mission commander and the leads change
@@ -626,7 +663,10 @@
       <li>
         <b>Briefing</b>: a live room on the map. The briefer, and the pilots that he selects, draw lines, text and
         symbols. The other pilots can follow his view. A kneeboard card keeps the result, and
-        <span class="ui">Copy</span> puts the map with the drawings in the clipboard.
+        <span class="ui">Copy</span> puts the map with the drawings in the clipboard. The briefer can show another
+        flight to the room: click its label with <span class="ui">Move map</span> or <span class="ui">Select</span>.
+        Your datacard, DTC and ATO do not change. Click the label again to show your flight.
+        <span class="ui">Legend</span> shows the symbols.
       </li>
       <li>
         <b>Missions</b>: the missions that you send and receive, in folders that you make and drag the missions into. A
@@ -726,8 +766,16 @@
         margin is 2,000 ft. Terrain is mountainous when its height changes by 500 ft or more in 0.5 NM.
       </li>
       <li>
-        <b>MSA and ERAA are for information only.</b> They use the criteria of AFMAN 11-202V3. They are not an official
-        IFR procedure.
+        <b>MSA and ERAA are for information only.</b> They use the USAF criteria. They are not an official IFR
+        procedure.
+      </li>
+      <li>
+        <b>Orange: practice only.</b> A tab or a card is orange when the flight cannot do it (another mission, or the
+        weapon is not in the loadout). The page still works.
+      </li>
+      <li>
+        <b>Roll trim (F-16).</b> With asymmetric stores the datacard shows the trim for the take-off, for example TRIM
+        1.4 R +3KT: 1.4 dots right and 3 kt more speed.
       </li>
       <li>
         <b>Fuel.</b> The plan includes 10 minutes of start and taxi. Joker is Bingo plus the margin of the Performance
@@ -739,9 +787,17 @@
         the field and 1,000 lb for an alternate. You can change the two values on the Performance page.
       </li>
       <li>
+        <b>Air refuelling (Performance > AAR).</b> The tanker flies its racetrack at 300 KCAS and does not turn to meet
+        you. The page plans the rendezvous (GOLF, ECHO, HEAD-ON) from the ARIP to the ARCP. When the Refuel steerpoint
+        has no time, choose <span class="ui">Join after</span>. A red check shows low fuel at the join. The fuel flow is
+        an estimate. <span class="ui">Write PPT RVP</span> and <span class="ui">Write PPT TNK</span> show the ARIP and
+        the anchor on the HSD.
+      </li>
+      <li>
         <b>Target.</b> The primary target is the first steerpoint that is not take-off, route, tanker or landing.
-        Against ground units, its name is the hostile battalion within 1 km. STPT 99 and STPT 98 of the DTC, if used,
-        replace the primary and the secondary target.
+        Against ground units, its name is the hostile battalion within 1 km (5 km for a CAS). An AI, BAI or SCAR flight
+        with no battalion shows S&amp;D and the kill box. A HAVCAP shows the aircraft it protects; a QRA, the aircraft
+        to intercept. STPT 99 and STPT 98 of the DTC, if used, replace the primary and the secondary target.
       </li>
       <li>
         <b>WEZ exposure.</b> The program gives two values. The window starts when the route enters the first enemy SAM
@@ -802,7 +858,7 @@
     </ul>
 
     <div class="foot">
-      BMS Cards 1.3 · Falcon BMS 4.38.1 · An independent community project. The program reads all game data from your
+      BMS Cards 1.4 · Falcon BMS 4.38.2 · An independent community project. The program reads all game data from your
       installation.
     </div>
   </body>

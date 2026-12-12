@@ -16,20 +16,26 @@ import {
   refSymbol,
   labeller,
   wrap,
+  scTerrain,
 } from './smartcard.js';
 import { KSIZE } from './tgtdraw.js';
 
-/** @param {CanvasRenderingContext2D} x */
-export function drawSmartTarget(x, D) {
-  scFrame(x, D.title, D.right);
-  scKey(x, D.key);
-  // ---- the target area: the box around the buildings and the DMPIs, at least 600 m
-  scSec(x, 146, 'TARGET AREA');
-  const BX = 12,
-    BY = 168,
-    BW = 436,
-    BH = 300,
-    pts = [...D.feats, ...D.dmpis, { x: D.cx, y: D.cy }],
+// the target area box (units of the card) and its view: the buildings, the DMPIs and the runways of an airbase, at least 600 m. The page asks the
+// terrain for this view (tgtArea(D).grid: the cell centres in km) before drawing
+// the grey of the runways and the taxiways (light: the buildings, the DMPIs and the lines read over them; the ink of the cards makes them darker)
+export const RWY = '#c4c4c4',
+  TAXI = '#dcdcdc';
+export const TGT_BOX = [12, 168, 436, 300],
+  TGT_NX = 120,
+  TGT_NY = Math.round((TGT_NX * 300) / 436);
+export function tgtArea(D) {
+  const [, , BW, BH] = TGT_BOX,
+    pts = [
+      ...D.feats,
+      ...D.dmpis,
+      { x: D.cx, y: D.cy },
+      ...((D.air && D.air.rwy) || []).flatMap(r => r.c.map(q => ({ x: q[0], y: q[1] }))),
+    ],
     xs = pts.map(p => p.x),
     ys = pts.map(p => p.y),
     span = Math.max(
@@ -40,6 +46,21 @@ export function drawSmartTarget(x, D) {
     cx = (Math.max(...xs) + Math.min(...xs)) / 2,
     cy = (Math.max(...ys) + Math.min(...ys)) / 2,
     sc = BW / span, // units per km
+    grid = [];
+  for (let j = 0; j < TGT_NY; j++)
+    for (let i = 0; i < TGT_NX; i++)
+      grid.push([cx + (((i + 0.5) / TGT_NX) * BW - BW / 2) / sc, cy - (((j + 0.5) / TGT_NY) * BH - BH / 2) / sc]);
+  return { span, cx, cy, sc, grid, key: [cx, cy, span].map(v => v.toFixed(3)).join(',') };
+}
+
+/** @param {CanvasRenderingContext2D} x */
+export function drawSmartTarget(x, D) {
+  scFrame(x, D.title, D.right);
+  scKey(x, D.key);
+  // ---- the target area: the box around the buildings and the DMPIs, at least 600 m
+  scSec(x, 146, 'TARGET AREA');
+  const [BX, BY, BW, BH] = TGT_BOX,
+    { span, cx, cy, sc } = tgtArea(D),
     PX = gx => BX + BW / 2 + (gx - cx) * sc,
     PY = gy => BY + BH / 2 - (gy - cy) * sc,
     L = labeller(x),
@@ -50,7 +71,47 @@ export function drawSmartTarget(x, D) {
   x.clip();
   x.fillStyle = '#f4f4f4';
   x.fillRect(BX, BY, BW, BH);
-  // the way of the attack in and out (thin), the attack heading as an arrow to the first DMPI
+  // the terrain of BMS (as the Smart PopUp card): the sea, contour lines and spot elevations, when the page could read the height map (beta.57)
+  const tl =
+    D.grid && D.grid.h && D.grid.h.length == TGT_NX * TGT_NY
+      ? scTerrain(x, { nx: TGT_NX, ny: TGT_NY, h: D.grid.h }, TGT_BOX, L, box, Infinity)
+      : [];
+  // an airbase: its taxiways and runways from the point files of BMS (as the Target page), grey under the buildings; the runway numbers at the ends
+  if (D.air && D.air.rwy && D.air.rwy.length) {
+    const tw = Math.max(2, (23 / 1000) * sc); // a taxiway about 23 m wide
+    (D.air.taxi || []).forEach(l =>
+      scLine(
+        x,
+        l.map(q => [PX(q[0]), PY(q[1])]),
+        { c: TAXI, w: tw }
+      )
+    );
+    D.air.rwy.forEach(r => {
+      const P = r.c.map(q => [PX(q[0]), PY(q[1])]);
+      scLine(x, P, { close: true, fill: RWY, c: '#808080', w: 1 });
+      // the long axis: the middles of the two short sides; the number of an end where it is landed from
+      const d = i => Math.hypot(P[(i + 1) % 4][0] - P[i][0], P[(i + 1) % 4][1] - P[i][1]),
+        k = d(0) < d(1) ? 0 : 1,
+        mid = i => [(P[i][0] + P[(i + 1) % 4][0]) / 2, (P[i][1] + P[(i + 1) % 4][1]) / 2],
+        A = mid(k),
+        B = mid(k + 2),
+        len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      if (len < 30) return;
+      const ux = (B[0] - A[0]) / len,
+        uy = (B[1] - A[1]) / len;
+      (r.ends || []).forEach(e => {
+        const hx = Math.sin((e.dir * Math.PI) / 180),
+          hy = -Math.cos((e.dir * Math.PI) / 180),
+          at = hx * ux + hy * uy > 0 ? A : B,
+          sg = at == A ? -1 : 1,
+          a = at[0] + ux * sg * 10,
+          b = at[1] + uy * sg * 10,
+          t = String(e.n).padStart(2, '0');
+        scText(x, a, b + 4, 11, t, { w: 700, al: 'center', halo: '#f4f4f4' });
+        L.block(a, b, 8);
+      });
+    });
+  } // the way of the attack in and out (thin), the attack heading as an arrow to the first DMPI
   (D.ing || []).forEach(l =>
     scLine(
       x,
@@ -158,6 +219,7 @@ export function drawSmartTarget(x, D) {
   );
   nearL.forEach(([a, b, t]) => L.put(a, b, t, { s: 11, box, r: 12 }));
   edges.forEach(([a, b, t]) => L.put(a, b, t, { s: 11, c: '#cc0000', box, r: 11 }));
+  tl.forEach(([p, lev]) => L.put(p[0], p[1], String(lev), { s: 10, c: '#999999', box, at: [[-12, 4]] }));
   x.restore();
   scLine(
     x,

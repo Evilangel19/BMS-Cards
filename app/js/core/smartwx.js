@@ -5,6 +5,7 @@
 // D: the data of the Weather card of the Weather page (cardData): {title, sub, dep, tot, route [{x, y, alt, t, n, d}], tgt, depId, ldgId, prof [samples],
 // at(t) -> weather {at(x, y) -> {t}, wind(x, y, alt) -> {hdg, spd}}, contrail, reports [{lab, text, col}]}
 import { scFrame, scKey, scSec, scEnd, scText, scLine, scTri, scWidth, wrap, fmt } from './smartcard.js';
+import { rains } from '../rules/weather.js';
 
 const RED = '#cc0000',
   COV = d => (d >= 12 ? 'OVC' : d >= 8 ? 'BKN' : d >= 5 ? 'SCT' : d >= 1 ? 'FEW' : ''),
@@ -21,6 +22,15 @@ export const cloudOf = p =>
 // the thickness of a cloud (as the Weather card draws it)
 const thick = p => (2500 + ((5 - (p.size || 0)) / 5) * 8500) * (p.tcu ? 1.5 : 1) * (p.cond >= 2 ? 0.7 : 1);
 
+// the QNH of the departure in inches of mercury, as the altimeter of the F-16 and the ATIS of BMS ("A2964" of the METAR -> "29.64"; rounded down as
+// the ATIS: rules/weather.js). A report with only a Q group: hPa x 0.02953, rounded down.
+export const qnhIn = text => {
+  const t = String(text || ''),
+    a = /\bA(\d{4})\b/.exec(t),
+    q = /\bQ(\d{3,4})\b/.exec(t),
+    n = a ? +a[1] : q ? Math.floor(+q[1] * 2.953 + 1e-6) : NaN;
+  return n > 0 ? (n / 100).toFixed(2) : '--';
+};
 /** the weather over the target of a Weather card's data, for the combined cards: {cloud, base, top, wind (at alt), z0, qnh, taf [lines]} */
 export function wxAtTarget(D, alt) {
   const tot = D.tot != null ? D.tot : D.dep,
@@ -36,7 +46,7 @@ export function wxAtTarget(D, alt) {
       top: null,
       wind: '--',
       z0: '--',
-      qnh: (/Q(\d{3,4})/.exec((rep('DEP') || {}).text || '') || [])[1] || '--',
+      qnh: qnhIn((rep('DEP') || {}).text),
       taf: '',
     };
   if (sT && cloudOf(sT)) {
@@ -67,7 +77,7 @@ export function drawSmartWeather(x, D) {
     cruise = Math.max(...R.map(p => p.alt || 0), 0),
     rep = k => (D.reports || []).find(r => r.lab.startsWith(k)),
     col = r => (r && r.col ? r.col : '--'),
-    q = (/Q(\d{3,4})/.exec((rep('DEP') || {}).text || '') || [])[1] || '--';
+    q = qnhIn((rep('DEP') || {}).text);
   let wind = '--',
     z0 = '--';
   if (W && T) {
@@ -129,7 +139,7 @@ export function drawSmartWeather(x, D) {
         ],
         { close: true, fill: p.dens >= 8 ? '#d6d6d6' : '#eaeaea', w: 0 }
       );
-      if (p.cond >= 2 && p.dens > 7 && k % 2 == 0)
+      if (rains(p) && k % 2 == 0)
         scLine(
           x,
           [

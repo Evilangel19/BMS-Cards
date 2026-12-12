@@ -4,7 +4,7 @@ import { DC_ROW, seatCell, seatShift } from '../core/seatgeo.js';
 import { FP_NAMES, fpCx, fpTextX } from '../core/fpcols.js';
 import { CAM } from '../core/cam-core.js';
 import { ST } from './state.js';
-import { F, FD, XD, LOAD, ML, abTok, shortW, tpl } from './datacard.js';
+import { F, FD, XD, LOAD, ML, abTok, shortW, tpl, FUELCOL } from './datacard.js';
 import { $ } from './base.js';
 import { apply, discardOk, manClear } from './selection.js';
 
@@ -74,7 +74,9 @@ export function calcLB(id) {
 export function drawLabels(x) {
   x.textBaseline = 'alphabetic';
   x.fillStyle = '#000';
-  LB.forEach(l => {
+  LB.forEach(l0 => {
+    // the head of the fuel column follows the choice Min.Fuel / On board (1.4.0-beta.83)
+    const l = l0.t == 'Min.Fuel' && FUELCOL == 'board' ? { ...l0, t: 'On board' } : l0;
     x.fillStyle = l.bg;
     x.fillRect(l.rx, l.ry, l.rw, l.rh);
     x.fillStyle = '#000';
@@ -120,6 +122,25 @@ export const fitF = (x, t, w, s0, m) => {
   }
   return m;
 };
+// A TAF too long for the ATIS cell at 14 px is shortened, step by step, only as much as needed (at 12 px or squeezed it could not be read): first without
+// the time it was issued (290125Z), then the FM groups without their day (FM290400 -> FM0400), then the validity with one day (2903/2907 -> 2903/07),
+// then without "KT" after the winds. Other lines and a TAF that fits stay as they are.
+export function tafFit(x, t, w) {
+  if (!/^TAF /.test(t)) return t;
+  x.font = '14px Arial';
+  const fit = s => x.measureText(s).width <= w,
+    steps = [
+      s => s.replace(/^(TAF \S+) \d{6}Z /, '$1 '),
+      s => s.replace(/ FM\d\d(\d{4})/g, ' FM$1'),
+      s => s.replace(/ (\d\d)(\d\d)\/\1(\d\d) /, ' $1$2/$3 '),
+      s => s.replace(/(\d{5}(?:G\d\d)?|VRB\d\d)KT\b/g, '$1'),
+    ];
+  for (const f of steps) {
+    if (fit(t)) break;
+    t = f(t);
+  }
+  return t;
+}
 // the WEZ exposure time after the TOT carries the name of the SAM ("WEZ 12:41-13:05 9' SA-6"): each card format drops the name where the cell is too short
 // for the whole line at a size that reads well (fs, with the horizontal squeeze sq of the MDC)
 const WEZ_NAME = /(WEZ \d\d:\d\d-\d\d:\d\d \d+') .+$/;
@@ -128,16 +149,22 @@ export const wezFit = (x, v, w, fs, sq = 1) => {
   x.font = fs + 'px Arial';
   return x.measureText(v).width * sq <= w ? v : v.replace(WEZ_NAME, '$1');
 };
-// The notes of the Datacard (airfields, UHF2 backup, the targets of the other flights, the notes of the rules): the biggest size from 14 to 11 at
-// which every line fits the box, a line too long is wrapped (not squeezed); the blank lines are thin separators, "UHF2 backup" a small heading.
-// When even at 11 the box is too short the lines get closer; what still does not fit is left out (no smaller text).
+// The ROE and SOP boxes of the Datacard: the biggest size from 14 to 12 at which every line fits the box (7 lines at most). A line that starts with a label (WPN, COMMIT, or
+// a short word with a colon: "ID:", "BUGOUT:", "T/O:") has the label in bold and its text after it; a text too long goes on in the lines under it, a
+// little in from the left (the label stands out), broken at a space or right after a "+" or a "/". When even at 12 the box is too short the lines get closer; what
+// still does not fit is left out (fit: false; the ROE / SOP page does not let the boxes get so full: roepage.js setBoxFit).
 const FREE_ROOM = 116;
+const BOX_LAB = /^(WPN|COMMIT|[A-Z][A-Z0-9/&-]{0,6}:) +(\S.*)$/;
 export function freeLayout(x, v, w, room = FREE_ROOM) {
-  const L = String(v).split('\n');
-  // a line too long wraps at a space, or right after a "+" or a "/" ("ID: AWACS DECLARE+VID+" / "NCTR"): the box fills before the text gets smaller
-  const wrap = (t, fs) => {
+  const L = String(v)
+    .split('\n')
+    .map(t => {
+      const m = t.match(BOX_LAB);
+      return m ? { lab: m[1].replace(/:$/, ''), t: m[2] } : { lab: '', t };
+    });
+  const wrap = (t, fs, W, W2 = W) => {
     x.font = fs + 'px Arial';
-    if (x.measureText(t).width <= w) return [t];
+    if (x.measureText(t).width <= W) return [t];
     const P = [];
     let cur = '';
     for (const ch of t) {
@@ -158,7 +185,7 @@ export function freeLayout(x, v, w, room = FREE_ROOM) {
       prev = null;
     P.forEach(p => {
       const q = line ? line + (prev.sp ? ' ' : '') + p.w : p.w;
-      if (line && x.measureText(q).width > w) {
+      if (line && x.measureText(q).width > (out.length ? W2 : W)) {
         out.push(line);
         line = p.w;
       } else line = q;
@@ -167,26 +194,38 @@ export function freeLayout(x, v, w, room = FREE_ROOM) {
     if (line) out.push(line);
     return out;
   };
-  const rowsAt = fs =>
-    L.flatMap(t => (t === '' ? [{ sep: 1 }] : wrap(t, fs).map(r => ({ t: r, h: /^UHF2 backup$/.test(t) }))));
+  // a label: in bold, then a space; the lines under it start a little in
+  const labW = (lab, fs) => ((x.font = 'bold ' + fs + 'px Arial'), Math.ceil(x.measureText(lab).width + fs * 0.35));
+  const rowsAt = fs => {
+    const ind = Math.round(fs * 0.8);
+    return L.flatMap(l => {
+      if (l.t === '' && !l.lab) return [{ sep: 1 }];
+      if (!l.lab) return wrap(l.t, fs, w).map(r => ({ t: r, ind: 0 }));
+      const lw = labW(l.lab, fs);
+      return wrap(l.t, fs, w - lw, w - ind).map((r, i) => (i ? { t: r, ind } : { t: r, lab: l.lab, ind: lw }));
+    });
+  };
   const hOf = (R, lh, gp) => R.reduce((s, r) => s + (r.sep ? gp : lh), 0);
-  // the biggest size (half a pixel at a time) that fits, first with the normal spacing, then with closer lines
-  for (let fs = 14; fs >= 11; fs -= 0.5) {
+  // the biggest size (half a pixel at a time) that fits, first with the normal spacing, then with closer lines; never under 12 (7 lines at most:
+  // smaller is hard to read in the cockpit)
+  const MIN = 12,
+    cap = Math.floor(room / (MIN + 1)),
+    used = rowsAt(MIN).length;
+  for (let fs = 14; fs >= MIN; fs -= 0.5) {
     const R = rowsAt(fs);
     for (const [lh, gp] of [
       [fs + 2, 7],
       [fs + 1, 5],
     ])
-      if (hOf(R, lh, gp) <= room) return { fs, lh, gp, rows: R };
+      if (hOf(R, lh, gp) <= room) return { fs, lh, gp, rows: R, fit: true, used, cap };
   }
-  // what does not fit at 11 is left out (the notes of a big package use the short callsigns, so this is rare; the text stays in the cell)
-  const fs = 11,
+  const fs = MIN,
     lh = fs + 0.5,
     gp = 4,
     R = rowsAt(fs);
   while (R.length > 1 && hOf(R, lh, gp) > room) R.pop();
   while (R.length && R[R.length - 1].sep) R.pop();
-  return { fs, lh, gp, rows: R };
+  return { fs, lh, gp, rows: R, fit: false, used, cap };
 }
 // The notes of the Datacard: one section a label (TWR, UHF2, TGT, JTAC, IFF...), the label and the cells of a line divided by tabs (core/fillcard.js).
 // The labels in a narrow column on the left, the text from the left, the cells of a line in columns of the same width (the UHF2 backups line up); a
@@ -295,9 +334,12 @@ export function freeDraw(x, v, d, cx, room = FREE_ROOM, top = d.y) {
       return;
     }
     x.save();
-    x.font = (r.h ? 'bold ' + (fs - 2) : fs) + 'px Arial';
-    if (r.h) x.fillStyle = '#555';
-    x.fillText(r.t, cx, yy + lh / 2, d.w);
+    if (r.lab) {
+      x.font = 'bold ' + fs + 'px Arial';
+      x.fillText(r.lab, cx, yy + lh / 2, r.ind);
+    }
+    x.font = fs + 'px Arial';
+    x.fillText(r.t, cx + r.ind, yy + lh / 2, d.w - r.ind);
     x.restore();
     yy += lh;
   });
@@ -519,7 +561,18 @@ function mdcText(x, v, d) {
   x.fillStyle = '#000';
 }
 // dk: the dark look (x wrapped by inkDc: the colours turned as they are drawn)
+// the head of the fuel column follows the choice Min.Fuel / On board (1.4.0-beta.83): the blank is painted again when it changes
+const mdcFuelHead = () => {
+  const s = LAYOUT.shapes.find(z => z.a == 'Y19'),
+    t = FUELCOL == 'board' ? 'ON BOARD' : 'MIN FUEL';
+  if (s && s.t != t) {
+    s.t = t;
+    BLK = null;
+    BLKD = null;
+  }
+};
 export function mdcDraw(x, dk = false) {
+  mdcFuelHead();
   x.setTransform(1, 0, 0, 1, 0, 0);
   x.fillStyle = '#fff';
   x.fillRect(0, 0, 2048, 2048);
@@ -667,6 +720,7 @@ function draw0() {
       freeDraw(x, v, d, d.x + 2, 97, 924);
     } else if (ML.includes(d.k) || d.k == 'atis') {
       v.split('\n').forEach((t, i) => {
+        if (d.k == 'atis') t = tafFit(x, t, d.w - 4);
         const fs = fitF(x, t, d.w - 4, 16, 12);
         x.font = fs + 'px Arial';
         x.fillText(
@@ -800,7 +854,7 @@ export async function init5() {
     a('Fuel', 1470, 67);
     [
       ['A-A', 'Gross Wgt', 'Rotation', 'TO Fuel'],
-      ['A-G', 'Drag ind', 'Refusal', 'Set Fuel'],
+      ['A-G', 'Drag ind', 'Refusal', 'AAR fuel'],
       ['ECM', 'ALOW', 'Mil Power', 'JOKER'],
       ['Tanks', 'MSL', 'Mil Climb', 'BINGO'],
     ].forEach((r, i) => r.forEach((t, j) => a(t, [865, 1145, 1305, 1470][j], 94 + 28 * i)));
@@ -901,6 +955,22 @@ export async function init5() {
       // the cells that only the MDC has: they are cleared and kept per flight like the fields of the datacard
       if (!inFD.has(f.k) && !XD.includes(f.k)) XD.push(f.k);
     });
+    // the head of the fuel column: a click switches Min.Fuel / On board (as on the Datacard)
+    const fh = LAYOUT.shapes.find(z => z.a == 'Y19');
+    if (fh) {
+      const [x0, y0, x1, y1] = fh.r;
+      MFD.push({
+        k: 'fpcol',
+        lab: 'Fuel column: Min.Fuel or On board',
+        grp: 'Flightplan',
+        x: x0 * kx,
+        w: (x1 - x0) * kx,
+        y0: y0 * ky,
+        h: (y1 - y0) * ky,
+        y: ((y0 + y1) / 2) * ky,
+        mdc: 1,
+      });
+    }
   }
   ST.OVR = new Map();
   ST.MANK = new Set(); // manual datacard changes kept per flight (see apply)

@@ -40,6 +40,13 @@ import { readTarget, targetLine } from './targets.js';
 import { openTargetPicker } from './targetpicker.js';
 import { THREATS } from './harmcodes.js';
 import { toMag } from './magvar.js';
+// the limits of a CMDS program (TO 1F-16CMAM-34-1-1 BMS 2.7.2.3, Change 4.38.2): burst quantity 0-99, burst interval 0.020-10.000 s, salvo quantity
+// 0-99, salvo interval 0.50-150.00 s; the bingo of the chaff and of the flares 0-99 (2.7.2.3; the same in 2.2.1.2.5.6). The DTC holds the intervals in ms;
+// 0 stays allowed (the files of BMS hold 0 for a part of a program that is not used). The UI of BMS takes less (5,000 ms, bingo 30): the manual is the rule
+// (the user, 2026-12-06)
+const EWS_MAX = { BQ: 99, BI: 10000, SQ: 99, SI: 150000 },
+  EWS_UNIT = { BQ: '', BI: ' ms', SQ: '', SI: ' ms' },
+  EWS_BINGO_MAX = 99;
 export const pageOf = s => SEC_OF[s] || 'raw';
 const STPT_TYPES = {
   0: 'Nav',
@@ -136,10 +143,12 @@ export function createDtcPage(deps) {
     sec: v => (v === '' ? '' : (+v / 100).toFixed(2)),
   };
   const disp = (t, v) => (FMT[t] && v !== '' ? FMT[t](v) : v);
+  // o.max: the highest value the field takes (data-max; a value of the file above it is marked red, a typed one is refused)
   const inp = (s, k, o = {}) => {
     const v = val(s, k),
-      sh = disp(o.t, v);
-    return `<input ${attrs(s, k)} data-t="${o.t || 'txt'}" data-o="${esc(sh)}" value="${esc(sh)}"${o.w ? ` style="width:${o.w}px"` : ''}${exists(s, k) || o.make ? '' : ' placeholder="—"'}>`;
+      sh = disp(o.t, v),
+      over = o.max != null && +v > o.max;
+    return `<input ${attrs(s, k)} data-t="${o.t || 'txt'}" data-o="${esc(sh)}" value="${esc(sh)}"${o.max != null ? ` data-max="${o.max}" title="${over ? 'Too high: ' : ''}0 to ${o.max}${o.unit || ''}"` : ''}${over ? ' class="over"' : ''}${o.w ? ` style="width:${o.w}px"` : ''}${exists(s, k) || o.make ? '' : ' placeholder="—"'}>`;
   };
   const seg = (s, k, opts) => {
     const v = String(val(s, k)).trim();
@@ -360,7 +369,7 @@ export function createDtcPage(deps) {
       }
       const can = !!deps.targetData(),
         nxt = free[0];
-      const add = `<div class="tadd"><button type="button" class="btn g sm${can && nxt !== undefined ? '' : ' nil'}" data-tpick="${nxt === undefined ? '' : nxt}">+ Add target</button>${can ? '' : '<span class="hint">Needs the BMS install folder (desktop app, Settings): the objectives are read from it.</span>'}${nxt === undefined ? '<span class="hint">All 100 slots are used.</span>' : ''}</div>`;
+      const add = `<div class="tadd"><button type="button" class="btn sm${can && nxt !== undefined ? '' : ' nil'}" data-tpick="${nxt === undefined ? '' : nxt}">+ Add target</button>${can ? '' : '<span class="hint">Needs the BMS install folder (desktop app, Settings): the objectives are read from it.</span>'}${nxt === undefined ? '<span class="hint">All 100 slots are used.</span>' : ''}</div>`;
       const body =
         (rows.length
           ? `<table class="dt tgt"><tr><th>Wpn TGT</th><th>Name</th><th>Position</th><th>Elv (ft)</th><th></th></tr>${rows.join('')}</table>`
@@ -386,13 +395,14 @@ export function createDtcPage(deps) {
         defBtn('ews')
       );
       if (!secOn('EWS')) return h + absent('The EWS setup', 'EWS');
-      const cell = (p, t, f) => `<td>${inp('EWS', `PGM ${p} ${t} ${f}`, { t: 'int', w: 58 })}</td>`;
+      const cell = (p, t, f) =>
+        `<td>${inp('EWS', `PGM ${p} ${t} ${f}`, { t: 'int', w: 58, max: EWS_MAX[f], unit: EWS_UNIT[f] })}</td>`;
       const t = `<table class="dt"><tr><th rowspan="2">PGM</th><th colspan="4" class="gc">Chaff</th><th colspan="4" class="gf">Flare</th><th rowspan="2">Note</th></tr><tr>${['BQ', 'BI', 'SQ', 'SI', 'BQ', 'BI', 'SQ', 'SI'].map((x, i) => `<th class="${i < 4 ? 'gc' : 'gf'}">${x}</th>`).join('')}</tr>${[0, 1, 2, 3, 4, 5].map(p => `<tr><td class="pg"><button type="button" class="eplay" data-eplay="${p}" title="Play this program in the preview">▶</button>${p + 1}${p == 4 ? ' <span class="du">slap</span>' : ''}</td>${['Chaff', 'Flare'].map(tt => ['BQ', 'BI', 'SQ', 'SI'].map(f => cell(p, tt, f)).join('')).join('')}<td>${inp('EWS', `PGM ${p} Comment`, { w: 110 })}</td></tr>`).join('')}</table>`;
       const SL = {
-        BQ: ['Pieces (BQ)', 30, 1],
-        BI: ['Between pieces (BI ms)', 6000, 50],
-        SQ: ['Sequences (SQ)', 20, 1],
-        SI: ['Between sequences (SI ms)', 10000, 50],
+        BQ: ['Pieces (BQ)', EWS_MAX.BQ, 1],
+        BI: ['Between pieces (BI ms)', EWS_MAX.BI, 10],
+        SQ: ['Sequences (SQ)', EWS_MAX.SQ, 1],
+        SI: ['Between sequences (SI ms)', EWS_MAX.SI, 50],
       };
       const blk = (tt, c) =>
         `<div class="slb ${c}"><h4>${tt}</h4>${['BQ', 'BI', 'SQ', 'SI']
@@ -400,7 +410,7 @@ export function createDtcPage(deps) {
             const k = `PGM ${EWSP} ${tt} ${f}`,
               v = +val('EWS', k) || 0,
               [lb, mx, st] = SL[f];
-            return `<div class="slr"><label>${lb}</label><input type="range" data-s="EWS" data-k="${k}" data-t="int" data-sl="1" min="0" max="${Math.max(mx, v)}" step="${st}" value="${v}">${inp('EWS', k, { t: 'int', w: 62 }).replace('<input', '<input data-sl="1"')}</div>`;
+            return `<div class="slr"><label>${lb}</label><input type="range" data-s="EWS" data-k="${k}" data-t="int" data-sl="1" min="0" max="${Math.max(mx, v)}" step="${st}" value="${v}">${inp('EWS', k, { t: 'int', w: 62, max: EWS_MAX[f], unit: EWS_UNIT[f] }).replace('<input', '<input data-sl="1"')}</div>`;
           })
           .join('')}</div>`;
       const sl = `<div class="slv" style="min-height:${EWSH}px"><div class="slh"><span class="tgls">${[0, 1, 2, 3, 4, 5].map(n => `<button type="button" class="tgl${n == EWSP ? ' on' : ''}" data-sp="${n}">${n + 1}</button>`).join('')}</span><label class="slnote">Note ${inp('EWS', `PGM ${EWSP} Comment`, { w: 130 })}</label></div><div class="slg">${blk('Chaff', 'c')}${blk('Flare', 'f')}</div></div>`;
@@ -438,8 +448,8 @@ export function createDtcPage(deps) {
             .join('') +
           '</div><div>' +
           row('Bingo', onoff('EWS', 'Bingo')) +
-          row('Chaff bingo', inp('EWS', 'Chaff Bingo', { t: 'int', w: 70 })) +
-          row('Flare bingo', inp('EWS', 'Flare Bingo', { t: 'int', w: 70 })) +
+          row('Chaff bingo', inp('EWS', 'Chaff Bingo', { t: 'int', w: 70, max: EWS_BINGO_MAX })) +
+          row('Flare bingo', inp('EWS', 'Flare Bingo', { t: 'int', w: 70, max: EWS_BINGO_MAX })) +
           '</div></div>',
         { cls: 's2' }
       );
@@ -941,26 +951,28 @@ export function createDtcPage(deps) {
               st(
                 'Auto power direction',
                 seg('FCC_AGM', 'Maverick_AutoPwrDir', [
-                  [0, 'North of'],
-                  [1, 'East of'],
-                  [2, 'South of'],
-                  [3, 'West of'],
+                  // the values of BMS (tested in the game by the user, 1.4.0-beta.96): 1 North, 2 East, 3 South, 4 West; 0 gives ERR on the CNTL page
+                  [1, 'North of'],
+                  [2, 'East of'],
+                  [3, 'South of'],
+                  [4, 'West of'],
                 ])
               ) +
-              st(
-                'Auto power steerpoint',
-                seg(
-                  'FCC_AGM',
-                  'Maverick_AutoPwrWpt',
-                  [0, 1, 2, 3, 4, 5, 6, 7].map(n => [n, n])
-                )
-              )
+              // a steerpoint 1-99, as the CNTL page takes it (Dash-34 BMS 4.2.4.1.5)
+              st('Auto power steerpoint', inp('FCC_AGM', 'Maverick_AutoPwrWpt', { t: 'stpt', w: 60 }))
           )
         : '';
       return h + '</div>';
     },
     nav() {
-      let h = head('Nav offsets', 'VIP / VRP and their pop-up data and the other offsets.');
+      const nClr = offHeld().length || mapOffs();
+      let h = head(
+        'Nav offsets',
+        'VIP / VRP and their pop-up data and the other offsets.',
+        secOn('NAV OFFSETS')
+          ? `<button type="button" class="btn g rd sm${nClr ? '' : ' nil'}" data-navclr title="Zero every offset (VIP, VRP, PUP, OA1, OA2) of the DTC, on every steerpoint and profile. The offsets placed on the Map go too.">Clear offsets</button>`
+          : ''
+      );
       if (!secOn('NAV OFFSETS')) return h + absent('The nav offsets', 'NAV OFFSETS');
       const tr = (k, n, lab) => {
         const v = val('NAV OFFSETS', k)
@@ -1014,6 +1026,10 @@ export function createDtcPage(deps) {
       const v = String(x).trim();
       return /^\d{1,4}$/.test(v) ? v.padStart(4, '0') : null;
     }
+    if (t == 'stpt') {
+      const n = num(x);
+      return n !== null && Number.isInteger(n) && n >= 1 && n <= 99 ? String(n) : null;
+    }
     if (t == 'int') {
       const n = num(x);
       return n === null ? null : like(old, n);
@@ -1054,6 +1070,21 @@ export function createDtcPage(deps) {
       return [m[1] == 'S' ? -m[2] : +m[2], m[3] == 'W' ? -m[4] : +m[4]];
     return null;
   }
+  // the offset rows that hold a value (the same rows as Clear offsets of the A-G page), and the offsets placed on the Map page
+  const OFFKEY = /^(VIP|VIPPUP|VRP|VRPPUP|OA[12]-\d+)$/;
+  const offHeld = () =>
+    [
+      ...new Set(
+        lines()
+          .filter(l => l.s == 'NAV OFFSETS' && OFFKEY.test(l.k))
+          .map(l => l.k)
+      ),
+    ].filter(k =>
+      val('NAV OFFSETS', k)
+        .split(',')
+        .some(x => +x)
+    );
+  const mapOffs = () => !!deps.offs && Object.keys(deps.offs.all()).length > 0;
   function commit(s, k, v) {
     if (String(val(s, k)) === String(v) && exists(s, k)) return;
     S(s, k, v);
@@ -1075,7 +1106,7 @@ export function createDtcPage(deps) {
             k = i.dataset.k,
             old = val(s, k),
             v = parse(i.dataset.t, i.value, old);
-          if (v === null) {
+          if (v === null || (i.dataset.max && (+v < 0 || +v > +i.dataset.max))) {
             i.classList.add('bad');
             setTimeout(() => i.classList.remove('bad'), 700);
             i.value = i.dataset.o;
@@ -1083,6 +1114,7 @@ export function createDtcPage(deps) {
           }
           commit(s, k, v);
           i.value = i.dataset.o = disp(i.dataset.t, val(s, k));
+          if (i.dataset.max) i.classList.remove('over');
           if (s == 'HARM' || i.dataset.sl) render();
           if (i.dataset.t == 'mhz') {
             const c = i.closest('tr') && i.closest('tr').querySelector('td.own');
@@ -1163,6 +1195,15 @@ export function createDtcPage(deps) {
           render();
         })
     );
+    const nc = root.querySelector('[data-navclr]');
+    if (nc)
+      nc.onclick = async () => {
+        if (!offHeld().length && !mapOffs()) return;
+        if (!(await deps.confirm('Clear every offset of the DTC?'))) return;
+        offHeld().forEach(k => commit('NAV OFFSETS', k, /^OA/.test(k) ? '0,0,0' : '0,0,0,0'));
+        if (mapOffs()) deps.offs.clearAll();
+        render();
+      };
     root.querySelectorAll('[data-tclear]').forEach(
       b =>
         (b.onclick = async () => {
@@ -1400,6 +1441,8 @@ export function createDtcPage(deps) {
           }
           v[+i.dataset.i] = String(n);
           commit('NAV OFFSETS', k, v.join(','));
+          const c = root.querySelector('[data-navclr]');
+          if (c) c.classList.toggle('nil', !offHeld().length && !mapOffs());
         })
     );
   }

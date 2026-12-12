@@ -21,21 +21,29 @@ const fade = el => {
 export function initAppear() {
   // page tabs (.wtabs): the pages draw the chosen tab from scratch, so what stands under the bar fades in (the bar stays). The click is seen before the page reacts
   // (capture), the bar is found again after it, even when the page drew it anew. Content that brings its own animation, or holds a map, is left alone by fade().
+  // 1.4.0-beta.93: the fade starts as soon as the handlers of the click have drawn the page (the click bubbles up to the document), before the page is
+  // painted. Before, it waited for a timer: a page that takes long to draw (A-G > Target) was painted whole, then faded in from nothing (a flicker).
+  // The timer stays for a click whose bubbling was stopped.
+  let pend = null;
+  const run = () => {
+    if (!pend) return;
+    const { id, k } = pend;
+    pend = null;
+    const now = (id && document.getElementById(id)) || document.querySelectorAll('.wtabs')[k];
+    for (let x = now && now.nextElementSibling; x; x = x.nextElementSibling) fade(x);
+  };
   document.addEventListener(
     'click',
     e => {
       const b = e.target.closest && e.target.closest('.wtabs button:not(.btn)');
       if (!b || b.disabled || b.classList.contains('on')) return;
-      const bar = b.closest('.wtabs'),
-        id = bar.id,
-        k = [...document.querySelectorAll('.wtabs')].indexOf(bar);
-      setTimeout(() => {
-        const now = (id && document.getElementById(id)) || document.querySelectorAll('.wtabs')[k];
-        for (let x = now && now.nextElementSibling; x; x = x.nextElementSibling) fade(x);
-      }, 0);
+      const bar = b.closest('.wtabs');
+      pend = { id: bar.id, k: [...document.querySelectorAll('.wtabs')].indexOf(bar) };
+      setTimeout(run, 0);
     },
     true
   );
+  document.addEventListener('click', run);
   new MutationObserver(list => {
     for (const m of list) {
       if (m.type == 'childList') {

@@ -2,6 +2,9 @@
 the cursor, the pen, the view of the briefer, the kneeboard card and the closing of the room reach the other side. No BMS files. Usage: python3 tools/briefing-test.py"""
 import subprocess, sys, time, os, asyncio, threading, json
 from playwright.sync_api import sync_playwright
+from fixtures import need_module
+
+need_module('websockets')
 HERE = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 PORT, TPORT = 8951, 8955
@@ -91,7 +94,14 @@ try:
         check('both are in the room, on both sides', R_(A, 'r.members.size') == 2 and R_(B, 'r.members.size') == 2 and 'Wing2' in A.inner_text('.brw .brlist') and 'Evil' in B.inner_text('.brw .brlist'))
         check('the wingman follows the view of the briefer and has no pen (drawing tools off, ruler for himself)', 'Following' in B.inner_text('.brhdr') and B.locator('.brtools [data-t=pen].dis').count() == 1 and B.locator('.brtools [data-t=ruler].solo').count() == 1 and B.locator('.brtools [data-t=clear].hide').count() == 1)
         # drawing: a pen stroke, a hostile radar track, a ruler
+        A.click('.brtools .brcpk'); A.wait_for_timeout(200); A.evaluate("()=>{const w=document.querySelector('.cpop');const i=[...w.querySelectorAll('input')];[18,52,86].forEach((v,n)=>i[n].value=v);i[2].dispatchEvent(new Event('change'))}"); A.keyboard.press('Escape'); A.wait_for_timeout(200)
+        A.click('.brtools .tz'); A.click('.brtools .tz')
+        check('one Size button: medium, thick, thin', R_(A, 'r.wi') == 0)
+        check('the colour picker of the tools adds a sixth swatch, chosen', A.is_visible('.brtools .ccol') and R_(A, 'r.col') == '#123456')
         A.click('.brtools [data-t=pen]'); drag(A, (300, 300), (500, 360), 12)
+        A.wait_for_timeout(600)
+        check('...the stroke goes to the wingman in that colour', R_(B, '[...r.objs.values()].some(o=>o.col=="#123456")'))
+        A.click('.brtools .col[data-c="#f5c842"]')
         A.click('.brtools [data-t=sym]'); A.wait_for_timeout(200)
         check('the symbol palette: the four frames, the units of the map and the control measures', A.locator('.brpal [data-s]').count() == 4 and A.locator('.brpal [data-k]').count() == 24)
         A.click('.brpal [data-s=hostile]'); A.click('.brpal [data-k=trk]')
@@ -156,6 +166,103 @@ try:
             A.wait_for_timeout(500)
             if A.locator('.brw #mpfr #mpcap').count() == 0 or not A.is_visible('.brw #mpfr #mpcap'): break
         check('the card goes to the kneeboard: the frame closes and the briefing map says so', (A.locator('.brw #mpfr').count() == 0 or not A.is_visible('.brw #mpfr #mpcap')) and A.locator('.brw .brtoast', has_text='kneeboard').count() == 1)
+        # the flight of the room (1.4.0-beta.59): the briefer's flight goes to every pilot; leaving the room brings one's own back (campaign EvilIron of the user)
+        CAMF = R + '/tests/fixtures/eviliron/EvilIron.cam'
+        if os.path.exists(CAMF):
+            import base64
+            cam = base64.b64encode(open(CAMF, 'rb').read()).decode()
+            LD = "async(b)=>{const f=new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],'EvilIron.cam');await __app.loadCam(f)}"
+            SEL = "n=>{const i=__app.CL.findIndex(x=>x.label.startsWith(n));document.getElementById('fsel').value=i;__app.apply(i);return i}"
+            CUR = "()=>(__app.CL[+document.getElementById('fsel').value]||{}).label||''"
+            B.click('.brw [data-a=leave]'); B.wait_for_timeout(200); B.click('.brmodal [data-a=ok]'); B.wait_for_timeout(500)
+            A.evaluate(LD, cam); B.evaluate(LD, cam); A.wait_for_timeout(2500)
+            B.evaluate(SEL, 'Lancer 3'); B.evaluate("()=>{const c=document.createElement('canvas');c.width=c.height=8;c.dataset.t='mine';__app.ST.MAPSHOT=c}")
+            A.evaluate(SEL, 'Hammer 5'); A.wait_for_timeout(600)
+            B.click('.brjoin [data-a=join]'); B.wait_for_timeout(2500)
+            SHOT = "()=>__app.ST.MAPSHOT&&__app.ST.MAPSHOT.dataset.t"
+            SELLAB = "()=>{const d=[...document.querySelectorAll('.flb.clk:not(.m) b')].find(b=>b.offsetParent);return d?d.innerText:''}"
+            # beta.62: the flight shown by the room; nothing is selected
+            check('a pilot who joins keeps his flight and its datacard map picture (%s)' % B.evaluate(CUR)[:30], B.evaluate(CUR).startswith('Lancer 3') and B.evaluate(SHOT) == 'mine')
+            LAB = lambda pg, cs: pg.locator('.brw .leaflet-marker-icon', has_text=cs).first.locator('div[data-lb]').first
+            A.click('.brtools [data-t=sel]'); A.wait_for_timeout(200)
+            LAB(A, 'SPADE6').click(); A.wait_for_timeout(1500)
+            check('the briefer clicks a flight of the package: every map of the room draws it as the selected flight (%s / %s)' % (A.evaluate(SELLAB), B.evaluate(SELLAB)), A.evaluate(SELLAB) == 'SPADE6' and B.evaluate(SELLAB) == 'SPADE6')
+            check('...nothing is selected: the briefer keeps Hammer 5, the pilot Lancer 3 with its picture', A.evaluate(CUR).startswith('Hammer 5') and B.evaluate(CUR).startswith('Lancer 3') and B.evaluate(SHOT) == 'mine')
+            check('...the selected flight is drawn as a flight of the package', A.locator('.brw .flb.m', has_text='HAMMER5').count() == 1 and B.locator('.brw .flb.m', has_text='LANCER3').count() == 1)
+            lb = LAB(B, 'RUMBLE4')
+            if lb.count():
+                lb.click(force=True); B.wait_for_timeout(900)  # the big label of the flight shown may lie over it: any label does nothing
+                check('a pilot without the pen cannot show a flight (a click on a label does nothing)', A.evaluate(SELLAB) == 'SPADE6' and B.evaluate(SELLAB) == 'SPADE6' and B.evaluate(CUR).startswith('Lancer 3'))
+            B.click('[data-t=mp]'); B.wait_for_timeout(800)
+            check('...on the Map page the pilot has his map as it is (%s)' % B.evaluate(SELLAB), B.evaluate(SELLAB) == 'LANCER3')
+            B.click('[data-t=sq]'); B.wait_for_timeout(1500)
+            check('...back in the room the flight shown again (%s)' % B.evaluate(SELLAB), B.evaluate(SELLAB) == 'SPADE6')
+            LAB(A, 'SPADE6').click(); A.wait_for_timeout(1500)
+            check('a click on the flight shown: the selected flights again (%s / %s)' % (A.evaluate(SELLAB), B.evaluate(SELLAB)), A.evaluate(SELLAB) == 'HAMMER5' and B.evaluate(SELLAB) == 'LANCER3')
+            LAB(A, 'RUMBLE4').dispatch_event('click'); A.wait_for_timeout(1200)  # (labels may overlap; the real click is checked above)
+            check('...another flight shown (%s / %s)' % (A.evaluate(SELLAB), B.evaluate(SELLAB)), A.evaluate(SELLAB) == 'RUMBLE4' and B.evaluate(SELLAB) == 'RUMBLE4')
+            A.evaluate(SEL, 'Lancer 3'); A.wait_for_timeout(1500)
+            check('the briefer selects another flight in the ATO: the flight shown goes off (%s / %s)' % (A.evaluate(SELLAB), B.evaluate(SELLAB)), A.evaluate(SELLAB) == 'LANCER3' and B.evaluate(SELLAB) == 'LANCER3')
+            # the colours of the briefer's flights reach the room, not the other pages
+            KEY = "n=>{const x=__app.CL.find(z=>z.label.startsWith(n));return x.f.id.n+':'+x.f.id.c}"
+            ks = A.evaluate(KEY, 'Spade 6')
+            A.evaluate("k=>{const s=__app.mapV.style();s.col[k]='FF00AA';__app.mapV.setStyle(s);window.dispatchEvent(new Event('bms:mapstyle'))}", ks); B.wait_for_timeout(1500)
+            COLB = "()=>{const d=[...document.querySelectorAll('.flb.m div[data-k]')].find(x=>x.innerText.includes('SPADE6')&&x.offsetParent);return d?d.getAttribute('style'):''}"
+            check('the briefer gives a flight a colour: the pilots in the room see it (%s)' % B.evaluate(COLB), 'FF00AA' in B.evaluate(COLB).upper() and 'FF00AA' not in json.dumps(B.evaluate("()=>__app.mapV.colours()")))
+            # a pilot with the pen asks the briefer: the flight shown and the colours
+            A.locator('.brw .brlist .pil', has_text='Wing2').hover(); A.click('.brw .brlist [data-a=give]'); B.wait_for_timeout(900)
+            LAB(B, 'SPADE6').dispatch_event('click'); B.wait_for_timeout(1500)
+            check('a pilot with the pen clicks a flight: the briefer shows it to the room (%s / %s)' % (A.evaluate(SELLAB), B.evaluate(SELLAB)), A.evaluate(SELLAB) == 'SPADE6' and B.evaluate(SELLAB) == 'SPADE6')
+            B.evaluate("k=>__app.sq.briefing()._r.toBriefer({t:'pcol',id:k,h:'00FF00'})", ks); B.wait_for_timeout(1500)
+            check('...he changes a colour: it goes to the briefer and to the room', A.evaluate("k=>__app.mapV.colours()[k]", ks) == '00FF00')
+            LAB(B, 'SPADE6').dispatch_event('click'); B.wait_for_timeout(1500)
+            check('...he clicks the flight shown: the selected flights again (%s / %s)' % (A.evaluate(SELLAB), B.evaluate(SELLAB)), A.evaluate(SELLAB) == 'LANCER3' and B.evaluate(SELLAB) == 'LANCER3')
+            B.click('.brw [data-a=back]'); A.wait_for_timeout(900)
+            B.click('.brw [data-a=legend]'); B.wait_for_timeout(600)
+            lt = B.evaluate("()=>__app.mapV.legendText()")
+            check('Legend in the room: the legend on the map, with the flight of the room %r' % lt[:60], 'SELECTED FLIGHT' in lt.upper() and B.locator('.brw #mpleg.lent').count() == 1)
+            check('...out of the pictures of the map (ignored by the shots)', B.evaluate("()=>getComputedStyle(document.getElementById('mpleg')).bottom") == '10px')
+            B.click('.brw [data-a=leave]'); B.wait_for_timeout(200); B.click('.brmodal [data-a=ok]'); B.wait_for_timeout(800)
+            check('leaving the room: his flight, its picture and his own colours (%s)' % B.evaluate(CUR)[:30], B.evaluate(CUR).startswith('Lancer 3') and B.evaluate(SHOT) == 'mine' and 'FF00AA' not in B.evaluate(COLB).upper())
+            check('...and the legend goes off', B.evaluate("()=>__app.mapV.legendText()") == '')
+            # a received mission: only its own flight can be selected; the flight shown is drawn all the same
+            B.evaluate(SEL, 'Lancer 3'); B.evaluate("k=>{__app.ST.MSFLOCK={C:__app.ST.C,key:k}}", A.evaluate(KEY, 'Lancer 3'))
+            B.click('.brjoin [data-a=join]'); B.wait_for_timeout(1500)
+            A.click('.brtools [data-t=sel]'); A.wait_for_timeout(200)
+            LAB(A, 'SPADE6').click(); B.wait_for_timeout(1500)
+            check('a received mission shows the flight shown too, without an error (%s)' % B.evaluate(SELLAB), B.evaluate(SELLAB) == 'SPADE6' and B.evaluate(CUR).startswith('Lancer 3'))
+            NOTE = "()=>{const n=document.querySelector('.brw .brnt');return n?n.className+' | '+n.innerText:''}"
+            check('...a flight of its package: no note (%s)' % B.evaluate(NOTE), B.evaluate(NOTE) == '')
+            LAB(A, 'SPADE6').click(); B.wait_for_timeout(1200)
+            # beta.63: notes of a received mission (its package and support; the flights near its route came only with it)
+            out = A.evaluate("()=>{const p=__app.CL.find(z=>z.label.startsWith('Lancer 3')).f.pkg;const x=__app.CL.find(z=>z.f.pkg&&(z.f.pkg.n!==p.n||z.f.pkg.c!==p.c)&&z.f.wps&&z.f.wps.length>1);return x.label.split(' · ')[0]}")
+            A.evaluate(SEL, out); A.wait_for_timeout(1500)
+            check('the briefer selects a flight outside the mission in the ATO: a red note for the pilot (%s)' % B.evaluate(NOTE), ' r' in B.evaluate(NOTE).split('|')[0] and 'outside your mission' in B.evaluate(NOTE))
+            A.evaluate(SEL, 'Lancer 3'); A.wait_for_timeout(1500)
+            check('...back on a flight of the mission: no note', B.evaluate(NOTE) == '')
+            A.evaluate("([k,cs])=>__app.sq.briefing()._r.setRoom({view:{k,cs}})", [A.evaluate(KEY, out), out]); B.wait_for_timeout(1500)
+            check('the briefer shows a flight outside the mission (it came with it): a yellow note, the flight drawn (%s)' % B.evaluate(NOTE), ' y' in B.evaluate(NOTE).split('|')[0] and B.evaluate(SELLAB) != 'LANCER3')
+            A.evaluate("()=>__app.sq.briefing()._r.setRoom({view:null})"); B.wait_for_timeout(1200)
+            B.evaluate("()=>{__app.ST.MSFLOCK=null}")
+            # beta.63: the filters of the briefer, with "Everyone follows my view" on, only in the room
+            FL = "()=>__app.mapV.filters().rc"
+            b0 = B.evaluate(FL)
+            A.evaluate("()=>{const c=[...document.querySelectorAll('input[data-k=rc]')][0];c.click()}"); B.wait_for_timeout(1500)
+            check('the briefer changes a filter on the Map page: the pilots in the room get it (%s -> %s)' % (b0, B.evaluate(FL)), B.evaluate(FL) == A.evaluate(FL) and B.evaluate(FL) != b0)
+            B.click('[data-t=mp]'); B.wait_for_timeout(800)
+            check('...on the Map page the pilot has his own filters', B.evaluate(FL) == b0)
+            B.click('[data-t=sq]'); B.wait_for_timeout(1500)
+            check('...back in the room the filters of the briefer', B.evaluate(FL) == A.evaluate(FL))
+            A.evaluate("()=>{const c=[...document.querySelectorAll('input[data-k=rc]')][0];c.click()}"); B.wait_for_timeout(1200)
+            # beta.63: the colour of the selected flight with Select (the window takes the clicks, a click outside closes it)
+            A.click('.brtools [data-t=sel]'); A.wait_for_timeout(200)
+            LAB(A, 'LANCER3').click(); A.wait_for_timeout(600)
+            ok1 = A.locator('.brw .leaflet-popup .dtp').count() == 1
+            if ok1:
+                A.locator('.brw .leaflet-popup [data-a=col]').click(); A.wait_for_timeout(300)
+            check('Select: a click on the label of the selected flight opens its colour, and the window takes the clicks', ok1 and A.locator('.brw .leaflet-popup [data-a=colpk]:not([hidden])').count() == 1)
+            m = mapbox(A); A.mouse.click(m['x'] + 40, m['y'] + m['height'] - 60); A.wait_for_timeout(500)
+            check('...a click outside closes it', A.locator('.brw .leaflet-popup').count() == 0)
         # clear (with its question) and closing
         A.click('.brtools [data-t=clear]'); A.wait_for_timeout(200)
         check('Clear the board asks first', A.is_visible('.brmodal') and 'Clear the board for everyone' in A.inner_text('.brmodal'))

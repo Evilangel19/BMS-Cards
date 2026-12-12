@@ -169,7 +169,7 @@ export function createQraPage(deps) {
   function build() {
     built = X && X.ok ? mode + (vid() ? 'v' : '') : '';
     if (!X || !X.ok) {
-      root.innerHTML = `<div class="wcard sdnone fx"><h3>QRA</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a QRA flight.')}</p></div>`;
+      root.innerHTML = `<div class="wcard sdnone fx${X && X.mis ? ' wlow' : ''}"><h3>QRA</h3><p class="hint">${esc(X ? X.why : 'Open a campaign and choose a QRA flight.')}</p></div>`;
       return;
     }
     const al = mode == 'ALERT';
@@ -202,7 +202,7 @@ export function createQraPage(deps) {
       me = X.me,
       al = mode == 'ALERT';
     q('#qrfl').innerHTML =
-      `<h3>${esc(me.name)} · QRA${al ? '' : ' · INTERCEPT'}</h3><div class="kv">${kv('FLIGHT', esc(me.n + '× ' + me.ac + ' · PKG ' + me.pkgNo))}${kv('BASE', esc(X.base.name || '--'))}${kv('TAKE-OFF', X.t0 ? hm(X.t0) : '--')}${kv('STATE', al ? 'ALERT: no Intercept steerpoint yet' : 'LAUNCHED: STPT ' + X.ic.n + ' Intercept')}</div><div class="wbtns"><button class="btn g" type="button" data-qrdtc title="${al ? 'The scramble line and the intercept line' : 'The vector and the track of the target'} as lines of the DTC (the SIT line FEZ of the F-15). Lines this page wrote before are replaced, after asking.">DTC lines</button><button class="btn g" type="button" data-qrreset title="The default values">Reset</button></div>`;
+      `<h3>${esc(me.name)} · QRA${al ? '' : ' · INTERCEPT'}</h3><div class="kv">${kv('FLIGHT', esc(me.n + '× ' + me.ac + ' · PKG ' + me.pkgNo))}${kv('BASE', esc(X.base.name || '--'))}${kv('TAKE-OFF', X.t0 ? hm(X.t0) : '--')}${kv('STATE', al ? 'ALERT: no Intercept steerpoint yet' : 'LAUNCHED: STPT ' + X.ic.n + ' Intercept')}</div><div class="wbtns"><button class="btn" type="button" data-qrdtc title="${al ? 'The scramble line and the intercept line' : 'The vector and the track of the target'} as lines of the DTC (the SIT line FEZ of the F-15). Lines this page wrote before are replaced, after asking.">DTC lines</button><button class="btn g" type="button" data-qrreset title="The default values">Reset</button></div>`;
     const ax = q('#qrax');
     if (ax && A) ax.textContent = 'Threat ' + h3(toMag(A.brg)) + '° magnetic, from the nearest enemy (as the DCA).';
     Object.entries(val).forEach(([k, f]) => {
@@ -351,6 +351,7 @@ export function createQraPage(deps) {
   }
   const layers = (L, map, WL) => drawLeaflet(L, map._qrR, WL, deps.toLL, spec(), esc);
   function paint() {
+    dtcSync();
     if (!X || !X.ok) return;
     if (!M) {
       if (!failed && !pend)
@@ -445,6 +446,20 @@ export function createQraPage(deps) {
   async function dtc() {
     const r = await dtcAuto();
     if (r && r.msg) deps.toast(r.msg, !!r.bad);
+    dtcSync();
+  }
+  // DTC lines: dimmed when the DTC already holds the plan as this page writes it (1.4.0-beta.78; deps.dtcSame, mapview autoSame)
+  function dtcSync() {
+    const b = root.querySelector('[data-qrdtc]');
+    if (!b) return;
+    let same = false;
+    try {
+      const F = X && X.ok && deps.dtcSame ? linesOf() : null;
+      same = !!F && deps.dtcSame(F);
+    } catch (e) {
+      same = false;
+    }
+    b.classList.toggle('nil', same);
   }
   // the lines into the DTC (also AUTO > FEZ of the Map page): {msg, bad} or null
   async function dtcAuto() {
@@ -452,12 +467,15 @@ export function createQraPage(deps) {
     if (!X || !X.ok) return { msg: 'QRA: ' + (X ? X.why : 'no QRA flight'), bad: true };
     if (mode == 'INTERCEPT' && !I) return { msg: 'QRA: no intercept to write.', bad: true };
     if (!deps.dtcLines) return null;
-    return deps.dtcLines({ parts: qraDtcLines(mode, A, I, X.base), sit: 8, sitName: 'FEZ', key: 'dca' }, X.me.name);
+    return deps.dtcLines(linesOf(), X.me.name);
   }
+  const linesOf = () =>
+    mode == 'INTERCEPT' && !I ? null : { parts: qraDtcLines(mode, A, I, X.base), sit: 8, sitName: 'FEZ', key: 'dca' };
 
   // ---- the cards
   const planData = () =>
     toInk(spec(), {
+      coast: true, // user, beta.94
       bull: X.bull,
       be: be(X.base),
       legend: mode == 'ALERT' ? 'SCRAMBLE LINE red · INTERCEPT line · axis dotted' : 'VECTOR · TARGET track dashed red',

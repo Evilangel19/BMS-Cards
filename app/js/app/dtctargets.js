@@ -19,6 +19,7 @@ import {
   FORMS as fFORMS,
 } from '../core/flight.js';
 import { ST } from './state.js';
+import { OFFS } from './pages.js';
 import { $, animOn, appToast, esc, jp } from './base.js';
 import { l16Back, l16Info, l16Remove, l16Unpin } from './l16link.js';
 import { G, S, lines, stpts, view } from './dtcfile.js';
@@ -151,6 +152,7 @@ export async function init8() {
       return t ? heightsOf(t, pts) : null;
     },
     nav: $('dnav'),
+    offs: OFFS, // the offsets placed on the Map page: Clear offsets takes them away too
     view: $('view'),
     esc,
     anim: animOn,

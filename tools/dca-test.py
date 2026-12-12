@@ -52,7 +52,7 @@ try:
         pg.click('#fapage [data-fareset]'); pg.wait_for_timeout(400)
         check('Reset profile: COMMIT 40, TIGHT again', pg.evaluate("()=>__FA.roe.commit") == 40 and pg.evaluate("()=>__FA.roe.wpn") == 'tight')
         sm = pg.evaluate("()=>{const D=__app.faorPage.smart();return {t:D.title,k:D.key.map(k=>k[0]),b:D.blocks.map(b=>b[0])}}")
-        check('the Smart DCA data %s' % sm, sm['t'] == 'A-A · DCA · BARCAP' and sm['k'][:3] == ['AXIS', 'FEZ', 'ALT'] and sm['b'] == ['FEZ', 'ID / BUGOUT', 'LINES', 'CALLS'])
+        check('the Smart DCA data %s' % sm, sm['t'] == 'A-A · DCA · BARCAP' and sm['k'][:3] == ['AXIS', 'FEZ', 'BLOCK'] and sm['b'] == ['FEZ', 'ID / BUGOUT', 'LINES', 'CALLS'])
         r = pg.evaluate("""async () => {
           const K = await import('/app/js/core/cardink.js'), a = await __app.faorPage.cardCanvas('smart'), c = await __app.faorPage.cardCanvas('combo'), d = K.otherLook(() => a);
           const px = (cv, x, y) => Array.from(cv.getContext('2d').getImageData(x, y, 1, 1).data.slice(0, 3));
@@ -82,9 +82,11 @@ try:
         pg.evaluate("t=>__app.parse(t)", INI); pg.wait_for_timeout(400)
         pg.click('#bvrtabs [data-bsub=faor]'); pg.wait_for_timeout(300)
         used = lambda pre, a, n: pg.evaluate("([p,a,n])=>{let k=0;for(let i=a;i<a+n;i++){const l=__app.lines.find(l=>l.k==p+i);if(l&&!/^0\\.000000, 0\\.000000/.test(l.v))k++}return k}", [pre, a, n])
+        check('beta.78: DTC lines bright while the DTC does not hold the plan', 'nil' not in (pg.get_attribute('#fapage [data-fadtc]', 'class') or '').split())
         pg.click('#fapage [data-fadtc]'); pg.wait_for_timeout(1500)
         cnt = [used('lineSTPT_', 6 * i, 6) for i in range(4)]
-        check('F-16: LINE1 kept, LINE2 the FEZ (5), LINE3 COMMIT / STOP (4), LINE4 the HARDWALL (2) %s' % cnt, cnt == [2, 5, 4, 2])
+        check('F-16: LINE1 kept, LINE2 the FEZ (5), LINE3 COMMIT / STOP closed (5, beta.97), LINE4 the HARDWALL (2) %s' % cnt, cnt == [2, 5, 5, 2])
+        check('beta.78: DTC lines dimmed once the DTC holds the plan', 'nil' in (pg.get_attribute('#fapage [data-fadtc]', 'class') or '').split())
         msgs = []
         pg.once('dialog', lambda d: (msgs.append(d.message), d.accept()))
         pg.click('#fapage [data-fadtc]'); pg.wait_for_timeout(1500)
@@ -99,7 +101,7 @@ try:
         pg.evaluate("t=>{window.__sitOn=true;__app.parse(t)}", INI); pg.wait_for_timeout(400)
         pg.click('#fapage [data-fadtc]'); pg.wait_for_timeout(1500)
         n8 = used('SITLINE_8_', 0, 30)
-        check('F-15: SIT line 8 (FEZ) holds the three parts, 5 + 4 + 2 points %d' % n8, n8 == 11 and used('lineSTPT_', 6, 18) == 0)
+        check('F-15: SIT line 8 (FEZ) holds the three parts, 5 + 5 + 2 points %d' % n8, n8 == 12 and used('lineSTPT_', 6, 18) == 0)
         pg.evaluate("()=>{window.__sitOn=false}")
         # the Map page: Display > FAOR, off by default
         check('Map, Display > DCA and OCA: off by default', pg.evaluate("()=>!__app.mapV.state().on.fa && !__app.mapV.state().on.oc"))

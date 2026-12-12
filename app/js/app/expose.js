@@ -3,8 +3,22 @@ import { toDDS, toDDS5 } from '../core/dds.js';
 import { CAM } from '../core/cam-core.js';
 import { ST } from './state.js';
 import { MFD, draw, gapless } from './cardview.js';
-import { KBLIB, KBS, KBTH, dcPage, kbKept } from './kneeboard.js';
-import { harmPage, seadPage, deadPage, harmTab, mapV, pfPage, sqPage, faorPage, ocaPage, qraPage } from './pages.js';
+import { KBLIB, KBS, KBTH, dcPage, kbKept, kbAddPic } from './kneeboard.js';
+import {
+  harmPage,
+  seadPage,
+  deadPage,
+  harmTab,
+  mapV,
+  pfPage,
+  aarPage,
+  tasmoPage,
+  intPage,
+  sqPage,
+  faorPage,
+  ocaPage,
+  qraPage,
+} from './pages.js';
 import { WXS, loadFmap, loadIFF, loadL16, loadTwx, wxAt, wxKey, wxKeys, wxPage } from './campaign.js';
 import { CYC, F, FD, TOPOWER, cycle, setField, ptChoices, ptPick, dtcChanged, dcSync } from './datacard.js';
 import { MSFSIG, msfBuild, msfLoad, msfSig, unsaved } from './mission.js';
@@ -38,6 +52,8 @@ export async function init19() {
     dcSync,
     MFD,
     kbKept,
+    kbAddPic, // tests: a card made by the program (two looks)
+    kbNames: () => KBLIB.map(i => i.name),
     get KBTH() {
       return KBTH;
     },
@@ -160,6 +176,15 @@ export async function init19() {
     },
     get pfPage() {
       return pfPage;
+    },
+    get aarPage() {
+      return aarPage;
+    },
+    get tasmoPage() {
+      return tasmoPage;
+    },
+    get intPage() {
+      return intPage;
     },
     get mapV() {
       return mapV;

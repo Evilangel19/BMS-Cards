@@ -8,6 +8,7 @@ import {
   DEFAULT_SLOTS,
   autoDir,
   ROWS,
+  cardKind,
 } from '../app/js/core/kneeboard.js';
 let bad = 0,
   n = 0;
@@ -79,6 +80,25 @@ ok(
     parsePages('a', 20).error &&
     parsePages('', 20).error &&
     parsePages('1-50', 100, 40).error
+);
+const K = cardKind;
+ok(
+  'card kind: the flight and its time are not part of it',
+  K('Smart · Weather · Mudhen 6 · F-16CM-52 x4 · RELOCATE · 01:40:03 · Smart') ==
+    K('Smart · Weather · Bulldog 2 · F-16CM-52 x4 · TRAINING · 01:46:04 · Smart') &&
+    K('Smart · DCA · Viper 1') == K('Smart · DCA · Cobra 2') &&
+    K('Smart · Mission · Viper 1') == K('Smart · Mission · Pop-up · BRIDGE')
+);
+ok(
+  'card kind: variants and targets stay apart',
+  K('Weather · Mudhen 6 · x · SIGWX') != K('Weather · Mudhen 6 · x · RADAR') &&
+    K('Weather · A · SIGWX') == K('Weather · B · C · SIGWX') &&
+    K('SEAD · Viper 1 · scheme') != K('SEAD · Viper 1') &&
+    K('Target · BRIDGE 1 · Map') != K('Target · BRIDGE 2 · Map') &&
+    K('Target · BRIDGE 1 · Map') != K('Target · BRIDGE 1 · Photo') &&
+    K('Smart · Attack · Pop-up · BRIDGE') == K('Smart · Attack · HADB · BRIDGE') &&
+    K('Smart · Attack · Pop-up · BRIDGE') != K('Smart · Attack · Pop-up · DEPOT') &&
+    K('Smart · DCA · Viper 1') != K('DCA · Viper 1')
 );
 console.log(bad ? `${bad} of ${n} kneeboard checks failed` : `OK - ${n} kneeboard checks`);
 process.exit(bad ? 1 : 0);

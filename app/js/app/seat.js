@@ -18,8 +18,9 @@ import { flightDtcPush } from './flightdtc.js';
 /* The pilot seat. A card (and its DTC) is made for one pilot of the flight: the round buttons beside the pilots of the Flight section (and of the Pilots table of the MDC format)
    choose which one. The choice is global (it stays when another flight is chosen) and has these effects:
    - the laser code of the DTC is the CONF-LSR code of the seat (Datacard <-> DTC, group "lsr" of app/datacard.js) and the B. CODE cells show it;
-   - once a seat is chosen (the default writes nothing) the IFF codes of the DTC (modes 2 and 3) and its Link 16 file A (flight lead, position in the callsign number) are the seat's too:
-     groups "iff" and "l16", app/seatdtc.js;
+   - the IFF codes of the DTC (modes 2 and 3) and its Link 16 file A (flight lead, position in the callsign number) are the seat's too: groups "iff" and "l16", app/seatdtc.js.
+     With no seat chosen (the default, or a seat given up) they are the leader's of the flight on the card, as the card and the MDC show (1.4.0-beta.55: the default wrote nothing, so
+     the DTC kept the Link 16 of the flight shown before). The one exception: a mission of another pilot whose DTC block was applied keeps that DTC until a seat is chosen;
    - the MDC format shows the IFF (M2, M3) and the Link 16 STN of the seat (core/mdcfill.js);
    - the name of the pilot who pressed the button (the Logbook name with his rank, "Maj. Chris"; the callsign when he has no name) is written in the Name cell of the seat (a manual change of the card, so a mission keeps it).
    n = 0..3 the seat, -1 no seat chosen (the card uses the values of the leader, as it did before); set = the pilot chose it (false: the default of whoever makes the card, the leader);
@@ -91,12 +92,13 @@ export function seatCodes() {
   const v = str(F[`fl${seatIdx()}_5`]);
   ['wp1_bc', 'wp2_bc'].forEach(k => put(k, v === '---' ? '' : v));
 }
-// the IFF codes and the Link 16 flags of the DTC for the seat: only once the pilot chose a seat (the default writes nothing), and only for the groups that follow the Datacard;
-// only: {iff: true} = just that group (its switch was turned on). Giving the seat up writes the leader's, as the laser code does.
+// the IFF codes and the Link 16 flags of the DTC for the seat (the leader's with no seat chosen), only for the groups that follow the Datacard;
+// only: {iff: true} = just that group (its switch was turned on). KEEP: a mission of another pilot with its DTC applied, no seat chosen yet: his DTC is left as it is.
+let KEEP = false;
 export function seatToDtc(only) {
-  if (!ST.SEAT.set || !lines.length || !ST.DCS) return 0;
+  if (!lines.length || !ST.DCS || (KEEP && !ST.SEAT.set)) return 0;
   const on = g => (!only || !!only[g]) && !!ST.DCS[g];
-  return seatDtcPush(seatIdx(), { iff: on('iff'), l16: on('l16') });
+  return seatDtcPush(seatIdx(), { iff: on('iff'), l16: on('l16'), keepSame: !ST.SEAT.set });
 }
 // everything that follows from the seat, written again: IFF and Link 16 of the MDC, B. CODE, and the laser, IFF and Link 16 of the DTC (when "from Datacard" is on and push is not false)
 export function seatRefresh(push = true) {
@@ -155,7 +157,7 @@ export function seatInfo() {
     const who = `Seat ${SEAT_POS[i]}${S.set ? '' : ' (default)'}${nm && nm !== '---' ? ' · ' + nm : ''}`;
     t = S.set
       ? `${who}: the DTC (laser code ${str(F[`fl${i}_5`]) || '—'}, IFF modes 2 and 3, Link 16 flight lead and number) and the MDC format are made for this seat.`
-      : `${who}: the DTC (laser code ${str(F[`fl${i}_5`]) || '—'}) and the MDC format are the leader’s. Press a round button to take a seat: the DTC takes its IFF and Link 16 too.`;
+      : `${who}: the DTC (laser code ${str(F[`fl${i}_5`]) || '—'}, IFF modes 2 and 3, Link 16 flight lead and number) and the MDC format are the leader’s. Press a round button to take a seat.`;
   }
   el.textContent = t;
   el.className = 'seatinfo' + (cls ? ' ' + cls : '') + (t ? ' on' : '');
@@ -229,7 +231,10 @@ export function seatEnter() {
   if (!QUIET && S.note && S.n >= 0) S.note = '';
   seatCodes();
   if (!QUIET && S.set) ldFollow(false); // a flight with several loadouts opens on the group of the seat
-  if (!QUIET && S.set) seatToDtc(); // the DTC of the flight just opened follows the seat the pilot chose
+  if (!QUIET) {
+    KEEP = false; // another flight: the DTC of the mission is no longer the one on the card
+    seatToDtc(); // the DTC of the flight just opened follows the seat (the leader's when none is chosen)
+  }
   if (!QUIET) flightDtcPush(); // and the channels of Link 16 and the radio presets of the flight
   if (!QUIET && S.n >= 0 && S.set) seatStamp().catch(() => {});
   seatInfo();
@@ -292,6 +297,7 @@ export function seatResolve(d, mine, push) {
     S.ask = j === undefined;
   }
   if (S.n >= 0 && !seatExists(S.n)) S.n = -1;
+  KEEP = !!push && !mine; // the DTC of another pilot's mission: the seat writes it only once chosen
   seatRefresh(!!push);
   markMan();
   draw();

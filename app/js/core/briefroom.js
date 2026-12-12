@@ -198,3 +198,35 @@ export function cleanWx(w) {
     op: Math.max(10, Math.min(100, Math.round(+w.op || 80))),
   };
 }
+
+// ---- the colours of the briefer's flights (beta.60): flight key n:c -> RRGGBB; anything else dropped, at most 200 flights
+export function cleanCol(c) {
+  const o = {};
+  if (!c || typeof c != 'object' || Array.isArray(c)) return o;
+  Object.keys(c)
+    .slice(0, 200)
+    .forEach(k => {
+      if (/^\d+:\d+$/.test(k) && typeof c[k] == 'string' && /^[0-9A-F]{6}$/i.test(c[k])) o[k] = c[k].toUpperCase();
+    });
+  return o;
+}
+
+// ---- the flight shown by the room (beta.62): {k: key n:c of its unit, cs: its callsign} or null
+export function cleanView(v) {
+  if (!v || typeof v != 'object' || typeof v.k != 'string' || !/^\d+:\d+$/.test(v.k)) return null;
+  return { k: v.k, cs: typeof v.cs == 'string' ? v.cs.slice(0, 40) : '' };
+}
+
+// ---- the filters of the briefer (beta.63): switch -> true / false, slider -> a number; at most 160 of them
+export function cleanFlt(o) {
+  const r = {};
+  if (!o || typeof o != 'object' || Array.isArray(o)) return null;
+  Object.keys(o)
+    .slice(0, 160)
+    .forEach(k => {
+      const v = o[k];
+      if (/^[a-z][a-z0-9]{0,11}$/i.test(k) && (typeof v == 'boolean' || (typeof v == 'number' && isFinite(v))))
+        r[k] = v;
+    });
+  return r;
+}
