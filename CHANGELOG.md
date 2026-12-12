@@ -2,7 +2,18 @@
 
 What changed for the people who use BMS Cards, version by version. The detailed log of every beta (with the reasons and the tests) is in the git log of the `dev` branch.
 
-## 1.4.0 (not released yet)
+## 1.4.0 (2026-12-12)
+
+### Highlights
+
+- **A-G > Interdiction**: AI, BAI and SCAR flights. The GARS kill box, the intel (seen, lost or estimated units at the TOT), the search pattern against the playtime, the DTC lines and PPTs, the cards.
+- **A-G > TASMO**: the attack of a ship with the Harpoon and the other anti-ship missiles, with the fog of war. **Maverick** on Pop-up and HADB (auto power, boresight, buddy lasing).
+- **Performance > AAR**: the rendezvous with the tanker, the fuel to take, the PPTs. **Fuel plan** with the weather winds, Min.Fuel or On board on the datacard, the checks, a Mil climb from the load.
+- **Weather > Vertical profile**: clouds, wind, visibility, terrain, the Sun and the Moon along the route.
+- **Kneeboard**: folders for the unused cards, Save to OpenKneeboard, One card of each kind, Smart only or Classic only. Smart cards with the coast and the north; the Smart mission card for TASMO and Interdiction.
+- **ROE / SOP** page reworked; F-16 roll trim for asymmetric stores; orange tabs for practice only.
+
+### All changes
 
 - Changed: the User Guide is shorter.
 - Fixed: A-G > Interdiction: the area of a unit is long along the way it went, not along its last leg.
