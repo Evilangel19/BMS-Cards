@@ -951,10 +951,11 @@ export function createDtcPage(deps) {
               st(
                 'Auto power direction',
                 seg('FCC_AGM', 'Maverick_AutoPwrDir', [
-                  [0, 'North of'],
-                  [1, 'East of'],
-                  [2, 'South of'],
-                  [3, 'West of'],
+                  // the values of BMS (tested in the game by the user, 1.4.0-beta.96): 1 North, 2 East, 3 South, 4 West; 0 gives ERR on the CNTL page
+                  [1, 'North of'],
+                  [2, 'East of'],
+                  [3, 'South of'],
+                  [4, 'West of'],
                 ])
               ) +
               // a steerpoint 1-99, as the CNTL page takes it (Dash-34 BMS 4.2.4.1.5)

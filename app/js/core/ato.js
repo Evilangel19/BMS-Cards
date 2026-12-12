@@ -64,7 +64,8 @@ export function buildAto(C, L16) {
         eo,
         team: f.owner,
         teamName: teamName(D, f.owner),
-        pkg: f.pkg.n,
+        // the package: its whole id (two packages of two sides can have the same number with another creator; 1.4.0-beta.96: Snake 3 of CIS in a U.S. package)
+        pkg: f.pkg.n + ':' + f.pkg.c,
         pkgNo: (C.byId[f.pkg.n + ':' + f.pkg.c] || {}).campId || f.pkg.n,
         mission,
         cat: categoryOf(mission),

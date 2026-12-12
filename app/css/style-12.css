@@ -1787,3 +1787,21 @@
 .tgdlg .tgcard[hidden] {
   display: none;
 }
+/* A-G > Interdiction, beta.96: All | Hide estimates, two buttons of one width */
+#wpint .seg.inseg2 {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+}
+#wpint .seg.inseg2 button {
+  text-align: center;
+}
+#wpint .intab td.inseen {
+  color: #22d3ee;
+}
+#wpint .intout {
+  margin: 10px 0 4px;
+  color: #f0b040;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}

@@ -504,9 +504,38 @@ export function climb(ac, o, casKt, machMax) {
   }
   return { minutes: t / 60, fuel, nm };
 }
-// the schedule with the least fuel to reach the altitude at military power, CAS 300..450 (a practical limit: faster always burns less in the tables) and Mach .70..0.90
+// the level acceleration at military power from casFrom to casTo (kt) at an altitude: {sec, fuel, nm}, or null when military power cannot reach it
+// (the acceleration falls under 0.3 ft/s2 or takes more than 6 min)
+export function accelMil(ac, o, casFrom, casTo) {
+  const { W: W0, dIsa = 0, di = 0, from: h = 1500 } = o,
+    A = atmos(h, dIsa);
+  let W = W0,
+    M = machFromCas(casFrom, A),
+    t = 0,
+    fuel = 0,
+    nm = 0;
+  while (cas(M, A) < casTo) {
+    if (t > 360) return null;
+    const p = point(ac, { W, alt: h, M, dIsa, di });
+    if (p.stall) return null;
+    const e = engine(ac, h, M, 'mil'),
+      acc = ((e.T - p.D) / W) * G; // ft/s2
+    if (!(acc > 0.3)) return null;
+    M += acc / A.a / KT;
+    fuel += e.ff / 3600;
+    W -= e.ff / 3600;
+    nm += (M * A.a) / 3600;
+    t += 1;
+  }
+  return { sec: t, fuel, nm };
+}
+// the climb at military power: the schedule (a CAS, then a Mach) that reaches the altitude first, the level acceleration at military power to that CAS
+// counted (1.4.0-beta.96: the schedule with the least fuel, without that acceleration, took 450 KCAS even for a loaded aircraft, a speed it cannot reach
+// without afterburner; user, in the game). The acceleration starts at 250 KCAS, a speed after the take-off (estimate); a CAS that military power
+// cannot reach is left out. CAS 300..450 (the fast jets: a practical climb, as before) and Mach .70..0.90.
 // A slow aircraft (maximum speed of its file under 600 kt, 1.4.0-beta.85): CAS 150 to 85% of its maximum speed and Mach .35 to .80, so that an A-10, a
-// propeller aircraft or a drone gets a climb it can fly (the fast jets keep 300..450 / .70..0.90).
+// propeller aircraft or a drone gets a climb it can fly; its acceleration starts at 150 KCAS.
+export const CLIMB_FROM_KT = 250;
 export function climbSchedule(ac, o) {
   let best = null;
   const slow = ac.af.maxKt < 600,
@@ -515,12 +544,25 @@ export function climbSchedule(ac, o) {
     dc = slow ? 20 : 25,
     m0 = slow ? 0.35 : 0.7,
     m1 = slow ? 0.8 : 0.9,
-    dm = slow ? 0.05 : 0.04;
-  for (let c = c0; c <= c1; c += dc)
+    dm = slow ? 0.05 : 0.04,
+    v0 = slow ? 150 : CLIMB_FROM_KT;
+  const byCas = [];
+  for (let c = c0; c <= c1; c += dc) {
+    const a = accelMil(ac, o, v0, c);
+    if (!a) continue;
+    let bc = null;
     for (let m = m0; m <= m1 + 1e-4; m += dm) {
-      const r = climb(ac, o, c, m);
+      const r = climb(ac, { ...o, W: o.W - a.fuel }, c, m);
       if (!r) continue;
-      if (!best || r.fuel < best.fuel - 1e-6) best = { cas: c, mach: +m.toFixed(2), ...r };
+      const sec = a.sec + r.minutes * 60;
+      if (!bc || sec < bc.sec - 1e-6) bc = { cas: c, mach: +m.toFixed(2), ...r, sec, accel: a };
     }
+    if (bc) byCas.push(bc);
+  }
+  if (!byCas.length) return best;
+  // the best rate of climb is flat over some 50 kt: the slowest CAS within 3 % of the quickest time (estimate; F-16 at 33 000 lb, DI 230: 375 KCAS,
+  // the HAF Dash-1 T.O. GR1F16CJ1-1 gives 356 KIAS / M .80)
+  const tMin = Math.min(...byCas.map(r => r.sec));
+  best = byCas.find(r => r.sec <= tMin * 1.03);
   return best;
 }

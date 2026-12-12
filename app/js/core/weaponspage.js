@@ -3674,10 +3674,11 @@ export function createWeaponsPage(deps) {
                     [1, 'ON'],
                   ]) +
                   agm('AutoPwrDir', 'Direction', [
-                    [0, 'North of'],
-                    [1, 'East of'],
-                    [2, 'South of'],
-                    [3, 'West of'],
+                    // the values of BMS (tested in the game by the user, 1.4.0-beta.96): 1 North, 2 East, 3 South, 4 West; 0 gives ERR on the CNTL page
+                    [1, 'North of'],
+                    [2, 'East of'],
+                    [3, 'South of'],
+                    [4, 'West of'],
                   ]) +
                   `<div class="wrow"><label>Steerpoint</label><input data-agmn type="number" min="1" max="99" step="1" value="${esc(String(deps.G('FCC_AGM', 'Maverick_AutoPwrWpt', '')))}" title="A steerpoint 1-99, as the CNTL page takes it"></div>` +
                   '<p class="hint wnote">Written into the DTC at once, as on the Data Cartridge page. Auto power turns the Maverick on when the aircraft is less than 2 NM north, east, south or west of the steerpoint. The POWER line of the Maverick results shows the planned steerpoint and side.</p>'

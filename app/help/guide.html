@@ -425,13 +425,14 @@
             of the DTC in their place (auto power, its direction and its steerpoint, 1-99). These are written into the
             DTC at once. The sliders are red for the limits of the missile: the range of the Misdata of BMS, a dive over
             60°, 600 KIAS or Mach 0.95 carried. One or two missiles a pass (the second after the interval). AUTO PWR
-            names the steerpoint 3 minutes before the launch and its side. The boresight point of the TGP is OA1 of a
-            route steerpoint (written by Apply) or a PPT named Boresight from the Ppt.ini of BMS; with Edit points on,
-            drag it on the map. The PPT button writes the PPT. When you move the point, the button moves the PPT; else
-            it removes the PPT. Point Off also removes the PPT; OA1 keeps it. The target of these pages starts on the
-            first steerpoint of an action of the flight plan. With an AGM-65L and the flight split, the element (or the
-            wingman) can <span class="ui">LASE (buddy)</span>: its card gives the laser point, the time to hold the
-            laser, the laser basket (within 60° of the lead's attack heading) and the code.
+            names the steerpoint 3 minutes before the launch and its side (1 North, 2 East, 3 South, 4 West of the
+            steerpoint). The boresight point of the TGP is OA1 of a route steerpoint (written by Apply) or a PPT named
+            Boresight from the Ppt.ini of BMS; with Edit points on, drag it on the map. The PPT button writes the PPT.
+            When you move the point, the button moves the PPT; else it removes the PPT. Point Off also removes the PPT;
+            OA1 keeps it. The target of these pages starts on the first steerpoint of an action of the flight plan. With
+            an AGM-65L and the flight split, the element (or the wingman) can <span class="ui">LASE (buddy)</span>: its
+            card gives the laser point, the time to hold the laser, the laser basket (within 60° of the lead's attack
+            heading) and the code.
             <ul>
               <li>
                 <span class="ui">HARM</span>: <b>SEAD</b>, the HARM shots of your flight that protect its package;
@@ -445,22 +446,30 @@
                 route) or 30' (four). The page starts with the smallest box that holds your search and destroy
                 steerpoints. Each quadrant has 9 keypads, 1 NW to 9 SE; the map writes them as quadrant-keypad, for
                 example "3-1". The box is OPEN, or CLOSED when friendly units are near. Set its floor and ceiling: the
-                floor starts 1 000 ft over the AAA. <span class="ui">Spotted</span> shows where the units your side saw
-                can be at the TOT (an area, with a dashed line from the unit). <span class="ui">Estimated</span> shows
-                the units the command expects, units not spotted too (yellow, dashed). The page shows only the units in
-                the box, in the order of the mission: AI first the units that move to the front and the logistic units,
-                BAI first the units nearest your troops (red under 1 NM), SCAR first the units that move. The page
-                chooses a search pattern for the intel; press Creeping, Sector, Square, Parallel N-S or Parallel E-W to
-                change it; the sliders it does not use are dark. With no unit, only Parallel is possible. Split puts the
-                two elements of a 4-ship on two halves and two altitude blocks. The right column gives the playtime from
-                the Fuel plan, the targets, the legs of the search (the first and the last keypad of each leg, the cell
-                only when it changes), the threats and a target brief. <span class="ui">Kill box · 2 LINEs</span> writes
-                the box and its quadrant lines; <span class="ui">AUTO PATTERN</span> writes the pattern in the four
-                LINEs (a long pattern is cut); <span class="ui">FLOT · 1 LINE</span> is the AUTO FLOT of the Map; the
-                PPT button writes ENT (the start of the pattern), ECH (the hold, 2 NM out of the box) and EGF (the
-                datum). The pattern starts at the end nearest your flight plan and stays in the box; a small arrow shows
-                its first heading. The playtime is the smaller of the S&D window of the ATO and your fuel at the search
-                speed. SCAR gives the order of the keypads and a 7-line target handoff. Drag the round handle in the box
+                floor starts 1 000 ft over the AAA. The intel shows where each unit can be at the TOT: an area on its
+                route, with a dashed line from the unit. The tag of the unit gives its status: SEEN (your side sees it
+                now, cyan), LOST hh:mm (your side saw it last at that time, less than 6 hours ago; white, dashed) or EST
+                (your side never saw it, the command expects it; white, dashed). The area of a LOST or EST unit is
+                larger and its centre is not the exact position. <span class="ui">Hide estimates</span> removes the EST
+                units; <span class="ui">All</span> shows them again. The datum has the yellow dashed symbol. The map
+                draws nothing out of the box: an arrow on the edge gives the time a unit goes IN or OUT. The Targets
+                table gives the Intel column; <span class="ui">Out of the box at the TOT</span> lists the SEEN and LOST
+                units that leave the box. The page shows only the units in the box, in the order of the mission: AI
+                first the units that move to the front and the logistic units, BAI first the units nearest your troops
+                (red under 1 NM), SCAR first the units that move. The page chooses a search pattern for the intel; press
+                Creeping, Sector, Square, Parallel N-S or Parallel E-W to change it; the sliders it does not use are
+                dark. With no unit, only Parallel is possible. Split puts the two elements of a 4-ship on two halves and
+                two altitude blocks. The right column gives the playtime from the Fuel plan, the targets, the legs of
+                the search (the first and the last keypad of each leg, the cell only when it changes), the threats and a
+                target brief. <span class="ui">Kill box · 2 LINEs</span> writes the box and its quadrant lines;
+                <span class="ui">AUTO PATTERN</span> writes the pattern in the four LINEs (a long pattern is cut);
+                <span class="ui">FLOT · 1 LINE</span> is the AUTO FLOT of the Map; the PPT button writes ENT (the start
+                of the pattern), ECH (the hold, 2 NM out of the box) and EGF (the datum). The pattern starts at the end
+                nearest your flight plan and stays in the box; a small arrow shows its first heading. The playtime is
+                the smaller of the S&D window of the ATO and your fuel at the search speed. The search fuel is the fuel
+                on board at the first S&D steerpoint, less the Min.Fuel of the steerpoint after the last S&D steerpoint
+                and the fuel of that leg. Leg spacing is 2 to 8 NM and Leg length 2 to 16 NM. Creeping has 3 legs or
+                more. SCAR gives the order of the keypads and a 7-line target handoff. Drag the round handle in the box
                 to move it a quadrant at a time. A dashed box shows where it goes; a red box cannot hold a search and
                 destroy steerpoint. Back to AUTO puts it back. Start heading sets the first heading of the pattern.
                 Extra time adds minutes to the S&D window. Zoom Grid or Pattern sets the map and the cards.
@@ -510,7 +519,8 @@
             fuel column of the flight plan shows Min.Fuel (the fuel each steerpoint needs) or On board (the fuel you
             will have there). Click the head of the column, or use Datacard column in Performance &gt; Fuel plan. The
             fuel plan uses the wind and the temperature of the weather maps along the route. The first leg starts with
-            the take-off in AB or MIL, as TO Spec, up to the Mil climb speed.
+            the take-off in AB or MIL, as TO Spec, up to the Mil climb speed. The Mil climb speed comes from the weight
+            and the drag of your load: a heavy load climbs slower.
           </li>
           <li>
             <b>Weather</b>: the weather along the route. Select which TAF the card shows (target or landing field). The
@@ -587,7 +597,8 @@
         <p>
           <span class="ui">Settings &gt; Kneeboard &gt; Cards</span> sets the cards that the program makes. Both: you
           choose Classic or Smart. Smart only or Classic only: <span class="ui">Add all cards</span> and each
-          <span class="ui">Add card</span> make only that kind.
+          <span class="ui">Add card</span> make only that kind. The cards with a map show the north; the Smart cards
+          also show the coast. BLOCK is the floor and the ceiling of an altitude block.
         </p>
         <p><span class="ui">Set Default</span> keeps an arrangement that you use frequently.</p>
       </div>

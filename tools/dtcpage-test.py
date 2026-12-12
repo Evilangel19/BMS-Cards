@@ -321,7 +321,7 @@ try:
         w = pg.locator('[data-card=agm] input[data-k=Maverick_AutoPwrWpt]'); w.fill('150'); w.press('Tab'); pg.wait_for_timeout(150)
         check('...a steerpoint over 99 is refused', ln('Maverick_AutoPwrWpt') != '150')
         w.fill('5'); w.press('Tab'); pg.wait_for_timeout(150)
-        check('they write the numbers of the file too', ln('Maverick_AutoPwrDir') == '3' and ln('Maverick_AutoPwrWpt') == '5' and ln('Maverick_AutoPwr') == '1')
+        check('they write the numbers of the file too (West = 4: 1 North ... 4 West, tested in the game, 1.4.0-beta.96)', ln('Maverick_AutoPwrDir') == '4' and ln('Maverick_AutoPwrWpt') == '5' and ln('Maverick_AutoPwr') == '1')
         for g, k in (('ews', 'ews'),):
             go(k); check('%s page has the blue default buttons in the header' % g, pg.locator('#view .dtophead [data-def="%s:save"]' % g).count() == 1 and pg.locator('#view .dtophead [data-def="%s:load"]' % g).count() == 1 and 'bl' in pg.get_attribute('[data-def="%s:save"]' % g, 'class').split())
         go('ews'); pg.click('[data-def="ews:save"]'); pg.wait_for_timeout(300)

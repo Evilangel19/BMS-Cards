@@ -209,6 +209,14 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - `app/pages.js`: `intCtx()` (S&D steerpoints act 16, enemy ground units within `NEAR_KM` with `u.wps`, friendly units, spotted threats, `frontLine`, the A-G loadout), `intFuel()` (playtime and speed from `perfCalc`), `intPage`, `KBX.src.int`, `misFit('int')`, Display layer `ib` (mapconst, mapview `AADEP.ib = 'int'`), AUTO button `mpdkb` (`deps.intAuto`, `deps.intCan`). weaponspage tab `int` after TOSS (`subOf`, `subLeave`, `tabWarn`).
 - `core/aakit.js` shape `sym` (`symbolSvg` on the map, a diamond on the classic card, a black diamond on the Smart card, dashed when estimated). `core/smartaa.js` scale bar 10 / 5 / 2 / 1 NM.
 
+## Interdiction intel, beta.96
+
+- `core/intpage.js`: one intel view. Each unit gets `st` = `seen` (spotted now), `lost` (unit `spot` time within `LOST_MAX` 360 min) or `est`. The TOT position is always `estimate()` on the route from `t0` (the spot time for lost, now otherwise); areas grow by `LOST_KMMIN` a minute for lost, ×`AREA_K` 1.3 for all. Lost and est areas get a fixed offset from `hash2(id)` (core/interdiction.js), so the centre is not the exact position.
+- Drawing: `clipArea` (Sutherland-Hodgman on the convex box) cuts every area to the box; `edge(u)` finds where the path crosses the box and draws an IN or OUT arrow with the time. `OU` holds the seen/lost units whose centre is out of the box at the TOT (Targets > Out of the box). `S.src` is `all` or `hide` (no est).
+- Playtime (`intFuel`, app/pages.js): on board at the first S&D steerpoint less (Min.Fuel + burn) of the row after the last S&D steerpoint.
+- `core/airperf.js`: `accelMil` (level MIL acceleration) and `climbSchedule` choose the slowest CAS within 3% of the quickest time to altitude, from 250 KCAS (`CLIMB_FROM_KT`); memoized as before.
+- ATO packages are keyed `n:c` (`core/ato.js`); `data-p` is a string.
+
 ## Tests and fixes, beta.95
 
 - The browser tests use the flights of the Bear Trap of the fixtures (the DTC `Evil19_2_.ini` is Jackal 6's). `tgdlg` `lookOnly` skips a window with `data-look` (Add all cards). mapview `toast`: the Map messages go to `deps.toastOut` only when the page that holds `#mptoast` is hidden. intpage `cardChecks`: the checks of the cards.

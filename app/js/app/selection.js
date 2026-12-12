@@ -82,8 +82,8 @@ export function apply(i, mode) {
   ST.ATOSEL = ST.CL[i] && ST.CL[i].f;
   if (ST.ATOSEL) teSide(ST.ATOSEL.owner);
   if (ST.ATOSEL && ST.ATOSEL.owner == PLAYER) {
-    ATOOPEN.add(ST.ATOSEL.pkg.n);
-    const pg = groupPackages(ATOL.filter(z => z.pkg == ST.ATOSEL.pkg.n))[0];
+    ATOOPEN.add(ST.ATOSEL.pkg.n + ':' + ST.ATOSEL.pkg.c);
+    const pg = groupPackages(ATOL.filter(z => z.pkg == ST.ATOSEL.pkg.n + ':' + ST.ATOSEL.pkg.c))[0];
     if (pg) ATOCAT.add(pg.cat);
     ST.VIEW = PLAYER;
   }

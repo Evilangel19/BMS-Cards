@@ -8,7 +8,7 @@
 // deps: {esc, toast, confirm, ctx() -> X, toLL, attach, detach, snap, kbAdd, cyclePlan, planMode, fuel(key) -> Promise<{extra lb, rate lb/min, kt} | null>, wxBase() -> Promise<ft | null>, dtcLines(F, name), dtcSame(F), autoPpt(), autoFront(),
 //   roeSet(block), addPpt, ppts, pagePpt}
 // X: {ok, why, mis, me {key, name, n, ac, tag}, kind 'AI' | 'BAI' | 'SCAR', sd [{n, x, y, arr}], entry {x, y}, now (ms), tot (ms),
-//   units [{id, name, cat, gk, x, y, wps, spotted}], friends [{x, y}], threats [{x, y, rng, kind, name}], flot [{x, y}] | null, ag [text], lrc (kt) | null}
+//   units [{id, name, cat, gk, x, y, wps, spotted, spot (the time last spotted)}], friends [{x, y}], threats [{x, y, rng, kind, name}], flot [{x, y}] | null, ag [text], lrc (kt) | null}
 import D0 from '../data/index.js';
 import { toLL as kmLL, fromLL as kmXY } from './mapdata.js';
 import { toMag } from './magvar.js';
@@ -37,7 +37,9 @@ import {
   PATTERNS,
   KB_FRIEND_KM,
   CROSS_KM,
-  SPEED_ERR,
+  hash2,
+  clipArea,
+  clipPath,
 } from './interdiction.js';
 import { pptAct, pptCls, pptLook } from './pageppt.js';
 import { mapKeep } from './mapkeep.js';
@@ -98,6 +100,12 @@ const LOGI = /supply|logist|transport|truck|engineer|hq|headquarter|command|ammo
 const FRIEND_NM = 1;
 // a unit not seen (Estimated): its area at least 5 km round its place (estimated: the command knows its sector, not its place; about a keypad)
 const EST_KM = 5;
+// 1.4.0-beta.96 (user): the areas 30 % larger; a LOST unit (spotted before, not now) for 6 h at most, its area growing from 2.5 km by 0.05 km a minute
+// since it was lost (3 km/h: estimate); the order of the intel in the lists
+const AREA_K = 1.3,
+  LOST_MAX = 360,
+  LOST_KMMIN = 0.05,
+  ST_RANK = { seen: 0, lost: 1, est: 2 };
 // the search patterns, one line each (the ⓘ of the Search card)
 const PTIP =
   'The page chooses the pattern for the intel first; press another to change it. Creeping: legs across the route of a moving column, from one end of its area to the other. Sector: three legs through the datum; for a stationary unit seen a short time ago. Square: legs that grow around the datum; for an old estimate in a small area. Parallel N-S and E-W: lanes across the whole kill box, north-south or east-west; with no intel. The arrow on the map shows the start and the first heading.';
@@ -110,6 +118,7 @@ export function createIntPage(deps) {
     X = null,
     S = null, // the choices of the flight
     U = [], // the units shown: [{...unit, e (estimate), d}]
+    OU = [], // the units out of the box at the TOT (SEEN, LOST; beta.96)
     T = null, // the unit of the datum
     DT = null, // the datum {p, a, b, hdg, moving, km, now}
     K = null, // the kill box
@@ -144,12 +153,13 @@ export function createIntPage(deps) {
   function compute() {
     X = deps.ctx();
     U = [];
+    OU = [];
     T = DT = K = A = PAT = SPL = null;
     SZ = ['q', 'r', 'c'];
     if (!X || !X.ok) return;
     const raw = st.f[X.me.key] || {};
     S = {
-      src: raw.src == 'est' ? 'est' : 'spot',
+      src: raw.src == 'hide' ? 'hide' : 'all', // All, or Hide estimates (the units never spotted; beta.96: one view)
       unit: raw.unit || '',
       size: ['q', 'r', 'c'].includes(raw.size) ? raw.size : '',
       pat: PATTERNS.includes(raw.pat) ? raw.pat : '', // '' AUTO: the pattern for the intel, shown chosen
@@ -168,32 +178,37 @@ export function createIntPage(deps) {
     };
     const sd0 = X.sd[0],
       age = Math.max(0, (X.tot - X.now) / 60000);
-    // Spotted: what our side saw, moved on by its own heading and speed (dead reckoning). Estimated: the estimate of the command from the route of each
-    // unit (the campaign file), seen or not; a unit not seen has a larger area (EST_KM: the command does not know where in its sector it is)
+    // the intel in one view (user, 1.4.0-beta.96). Where a unit is at the TOT: the estimate of the command from its route (the campaign file), from the
+    // intel of the time: a unit spotted now (SEEN) from now, a unit spotted before and lost (LOST, under 6 h) from the time it was lost, a unit never
+    // spotted (EST, hidden with "Hide estimates") from now with a larger area. The areas 30 % larger than the error of the estimate; the area of a LOST
+    // or EST unit moved by a fixed random offset (up to half its size: the intel is never on the point; the same for every pilot, from the unit and
+    // the time of the intel). Before: Spotted moved a unit straight on for the whole time to the TOT (84 km for the 502nd of Mako 7, at the end of its route)
     const ALL = X.units
-      .filter(u => S.src == 'est' || u.spotted)
       .map(u => {
-        let e;
-        if (S.src == 'est') {
-          e = estimate(u, X.now, X.tot);
-          if (!u.spotted) e = { ...e, a: Math.max(EST_KM, e.a), b: Math.max(EST_KM, e.b) };
-        } else {
-          const s = unitAt(u, X.now),
-            km = s.moving ? (s.kmh * age) / 60 : 0,
-            r = ((s.hdg || 0) * Math.PI) / 180,
-            p = { x: s.x + Math.sin(r) * km, y: s.y + Math.cos(r) * km };
-          e = {
-            p,
-            a: Math.max(CROSS_KM, km * SPEED_ERR),
-            b: CROSS_KM,
-            hdg: s.hdg,
-            moving: s.moving,
-            km,
-            now: { x: s.x, y: s.y },
-          };
+        const lost = !u.spotted && u.spot > 0 && X.now - u.spot <= LOST_MAX * 60000,
+          st = u.spotted ? 'seen' : lost ? 'lost' : 'est';
+        if (st == 'est' && S.src == 'hide') return null;
+        const t0 = st == 'lost' ? u.spot : X.now,
+          e0 = estimate(u, t0, X.tot),
+          gr = st == 'lost' ? CROSS_KM + (LOST_KMMIN * (X.tot - u.spot)) / 60000 : st == 'est' ? EST_KM : 0,
+          a = Math.max(e0.a, gr) * AREA_K,
+          b = Math.max(e0.b, gr) * AREA_K,
+          [r1, r2] = hash2(u.id + '|' + t0),
+          o1 = st == 'seen' ? 0 : (r1 * 2 - 1) * 0.5 * a,
+          o2 = st == 'seen' ? 0 : (r2 * 2 - 1) * 0.5 * b,
+          h = ((e0.hdg || 0) * Math.PI) / 180,
+          p = { x: e0.p.x + Math.sin(h) * o1 + Math.cos(h) * o2, y: e0.p.y + Math.cos(h) * o1 - Math.sin(h) * o2 },
+          // the path of the estimate (from the intel to the TOT): where it crosses the edge of the box
+          path = [];
+        for (let k = 0; k <= 40; k++) {
+          const t = t0 + ((X.tot - t0) * k) / 40,
+            q = unitAt(u, t);
+          path.push({ x: q.x, y: q.y, t });
         }
-        return { ...u, e, d: Math.hypot(e.p.x - sd0.x, e.p.y - sd0.y) };
-      });
+        const e = { ...e0, p, a, b, moving: unitAt(u, X.tot).moving, path };
+        return { ...u, st, t0, spotted: st == 'seen', e, d: Math.hypot(e.p.x - sd0.x, e.p.y - sd0.y) };
+      })
+      .filter(Boolean);
     // the kill box: whole GARS quadrants around the search and destroy steerpoints. The sizes whose box has no unit while a bigger one has are left
     // out (user, beta.90). AUTO: the smallest box with units that holds the S&D steerpoints a quarter of a quadrant (3.75') or more from its edges;
     // else the box that centres them best
@@ -209,15 +224,35 @@ export function createIntPage(deps) {
       K = AB.K;
       S.size = K.size;
     } else K = S.org ? killBox(X.sd, S.size, ll, xy, S.org) : AB.B.find(b => b.size == S.size);
-    // the units in the box at the TOT; the others are not shown (user, beta.88-89)
+    // in the box at the TOT: the centre of the area in it (the area drawn only in the box). A unit in the box at the time of the intel that is out at
+    // the TOT, or near the box: "Out of the box at the TOT" (SEEN and LOST only; not a datum). The edge: where the path of the estimate crosses it
+    // (an arrow and the time, IN or OUT). A unit never seen that leaves the box: not shown (user, beta.96)
+    const edge = u => {
+      const P = u.e.path,
+        k = P.findIndex((q, i) => i > 0 && inPoly(q, K.poly) != inPoly(P[i - 1], K.poly));
+      return k > 0 ? { p: P[k], into: inPoly(P[k], K.poly), t: P[k].t, hdg: bearing(P[k - 1], P[k]) } : null;
+    };
+    const tag = u => ({
+      ...u,
+      fr: friendKm(u.e.p),
+      front: toFront(u),
+      logi: LOGI.test(u.cat + ' ' + u.name),
+      cross: edge(u),
+    });
     U = ALL.filter(u => inPoly(u.e.p, K.poly))
-      .map(u => ({ ...u, fr: friendKm(u.e.p), front: toFront(u), logi: LOGI.test(u.cat + ' ' + u.name) }))
-      .sort((a, b) => prio(a) - prio(b) || a.d - b.d);
+      .map(tag)
+      .sort((a, b) => prio(a) - prio(b) || ST_RANK[a.st] - ST_RANK[b.st] || a.d - b.d);
+    OU = ALL.filter(
+      u =>
+        u.st != 'est' &&
+        !inPoly(u.e.p, K.poly) &&
+        (inPoly(u.e.path[0], K.poly) || toLine(u.e.p, K.poly) < Math.max(u.e.a, u.e.b))
+    ).map(tag);
     // the units at the same place (the battalions of a brigade on one objective): one datum, the others with it
     // (only units seen with units seen, units not seen with units not seen: a group is drawn as one or the other)
     const G = [];
     U.forEach(u => {
-      const g = G.find(v => v.spotted == u.spotted && Math.hypot(v.e.p.x - u.e.p.x, v.e.p.y - u.e.p.y) < 1);
+      const g = G.find(v => v.st == u.st && Math.hypot(v.e.p.x - u.e.p.x, v.e.p.y - u.e.p.y) < 1);
       if (g) g.with.push(u);
       else G.push({ ...u, with: [] });
     });
@@ -228,12 +263,16 @@ export function createIntPage(deps) {
     A = boxAlts(X.threats, K.poly);
     if (!S.floor) S.floor = A.floor;
     if (!S.ceil || S.ceil <= S.floor) S.ceil = Math.max(S.floor + 2000, A.floor == S.floor ? A.ceil : S.floor + 10000);
-    let kind = S.pat || autoPattern({ datum: DT, age, spotted: !!(T && T.spotted) });
+    let kind =
+      S.pat ||
+      autoPattern({ datum: DT, age: T ? Math.max(0, (X.tot - T.t0) / 60000) : age, spotted: !!(T && T.spotted) });
     if (!DT && kind != 'parallel' && kind != 'pew') kind = 'parallel';
     // the sliders in NM (user, beta.88): spacing and leg at least 2 NM
     const dleg = DT ? (2 * (kind == 'creep' ? DT.b : Math.max(DT.a, DT.b)) + 2) / KM_NM : 5;
-    if (!S.sp) S.sp = 2; // half a keypad (5' of latitude = 5 NM, the keypad about 4 NM wide at 37° N; estimated)
-    if (!S.leg) S.leg = Math.max(2, Math.min(11, Math.round(dleg * 2) / 2));
+    // the defaults (user, 1.4.0-beta.96: larger): spacing 4 NM for the parallel lanes (about a keypad), 3 NM for creeping and square; the leg the
+    // size of the area of the datum, at least 6 NM (estimated)
+    if (!S.sp) S.sp = kind == 'parallel' || kind == 'pew' ? 4 : 3;
+    if (!S.leg) S.leg = Math.max(6, Math.min(16, Math.round(dleg * 2) / 2));
     const lrc = X.lrc || (FU[X.me.key] && FU[X.me.key].kt); // the speed of the Fuel plan at the steerpoint (its LRC)
     if (!S.kt) S.kt = lrc ? Math.max(300, Math.min(480, Math.round(lrc / 10) * 10)) : 420;
     // the first heading chosen: parallel lanes north-south (0°, 180°) or east-west (90°, 270°) as the heading says
@@ -349,7 +388,7 @@ export function createIntPage(deps) {
     if (k == 'src') f.unit = '';
     if (k == 'src' || k == 'unit') f.pat = ''; // new intel: the pattern for it again (AUTO)
     if (k == 'size') Object.assign(f, { floor: 0, ceil: 0 });
-    if (k == 'pat') Object.assign(f, { leg: 0, hd: null });
+    if (k == 'pat') Object.assign(f, { leg: 0, sp: 0, hd: null }); // the defaults of the new pattern
     if (k == 'size') Object.assign(f, { org: null, orgOf: '' });
     if (k == 'src' || k == 'unit') f.hd = null;
     if (k == 'floor' && f.ceil && f.ceil <= v) f.ceil = v + 2000;
@@ -483,45 +522,101 @@ export function createIntPage(deps) {
         }
       })
     );
-    // the units. A unit our side saw: its area at the TOT and a dashed line from where it was seen (no symbol on the map: the map has it). A unit
-    // not seen (Estimated): its symbol, yellow and dashed, and its area
+    // the units (beta.96): only what is in the kill box is drawn. A unit seen now (SEEN, cyan): its area at the TOT and a dashed line from where it was
+    // seen (no symbol on the map: the map has it). A unit lost or never seen (white, dashed): its area. The datum: the symbol of the unit, yellow and
+    // dashed (user, beta.96). An arrow and the time on the edge where a unit comes in (IN) or goes out (OUT)
+    const at = (p, h, km) => {
+        const r = (h * Math.PI) / 180;
+        return { x: p.x + Math.sin(r) * km, y: p.y + Math.cos(r) * km };
+      },
+      cut = pts => clipArea(pts, K.poly),
+      arrow = (c, hdg, into) => {
+        const a = into ? c : at(c, hdg + 180, 2.2),
+          b = into ? at(c, hdg, 2.2) : c;
+        return [a, b, at(b, hdg + 150, 0.8), b, at(b, hdg - 150, 0.8)];
+      };
     U.forEach(u => {
       const isT = u === T,
-        seen = u.spotted,
+        seen = u.st == 'seen',
         c = seen ? COL.spot : COL.est,
-        moved = u.e.km > 0.2;
-      out.push({
-        t: 'poly',
-        pts: ellipse(u.e.p, u.e.a, u.e.b, u.e.hdg),
-        col: c,
-        w: isT ? 2 : 1,
-        dash: [5, 4],
-        close: true,
-        // Smart card, Grid: a seen unit is a black dot, a unit not seen its dashed area (user, beta.90)
-        ink: seen && !pz ? false : { w: isT ? 1.2 : 0.8, dash: [3, 3] },
-        fit: isT && pz,
-      });
-      if (seen && !pz) out.push({ t: 'dot', p: u.e.p, col: c, k: 'dot', map: false });
-      if (seen && moved)
+        moved = u.e.km > 0.2,
+        area = cut(ellipse(u.e.p, u.e.a, u.e.b, u.e.hdg));
+      if (area.length)
         out.push({
           t: 'poly',
-          pts: [u.e.now, u.e.p],
+          pts: area,
           col: c,
-          w: 1,
-          dash: [3, 5],
-          ink: pz ? { w: 0.8, dash: [2, 3] } : false,
-          fit: false,
+          w: isT ? 2 : 1,
+          dash: [5, 4],
+          close: true,
+          // Smart card, Grid: a seen unit is a black dot, a unit not seen its dashed area (user, beta.90)
+          ink: seen && !pz ? false : { w: isT ? 1.2 : 0.8, dash: [3, 3] },
+          fit: isT && pz,
         });
-      if (!seen) out.push({ t: 'sym', p: u.e.p, gk: u.gk, side: 'unknown', est: true, ...(pz ? {} : { ink: false }) });
-      // the Smart card, Pattern: a seen unit has its symbol where it was seen (the card has no map under it)
-      else if (pz) out.push({ t: 'sym', p: u.e.now, gk: u.gk, side: 'hostile', est: false, map: false });
+      if (seen && !pz) out.push({ t: 'dot', p: u.e.p, col: c, k: 'dot', map: false });
+      if (u.st != 'est' && moved) {
+        const ln = clipPath([u.e.path[0], u.e.p], K.poly);
+        if (ln && ln.length > 1)
+          out.push({
+            t: 'poly',
+            pts: ln,
+            col: c,
+            w: 1,
+            dash: [3, 5],
+            ink: pz ? { w: 0.8, dash: [2, 3] } : false,
+            fit: false,
+          });
+      }
+      // the datum: the symbol of the unit; the Smart card, Pattern: a seen unit has its symbol where it was seen (the card has no map under it)
+      if (isT) out.push({ t: 'sym', p: u.e.p, gk: u.gk, side: 'unknown', est: true });
+      else if (seen && pz && inPoly(u.e.path[0], K.poly))
+        out.push({ t: 'sym', p: u.e.path[0], gk: u.gk, side: 'hostile', est: false, map: false });
+      if (u.cross && u.cross.into) {
+        out.push({ t: 'poly', pts: arrow(u.cross.p, u.cross.hdg, true), col: c, w: 2, ink: { w: 1.2 }, fit: false });
+        out.push({
+          t: 'label',
+          p: at(u.cross.p, u.cross.hdg, 2.6),
+          text: 'IN ' + hm(u.cross.t),
+          col: c,
+          ink: { text: 'IN ' + hm(u.cross.t) },
+        });
+      }
       // the names: the map writes the names of the units it shows (a seen unit: only DATUM here); the cards write them all
       if (isT || U.length <= 6) {
-        const ink = { bold: isT, text: (isT ? 'DATUM ' : '') + uName(u).toUpperCase() };
+        const tg = u.st == 'lost' ? ' · LOST ' + hm(u.spot) : '',
+          ink = { bold: isT, text: (isT ? 'DATUM ' : '') + uName(u).toUpperCase() + tg.toUpperCase() };
         if (seen) {
           if (isT) out.push({ t: 'label', p: u.e.p, text: 'DATUM · ' + uName(u), col: c, ink: false });
           out.push({ t: 'label', p: u.e.p, text: uName(u), col: c, map: false, ink });
-        } else out.push({ t: 'label', p: u.e.p, text: (isT ? 'DATUM · ' : '') + uName(u), col: c, ink });
+        } else out.push({ t: 'label', p: u.e.p, text: (isT ? 'DATUM · ' : '') + uName(u) + tg, col: c, ink });
+      }
+    });
+    // the units that leave the box: the part of their area still in it, and the arrow out
+    OU.forEach(u => {
+      const c = u.st == 'seen' ? COL.spot : COL.est,
+        area = cut(ellipse(u.e.p, u.e.a, u.e.b, u.e.hdg));
+      if (area.length)
+        out.push({
+          t: 'poly',
+          pts: area,
+          col: c,
+          w: 1,
+          dash: [5, 4],
+          close: true,
+          ink: { w: 0.8, dash: [3, 3] },
+          fit: false,
+        });
+      if (u.cross && !u.cross.into) {
+        out.push({ t: 'poly', pts: arrow(u.cross.p, u.cross.hdg, false), col: c, w: 2, ink: { w: 1.2 }, fit: false });
+        const tx = uName(u) + ' OUT ' + hm(u.cross.t);
+        out.push({
+          t: 'label',
+          p: at(u.cross.p, u.cross.hdg + 180, 3),
+          text: tx,
+          col: c,
+
+          ink: { text: tx.toUpperCase() },
+        });
       }
     });
     // the pattern: lime, the second element magenta when split; its entry and echo points
@@ -539,11 +634,7 @@ export function createIntPage(deps) {
     else out.push({ t: 'poly', pts: PAT.pts, col: COL.pat, w: 2.5, ink: { w: 1.5 }, fit: pz });
     // the start of the pattern: a small arrow on its first heading (as the Hunter-killer of the SEAD page)
     if (PAT.pts.length > 1) {
-      const at = (p, h, km) => {
-          const r = (h * Math.PI) / 180;
-          return { x: p.x + Math.sin(r) * km, y: p.y + Math.cos(r) * km };
-        },
-        h = PAT.hdg0,
+      const h = PAT.hdg0,
         tip = at(PAT.ent, h, 2.4);
       out.push({ t: 'poly', pts: [PAT.ent, tip], col: COL.pat, w: 3, ink: { w: 1.8 }, fit: false });
       out.push({
@@ -573,14 +664,14 @@ export function createIntPage(deps) {
 
   // ---- the page
   const kv = (a, b, c) => `<span>${a}</span><b${c ? ` class="${c}"` : ''}>${b}</b>`;
-  const seg = (k, opts, c) =>
-    `<span class="seg">${opts.map(([v, l, t]) => `<button type="button" class="${String(c) === String(v) ? 'on' : ''}" data-inset="${k}" data-v="${v}"${t ? ` title="${esc(t)}"` : ''}>${l}</button>`).join('')}</span>`;
+  const seg = (k, opts, c, cls = '') =>
+    `<span class="seg${cls ? ' ' + cls : ''}">${opts.map(([v, l, t]) => `<button type="button" class="${String(c) === String(v) ? 'on' : ''}" data-inset="${k}" data-v="${v}"${t ? ` title="${esc(t)}"` : ''}>${l}</button>`).join('')}</span>`;
   const row = (l, c, off) => `<div class="wrow${off ? ' woff' : ''}"><label>${l}</label>${c}</div>`;
   const SL = {
     floor: ['Floor', [1000, 40000, 500], v => fmt(v) + ' ft'],
     ceil: ['Ceiling', [3000, 50000, 500], v => fmt(v) + ' ft'],
-    sp: ['Leg spacing', [2, 5, 0.1], v => v.toFixed(1) + ' NM'],
-    leg: ['Leg length', [2, 11, 0.5], v => v.toFixed(1) + ' NM'],
+    sp: ['Leg spacing', [2, 8, 0.1], v => v.toFixed(1) + ' NM'], // 1.4.0-beta.96 (user): 2-8 NM (was 2-5)
+    leg: ['Leg length', [2, 16, 0.5], v => v.toFixed(1) + ' NM'], // 2-16 NM (was 2-11)
     kt: ['Search speed', [300, 480, 10], v => v + ' kt'],
     hd: ['Start heading', [0, 359, 1], v => h3(v) + '°' + (S.hd == null ? ' A' : '')], // A: AUTO, the heading the page chose
     ex: ['Extra time', [0, 30, 1], v => '+' + v + ' min'],
@@ -687,43 +778,36 @@ export function createIntPage(deps) {
       ? `<div class="wcard${C.some(c => c[1] === true) ? ' sdpb' : ''}"><h3>Checks</h3>${C.map(([t, l]) => `<p class="tsck ${l === true ? 'wbad' : l == 'y' ? 'sdw' : 'hint'}">${esc(t)}</p>`).join('')}</div>`
       : '';
   };
+  // the intel of a unit: SEEN (spotted now), LOST hh:mm (spotted then, not now), EST (never spotted: the estimate of the command)
+  const stTag = u => (u.st == 'seen' ? 'SEEN' : u.st == 'lost' ? 'LOST ' + hm(u.spot) : 'EST');
   function intel() {
     const sel = U.length
       ? `<select data-inunit aria-label="Datum">${U.flatMap(u => [u, ...u.with])
           .map(
             u =>
-              `<option value="${esc(u.id)}"${u.id == (S.unit || (T && T.id)) ? ' selected' : ''}>${esc(u.name)} · ${(u.d / KM_NM).toFixed(0)} NM${u.spotted ? '' : ' · not spotted'}</option>`
+              `<option value="${esc(u.id)}"${u.id == (S.unit || (T && T.id)) ? ' selected' : ''}>${esc(u.name)} · ${stTag(u)} · ${(u.d / KM_NM).toFixed(0)} NM</option>`
           )
           .join('')}</select>`
-      : `<span class="wbad">${S.src == 'est' ? 'No unit expected in the box' : 'No spotted enemy unit near the box'}</span>`;
+      : `<span class="wbad">${S.src == 'hide' ? 'No spotted enemy unit in the box' : 'No unit expected in the box'}</span>`;
     return `<div class="wh"><h3>Intel · ${esc(X.kind)}</h3><span style="flex:1"></span>${seg(
       'src',
       [
-        ['spot', 'Spotted', 'The units our side saw: the area where they can be at the TOT'],
-        [
-          'est',
-          'Estimated',
-          'The estimate of the command: the units it expects in the box at the TOT, seen or not. An area, not a place.',
-        ],
+        ['all', 'All', 'Every unit expected in the box at the TOT: seen, lost and estimated'],
+        ['hide', 'Hide estimates', 'Hide the units our side never spotted'],
       ],
-      S.src
+      S.src,
+      'inseg2'
     )}</div>${row('Datum', sel)}<div class="kv">${kv(
       'INTEL AS OF',
-      hm(X.now) + ' · ' + Math.round(age()) + ' min before the TOT',
-      age() > 60 ? 'sdw' : ''
+      hm(T ? T.t0 : X.now) +
+        ' · ' +
+        Math.round(T ? Math.max(0, (X.tot - T.t0) / 60000) : age()) +
+        ' min before the TOT',
+      (T ? (X.tot - T.t0) / 60000 : age()) > 60 ? 'sdw' : ''
     )}${
       T
-        ? kv('UNIT', esc(T.cat) + (T.spotted ? ' · spotted' : ' · NOT SPOTTED'), T.spotted ? '' : 'sdw') +
-          kv(
-            'MOVEMENT',
-            DT.moving
-              ? 'moving ' +
-                  h3(toMag(DT.hdg, DT.p.x, DT.p.y)) +
-                  '° · ' +
-                  (DT.km / KM_NM).toFixed(0) +
-                  ' NM since the intel'
-              : 'stationary'
-          )
+        ? kv('UNIT', esc(T.cat) + ' · ' + stTag(T), T.st == 'seen' ? '' : 'sdw') +
+          kv('AT THE TOT', DT.moving ? 'moving ' + h3(toMag(DT.hdg, DT.p.x, DT.p.y)) + '°' : 'stationary')
         : ''
     }</div>`;
   }
@@ -799,20 +883,34 @@ export function createIntPage(deps) {
   const td = (a, c) => `<td${c ? ` class="${c}"` : ''}>${a}</td>`;
   // the targets in the box, in the order of the mission (AI: to the front, logistic; BAI: nearest the friendly troops; SCAR: moving first)
   function targetsHtml() {
-    const col = X.kind == 'BAI' ? 'Friends' : X.kind == 'AI' ? 'Role' : 'Moving';
+    const col = X.kind == 'BAI' ? 'Friends' : X.kind == 'AI' ? 'Role' : 'Moving',
+      kmh = u => Math.round((u.e.km / Math.max(1, (X.tot - u.t0) / 60000)) * 60),
+      area = u =>
+        Math.abs(u.e.a - u.e.b) > 0.3
+          ? ((2 * u.e.a) / KM_NM).toFixed(0) + '×' + ((2 * u.e.b) / KM_NM).toFixed(0) + ' NM'
+          : 'r ' + (u.e.b / KM_NM).toFixed(1) + ' NM',
+      // the intel column (beta.96): SEEN, LOST hh:mm, EST; IN hh:mm when the unit comes into the box
+      intl = u => stTag(u) + (u.cross && u.cross.into ? '<br><small>in ' + hm(u.cross.t) + '</small>' : '');
+    const out = OU.length
+      ? `<p class="intout">Out of the box at the TOT</p><table class="intab">${OU.slice(0, 4)
+          .map(u => {
+            const c = centroidOf(K.poly),
+              brg = h3(toMag(bearing(c, u.e.p), u.e.p.x, u.e.p.y)),
+              nm = (Math.max(0, toLine(u.e.p, K.poly)) / KM_NM).toFixed(0);
+            return `<tr>${td(esc(uName(u)) + `<br><small>${esc(u.cat)}</small>`)}${td(stTag(u))}${td(
+              (u.cross && !u.cross.into ? 'left ' + hm(u.cross.t) + ' · ' : 'near the box · ') + brg + '° ' + nm + ' NM'
+            )}</tr>`;
+          })
+          .join('')}</table>`
+      : '';
     return `<h3>Targets · intel ${hm(X.now)} · ${esc(X.kind)} order</h3>${
       U.length
-        ? `<table class="intab"><tr><th>Unit</th><th>At ${hm(X.tot)}</th><th>${col}</th><th>Area</th></tr>${U.slice(
+        ? `<table class="intab"><tr><th>Unit</th><th>Intel</th><th>At ${hm(X.tot)}</th><th>${col}</th><th>Area</th></tr>${U.slice(
             0,
             8
           )
             .map(u => {
-              const mv = u.e.moving
-                  ? h3(toMag(u.e.hdg, u.e.p.x, u.e.p.y)) +
-                    '° ' +
-                    Math.round((u.e.km / Math.max(1, age())) * 60) +
-                    ' km/h'
-                  : 'stationary',
+              const mv = u.e.moving ? h3(toMag(u.e.hdg, u.e.p.x, u.e.p.y)) + '° ' + kmh(u) + ' km/h' : 'stationary',
                 third =
                   X.kind == 'BAI'
                     ? u.fr == null
@@ -822,18 +920,19 @@ export function createIntPage(deps) {
                       ? [u.front ? 'to the front' : '', u.logi ? 'logistic' : ''].filter(Boolean).join(', ') || mv
                       : mv,
                 bad = X.kind == 'BAI' && u.fr != null && u.fr / KM_NM < FRIEND_NM;
-              return `<tr${u === T ? ' class="on"' : ''}>${td(
-                esc(uName(u)) + `<br><small>${esc(u.cat)}${u.spotted ? '' : ' · <i>est.</i>'}</small>`
-              )}${td(kpOf(u.e.p))}${td(esc(third), bad ? 'wbad' : '')}${td(
-                u.e.km > 0.2
-                  ? ((2 * u.e.a) / KM_NM).toFixed(0) + '×' + ((2 * u.e.b) / KM_NM).toFixed(0) + ' NM'
-                  : 'r ' + (u.e.b / KM_NM).toFixed(1) + ' NM'
-              )}</tr>`;
+              return `<tr${u === T ? ' class="on"' : ''}>${td(esc(uName(u)) + `<br><small>${esc(u.cat)}</small>`)}${td(
+                intl(u),
+                u.st == 'seen' ? 'inseen' : ''
+              )}${td(kpOf(u.e.p))}${td(esc(third), bad ? 'wbad' : '')}${td(area(u))}</tr>`;
             })
             .join('')}</table>`
         : '<p class="wbad">No unit in the box.</p>'
-    }<div class="kv">${kv('A-G', X.ag.length ? esc(X.ag.join(' · ')) : 'none', X.ag.length ? '' : 'sdw')}</div>`;
+    }${out}<div class="kv">${kv('A-G', X.ag.length ? esc(X.ag.join(' · ')) : 'none', X.ag.length ? '' : 'sdw')}</div>`;
   }
+  const centroidOf = P => ({
+    x: P.reduce((s, p) => s + p.x, 0) / P.length,
+    y: P.reduce((s, p) => s + p.y, 0) / P.length,
+  });
   // the legs of the pattern: from keypad to keypad, the heading (magnetic), the time at the search speed
   function legRows(full) {
     const kmMin = (S.kt * KM_NM) / 60,
@@ -935,7 +1034,7 @@ export function createIntPage(deps) {
       it(COL.box, 'KILL BOX'),
       it(COL.flot, 'FLOT', true),
       it(COL.spot, 'AREA AT THE TOT', true),
-      ...(S.src == 'est' ? [it(COL.est, 'NOT SPOTTED', true)] : []),
+      it(COL.est, 'LOST / NOT SPOTTED', true),
       it(COL.pat, 'PATTERN'),
       ...(SPL ? [it(COL.pat2, '2ND ELEMENT')] : []),
       it(COL.sam, 'SAM', true),
@@ -1354,7 +1453,7 @@ export function createIntPage(deps) {
     T
       ? uName(T).toUpperCase() +
         (DT.moving ? ' MOVING ' + h3(toMag(DT.hdg, DT.p.x, DT.p.y)) : ' STATIONARY') +
-        (T.spotted ? '' : ' · EST.')
+        (T.st == 'seen' ? '' : T.st == 'lost' ? ' · LOST ' + hm(T.spot) : ' · EST.')
       : 'NO INTEL: SEARCH THE BOX';
   const kpLine = () => {
     const k = patKps();
@@ -1389,7 +1488,7 @@ export function createIntPage(deps) {
       ],
       plan,
       planTitle: S.zoom == 'pat' ? 'PATTERN' : 'KILL BOX',
-      legend: (S.src == 'est' ? 'ESTIMATED' : 'SPOTTED') + ' · INTEL AS OF ' + hm(X.now) + ' · GARS ' + K.cell,
+      legend: 'INTEL AS OF ' + hm(X.now) + ' · GARS ' + K.cell,
       blocks: [
         ...(red.length ? [['CHECK', red.map(r => [r[0].toUpperCase(), true])]] : []),
         [
@@ -1439,14 +1538,7 @@ export function createIntPage(deps) {
       head: X.kind + ' · KILL BOX ' + K.name + ' · ' + (open() ? 'OPEN' : 'CLOSED'),
       rowsHead: 'TARGET · SEARCH · THREATS',
       title: X.me.name + ' · ' + X.me.n + '× ' + X.me.ac,
-      sub:
-        'TOT ' +
-        hm(X.tot) +
-        ' · STPT ' +
-        X.sd.map(s => s.n).join(', ') +
-        ' · INTEL AS OF ' +
-        hm(X.now) +
-        (S.src == 'est' ? ' (estimated)' : ''),
+      sub: 'TOT ' + hm(X.tot) + ' · STPT ' + X.sd.map(s => s.n).join(', ') + ' · INTEL AS OF ' + hm(X.now),
       box: [
         ['BOX', K.name, kft(S.floor) + '-' + kft(S.ceil) + ' ft'],
         [
@@ -1673,7 +1765,14 @@ export function createIntPage(deps) {
             datum: T && T.id,
             dp: DT && DT.p,
             fr: T && T.fr,
-            units: U.map(u => ({ id: u.id, spotted: u.spotted, moving: u.e.moving })),
+            units: U.map(u => ({
+              id: u.id,
+              spotted: u.spotted,
+              st: u.st,
+              moving: u.e.moving,
+              cross: u.cross && [u.cross.into, hm(u.cross.t)],
+            })),
+            out: OU.map(u => ({ id: u.id, st: u.st, cross: u.cross && [u.cross.into, hm(u.cross.t)] })),
             near: nearRows().map(r => [r.name, r.n]),
             split: SPL ? SPL.length : 0,
             off: ['sp', 'leg'].filter(slOff),

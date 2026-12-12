@@ -354,11 +354,13 @@ export function pattern(o) {
   const vars = [];
   if (k == 'creep' && d) {
     // legs across the axis, from one end of the area to the other
+    // at least 3 legs (user, 1.4.0-beta.96: 2 legs with the largest spacing): the legs reach past the area when it is short
     const h = d.hdg || 0,
-      n = Math.max(2, Math.ceil((2 * d.a) / sp) + 1);
+      n = Math.max(3, Math.ceil((2 * d.a) / sp) + 1),
+      a0 = Math.max(d.a, ((n - 1) * sp) / 2);
     for (const back of [false, true])
       for (const flip of [false, true]) {
-        const start = along(d.p, back ? h + 180 : h, d.a),
+        const start = along(d.p, back ? h + 180 : h, a0),
           pts = [];
         for (let i = 0; i < n; i++) {
           // a leg whose middle is in the box is flown whole, even past the edge (user, beta.90: a leg cut at the edge is not flown)
@@ -463,6 +465,49 @@ const centroid = P => {
   return { x: Q.reduce((s, p) => s + p.x, 0) / Q.length, y: Q.reduce((s, p) => s + p.y, 0) / Q.length };
 };
 /** a segment cut to a convex polygon (Cyrus-Beck): [a, b] inside, or null; no polygon: the segment */
+/** a closed shape (an area) cut to a convex box (Sutherland-Hodgman): the part inside, or [] (1.4.0-beta.96: nothing drawn out of the kill box) */
+export function clipArea(pts, poly) {
+  const B =
+      poly.length > 1 && poly[0].x == poly[poly.length - 1].x && poly[0].y == poly[poly.length - 1].y
+        ? poly.slice(0, -1)
+        : poly,
+    c = centroid(B);
+  let out = pts.slice();
+  for (let i = 0; i < B.length && out.length; i++) {
+    const a = B[i],
+      b = B[(i + 1) % B.length],
+      side = q => (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x),
+      sg = Math.sign(side(c)) || 1,
+      inside = q => side(q) * sg >= 0,
+      cut = (p, q) => {
+        const sp = side(p),
+          sq = side(q),
+          t = sp / (sp - sq);
+        return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t };
+      },
+      src = out;
+    out = [];
+    for (let k = 0; k < src.length; k++) {
+      const p = src[k],
+        q = src[(k + 1) % src.length];
+      if (inside(q)) {
+        if (!inside(p)) out.push(cut(p, q));
+        out.push(q);
+      } else if (inside(p)) out.push(cut(p, q));
+    }
+  }
+  return out.length > 2 ? [...out, out[0]] : [];
+}
+/** a deterministic number pair in [0, 1) from a text (the offset of an estimated area: the same each time and for every pilot) */
+export function hash2(t) {
+  let h = 2166136261 >>> 0,
+    g = 0x9e3779b9;
+  for (let i = 0; i < t.length; i++) {
+    h = Math.imul(h ^ t.charCodeAt(i), 16777619) >>> 0;
+    g = Math.imul(g ^ t.charCodeAt(i), 2246822519) >>> 0;
+  }
+  return [(h % 100000) / 100000, (g % 100000) / 100000];
+}
 export function clipSeg(a, b, poly) {
   if (!poly || poly.length < 4) return [a, b];
   const c = centroid(poly),

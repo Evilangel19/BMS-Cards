@@ -4,6 +4,9 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.4.0 (not released yet)
 
+- Changed: A-G > Interdiction: the intel is one view. Each unit is SEEN, LOST (seen last at hh:mm, up to 6 hours) or EST (never seen); its area at the TOT is on its route, 30% larger. The map draws nothing out of the kill box: arrows on the edge give the time a unit goes IN or OUT. The Targets have an Intel column and a list of the units out of the box at the TOT. All / Hide estimates replaces Spotted / Estimated. The datum has the yellow dashed symbol.
+- Fixed: A-G > Interdiction: the playtime counts the flight between the S&D steerpoints; units near the box were missing from the list; Creeping has 3 legs at least. Leg spacing goes to 8 NM, Leg length to 16 NM.
+- Fixed: ATO: a flight of another faction in the same package number is no longer in your package. Maverick AUTO PWR: 1 North, 2 East, 3 South, 4 West. Fuel plan: the MIL climb speed comes from the weight and the drag (a heavy F-16 climbs at about 375 KCAS).
 - Fixed: the messages of the Map page show on the map again (they went to the bottom of the window).
 - Fixed: Settings > Kneeboard > Cards, Smart only or Classic only: Add all cards shows all the cards of that kind.
 - Changed: A-G > Interdiction cards: a short playtime no longer says that the S&D window ends first (the page says it).

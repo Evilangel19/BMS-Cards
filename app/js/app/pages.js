@@ -1103,6 +1103,7 @@ function intCtx() {
           y: m.u.y,
           wps: m.u.wps || [],
           spotted: !!m.spotted,
+          spot: m.u.spot || 0, // the time it was last spotted (the campaign file; 1.4.0-beta.96)
         });
     });
     // the FLOT as AUTO > FLOT draws it: the friendly units and the spotted enemy ground units
@@ -1140,7 +1141,12 @@ function intCtx() {
     entry: prev ? { x: prev.x, y: prev.y } : null,
     now: ST.C.now || 0,
     tot: sd[0].arr,
-    units: units.slice(0, 40),
+    // the nearest units to the S&D steerpoints first (1.4.0-beta.96: the first 40 of the file were taken, the 503rd and 504th of Mako 7 left out)
+    units: units
+      .map(u => ({ u, d: Math.min(...sd.map(p => Math.hypot(u.x - p.x, u.y - p.y))) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 60)
+      .map(z => z.u),
     friends,
     threats,
     flot,
@@ -1159,8 +1165,15 @@ async function intFuel() {
     if (!r || !r.plan || k < 1) return null;
     const row = r.plan.rows[k];
     if (!row || row.boardExact == null || row.minExact == null || !(row.t > 0) || !(row.burn > 0)) return null;
+    // the fuel of the search: on board at the first S&D steerpoint minus the minimum at the departure from the last one (the Min.Fuel of the next
+    // steerpoint plus the burn of the leg to it). The time of the S&D window (the legs and the hold between the S&D steerpoints) is playtime: the
+    // Min.Fuel of the first S&D steerpoint has it in already (user, 1.4.0-beta.96: the playtime was 0 with 8 600 lb on board)
+    let j = k;
+    while (f.wps[j + 1] && f.wps[j + 1].act == 16) j++;
+    const nx = r.plan.rows[j + 1],
+      after = nx && nx.minExact != null ? nx.minExact + (nx.burn || 0) : r.plan.rows[j].minExact;
     const a = 661.47 * Math.sqrt(Math.max(0.5, 1 - 6.8756e-6 * Math.min(36089, row.alt))); // speed of sound (kt), standard atmosphere
-    return { extra: row.boardExact - row.minExact, rate: row.burn / (row.t / 60), kt: row.mach ? row.mach * a : null };
+    return { extra: row.boardExact - after, rate: row.burn / (row.t / 60), kt: row.mach ? row.mach * a : null };
   } catch (er) {
     return null;
   }

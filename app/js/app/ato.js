@@ -54,12 +54,12 @@ export function atoCloseState() {
   ATOCAT = new Set();
   ATOONLY = false;
   if (ST.ATOSEL && ST.ATOSEL.pkg) {
-    const pg = groupPackages(ATOL.filter(z => z.pkg == ST.ATOSEL.pkg.n))[0];
+    const pg = groupPackages(ATOL.filter(z => z.pkg == ST.ATOSEL.pkg.n + ':' + ST.ATOSEL.pkg.c))[0];
     if (pg) {
       ATOCAT.add(pg.cat);
-      ATOOPEN.add(ST.ATOSEL.pkg.n);
+      ATOOPEN.add(ST.ATOSEL.pkg.n + ':' + ST.ATOSEL.pkg.c);
       ATOONLY = true;
-      ATOONLYP = ST.ATOSEL.pkg.n;
+      ATOONLYP = ST.ATOSEL.pkg.n + ':' + ST.ATOSEL.pkg.c;
     }
   }
 }
@@ -378,7 +378,7 @@ export function atoList0() {
   el.querySelectorAll('.ph').forEach(
     d =>
       (d.onclick = () => {
-        const k = +d.dataset.p,
+        const k = d.dataset.p,
           pk = P.find(x => x.pkg == k);
         if (pk && pk.flights.length == 1 && !ATOOPEN.has(k)) {
           ATOOPEN.add(k);

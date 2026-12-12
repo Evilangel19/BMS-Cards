@@ -403,6 +403,27 @@ ok(
     'turn: steps of Mach .01 under Mach .5'
   );
 }
+// ---- 1.4.0-beta.96: the military climb of a loaded aircraft is slower (the level acceleration at military power to the climb speed counted;
+// user, in the game: a loaded F-16 cannot reach 450 KCAS without afterburner). HAF Dash-1 T.O. GR1F16CJ1-1: 356 KIAS / M .80 at 33 000 lb, DI 230
+{
+  const hv = P.climbSchedule(ac, { W: 39206, di: 249, to: 22000 }),
+    md = P.climbSchedule(ac, { W: 33000, di: 230, to: 22000 }),
+    lt = P.climbSchedule(ac, { W: 24000, di: 0, to: 22000 });
+  ok(
+    hv && md && lt && hv.cas <= 400 && md.cas >= 325 && md.cas <= 400 && lt.cas > hv.cas,
+    'MIL climb: loaded ' +
+      (hv && hv.cas) +
+      ' KCAS, 33 000 lb DI 230 ' +
+      (md && md.cas) +
+      ' KCAS (Dash-1 356), light ' +
+      (lt && lt.cas) +
+      ' KCAS'
+  );
+  ok(
+    P.accelMil(ac, { W: 39206, di: 249, from: 1500 }, 250, 700) === null,
+    'MIL: a CAS the engine cannot reach is refused'
+  );
+}
 // ---- 1.4.0-beta.85: slow aircraft (maximum speed under 600 kt): their own climb speeds and no 300 kt floor
 {
   const a10 = AC_FALLBACK['A-10C'];
