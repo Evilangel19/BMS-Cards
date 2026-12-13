@@ -513,7 +513,10 @@ ck(
     }
     ck(
       'airbase owners from the scenario file under the changes: own, allied and enemy bases occur, all known',
-      C0.objOwn.size === 5999 && !sides.has('unknown') && sides.has('enemy') && sides.size >= 3
+      C0.objOwn.size > 5900 &&
+        !sides.has('unknown') /* 5999 with the EvilKorea of 1.0, 5998 with the copy of 2026-09-20 (BMS 4.38.2) */ &&
+        sides.has('enemy') &&
+        sides.size >= 3
     );
   }
 }

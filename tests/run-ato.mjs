@@ -93,10 +93,15 @@ if (EK) {
   const lo = all.find(x => !CAM.isHiFi(C.D.ac[x.f.c.i]) && !/^(F\/A|E-|KC|RC|C-|An)/.test(C.D.ac[x.f.c.i]));
   const c1 = CAM.fillCard(C, lo.f),
     c2 = CAM.fillCard(C, f16[0].f);
-  ck('non hi-fi aircraft: no weight/fuel/drag', !c1.gw && !c1.fuel && !c1.drag);
+  // since 1.4.0-beta.85 every aircraft gets the performance of its BMS tables and the same defaults (overhead 1 500 ft / 300 kt): the
+  // first release left them out for the aircraft that are not hi-fi
   ck(
-    'non hi-fi aircraft: no overhead speed on landing',
-    !Object.entries(c1).some(([k, v]) => /^fp\d+_4$/.test(k) && v === '- / 300')
+    'non hi-fi aircraft (%s): weight, fuel and drag from its BMS tables'.replace('%s', C.D.ac[lo.f.c.i]),
+    c1.gw && c1.fuel && c1.drag
+  );
+  ck(
+    'non hi-fi aircraft: the overhead speed on landing as for all',
+    Object.entries(c1).some(([k, v]) => /^fp\d+_4$/.test(k) && v === '- / 300')
   );
   ck(
     'hi-fi aircraft keep them',
