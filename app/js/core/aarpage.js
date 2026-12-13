@@ -641,14 +641,16 @@ export function createAarPage(deps) {
     pptSync();
   }
   // the most the tanks take at the join; the Onload slider is red above it
+  // a tanker not on station during the flight (NOT ON STA): no onload, the amounts are '--' (1.4.0, user: FULL and JOKER make no sense then)
+  const offSta = () => !!(X && X.ok && X.tankers && X.tankers[S.tk] && X.tankers[S.tk].off);
   const maxOn = () => (FU ? Math.max(0, Math.round(FU.full - FU.fArct)) : Infinity);
   const amLab = v => 'Onload' + (FU && v > maxOn() ? ' · max ' + fmt(maxOn()) + ' lb' : '');
   const slr = (k, lab, r, v, txt, bad, off, tip) =>
     `<div class="slr${bad ? ' bad' : ''}"${tip ? ` title="${tip}"` : ''}><label>${lab}</label><input type="range" min="${r[0]}" max="${r[1]}" step="${r[2]}" value="${v}" data-arsl="${k}"${off ? ' disabled' : ''}><em data-are="${k}">${txt}</em></div>`;
   function tiles() {
     const ab = R.from ? Math.round(R.gs || 0) : 0,
-      on = FU ? fmt(FU.onload) + ' lb' : '--';
-    return `<div class="wpt">${tile('ARCT', hm(R.arct), (S.mode != 'golf' ? (R.shift ? (R.shift > 0 ? '+' : '−') + Math.round(Math.abs(R.shift) / 60000) + ' min to the plan · ' : 'on the plan · ') : '') + 'ARIP ' + hm(R.tip) + (ab ? ' · ' + ab + ' kt from STPT ' + PU.n : '') + (R.hold >= 60000 ? ' · hold ' + Math.round(R.hold / 60000) + ' min, push ' + hm(R.from.t) : ''))}${tile('Onload', on, FU ? (S.fill == 'full' ? 'to full' : S.fill == 'joker' ? 'to the Joker' : 'a fixed amount') + ' · ≈ ' + Math.ceil(FU.min) + ' min at the ' + (method() == 'probe' ? 'basket' : 'boom') : 'no aircraft data')}${tile('Join', flOf(joinAlt()), R.turn ? 'turn ' + (R.turn.sd > 0 ? 'left' : 'right') + ' at ' + R.turn.range.toFixed(0) + ' NM, the tanker at ' + R.turn.clock + " o'clock" : fmt(JOIN_BELOW) + ' ft below · tanker ' + R.gap.toFixed(1) + ' NM ahead at the ARIP')}${tile('Fuel at the join', FU ? fmt(FU.fArct) + ' lb' : '--', FU ? 'after: ' + fmt(FU.after) + ' · need ' + fmt(FU.need) : '')}</div>`;
+      on = FU && !offSta() ? fmt(FU.onload) + ' lb' : '--';
+    return `<div class="wpt">${tile('ARCT', hm(R.arct), (S.mode != 'golf' ? (R.shift ? (R.shift > 0 ? '+' : '−') + Math.round(Math.abs(R.shift) / 60000) + ' min to the plan · ' : 'on the plan · ') : '') + 'ARIP ' + hm(R.tip) + (ab ? ' · ' + ab + ' kt from STPT ' + PU.n : '') + (R.hold >= 60000 ? ' · hold ' + Math.round(R.hold / 60000) + ' min, push ' + hm(R.from.t) : ''))}${tile('Onload', on, offSta() ? 'tanker not on station' : FU ? (S.fill == 'full' ? 'to full' : S.fill == 'joker' ? 'to the Joker' : 'a fixed amount') + ' · ≈ ' + Math.ceil(FU.min) + ' min at the ' + (method() == 'probe' ? 'basket' : 'boom') : 'no aircraft data')}${tile('Join', flOf(joinAlt()), R.turn ? 'turn ' + (R.turn.sd > 0 ? 'left' : 'right') + ' at ' + R.turn.range.toFixed(0) + ' NM, the tanker at ' + R.turn.clock + " o'clock" : fmt(JOIN_BELOW) + ' ft below · tanker ' + R.gap.toFixed(1) + ' NM ahead at the ARIP')}${tile('Fuel at the join', FU ? fmt(FU.fArct) + ' lb' : '--', FU ? 'after: ' + (offSta() ? '--' : fmt(FU.after)) + ' · need ' + fmt(FU.need) : '')}</div>`;
   }
   function tables() {
     const n = X.k + 1,
@@ -698,8 +700,8 @@ export function createAarPage(deps) {
           T.kcas + ' KCAS',
           f(FU && FU.fArct),
         ],
-        ['Done · lead', hm(done()), '—', fmt(T.alt), T.kcas + ' KCAS', f(FU && FU.after)],
-        ...(FU
+        ['Done · lead', hm(done()), '—', fmt(T.alt), T.kcas + ' KCAS', offSta() ? '--' : f(FU && FU.after)],
+        ...(FU && !offSta()
           ? FU.seq.slice(1).map(q => ['Done · #' + q.n, hm(q.end), '—', '', '+' + fmt(q.onload) + ' lb', ''])
           : []),
         ['Tanker off station', hm(T.t1), '—', '', '', ''],
@@ -741,12 +743,18 @@ export function createAarPage(deps) {
     wire(root);
     update();
   }
+  function fillSync() {
+    const b = document.querySelector('#pf [data-aarfill]');
+    if (!b) return;
+    const v = X && X.ok && R && FU && !offSta() ? FU.onload : null;
+    b.classList.toggle('nil', v == null || !!(deps.aarSame && deps.aarSame(v)));
+  }
   /** the numbers again: the left card, the tiles, the tables, the preview, the map */
   // keepLeft: a slider moves (the left column with it is not drawn again)
   function update(keepLeft) {
     if (!host || !host.isConnected) return;
     compute();
-    if (deps.aarFuel) deps.aarFuel(X && X.ok && R && FU ? FU.onload : null); // the datacard AAR fuel follows Fill to
+    fillSync();
     const q = s => host.querySelector(s),
       l = q('#aarl');
     if (l && !keepLeft) l.innerHTML = leftIn();
@@ -994,7 +1002,7 @@ export function createAarPage(deps) {
         ['ALT', flOf(T.alt)],
         ['ARCT', hm(R.arct)],
         ['TYPE', m == 'probe' ? 'PROBE' : 'BOOM', serves(t.type, m) === false],
-        ['ONLOAD', FU ? kLb(FU.onload) + 'K' : '--'],
+        ['ONLOAD', FU && !offSta() ? kLb(FU.onload) + 'K' : '--'],
         ['BINGO', jb ? kLb(jb.bingo) : '--', true],
       ],
       // the offsets and the headings in the plan, under TRACK (1.4.0-beta.45: the plan keeps its full height)
@@ -1028,7 +1036,7 @@ export function createAarPage(deps) {
           FU
             ? [
                 'ARIP ' + kLb(FU.fArip) + ' · JOIN ' + kLb(FU.fArct),
-                'ONLOAD ' + kLb(FU.onload) + ' · AFTER ' + kLb(FU.after),
+                offSta() ? 'ONLOAD -- · AFTER --' : 'ONLOAD ' + kLb(FU.onload) + ' · AFTER ' + kLb(FU.after),
                 'NEED ' + kLb(FU.need) + (jb ? ' · TANK J/B ' + kLb(jb.joker) + '/' + kLb(jb.bingo) : ''),
               ]
             : ['NO AIRCRAFT DATA'],
@@ -1091,7 +1099,7 @@ export function createAarPage(deps) {
         ],
         [
           'ONLOAD',
-          FU ? fmt(FU.onload) + ' lb' : '--',
+          FU && !offSta() ? fmt(FU.onload) + ' lb' : '--',
           FU
             ? (S.fill == 'full' ? 'to full' : S.fill == 'joker' ? 'to the Joker' : 'amount') +
               ' · ≈ ' +
@@ -1215,9 +1223,27 @@ export function createAarPage(deps) {
     },
     addCard,
     allCards,
+    // FILL DATACARD (1.4.0, user): the AAR fuel cell of the datacard gets the onload of the lead only with this button (a flight that does not refuel
+    // keeps the cell empty); dim when the cell already holds it
+    fill: () => {
+      compute();
+      const v = X && X.ok && R && FU && !offSta() ? FU.onload : null;
+      if (v == null)
+        return (
+          deps.toast &&
+          deps.toast(
+            'AAR fuel: ' +
+              (offSta() ? 'the tanker is not on station.' : X && !X.ok ? X.why : 'no refuelling for this flight.'),
+            true
+          )
+        );
+      if (deps.aarFuel) deps.aarFuel(v);
+      fillSync();
+    },
+    fillSync: () => fillSync(),
     canCard: () => (compute(), !!(X && X.ok && R)),
     // the onload of the lead with the Fill to of the page (datacard AAR fuel, 1.4.0-beta.79); null without a refuelling
-    onload: () => (compute(), X && X.ok && R && FU ? FU.onload : null),
+    onload: () => (compute(), X && X.ok && R && FU && !offSta() ? FU.onload : null),
     usable: () => {
       const c = deps.ctx();
       return !!(c && c.ok);

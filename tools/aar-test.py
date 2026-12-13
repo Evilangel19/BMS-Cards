@@ -1,7 +1,7 @@
 """Performance > AAR (1.4.0-beta.23) in the browser on a made-up flight and tanker (1.4.0-beta.25: RV GOLF / ECHO / HEAD-ON): the tab and its Add card, the
 tanker, the rendezvous, the fill, the ARIP distance, the checks, the tables, OA1 / OA2 in the DTC, the Smart AAR and classic cards, Display > AAR on the Map page. No BMS file.
 Usage: python3 tools/aar-test.py [folder for the pictures]"""
-import os, subprocess, sys, time, json, base64
+import os, re, subprocess, sys, time, json, base64
 HERE = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(HERE)
 sys.path.insert(0, HERE); import dialogs
 from playwright.sync_api import sync_playwright
@@ -59,6 +59,7 @@ try:
         if OUT: pg.locator('#aarl').screenshot(path=os.path.join(OUT, 'aar-off.png'))
         check('beta.67: the tanker of the package not on station during the flight: an orange note at the Tanker label, its button and ON STATION orange',
               'Not on station during the flight' in pg.inner_text('#aarl label') and pg.locator('#aarl [data-arset=tk][data-v="0"].aroffb').count() == 1 and pg.locator('#aarl [data-arset=tk][data-v="1"].aroffb').count() == 0 and pg.locator('#aarl .aroffk').count() == 1)
+        check('1.4.0: ...no onload with a tanker not on station: the Onload tile "--", Fill datacard dim', re.search(r'onload\s*--', pg.inner_text('#pf .wpt'), re.I) and pg.evaluate("()=>__app.aarPage.onload()") is None and 'nil' in (pg.get_attribute('#pf [data-aarfill]', 'class') or ''))
         pg.click('[data-arset=tk][data-v="1"]'); pg.wait_for_timeout(500)
         check('...the other tanker chosen: no note, the button of the first stays orange', pg.locator('#aarl .aroff').count() == 0 and pg.locator('#aarl .aroffb').count() == 1)
         pg.evaluate(SETUP, {}); pg.click('[data-arset=tk][data-v="0"]'); pg.wait_for_timeout(800)
@@ -109,12 +110,16 @@ try:
         check('Onload above what the tanks take: the slider red, the max written', pg.locator('#aarl .slr.bad [data-arsl=amount]').count() == 1 and 'max' in pg.inner_text('#aarl .slr.bad label'))
         pg.evaluate("()=>{const e=document.querySelector('[data-arsl=amount]');e.value=1000;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(300)
         check('...under it: not red', pg.locator('#aarl .slr.bad').count() == 0)
-        check('beta.79: the datacard AAR fuel is the onload of AMOUNT 1,000 lb (%s)' % pg.evaluate("()=>__app.F.setf"), pg.evaluate("()=>__app.F.setf") == '1000')
+        check('1.4.0: the datacard AAR fuel stays empty until Fill datacard (%s)' % pg.evaluate("()=>__app.F.setf"), (pg.evaluate("()=>__app.F.setf") or '') == '' and 'nil' not in (pg.get_attribute('#pf [data-aarfill]', 'class') or 'nil'))
+        pg.click('#pf [data-aarfill]'); pg.wait_for_timeout(300)
+        check('...Fill datacard: the onload of AMOUNT 1,000 lb (%s), the button dims' % pg.evaluate("()=>__app.F.setf"), pg.evaluate("()=>__app.F.setf") == '1000' and 'nil' in (pg.get_attribute('#pf [data-aarfill]', 'class') or ''))
         pg.evaluate("()=>{const e=document.querySelector('[data-arsl=amount]');e.value=16000;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(300)
         if OUT: pg.screenshot(path=os.path.join(OUT, 'aar-amount.png'))
         pg.click('[data-arset=fill][data-v=full]'); pg.wait_for_timeout(300)
+        check('...FULL: Fill datacard lit again, AAR fuel kept until it is pressed', pg.evaluate("()=>__app.F.setf") == '1000' and 'nil' not in (pg.get_attribute('#pf [data-aarfill]', 'class') or 'nil'))
+        pg.click('#pf [data-aarfill]'); pg.wait_for_timeout(300)
         ol = pg.evaluate("()=>[__app.F.setf, String(__app.aarPage.onload())]")
-        check('beta.79: ...FULL: the AAR fuel follows %s' % ol, ol[0] == ol[1] and int(ol[0]) > 1000)
+        check('...Fill datacard: the AAR fuel is the FULL onload %s' % ol, ol[0] == ol[1] and int(ol[0]) > 1000)
         # OA1 / OA2 on STPT 3
         msgs = []
         pg.on('dialog', lambda d: (msgs.append(d.message), d.accept()))

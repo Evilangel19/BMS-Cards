@@ -561,6 +561,10 @@ textarea {
   margin: 0 0 5px auto;
   align-self: center;
 }
+/* Fill datacard and Add card side by side (1.4.0) */
+.wtabs .wtcard + .wtcard {
+  margin-left: 6px;
+}
 .wmapbox {
   position: relative;
   height: 540px;
