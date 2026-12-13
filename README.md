@@ -33,6 +33,7 @@ Pick a campaign (or a Tactical Engagement) and a flight from the ATO. The progra
 ![The kneeboard organizer](docs/img/kneeboard.png)
 ![The Smart cards of a flight, added to the kneeboard](docs/img/smart-cards.png)
 ![The A-G page: the HARM shots of a SEAD flight](docs/img/ag-sead.png)
+![The A-G page: Interdiction, the kill box and the search pattern of an AI flight](docs/img/ag-interdiction.png)
 ![The Data Cartridge page](docs/img/dtc.png)
 
 ## More screenshots
@@ -40,6 +41,7 @@ Pick a campaign (or a Tactical Engagement) and a flight from the ATO. The progra
 ![The Docs page with the charts of the BMS folder](docs/img/docs.png)
 ![The A-A page: the DCA of a CAP flight](docs/img/aa-dca.png)
 ![The Performance page](docs/img/performance.png)
+![Performance > AAR: the rendezvous with the tanker](docs/img/performance-aar.png)
 ![The Weather page](docs/img/weather.png)
 ![The Squadron page: members](docs/img/squadron-members.png)
 ![The Squadron page: organization](docs/img/squadron-organization.png)
