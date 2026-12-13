@@ -797,6 +797,12 @@ export function roeFaorSet(fa) {
 export function roeAgSet(b) {
   return blockSet('ag', b);
 }
+// the A-G block b is already the one of the card (Fill datacard of an attack page dimmed, 1.4.0)
+export function roeAgIs(b) {
+  if (!flightOn()) return true;
+  const s = flightSel();
+  return JSON.stringify(capSel({ ...s, ag: b }).ag) === JSON.stringify(cleanSel(s).ag);
+}
 // ONE SOP CHOICE of the flight from another page (Performance > AAR: the rendezvous): a choice of the pilot, so a hand change of the card (markMan
 // in writeCard). false when there is no flight or nothing changed
 export function roeSopSet(id, o) {

@@ -15,6 +15,8 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ### All changes
 
+- Fixed: a look at a page made the kneeboard and the mission "not saved". Performance > AAR and A-G > Pop-up / HADB / TOSS have a **Fill datacard** button: AAR fuel and the A-G rules of the ROE go on the datacard only when you click it. The page of the mission (Interdiction, SEAD, DEAD) keeps its ROE up to date. The A-G tab shown is no change of the mission.
+- Changed: Performance > AAR: with a tanker not on station, the onload is "--".
 - Changed: the User Guide is shorter.
 - Fixed: A-G > Interdiction: the area of a unit is long along the way it went, not along its last leg.
 - Changed: DCA DTC lines and Map AUTO > FEZ: COMMIT / STOP is a closed box.

@@ -919,7 +919,7 @@ export function createPerfPage(deps) {
       )
       .join(
         ''
-      )}${aarOn() ? '<button type="button" class="btn wtcard" data-aarcard title="Kneeboard cards of the refuelling: Smart AAR and the classic card with the map">Add card</button>' : ''}</div>`;
+      )}${aarOn() ? '<button type="button" class="btn wtcard" data-aarfill title="Write the onload of the lead in AAR fuel on the datacard. The button is dim when the datacard has it.">Fill datacard</button><button type="button" class="btn wtcard" data-aarcard title="Kneeboard cards of the refuelling: Smart AAR and the classic card with the map">Add card</button>' : ''}</div>`;
     // AAR: its own page in the middle and right columns (core/aarpage.js); a slider of the left column only computes it again
     if (aarOn()) {
       if (keepLeft && root.querySelector('#aarl')) return deps.aar.update();
@@ -1070,6 +1070,8 @@ export function createPerfPage(deps) {
         };
       const ab = /** @type {HTMLButtonElement|null} */ (root.querySelector('[data-aarcard]'));
       if (ab) ab.onclick = () => deps.aar.addCard(ab);
+      const af = root.querySelector('[data-aarfill]');
+      if (af) /** @type {HTMLElement} */ (af).onclick = () => deps.aar.fill();
       const dc = root.querySelector('[data-dc]');
       if (dc) dc.onclick = fromDatacard;
       const bm = root.querySelector('[data-bestm]');

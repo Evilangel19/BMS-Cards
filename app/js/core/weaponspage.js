@@ -170,6 +170,7 @@ export function createWeaponsPage(deps) {
     // the sets of the lead and of the element belong to the state they came with (an older file has none: the flight only)
     r.grp = o.grp && typeof o.grp == 'object' ? o.grp : {};
     r.fls = o.fls && typeof o.fls == 'object' ? o.fls : null;
+    r.roeFill = o.roeFill && typeof o.roeFill == 'object' ? o.roeFill : {}; // Fill datacard: the A-G block of each flight (1.4.0)
     r.inMode = r.fls && ATK.includes(o.inMode) ? o.inMode : null;
     if (!r.inMode) r.fls = null;
     if (r.toss.releaseAngle > TOSS_MAX) r.toss.releaseAngle = TOSS_MAX; // the toss of BMS: 45° at most (an older page allowed 60°)
@@ -632,8 +633,6 @@ export function createWeaponsPage(deps) {
     }, ELEV_WAIT);
   }
   const ELEV_WAIT = 150;
-  const ROE_WAIT = 400;
-  let roeT = 0;
   let updRaf = 0;
   let elT = 0;
   function askElev(tok, ks, P) {
@@ -946,19 +945,8 @@ export function createWeaponsPage(deps) {
         res.an.flags = { ...res.an.flags, ...res.mav.flags };
         AGC = { ...AGC, list: [...AGC.list, ...res.mav.list.filter(x => x[1]).map(x => x[0])] };
       }
-      // the A-G block of the ROE of the flight: written when the sliders stop (a change of the block writes the datacard, a third of a second; the
-      // MRA of a Maverick changes at almost every step of a slider)
-      if (ATK.includes(st.mode) && deps.roeAg) {
-        const b = agAttack(st.mode, res.an.mra ? res.an.mra.value : null, deps.night ? !!deps.night() : false);
-        clearTimeout(roeT);
-        roeT = setTimeout(() => {
-          try {
-            deps.roeAg(b);
-          } catch (e) {
-            /* no flight */
-          }
-        }, ROE_WAIT);
-      }
+      // the A-G block of the ROE of the flight: no longer written here (1.4.0, user): the page computes also when it is not shown, and a look at
+      // TOSS changed the datacard; Fill datacard (roeFill) writes it
     } else AGC = { flags: {}, list: [] };
     if (!noElev) loadElev();
   }
@@ -3421,13 +3409,45 @@ export function createWeaponsPage(deps) {
     (m == 'tgt' ? deps.tgt : m == 'harm' ? deps.harm : m == 'tasmo' ? deps.tasmo : m == 'int' ? deps.int : null) ||
     null;
   const subLeave = keep => ['harm', 'tasmo', 'int', 'tgt'].forEach(m => m != keep && subOf(m) && subOf(m).leave());
+  // FILL DATACARD (1.4.0, user): the A-G block of the attack shown goes into the ROE of the datacard only with this button; kept for the flight in
+  // st.roeFill, so the flight chosen again (or the mission opened again) gets it back (roeNow)
+  const fillBlock = () =>
+    agAttack(
+      st.mode,
+      res && !res.error && res.an && res.an.mra ? res.an.mra.value : null,
+      deps.night ? !!deps.night() : false
+    );
+  function fillSync() {
+    const f = /** @type {HTMLButtonElement|null} */ (deps.root && deps.root.querySelector('[data-roefill]'));
+    if (!f) return;
+    let same = true;
+    try {
+      same = !ATK.includes(st.mode) || !deps.roeAgSame || deps.roeAgSame(fillBlock());
+    } catch (e) {
+      /* no flight */
+    }
+    f.classList.toggle('nil', same);
+  }
+  function roeFill() {
+    if (!ATK.includes(st.mode) || !deps.roeAg) return;
+    const b = fillBlock(),
+      fk = deps.fkey ? deps.fkey() : null;
+    if (deps.roeAg(b, 'fill') === false && !(deps.roeAgSame && deps.roeAgSame(b)))
+      return deps.toast && deps.toast('Choose a flight first.', true);
+    if (fk != null) st.roeFill = { ...(st.roeFill || {}), [fk]: b };
+    save();
+    fillSync();
+  }
   function cardSync() {
     const b = /** @type {HTMLButtonElement|null} */ (deps.root && deps.root.querySelector('[data-tabcard]'));
     if (!b) return;
     const p = subOf(st.mode);
     b.disabled = ATK.includes(st.mode) ? !(res && !res.error && ctx && ctx.t) : !(p && (!p.canCard || p.canCard()));
+    fillSync();
   }
   function wireTabCard(root) {
+    const f = root.querySelector('[data-roefill]');
+    if (f) /** @type {HTMLElement} */ (f).onclick = roeFill;
     const b = root.querySelector('[data-tabcard]');
     if (!b) return;
     cardSync();
@@ -3533,7 +3553,7 @@ export function createWeaponsPage(deps) {
           return `<button type="button" role="tab" class="${md == k ? 'on' : ''}${w ? ' warn' : ''}" data-mode="${k}"${w ? ` title="${w}"` : ''}>${l}</button>`;
         }).join(
           ''
-        )}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the Interdiction, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
+        )}${deps.roeAg ? '<button type="button" class="btn wtcard" data-roefill title="Write the rules of this attack in the ROE of the datacard. The button is dim when the datacard has them.">Fill datacard</button>' : ''}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the Interdiction, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
       const gq = grpOf(st.inMode),
         one = seatInfo().size <= 1,
         // the rows and buttons of the split fade in when they appear, not each time the panel is drawn again (a click on them would be lost)
@@ -4552,16 +4572,20 @@ export function createWeaponsPage(deps) {
     // when it has a target, else its rules with no minimum release yet
     roeNow: () => {
       if (!deps.roeAg) return;
+      // the block that Fill datacard wrote for this flight (kept in the mission), else the attack page last shown
+      const fk = deps.fkey ? deps.fkey() : null,
+        fb = fk != null && st.roeFill && st.roeFill[fk];
+      if (fb) return void deps.roeAg(fb, 'mission');
       const m = ATK.includes(st.mode) ? st.mode : ATK.includes(st.amode) ? st.amode : 'popup',
         keep = st.mode;
       try {
         st.mode = m;
         compute(true);
-        // written now, not by the timer of compute: a compute with nothing new to draw does not start it, and the card of a flight chosen again
-        // (or rebuilt by a weather map or a date) is filled again without the block, which is no hand change (1.4.0-beta.42)
-        clearTimeout(roeT);
         const ok = res && !res.error && res.an;
-        deps.roeAg(agAttack(m, ok && res.an.mra ? res.an.mra.value : null, deps.night ? !!deps.night() : false));
+        deps.roeAg(
+          agAttack(m, ok && res.an.mra ? res.an.mra.value : null, deps.night ? !!deps.night() : false),
+          'mission'
+        );
       } catch (e) {
         /* nothing to plan */
       } finally {

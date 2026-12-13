@@ -820,6 +820,26 @@ export const extraSig = () => {
   try {
     const w = msfWeapons();
     if (w && w.wp) delete w.wp.fz; // read back from the DTC by the page when it opens: the DTC lines already count
+    // what the pilot looks at is no change of the mission (1.4.0, user: a look at another A-G tab, or at HADB for the first time, asked to save
+    // the mission): the tab shown, the 'nothing applied' marks and the split rows that a tab makes when it opens (lead, no split)
+    if (w && w.wp) {
+      ['mode', 'amode', 'inMode', 'applied', 'cleared'].forEach(k => delete w.wp[k]);
+      const g = w.wp.grp;
+      if (g && typeof g == 'object')
+        Object.keys(g).forEach(k => {
+          const x = g[k];
+          if (
+            x &&
+            !x.split &&
+            x.who == 'lead' &&
+            !x.mir &&
+            x.elem == null &&
+            (x.egr || 'own') == 'own' &&
+            (x.role || 'atk') == 'atk'
+          )
+            delete g[k];
+        });
+    }
     return JSON.stringify([w, mapV.tanks(), mapV.style(), ST.MAPSHOT ? [ST.MAPSHOT.width, ST.MAPSHOT.height] : 0]);
   } catch (e) {
     return '';

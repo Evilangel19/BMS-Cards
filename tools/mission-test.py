@@ -142,6 +142,8 @@ try:
         check('F11: a mission with a wrong shape is refused before anything changes', pg.evaluate("()=>__app.unsaved()") is False and pg.evaluate("()=>!!__app.C"))
         pg.evaluate("async(t)=>__app.msfLoad(t)", msf); pg.wait_for_timeout(900)
         pg.evaluate("()=>{const s=__app.wpPage.state();s.mode=s.mode=='toss'?'bvr':'toss';__app.wpPage.setState(s)}"); pg.wait_for_timeout(300)
+        check('1.4.0: another A-G tab shown is no change of the mission', pg.evaluate("()=>__app.unsaved()") is False)
+        pg.evaluate("()=>{const s=__app.wpPage.state();s.inp={...s.inp,releaseSpeed:(s.inp.releaseSpeed||480)+20};__app.wpPage.setState(s)}"); pg.wait_for_timeout(300)
         check('F10: changing the Weapons page alone makes the mission unsaved', pg.evaluate("()=>__app.unsaved()") is True)
         # F31: loads of the game data started one on top of the other: only the last one runs, none of them fails
         rr = pg.evaluate("""async()=>{const g=await import('/app/js/app/gamedata.js');let n=0;const t0=g.GAMEDATA;

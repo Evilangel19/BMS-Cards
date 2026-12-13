@@ -100,7 +100,7 @@ import { ATOL, PLAYER, msLocked, atoSearch, flightTag } from './ato.js';
 import { l16Add, l16Can, l16Has, l16Mate, l16Plan, l16Preview, l16Remove } from './l16link.js';
 import { apply, fkey } from './selection.js';
 import { stationLoads } from '../core/fillcard.js';
-import { F, autoField, dtcChanged, setField, TOPOWER, setToPower, FUELCOL, setFuelCol } from './datacard.js';
+import { F, dtcChanged, setField, TOPOWER, setToPower, FUELCOL, setFuelCol } from './datacard.js';
 import { applyDTC, dtcClear, dtcSet, sitOn, sitSetMeta } from './dtcapply.js';
 import { kbAddShot, kbAddTray, kbAddPic, KBX } from './kneeboard.js';
 import { draw } from './cardview.js';
@@ -135,6 +135,7 @@ import {
   roeOfFlight,
   roeFaorSet,
   roeAgSet,
+  roeAgIs,
   roeSopSet,
   setRoeCtx,
   roeCtxLoad,
@@ -802,9 +803,19 @@ function agDeps() {
     // the A-G block of the ROE from an A-G page (1.4.0-beta.58): with an ARM in the loadout only the SEAD / DEAD pages write it (an attack page opened to
     // try a delivery leaves it), and a SEAD / DEAD page writes the kind of the flight; without an ARM the last page computed writes it, as before (a DEAD
     // can be flown with bombs and Mavericks only)
-    roeAg: b => {
+    // 1.4.0 (user, 2026-12-13): the datacard changes only when the pilot asks. how = 'mission' (the block of the flight, ST.roeBlocks), 'fill' (Fill
+    // datacard of Pop-up / HADB / TOSS: written whatever the flight) or nothing (a page that computes): a SEAD / DEAD page writes alone only for a
+    // SEAD / DEAD flight or a flight with an ARM; an attack page never writes alone (it computes also when it is not shown, and a look at TOSS made
+    // the kneeboard "not saved")
+    roeAgSame: b => roeAgIs(b),
+    fkey: () => ST.CURK,
+    roeAg: (b, how) => {
       const e = atoFlight();
+      if (how == 'fill') return roeAgSet(b);
       if (e && !agKindOf(e.mission)) return false; // an A-A or a support flight: no A-G block
+      if (how != 'mission' && b && !['SEAD', 'DEAD'].includes(b.kind)) return false;
+      if (how != 'mission' && e && !flightArm(e) && agKindOf(e.mission) != 'SEAD' && agKindOf(e.mission) != 'DEAD')
+        return false;
       if (e && b && flightArm(e)) {
         if (b.kind != 'SEAD' && b.kind != 'DEAD') return false;
         b = { ...b, kind: armKind(e) };
@@ -1811,7 +1822,11 @@ export async function init9() {
         return mapV.autoAA(L, name);
       },
       dtcSame: L => !!lines.length && !!mapV.autoSame && mapV.autoSame(L),
-      roeSet: b => roeAgSet(b),
+      // the kill box block goes on the card by itself only for an AI, BAI or SCAR flight (1.4.0: Interdiction opened on another flight is a look)
+      roeSet: b => {
+        const e = atoFlight();
+        return e && !intKind(e.mission) ? false : roeAgSet(b);
+      },
       autoPpt: async () => {
         if (!lines.length) return appToast('Open a DTC first: the threats are added to it.', true);
         await mapV.ensure();
@@ -2240,7 +2255,8 @@ export async function init11() {
     cyclePlan: () => mapV.cyclePlan(),
     planMode: () => mapV.planMode(),
     fuel: w => (pfPage ? pfPage.fuelFor(w) : null),
-    aarFuel: v => autoField('setf', v ? String(v) : ''),
+    aarFuel: v => setField('setf', v ? String(v) : '', 'fill'), // Fill datacard (1.4.0): a choice of the pilot, kept with the mission
+    aarSame: v => (F.setf || '') === String(v),
     toLL: (x, y) => mapV.toLL(x, y),
     attach: el => mapV.attach(el),
     detach: () => mapV.detach(),
