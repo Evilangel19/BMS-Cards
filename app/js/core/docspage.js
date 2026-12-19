@@ -2,7 +2,8 @@
 // Charts: Docs\<n> ... Charts\<n> <country>\<airport (ICAO)>\<airport (ICAO)> - <type>.pdf; Manuals: every other PDF under Docs.
 // deps: root, esc, docsDir() -> path | '' | null (null = not the desktop app), listDir(path) -> [{name,isDirectory}], readBytes(path) -> Uint8Array,
 //       join(a,b), pdf: {open, render, renderTo, text}, addCard(blob, name), airports() -> [ICAO of the flight: departure, arrival], toast(msg),
-//       anim() -> animations on, confirm(msg) -> Promise<boolean> (default: window.confirm)
+//       anim() -> animations on, confirm(msg) -> Promise<boolean> (default: window.confirm),
+//       tacref: the TacRef tab ({render(el), hide()}, core/tacrefpage.js), optional
 // Viewer: one page at a time, or (switch "Scroll", remembered) all the pages one below the other, drawn only near the view.
 // "All pages" asks first when the PDF has more than ALL_WARN pages, then shows where it is and can be cancelled.
 
@@ -828,8 +829,8 @@ export function createDocsPage(deps) {
   // ---- shell
   function build() {
     built = true;
-    root.innerHTML = `<div class="dcw"><div class="wtabs" role="tablist" id="dctabs"><button type="button" role="tab" data-tab="charts">Charts</button><button type="button" role="tab" data-tab="manuals">Manuals</button></div>
-      <div class="dcg2"><aside class="dcl"><input id="dcq" type="search" placeholder="Search…" autocomplete="off"><div id="dclist" class="dcls"></div></aside><div id="dcview" class="dcvv"></div></div></div>`;
+    root.innerHTML = `<div class="dcw"><div class="wtabs" role="tablist" id="dctabs"><button type="button" role="tab" data-tab="charts">Charts</button><button type="button" role="tab" data-tab="manuals">Manuals</button>${deps.tacref ? '<button type="button" role="tab" data-tab="tacref">TacRef</button>' : ''}</div>
+      <div id="dctr" hidden></div><div class="dcg2"><aside class="dcl"><input id="dcq" type="search" placeholder="Search…" autocomplete="off"><div id="dclist" class="dcls"></div></aside><div id="dcview" class="dcvv"></div></div></div>`;
     root.querySelectorAll('#dctabs button').forEach(
       b =>
         (b.onclick = () => {
@@ -862,8 +863,12 @@ export function createDocsPage(deps) {
       }
     };
     root.tabIndex = -1;
+    // the page goes away (another page of the program): the sound of the TacRef stops
+    new MutationObserver(() => {
+      if (root.classList.contains('hide') && deps.tacref) deps.tacref.hide();
+    }).observe(root, { attributes: true, attributeFilter: ['class'] });
     new ResizeObserver(() => {
-      if (S.doc && root.offsetParent) {
+      if (S.doc && S.tab != 'tacref' && root.offsetParent) {
         clearTimeout(build.t);
         build.t = setTimeout(showPage, 150);
       }
@@ -880,6 +885,11 @@ export function createDocsPage(deps) {
   function draw() {
     if (!built) build();
     root.querySelectorAll('#dctabs button').forEach(b => b.classList.toggle('on', b.dataset.tab == S.tab));
+    const tr = S.tab == 'tacref' && !!deps.tacref;
+    $('#dctr').hidden = !tr;
+    $('.dcg2').hidden = tr;
+    if (tr) return deps.tacref.render($('#dctr'));
+    if (deps.tacref) deps.tacref.hide();
     drawList();
     drawView();
     if (S.doc) showPage();

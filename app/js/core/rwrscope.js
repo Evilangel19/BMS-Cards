@@ -1,0 +1,256 @@
+// The RWR scope of the TacRef page: the drawing of one mode of a threat on four receivers, and the plan of its sound. Pure (strings out).
+// Scopes: Dash-34 BMS 2.7.3.2-2.7.3.5 (ALR-56M and ALR-69 share the same scope; ALR-93; Carapace). The rules of the symbols are the
+// decisions of the user (2026-12-17/19, STATO.md): the distance from the centre shows the threat level, search on the outer ring without
+// the diamond, tracking with the diamond, launch with a flashing circle; TVM (SA-10, SA-20, Patriot) has no launch warning.
+
+export const RWR_TYPES = [
+  ['56', 'ALR-56M'],
+  ['69', 'ALR-69'],
+  ['93', 'ALR-93'],
+  ['CA', 'Carapace'],
+];
+// the bands each receiver covers (Dash-34 BMS 2.7.3.2-2.7.3.5): ALR-56M, ALR-69, ALR-93 C to J; Carapace C to K
+export const BANDS = { 56: 'CDEFGHIJ', 69: 'CDEFGHIJ', 93: 'CDEFGHIJ', CA: 'CDEFGHIJK' };
+
+// Symbol number of the game (RwrSymbol of Falcon4_RCD, Rwrsymbol... of the radar files) -> text: BMS 4.38 "The Vault - Threat Guide"
+// (tables of ALR-56M / ALR-69 and ALR-93), the radar names of the guide put on the numbers of the game. '' = no symbol on the RWR
+// (52: Spoon Rest, B-52, Tu-95, A-4 ..., user 2026-12-19).
+// prettier-ignore
+const G56 = {
+  4: 'M', 5: 'H', 6: 'P', 7: '2', 8: '3', 9: '4', 10: '5', 11: '6', 12: '8', 14: '10', 16: 'A/S', 20: '15', 21: 'N', 22: 'A.', 23: 'A:', 25: 'P.',
+  26: 'N', 30: 'C', 52: '', 68: 'D', 70: 'F', 76: 'L', 88: 'BB', 98: 'B', 100: 'O', 111: '11', 115: '15', 117: '17', 150: '50', 155: '55',
+  156: '20', 157: 'BB', 158: 'CS', 32: '4', 33: '5', 35: '14', 36: '15', 37: '16', 38: '18', 41: '21', 42: '22', 43: '23', 44: '25', 45: '27',
+  46: '29', 47: '30', 48: '31', 49: 'P', 51: 'A', 53: 'S', 65: '22', 69: 'E', 74: 'J', 84: 'T', 120: '20',
+};
+// prettier-ignore
+const G93 = {
+  4: 'AM', 5: 'MQ', 6: 'P', 7: '2', 8: '3', 9: '4', 10: '5', 11: '6', 12: '8', 14: '10', 16: 'K', 20: '15', 21: 'N', 22: '23', 23: '19', 25: 'R',
+  1: '63', 30: 'C', 52: '', 68: 'D', 70: 'F', 76: 'L', 88: 'BB', 98: '5', 100: '13', 111: '11', 115: '15', 117: '17', 150: 'H', 155: 'H',
+  156: '20', 157: 'BB', 158: 'CS', 32: '4', 33: '5', 35: '14', 36: '15', 37: '6', 38: '18', 41: '21', 42: '22', 43: '23', 44: '25', 45: '27',
+  46: '29', 47: '30', 48: '31', 53: '41', 65: '22', 69: 'E', 74: '20', 84: 'T', 120: '2',
+};
+// the ALR-93 symbol of the aircraft the Threat Guide names (ALR-93 table), by the name of the TacRef entry
+// prettier-ignore
+const A93 = {
+  'A-6E Intruder': 'T', 'A-7E Corsair II': '44', 'A-50 Mainstay': '41', 'AJ-37 Viggen': '37', 'AV-8B+ Harrier II': '18', 'CF-188A Hornet': '18',
+  'E-2C Hawkeye': '41', 'E-3A Sentry': '41', 'EA-6B Prowler': '41', 'EA-18G Growler': '18', 'EF-111A Raven': 'T', 'EF-18M': '18',
+  'Eurofighter Typhoon': 'E', 'F-4D Phantom': '4', 'F-4E Phantom': '4', 'F-4EJ Phantom': '4', 'F-4F Phantom': '4', 'F-5E Tiger II': '5',
+  'F-14A Tomcat': '14', 'F-14B Tomcat': '14', 'F-14D Super Tomcat': '14', 'F-15A Eagle': '15', 'F-15C Eagle MSIP II': '27', 'F-15C IAF': '15',
+  'F-15D Eagle': '15', 'F-15DJ Peace Eagle': '15', 'F-15E-220 Strike Eagle': '15', 'F-15E-229 Strike Eagle': '15', "F-15I Ra'am": '15',
+  'F-15J Peace Eagle': '15', 'F-15K Slam Eagle': '15', 'F-16A Block 15': '6', 'F-16AM MLU (BAC)': '6', 'F-16AM MLU (RDAF)': '6',
+  'F-16AM MLU (RNlAF)': '6', 'F-16AM MLU (RDoAF)': '6', 'F-16B Block 15': '6', 'F-16C 64th AGRS/414th CTS': '6', 'F-16C Block 25': '9',
+  'F-16C Block 30': '9', 'F-16C Block 32 ROK': '9', 'F-16C Block 32': '9', 'F-16C Block 40': '6', 'F-16C Block 52+ HAF CFT': '6',
+  'F-16C Block 52+ HAF w/o CFT': '6', 'F-16CM Block 42': '6', 'F-16CM Block 50': '6', 'F-16CM Block 52': '6', 'F-16D Block 40': '6',
+  'F-16DM Block 52': '6', 'F-22A Raptor': '22', 'F-104S Starfighter': 'T', 'F-111E Aardvark': 'T', 'F-111F Aardvark': 'T',
+  'F/A-18A Hornet': '18', 'F/A-18B Hornet': '18', 'F/A-18C Hornet': '18', 'F/A-18D Hornet': '18', 'F/A-18E Super Hornet': '18',
+  'F/A-18F Super Hornet': '18', 'J-7G Fishcan (Chengdu)': '21', 'J-8I Finback (Shenyang)': '21', 'J-11B (Shenyang)': '27',
+  'J-15 Flanker-X2 (Shenyang)': '30', 'J-20 Mighty Dragon': '22', 'JA-37 Viggen': '37', 'KF-16C Block 52': '6', 'MiG-17F Fresco': 'T',
+  'MiG-19PM Farmer-E': 'T', 'MiG-21Bis Fishbed-N': '21', 'MiG-21F-13 Fishbed-C': '21', 'MiG-21MF Fishbed-J': '21', 'MiG-23MLA Flogger-G': '23',
+  'MiG-25 Foxbat': '25', 'MiG-29A Fulcrum-A': '29', 'MiG-29G Fulcrum-G': '29', 'MiG-29M Fulcrum-E': '29', 'MiG-29S Fulcrum-S': '29',
+  'MiG-31 Foxhound': '31', 'Mirage 2000-5F': '2', 'Mirage 2000-9': '2', 'Mirage 2000C': '2', 'Mirage 2000D': '2', 'Mirage 2000EGM': '2',
+  'Mirage 2000N': '2', 'Mirage F1CT': '44', 'Mirage IIIE': '44', 'RF-4C Phantom': '4', 'Su-7 BMK Fitter-A': 'T', 'Su-15 Flagon-F': '44',
+  'Su-24M Fencer': 'T', 'Su-27 Flanker-B': '27', 'Su-27UB Flanker-C': '27', 'Su-30SM2 Flanker-H': '30', 'Su-30MKK Flanker-G': '30',
+  'Su-33 Flanker-D': '27', 'Su-34 Fullback': '30', 'Su-35 Flanker-E': '30', 'Su-39 Frogfoot': '25', 'Tornado ECR': 'T', 'Tornado ADV (F3)': 'T',
+  'Tornado IDS (GR.1)': 'T', 'Tornado IDS (GR.4)': 'T', 'Su-30MKM Flanker-H': '30', 'J-16 Qianlong': '20', 'F-35A Lightning II': '22',
+  'J-11BSH': '27', 'Su-30SM Flanker-H': '30',
+};
+// ALR-93: the kind of an emitter by its symbol (the small sign left of the text)
+const K93 = s =>
+  [7, 8, 9, 10, 11, 12, 14, 111, 20, 115, 117, 156, 88, 158, 5, 21, 6, 25, 30].includes(s)
+    ? 'sam'
+    : [98, 100, 68, 70, 150, 155, 76, 52].includes(s)
+      ? 'srch'
+      : [16, 22, 23, 1].includes(s)
+        ? 'aaa'
+        : '';
+
+// the text of a symbol on a receiver: '' = no symbol, '?' = not in the Threat Guide
+export function glyph(name, sym, kind, type) {
+  if (sym == 'S' || sym == 'SHIP') return sym;
+  if (type == '93') {
+    if (kind == 'air' && A93[name]) return A93[name];
+    return G93[sym] != null ? G93[sym] : '?';
+  }
+  return G56[sym] != null ? G56[sym] : '?';
+}
+
+// distance from the centre: search, acquisition, nails and a missile in the air on the outer ring; tracking in the middle;
+// a TVM launch or a missile tracking inside the middle circle
+const RING = {
+  nails: 62,
+  srch: 62,
+  ewr: 62,
+  alt: 62,
+  acq: 62,
+  tvms: 62,
+  tvma: 62,
+  arhL: 66,
+  air: 40,
+  track: 40,
+  L: 40,
+  arhA: 26,
+  tvmL: 26,
+};
+// the diamond: tracking, an aircraft painting, a launch, a missile tracking, SA-10 / SA-20 from acquisition on
+const DIAMOND = ['air', 'track', 'L', 'arhA', 'tvma', 'tvmL'];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+/**
+ * The scope of one mode: {svg (the inner SVG, viewBox 0 0 160 160), note (one line under the scope)}.
+ * name: the TacRef name; w: the RWR of the entry ({k, m, rad}); mi: index of the mode; type: '56' | '69' | '93' | 'CA'.
+ */
+export function scopeSvg(name, w, mi, type) {
+  const MS = w.m,
+    cm = MS[mi] || MS[0],
+    st = cm.st,
+    k = w.k,
+    G = '#4ade80',
+    D = '#2fbf5f',
+    A = (40 * Math.PI) / 180,
+    R = RING[st] || 40,
+    x = +(80 + R * Math.sin(A)).toFixed(1),
+    y = +(80 - R * Math.cos(A)).toFixed(1);
+  const T = (t, fs, xx = x, yy = y + 5) =>
+    `<text x="${xx}" y="${yy}" text-anchor="middle" fill="${G}" font-size="${fs}" font-family="Consolas,monospace" font-weight="700">${esc(t)}</text>`;
+  // the hat of an aircraft: an inverted V just above the text, always the width of the F-4E one (user, 2026-12-19)
+  const hat = `<path d="M${x - 6} ${y - 5.5} L${x} ${y - 10.5} L${x + 6} ${y - 5.5}" fill="none" stroke="${G}" stroke-width="1.3"/>`;
+  const ship = `<path d="M${x - 10} ${y + 1} h20 l-3 5 h-14 z M${x - 4} ${y + 1} v-5 h6 v-3 h3 v8" fill="none" stroke="${G}" stroke-width="1.3"/>`;
+  const blink = '<animate attributeName="opacity" values="1;0;1" dur=".5s" repeatCount="indefinite"/>';
+  const oct = (r, fl) => {
+    const p = [];
+    for (let q = 0; q < 8; q++) {
+      const a = Math.PI / 8 + (q * Math.PI) / 4;
+      p.push((x + r * Math.cos(a)).toFixed(1) + ',' + (y + r * Math.sin(a)).toFixed(1));
+    }
+    return `<polygon points="${p.join(' ')}" fill="none" stroke="${G}" stroke-width="1.4">${fl ? blink : ''}</polygon>`;
+  };
+  const dia = r =>
+    `<polygon points="${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}" fill="none" stroke="${G}" stroke-width="1.4"/>`;
+  const flash = `<circle cx="${x}" cy="${y}" r="13" fill="none" stroke="${G}" stroke-width="1.4">${blink}</circle>`;
+  const showDia = DIAMOND.includes(st),
+    L = st == 'L',
+    s = cm.sym,
+    firstNum = (MS.find(m => typeof m.sym == 'number') || { sym: 0 }).sym;
+  let bg = '',
+    sym = '';
+  if (type == '56' || type == '69') {
+    const ol = '#6b6a2a';
+    bg =
+      `<circle cx="80" cy="80" r="76" fill="#0b130e" stroke="#2a3a2e" stroke-width="2"/><circle cx="80" cy="80" r="50" fill="none" stroke="${ol}" stroke-width=".9"/><circle cx="80" cy="80" r="14" fill="none" stroke="${ol}" stroke-width=".9"/>` +
+      `<line x1="80" y1="6" x2="80" y2="154" stroke="${ol}" stroke-width=".7"/><line x1="6" y1="80" x2="154" y2="80" stroke="${ol}" stroke-width=".7"/>` +
+      [
+        [80, 73, 80, 77],
+        [87, 80, 83, 80],
+        [80, 87, 80, 83],
+        [73, 80, 77, 80],
+      ]
+        .map(l => `<line x1="${l[0]}" y1="${l[1]}" x2="${l[2]}" y2="${l[3]}" stroke="${D}" stroke-width="1.6"/>`)
+        .join('') +
+      Array.from({ length: 36 }, (_, q) => {
+        const a = (q * Math.PI) / 18;
+        return `<line x1="${(80 + 70 * Math.sin(a)).toFixed(1)}" y1="${(80 - 70 * Math.cos(a)).toFixed(1)}" x2="${(80 + 76 * Math.sin(a)).toFixed(1)}" y2="${(80 - 76 * Math.cos(a)).toFixed(1)}" stroke="${ol}" stroke-width=".7"/>`;
+      }).join('');
+    const t = glyph(name, s, k, type);
+    if (t == 'SHIP') sym = ship;
+    else if (st == 'alt')
+      // SA-15 search / acquisition: 15 and M in turn
+      sym =
+        `<g>${T('15', 13)}<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.5;.5;1" dur="1.2s" repeatCount="indefinite"/></g>` +
+        `<g opacity="0">${T('M', 13)}<animate attributeName="opacity" values="0;0;1;1" keyTimes="0;.5;.5;1" dur="1.2s" repeatCount="indefinite"/></g>`;
+    else if (st == 'arhA' && k == 'air') sym = T('M', 13);
+    else
+      sym =
+        T(t.replace(/[.:]$/, ''), t.length > 2 ? 10 : 13) +
+        (k == 'air' && t != 'M' && st != 'arhA' ? hat : '') +
+        (/\.$/.test(t) ? `<circle cx="${x}" cy="${y + 10}" r="1.4" fill="${G}"/>` : '') +
+        (/:$/.test(t)
+          ? `<circle cx="${x - 3}" cy="${y + 10}" r="1.4" fill="${G}"/><circle cx="${x + 3}" cy="${y + 10}" r="1.4" fill="${G}"/>`
+          : '');
+    sym += (showDia ? dia(19) : '') + (L ? flash : '');
+  } else if (type == '93') {
+    const dash = (r, n) =>
+      Array.from({ length: n }, (_, q) => {
+        const a = (q * 2 * Math.PI) / n + 0.2;
+        return `<line x1="${(80 + r * Math.sin(a)).toFixed(1)}" y1="${(80 - r * Math.cos(a)).toFixed(1)}" x2="${(80 + r * Math.sin(a + 0.25)).toFixed(1)}" y2="${(80 - r * Math.cos(a + 0.25)).toFixed(1)}" stroke="#e5e7eb" stroke-width="1.1"/>`;
+      }).join('');
+    bg = `<circle cx="80" cy="80" r="76" fill="#0b130e" stroke="#2a3a2e" stroke-width="2"/>${dash(64, 12)}${dash(36, 10)}<circle cx="80" cy="80" r="3.5" fill="none" stroke="#e5e7eb" stroke-width="1"/>`;
+    let t = st == 'arhA' && k == 'air' ? 'AM' : glyph(name, s, k, type);
+    if (t == 'S') t = glyph(name, firstNum, k, type);
+    const kk = k == 'air' ? 'air' : k == 'arh' ? '' : K93(typeof s == 'number' ? s : firstNum),
+      tr = st == 'track' && t.length == 1 ? 'T' : '',
+      pre =
+        kk == 'sam'
+          ? `<path d="M${x - 14} ${y + 6} L${x - 9} ${y - 6} M${x - 9} ${y - 6} l-3 1 M${x - 9} ${y - 6} l1 3" stroke="${G}" stroke-width="1.3" fill="none"/>`
+          : kk == 'srch'
+            ? `<path d="M${x - 9} ${y - 6} L${x - 14} ${y + 5} L${x - 7} ${y + 5}" stroke="${G}" stroke-width="1.3" fill="none"/>`
+            : '';
+    sym =
+      t == 'SHIP'
+        ? ship
+        : pre +
+          T(t + tr, (t + tr).length > 2 ? 10 : 13, x + (pre ? 3 : 0)) +
+          (kk == 'air' && t != 'AM' ? hat : '') +
+          (kk == 'aaa'
+            ? `<rect x="${x - 12}" y="${y - 9}" width="24" height="18" fill="none" stroke="${G}" stroke-width="1.2"/><line x1="${x - 12}" y1="${y - 9}" x2="${x + 2}" y2="${y - 17}" stroke="${G}" stroke-width="1.2"/>`
+            : '');
+    sym += L ? oct(16, true) : showDia ? dia(19) : '';
+  } else {
+    // Carapace: the shapes only (the guide gives no text): diamond in search, octagon in track, flashing octagon at launch
+    bg =
+      `<circle cx="80" cy="80" r="76" fill="#06140a"/>` +
+      Array.from({ length: 12 }, (_, q) => {
+        const a = (q * Math.PI) / 6;
+        return `<circle cx="${(80 + 64 * Math.sin(a)).toFixed(1)}" cy="${(80 - 64 * Math.cos(a)).toFixed(1)}" r="1.8" fill="${D}"/>`;
+      }).join('') +
+      Array.from({ length: 10 }, (_, q) => {
+        const a = (q * Math.PI) / 5 + 0.3;
+        return `<line x1="${(80 + 44 * Math.sin(a)).toFixed(1)}" y1="${(80 - 44 * Math.cos(a)).toFixed(1)}" x2="${(80 + 44 * Math.sin(a + 0.22)).toFixed(1)}" y2="${(80 - 44 * Math.cos(a + 0.22)).toFixed(1)}" stroke="${D}" stroke-width="1.2"/>`;
+      }).join('') +
+      `<circle cx="80" cy="80" r="24" fill="none" stroke="${D}" stroke-width="1" stroke-dasharray="5 6"/><path d="M76 80h8M80 76v8" stroke="${D}" stroke-width="1.2"/>`;
+    sym =
+      T('X', 12, x, y + 6) +
+      (k == 'air'
+        ? `<path d="M${x - 6} ${y - 3} L${x} ${y - 7} L${x + 6} ${y - 3} Z" fill="none" stroke="${G}" stroke-width="1.1"/>`
+        : '') +
+      (['track', 'air', 'tvma', 'tvmL', 'arhA'].includes(st) || L ? oct(15, L) : dia(16));
+  }
+  const g = glyph(name, s, k, type),
+    out = cm.band && cm.band != '?' && !BANDS[type].includes(cm.band);
+  if (out || g === '') sym = '';
+  const note = out
+    ? 'Band ' + cm.band + ': this RWR does not see it.'
+    : g === ''
+      ? 'No symbol on the RWR.'
+      : g == '?'
+        ? 'Symbol not in the Threat Guide: to check in the game.'
+        : w.rad && !/No Radar/i.test(w.rad)
+          ? 'Radar: ' + w.rad
+          : '';
+  return { svg: bg + sym, note };
+}
+
+// the launch tone of each receiver (F4SndTbl 405, 345, 355) and the recycle tone every RECYCLE_MS after it: the same missile, no new
+// launch (user, 2026-12-19). No recycle file for the ALR-93; no launch tone for the Carapace in the sound table.
+export const LAUNCH = {
+  56: 'Twi\\ALR56\\ALR56_Launch.ogg',
+  69: 'Twi\\ALR69\\ALR69_Launch.ogg',
+  93: 'Twi\\ALR93\\ALR93_Launch.ogg',
+};
+export const RECYCLE = { 56: 'Twi\\ALR56\\ALR56_LaunchRecycle.ogg', 69: 'Twi\\ALR69\\ALR69_LaunchRecycle.ogg' };
+export const RECYCLE_MS = 10000;
+// search and acquisition: a tone shorter than SHORT_S repeats after GAP_MS of silence, as on the RWR; tracking and launch: continuous (user)
+export const SHORT_S = 2;
+export const GAP_MS = 1000;
+const GAPPED = ['nails', 'srch', 'ewr', 'alt', 'acq', 'tvms', 'tvma', 'air'];
+/** The sound of a mode on a receiver: {tone, gap (repeat with a pause when short), launch (once on top), recycle (every RECYCLE_MS)}. */
+export function soundPlan(cm, type) {
+  if (!cm || !cm.snd) return null;
+  // SA-10 / SA-20 / Patriot (tvmL): no launch tone on the RWR, the tracking tone only
+  const L = cm.st == 'L';
+  return {
+    tone: cm.snd,
+    gap: GAPPED.includes(cm.st),
+    launch: (L && LAUNCH[type]) || '',
+    recycle: (L && RECYCLE[type]) || '',
+  };
+}

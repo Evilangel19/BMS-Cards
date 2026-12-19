@@ -1,0 +1,398 @@
+// TacRef of Falcon BMS: the entries of Data\TerrData\TacRefDB.xml (ISO-8859-1) and what the RWR shows for each of them.
+// The RWR comes from the game data, not from the RwrData of the TacRef (it is old: 67 entries differ from the game, checked 2026-12-17):
+// ClassTable of the entry -> Falcon4_VCD (CtIdx, RadarIdx) -> Falcon4_RCD (Name, RwrSymbol, RwrSound, RadarDatIdx) -> Sim\Radar\*.dat
+// (Rwrsymbol / Rwrsound / Band of each mode, CustomSymbolType). A SAM launcher without its own radar takes the radars of its battalion
+// (Falcon4_UCD VehicleCtIdx_n). Sound numbers -> files: Data\Sounds\F4SndTbl.textproto (BMS 4.36 and later) or F4SndTbl.txt.
+// Pure: text in, data out (no file access, no DOM).
+
+// Categories and sub-categories, with the names of the TacRef screen of BMS (Data\Art\TacRef\TacRef.scf). 8700 "Other" is hidden, as BMS does.
+export const CATS = {
+  8100: 'Aircraft',
+  8200: 'Vehicles',
+  8300: 'Vessels',
+  8400: 'Missiles',
+  8500: 'Bombs',
+  8600: 'Stores',
+};
+export const SUBS = {
+  8110: 'Fighters',
+  8120: 'Multi-Role',
+  8130: 'Attack',
+  8140: 'Bombers',
+  8150: 'Helicopters',
+  8160: 'C3IRSEW',
+  8170: 'Support',
+  8210: 'Tanks',
+  8220: 'IFV',
+  8230: 'Artillery',
+  8240: 'SAM',
+  8250: 'AAA',
+  8260: 'Radar',
+  8270: 'Support',
+  8310: 'Carriers',
+  8320: 'Cruisers',
+  8330: 'Frigates',
+  8340: 'Destroyers',
+  8350: 'Submarines',
+  8360: 'Other',
+  8370: 'Support',
+  8410: 'A-A IR',
+  8420: 'A-A radar',
+  8430: 'ASM',
+  8440: 'ARM',
+  8450: 'AGM',
+  8460: 'SAM',
+  8470: 'SSM',
+  8510: 'GP',
+  8520: 'LGB',
+  8530: 'GPS',
+  8540: 'CBU',
+  8550: 'Incendiary',
+  8560: 'Anti-runway',
+  8570: 'Other',
+  8610: 'Fuel',
+  8620: 'Recon',
+  8630: 'ECM',
+  8640: 'CM',
+  8650: 'Targeting',
+  8660: 'Launchers',
+  8670: 'Other',
+};
+export const catOf = e => Math.floor(e.c / 100) * 100;
+
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const unxml = s =>
+  String(s).replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, k) =>
+    k[0] == '#'
+      ? String.fromCharCode(k[1] == 'x' || k[1] == 'X' ? parseInt(k.slice(2), 16) : +k.slice(1))
+      : ENT[k.toLowerCase()]
+  );
+export const tag = (b, k) => {
+  const m = String(b).match(new RegExp('<' + k + '>([\\s\\S]*?)</' + k + '>'));
+  return m ? m[1].trim() : '';
+};
+// the records of an XML table of BMS: <TAG Num="n"> ... </TAG> -> Map(n -> body)
+export function xmlRecs(text, name) {
+  const R = new Map();
+  for (const m of String(text).matchAll(new RegExp('<' + name + ' Num="(\\d+)">([\\s\\S]*?)</' + name + '>', 'g')))
+    R.set(+m[1], m[2]);
+  return R;
+}
+
+// TacRefDB.xml -> [{i, n, c (sub-category), ct (ClassTable), p (picture), s: [[title, [lines]]], d (text), r: [[image, search tone, lock tone, name]]}]
+export function parseTacRef(text) {
+  const out = [];
+  for (const m of String(text).matchAll(/<TacRefData Num="\d+">([\s\S]*?)<\/TacRefData>/g)) {
+    const b = m[1],
+      md = tag(b, 'MainData'),
+      c = +tag(md, 'SubCategoryId');
+    if (!c || c >= 8700) continue;
+    const s = [...b.matchAll(/<CategoryData Num="\d+">([\s\S]*?)<\/CategoryData>/g)].map(x => [
+      unxml(tag(x[1], 'CategoryTitle')),
+      unxml(tag(x[1], 'CategoryDescription'))
+        .split(/\r?\n/)
+        .map(l => l.trim()),
+    ]);
+    // blank lines inside a section separate two items (two guns, two projectiles): one blank line is kept, not more
+    for (const x of s) x[1] = x[1].filter((l, j, a) => l || (j > 0 && a[j - 1] && j < a.length - 1));
+    const r = [...b.matchAll(/<RwrData>([\s\S]*?)<\/RwrData>/g)]
+      .map(x => [+tag(x[1], 'Image'), +tag(x[1], 'SearchTone'), +tag(x[1], 'LockTone'), unxml(tag(x[1], 'Name'))])
+      .filter(x => x[3] && !/^no radar$/i.test(x[3]));
+    out.push({
+      i: out.length,
+      n: unxml(tag(md, 'Name')).replace(/\s+/g, ' ').trim(),
+      c,
+      ct: +tag(md, 'ClassTable'),
+      p: tag(md, 'PicName'),
+      s,
+      d: unxml(tag(b, 'DescriptionData'))
+        .replace(/[ \t]+\r?\n/g, '\n')
+        .trim(),
+      r,
+    });
+  }
+  return out;
+}
+
+// The sound table of BMS: index -> file, relative to Data\Sounds (backslashes). The .textproto has "filename" and "index" in each sfx_defs
+// block; the old .txt has one row per sound, in the order of the index (the "# n" comments are not reliable: two say 186).
+export function parseSoundTable(text) {
+  const T = new Map(),
+    s = String(text);
+  if (/sfx_defs\s*\{/.test(s)) {
+    for (const m of s.matchAll(/sfx_defs\s*\{([\s\S]*?)\}/g)) {
+      const f = m[1].match(/filename:\s*"([^"]*)"/),
+        i = m[1].match(/(?:^|\n)\s*index:\s*(\d+)/);
+      if (f && i) T.set(+i[1], f[1].replace(/\\\\/g, '\\'));
+    }
+    return T;
+  }
+  let i = 0;
+  for (const l of s.split(/\r?\n/)) {
+    if (!l.trim() || /^\s*#/.test(l)) continue;
+    const f = l.split('\t')[0].trim();
+    if (/\.ogg$|\.wav$/i.test(f)) T.set(i++, f);
+  }
+  return T;
+}
+
+// Data\Sim\Radar\<name>.dat -> {idx, t (CustomSymbolType: 1 aircraft, 2 SAM fire control, 3 AAA, 4 search, 5 naval), s/a/g (symbol of
+// search, acquisition, guidance), ss/sa/sg (sound numbers), bs/ba/bg (bands)}; null when it is not a radar file
+export function parseRadarDat(text) {
+  const s = String(text),
+    m = s.match(/^\s*Indx\s+(\d+)/);
+  if (!m) return null;
+  const v = k => {
+    const x = s.match(new RegExp('^\\s*' + k + '\\s+(\\S+)', 'm'));
+    return x ? x[1] : '';
+  };
+  return {
+    idx: +m[1],
+    t: +v('CustomSymbolType') || 0,
+    s: +v('Rwrsymbolsearch1') || 0,
+    a: +v('Rwrsymbolacuire') || 0,
+    g: +v('Rwrsymbolguide') || 0,
+    ss: +v('Rwrsoundsearch1') || 0,
+    sa: +v('Rwrsoundacuire') || 0,
+    sg: +v('Rwrsoundguide') || 0,
+    bs: v('Bandsearch1') || '?',
+    ba: v('Bandacuire') || '?',
+    bg: v('Bandguide') || '?',
+  };
+}
+
+// ---- the RWR of each entry
+// SA-10 / SA-20 / Patriot (track-via-missile): no launch warning; the diamond from acquisition on (user, 2026-12-17/19)
+const TVM = /^(SA-10|SA-20)|Flap Lid|Tombstone|Patriot|MIM-104|MPQ-53/;
+// IR missiles the TacRef files under A-A radar or SAM, or gives an "Active" mode by mistake (AIM-92 Stinger, Tien Chien I)
+const IRN = /Stinger|Tien Chien I$|FIM-92|HN-5|Mistral/;
+// aircraft that carry only active radar missiles: their launch shows as an M in tracking (user, 2026-12-17; list to check in the game)
+const ARHONLY = /^F-22|^F-35|^J-20|Eurofighter|Typhoon|Rafale|JAS-?39|Gripen/;
+// an active radar missile by its TacRef text (not "semi-active", not "Fuse: Active radar")
+const ARHX = /(?:type|guidance):[^|]*?(?<!semi[- ])(?<!semi)active radar|pulse doppler radar seeker/i;
+// SAMs with IR missiles: their radars show, the launch does not (user, 2026-12-19)
+const IRSAM = /SA-9 |SA-13 G|Avenger|Chaparral/;
+// support vehicles the TacRef lists under SAM (M977 HEMTT, OE-349, AN/MSQ-104, 54K6E): no RWR (user, 2026-12-19)
+const SUPPORT = /^(Command Post|Transport|AVLB)$/i;
+
+// a value of the specifications: the first "Key: value" line whose key is one of keys (lower case)
+export function specVal(e, keys) {
+  for (const [, L] of e.s)
+    for (const l of L) {
+      const m = l.match(/^([^:]+):\s*(.+)$/);
+      if (m && keys.includes(m[1].trim().toLowerCase())) return m[2].trim();
+    }
+  return '';
+}
+const specLines = (e, title) => (e.s.find(x => x[0] == title) || [0, []])[1];
+
+// mode: {label, st (stage), sym (number | 'S' | 'SHIP'), band, snd (file in Data\Sounds)}
+// stages: nails (aircraft, outer ring, no diamond), air (aircraft painting), srch / ewr / alt (search), acq, tvms / tvma (TVM search and
+// acquisition), track, L (launch), tvmL (TVM launch), arhL (active missile in the air), arhA (active missile tracking)
+const mode = (label, st, sym, band, snd) => ({ label, st, sym, band: band || '?', snd: snd || '' });
+
+/**
+ * The RWR of every entry. g: {vcd, rcd, ucd: XML texts, dats: [parseRadarDat results], snd: Map index -> file}.
+ * Returns Map(entry index -> {k, m: [mode], rad, irl}); k: air, arh, ir, sarh, none, opt (optical gun), sam, sys (battalion), ship, aaa, ewr.
+ * An entry with no RWR at all (a tank, a bomb, a truck) has no key.
+ */
+export function buildRwr(entries, g) {
+  const V = xmlRecs(g.vcd, 'VCD'),
+    R = xmlRecs(g.rcd, 'RCD'),
+    U = xmlRecs(g.ucd, 'UCD'),
+    DAT = new Map((g.dats || []).filter(Boolean).map(d => [d.idx, d])),
+    SND = g.snd || new Map();
+  const twi = n => {
+    const f = SND.get(+n) || '';
+    return /^twi\\/i.test(f) ? f : '';
+  };
+  const ct2v = new Map();
+  for (const b of V.values()) ct2v.set(+tag(b, 'CtIdx'), b);
+  const radOf = ct => {
+    const v = ct2v.get(ct);
+    if (!v) return null;
+    const r = R.get(+tag(v, 'RadarIdx') || 0);
+    if (!r) return null;
+    const sym = +tag(r, 'RwrSymbol') || 0,
+      n = tag(r, 'Name');
+    if (!sym && n.startsWith('-')) return null;
+    return { n, sym, d: DAT.get(+tag(r, 'RadarDatIdx')) || null, snd: twi(tag(r, 'RwrSound')) };
+  };
+  // the tone of a mode (Rwrsound... of the radar file), else the tone of the radar (RwrSound of Falcon4_RCD)
+  const S = (r, w) => (r ? (r.d && twi(r.d[w])) || r.snd || '' : '');
+  // the radars of the other vehicles of each battalion
+  const bat = new Map();
+  for (const b of U.values()) {
+    const cts = [...b.matchAll(/<VehicleCtIdx_\d+>(\d+)</g)].map(x => +x[1]).filter(Boolean),
+      rs = new Map([...new Set(cts)].map(c => [c, radOf(c)]));
+    for (const c of cts) {
+      if (!bat.has(c)) bat.set(c, new Map());
+      for (const [c2, r] of rs) if (r && c2 != c) bat.get(c).set(r.n, r);
+    }
+  }
+  const samModes = (r, tv, label) => {
+    const d = r.d || { s: r.sym, a: r.sym, g: r.sym, bs: '?', ba: '?', bg: '?' },
+      s1 = d.s || r.sym,
+      a1 = d.a || r.sym,
+      g1 = d.g || r.sym,
+      p = label ? label + ' · ' : '',
+      sn = S(r, 'ss'),
+      sa = S(r, 'sa'),
+      sg = S(r, 'sg');
+    // SA-15 (Scrum Half): search and acquisition alternate 15 and M, no diamond (user, 2026-12-17)
+    if (/Scrum/.test(r.n))
+      return [
+        mode(p + 'Search', 'alt', 20, d.bs, sn),
+        mode(p + 'Acquisition', 'alt', 20, d.ba, sa),
+        mode('Tracking', 'track', g1, d.bg, sg),
+        mode('Launch', 'L', g1, d.bg, sg),
+      ];
+    return [
+      mode(p + 'Search', tv ? 'tvms' : 'srch', tv ? s1 : 'S', d.bs, sn),
+      mode('Acquisition', tv ? 'tvma' : 'acq', a1, d.ba, sa),
+      mode('Tracking', 'track', g1, d.bg, sg),
+      mode('Launch', tv ? 'tvmL' : 'L', g1, d.bg, sg),
+    ];
+  };
+  const out = new Map();
+  for (const e of entries) {
+    const c = e.c,
+      txt = e.s.map(s => s[1].join(' | ')).join(' | ');
+    let r = radOf(e.ct),
+      k = '',
+      m = [];
+    if (c == 8410 || IRN.test(e.n) || (c == 8460 && !e.r.length)) k = 'ir';
+    else if (c == 8420) {
+      if ((e.r[0] && e.r[0][0] == 4) || ARHX.test(txt)) {
+        k = 'arh';
+        const s = (e.r[0] && twi(e.r[0][2])) || 'Twi\\amraam.ogg';
+        // "In the air": M on the outer ring, no diamond; "Tracking": M with the diamond near the centre (user, 2026-12-17)
+        m = [mode('In the air', 'arhL', 4, 'I', ''), mode('Tracking', 'arhA', 4, 'I', s)];
+      } else k = 'sarh';
+    } else if (catOf(e) == 8100) {
+      if (!r) k = 'none';
+      else {
+        const b = r.d ? r.d.bs : '?',
+          sn = S(r, 'ss');
+        k = 'air';
+        // Nails (user, 2026-12-19): the contact on the outer ring, no diamond
+        m = [
+          mode('Nails', 'nails', r.sym, b, sn),
+          mode(r.n, 'air', r.sym, b, sn),
+          mode('Launch', ARHONLY.test(e.n) ? 'arhA' : 'L', r.sym, b, sn),
+        ];
+      }
+    } else if (r && r.d && r.d.t == 5) {
+      k = 'ship';
+      m = [mode('Search', 'srch', 'SHIP', r.d.bs, S(r, 'ss')), mode('Tracking', 'track', 'SHIP', r.d.bg, S(r, 'sg'))];
+    } else if (r && r.d && r.d.t == 3) {
+      k = 'aaa';
+      m = [
+        mode('Search', 'srch', 'S', r.d.bs, S(r, 'ss')),
+        mode('Tracking', 'track', r.d.g || r.sym, r.d.bg, S(r, 'sg')),
+      ];
+    } else if (r && r.d && r.d.t == 4) {
+      k = 'ewr';
+      m = [mode('Search', 'ewr', r.d.s || r.sym, r.d.bs, S(r, 'ss'))];
+    } else if (r && r.d && r.d.t == 2) {
+      k = 'sam';
+      m = samModes(r, TVM.test(r.n) || TVM.test(e.n), '');
+    } else if (c == 8250) {
+      // an AAA gun without its own radar: the fire-control radar of its battalion when the TacRef says "Off Carriage", else optical
+      const opt = specLines(e, 'Performance').some(l => /^Tracking:.*Optical/i.test(l)),
+        sl = specLines(e, 'Radar').find(l => /^System:/i.test(l)) || '',
+        sysn = sl
+          .replace(/^System:\s*/i, '')
+          .split('/')[0]
+          .replace(/\s*Radar.*$/i, '')
+          .trim()
+          .toLowerCase(),
+        fa = [...(bat.get(e.ct) || new Map()).values()].filter(x => x.d && (x.d.t == 2 || x.d.t == 3));
+      fa.sort(
+        (a, b) =>
+          (sysn ? +!a.n.toLowerCase().includes(sysn) - +!b.n.toLowerCase().includes(sysn) : 0) ||
+          +(a.d.t != 3) - +(b.d.t != 3)
+      );
+      if (opt || !fa.length) k = 'opt';
+      else {
+        r = fa[0];
+        k = 'aaa';
+        m = [
+          mode('Search', 'srch', 'S', r.d.bs, S(r, 'ss')),
+          mode('Tracking', 'track', r.d.g || r.sym, r.d.bg, S(r, 'sg')),
+        ];
+      }
+    } else if (c == 8240 && SUPPORT.test(specVal(e, ['type']))) k = '';
+    else if (c == 8240 && bat.has(e.ct) && bat.get(e.ct).size) {
+      // a SAM launcher without its own radar: the search radars and the first fire-control radar of its battalion
+      k = 'sys';
+      const tv = TVM.test(e.n),
+        rs = [...bat.get(e.ct).values()];
+      for (const x of rs.filter(x => x.d && x.d.t == 4).sort((a, b) => a.n.localeCompare(b.n)))
+        m.push(mode('Search · ' + x.n.split(' (')[0], 'ewr', x.d.s || x.sym, x.d.bs, S(x, 'ss')));
+      for (const x of rs.filter(x => x.d && x.d.t == 2).slice(0, 1))
+        m.push(...samModes(x, tv || TVM.test(x.n), x.n.split(' (')[0]));
+      if (!m.length) k = 'none';
+    } else if (e.r.length) k = 'none';
+    const irl = IRSAM.test(e.n) && (k == 'sam' || k == 'sys');
+    if (irl) m = m.filter(x => x.st != 'L' && x.st != 'tvmL');
+    if (k) out.set(e.i, { k, m, rad: r ? r.n : '', irl });
+  }
+  return out;
+}
+
+// ---- what the page shows next to the RWR
+// the main values of the specifications, by category
+export function factsOf(e) {
+  const k = catOf(e),
+    F = [
+      ['Origin', ['origin']],
+      ['Type', ['type']],
+      ['In service', ['initial operation capability(ioc)']],
+    ];
+  if (k == 8100)
+    F.push(
+      ['Top speed', ['top speed', 'max speed']],
+      ['Combat radius', ['combat radius']],
+      ['Ceiling', ['ceiling']],
+      ['Crew', ['crew']],
+      ['Max G', ['max g']]
+    );
+  else if (k == 8400)
+    F.push(
+      ['Range', ['range', 'max range']],
+      ['Speed', ['speed', 'max speed']],
+      ['Warhead', ['warhead weight']],
+      ['Guidance', ['guidance', 'seeker']]
+    );
+  else if (k == 8200 || k == 8300)
+    F.push(
+      ['Speed', ['speed', 'max speed']],
+      ['Range', ['range']],
+      ['Crew', ['crew']],
+      ['Weight', ['weight', 'displacement']]
+    );
+  else F.push(['Weight', ['weight']], ['Length', ['length']]);
+  return F.map(([t, keys]) => [t, specVal(e, keys)])
+    .filter(x => x[1])
+    .slice(0, 8);
+}
+// the values that will come from the BMS tables (1.5.0-beta.2): their names only for now, without the ones the specifications already give
+export function bmsFields(e, facts) {
+  const k = catOf(e),
+    L =
+      k == 8100
+        ? ['Max speed', 'Ceiling', 'Internal fuel', 'Radar']
+        : e.c == 8240 || e.c == 8460 || e.c == 8250
+          ? ['Max range', 'Altitude', 'Guidance', 'Radar']
+          : k == 8400
+            ? ['Max range', 'Speed', 'Guidance']
+            : e.c == 8260
+              ? ['Detection range', 'Altitude']
+              : ['Speed', 'Weapons'];
+  return L.filter(
+    b => !facts.some(f => f[0].toLowerCase() == b.toLowerCase() || (b == 'Max speed' && f[0] == 'Top speed'))
+  );
+}
+// the text that the search looks in (lower case): the name and the specifications
+export const searchText = e => (e.n + ' ' + e.s.map(s => s[1].join(' ')).join(' ')).toLowerCase();

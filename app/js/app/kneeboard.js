@@ -13,6 +13,7 @@ import {
 } from '../core/kneeboard.js';
 import { pickAll, setCardLook, cardLook } from '../core/tgdlg.js';
 import { createDocsPage } from '../core/docspage.js';
+import { createTacRefPage } from '../core/tacrefpage.js';
 import {
   listDir,
   readBytes,
@@ -2239,6 +2240,34 @@ export async function init17() {
     addCard: kbAddPic,
     airports: dcIcaos,
     toast: appToast,
+    tacref: createTacRefPage({
+      esc,
+      listDir,
+      readBytes,
+      join: joinPath,
+      toast: appToast,
+      // the folders of the TacRef: the theater's own first (an add-on theater), then those of BMS
+      src: () => {
+        const i = ST.CFG.paths.bmsInstall;
+        if (!isDesktop()) return null;
+        if (!i) return '';
+        const data = jp(i, 'Data'),
+          TH = ST.TH,
+          base = TH && TH.base && TH.base.length ? TH.base : null;
+        return {
+          key: i + '|' + (TH ? TH.name : '') + '|' + (ST.OBJDIR || ''),
+          tacref: [
+            ...(base ? [jp(data, ...base, 'TerrData', 'TacRefDB.xml')] : []),
+            jp(data, 'TerrData', 'TacRefDB.xml'),
+            jp(data, 'TerrData', 'TacRefDB', 'TacRefDB.xml'),
+          ],
+          objects: ST.OBJDIR || jp(data, 'TerrData', 'Objects'),
+          radar: TH && TH.sim ? jp(data, ...TH.sim, 'Radar') : jp(data, 'Sim', 'Radar'),
+          sounds: jp(data, 'Sounds'),
+          art: jp(data, 'Art', 'TacRData'),
+        };
+      },
+    }),
   });
   kbWatch();
   onFilesDropped(

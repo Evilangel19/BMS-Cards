@@ -11,6 +11,9 @@
   flex: 1;
   min-height: 0;
 }
+.dcg2[hidden] {
+  display: none;
+}
 .dcl {
   background: var(--card);
   border: 1px solid var(--line);

@@ -1,0 +1,139 @@
+"""Docs > TacRef (1.5.0-beta.1): the tab, the categories and the list, an entry (picture, values, specifications, history), the RWR (Nails,
+the scopes of the four receivers, the hat, the band, IR / optical / support entries), the sound (Play / Stop, the launch tone, stop on a
+change and when the page goes away), the search, the receiver remembered, the animations and the messages without the BMS folder.
+The BMS files are those of tests/fixtures/tacref (gitignored), given to the page as a Windows file system that the page reads through
+fetch. With the Content Security Policy of the program (CSP=1). Usage: python3 tools/tacref-test.py [SHOTS=<folder> for screenshots]"""
+import subprocess, sys, time, os, json
+from playwright.sync_api import sync_playwright
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, R + '/tools')
+import dialogs
+from fixtures import need
+need('tests/fixtures/tacref/TacRefDB.xml', 'tests/fixtures/tacref/Falcon4_RCD.xml', 'tests/fixtures/tacref/F4SndTbl.textproto')
+FX = R + '/tests/fixtures/tacref'
+PORT = 8746
+LOG = '/tmp/csp-tacref.log'
+open(LOG, 'w').close()
+srv = subprocess.Popen([sys.executable, R + '/tools/serve.py', str(PORT), '--directory', R], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       env={**os.environ, 'CSP': '1', 'CSP_LOG': LOG}); time.sleep(1)
+D = 'C:\\bms\\Data\\'
+files = {D + 'TerrData\\TacRefDB.xml': 'TacRefDB.xml', D + 'Sounds\\F4SndTbl.textproto': 'F4SndTbl.textproto'}
+for n in ['Falcon4_VCD.xml', 'Falcon4_RCD.xml', 'Falcon4_UCD.xml']: files[D + 'TerrData\\Objects\\' + n] = n
+for n in os.listdir(FX + '/Radar'): files[D + 'Sim\\Radar\\' + n] = 'Radar/' + n
+for n in os.listdir(FX + '/TacRData'): files[D + 'Art\\TacRData\\' + n] = 'TacRData/' + n
+for root, ds, fs in os.walk(FX + '/Twi'):
+    for n in fs:
+        rel = os.path.relpath(os.path.join(root, n), FX)
+        files[D + 'Sounds\\' + rel.replace('/', '\\')] = rel
+INIT = """(()=>{const F=new Map(Object.entries(%s));window.__READS=[];
+const ls=p=>{p=p.replace(/\\\\+$/,'');const o=new Map();for(const k of F.keys()){if(!k.startsWith(p+'\\\\'))continue;const r=k.slice(p.length+1).split('\\\\');o.set(r[0],r.length>1)}return [...o].map(([name,d])=>({name,isDirectory:d,isFile:!d,isSymlink:false}))};
+const rf=async p=>{if(!F.has(p))throw new Error('missing '+p);window.__READS.push(p);const r=await fetch('/tests/fixtures/tacref/'+F.get(p));return new Uint8Array(await r.arrayBuffer())};
+window.__TAURI__={core:{invoke:async c=>c==='app_dir'?'C:\\\\app':null},dialog:{open:async()=>null,save:async()=>null},
+ fs:{readDir:async p=>ls(p),readFile:rf,readTextFile:async p=>{throw new Error('none')},writeTextFile:async()=>{},writeFile:async()=>{},exists:async p=>F.has(p),mkdir:async()=>{}}};})();""" % json.dumps(files)
+ok = True
+SHOTS = os.environ.get('SHOTS')
+def check(n, c):
+    global ok; ok &= bool(c); print('OK  ' if c else 'FAIL', n)
+try:
+    with sync_playwright() as p:
+        br = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
+        pg = br.new_page(viewport={'width': 1700, 'height': 1050}); errs = []
+        dialogs.install(pg)
+        pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept()); pg.add_init_script(INIT)
+        pg.goto('http://localhost:%d/app/index.html' % PORT); pg.wait_for_timeout(1000)
+        pg.evaluate("()=>{try{localStorage.removeItem('bmstrrwr')}catch(e){}; __app.CFG.paths.bmsInstall='C:\\\\bms'}")
+        pg.evaluate("()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
+        pg.click('[data-t=dc]'); pg.wait_for_timeout(500)
+        check('the Docs page has the tabs Charts, Manuals, TacRef', pg.locator('#dctabs button').all_inner_texts() == ['Charts', 'Manuals', 'TacRef'])
+        t0 = time.time(); pg.click('#dctabs [data-tab=tacref]')
+        pg.wait_for_selector('#trhero .dctb', timeout=20000); dt = time.time() - t0
+        check('the TacRef opens: the charts list is hidden (%.1f s to read the files)' % dt, not pg.is_visible('.dcg2') and pg.is_visible('#dctr'))
+        cats = pg.locator('#trcats button').all_inner_texts()
+        check('six categories with their counts (%s)' % ' / '.join(c.replace('\n', ' ') for c in cats), len(cats) == 6 and cats[0].startswith('Aircraft'))
+        w = pg.evaluate("()=>[...document.querySelectorAll('#trcats button')].map(b=>Math.round(b.getBoundingClientRect().width))")
+        bar = pg.evaluate("()=>{const a=document.querySelector('#trcats').getBoundingClientRect(),b=document.querySelector('#trcats button:last-child').getBoundingClientRect();return Math.round(a.right-b.right)}")
+        check('the category buttons are all as wide (%s) and the bar stops at the last one (%d px)' % (w, bar), max(w) - min(w) <= 1 and bar <= 2)
+        check('the first entry: F-16CM Block 50, Aircraft > Multi-Role', 'F-16CM Block 50' in pg.inner_text('#trhero .dctb') and 'Multi-Role' in pg.inner_text('#trhero .dctb'))
+        check('no filter (All / Campaign / My threats) and no Map / ATO button in beta.1', pg.locator('#dctr .dseg >> text=Campaign').count() == 0 and pg.locator('#trhero .dctb .btn').count() == 0)
+        # ---- F-4E: picture, values, RWR with Nails
+        pg.click('#trsubs button >> text=Fighters'); pg.wait_for_timeout(200)
+        pg.click('#tritems .dcf >> text="F-4E Phantom"'); pg.wait_for_timeout(800)
+        check('F-4E: the picture of Art\\TacRData (TGA) is shown', pg.evaluate("()=>{const i=document.querySelector('#trpic img');return !!i&&i.naturalWidth>100}"))
+        kv = pg.locator('#trhero .trkv > div').all_inner_texts()
+        check('F-4E: the main values, then the BMS ones (no Ceiling twice): %s' % [k.replace('\n', '=') for k in kv][:6], any(k.startswith('Ceiling') for k in kv) and sum(k.startswith('Ceiling') for k in kv) == 1 and any('from the BMS tables' in k for k in kv))
+        check('F-4E: specifications in sections and the history', pg.locator('#trhero .trsec').count() >= 4 and 'HISTORY' in pg.inner_text('#trhero').upper())
+        modes = pg.locator('#trmodes button').all_inner_texts()
+        check('F-4E: modes Nails, AN/APQ-120, Launch (%s)' % modes, modes == ['Nails', 'AN/APQ-120', 'Launch'])
+        svg = pg.inner_html('#trscope')
+        check('Nails: the 4 with its hat on the outer ring, no diamond', '>4</text>' in svg and '<polygon' not in svg)
+        hat = pg.evaluate("()=>{const p=document.querySelector('#trscope path[d^=\"M\"]:not([stroke-width=\"1.6\"])');return p?p.getBBox().width:0}")
+        pg.click('#trmodes button >> text=AN/APQ-120'); pg.wait_for_timeout(150)
+        check('an aircraft that paints: the diamond', '<polygon' in pg.inner_html('#trscope'))
+        check('the note under the scope names the radar', 'AN/APQ-120' in pg.inner_text('#trnote'))
+        pg.click('#trsubs button >> text=Fighters'); pg.click('#tritems .dcf >> text="F-15A Eagle"'); pg.wait_for_timeout(400)
+        hat2 = pg.evaluate("()=>{const p=document.querySelector('#trscope path[d^=\"M\"]:not([stroke-width=\"1.6\"])');return p?p.getBBox().width:0}")
+        check('the hat is as wide with two digits (15) as with one (4): %.1f / %.1f' % (hat, hat2), hat > 0 and abs(hat - hat2) < 0.1)
+        if SHOTS: pg.screenshot(path=SHOTS + '/tacref-f15.png')
+        # ---- the receiver: remembered
+        pg.click('#trtype button[data-r="93"]'); pg.wait_for_timeout(150)
+        check('ALR-93: dashed scope and the remembered choice', pg.evaluate("()=>localStorage.getItem('bmstrrwr')") == '93' and 'stroke="#e5e7eb"' in pg.inner_html('#trscope'))
+        pg.click('#trtype button[data-r="56"]')
+        # ---- search: SA-6, its modes and its sound
+        pg.fill('#trq', 'gainful'); pg.wait_for_timeout(300)
+        check('the search finds the SA-6 in all the categories', 'SA-6 Gainful' in pg.inner_text('#tritems') and 'Results for' in pg.inner_text('#trsubs'))
+        pg.click('#tritems .dcf >> text=SA-6 Gainful'); pg.wait_for_timeout(500)
+        modes = pg.locator('#trmodes button').all_inner_texts()
+        check('SA-6: Flat Face search, Straight Flush search, Acquisition, Tracking, Launch (%s)' % modes, len(modes) == 5 and modes[0].startswith('Search · Flat Face') and modes[-1] == 'Launch')
+        pg.click('#trmodes button >> text=Launch'); pg.wait_for_timeout(150)
+        check('Launch: the diamond and the flashing circle', '<polygon' in pg.inner_html('#trscope') and '<animate' in pg.inner_html('#trscope'))
+        pg.click('#trplay'); pg.wait_for_timeout(1200)
+        pl = pg.evaluate("()=>[...document.querySelectorAll('#trplay')].map(b=>b.className)[0]")
+        reads = pg.evaluate("()=>__READS.filter(r=>/Sounds\\\\Twi/.test(r))")
+        check('Play on Launch: the tracking tone and the ALR-56M launch tone are read (%s)' % [r.split('\\')[-1] for r in reads], 'on' in pl and any(r.endswith('Sa6.ogg') for r in reads) and any(r.endswith('ALR56_Launch.ogg') for r in reads))
+        anim = pg.evaluate("()=>document.querySelector('#trplay').getAnimations().length")
+        check('the button pulses while the sound plays', anim >= 1)
+        if SHOTS: pg.screenshot(path=SHOTS + '/tacref-sa6.png', full_page=True)
+        pg.click('#trplay'); pg.wait_for_timeout(200)
+        check('a second click stops the sound', 'on' not in pg.get_attribute('#trplay', 'class'))
+        pg.click('#trplay'); pg.wait_for_timeout(600); pg.click('#trmodes button >> text=Tracking'); pg.wait_for_timeout(200)
+        check('another mode stops the sound', 'on' not in pg.get_attribute('#trplay', 'class'))
+        pg.click('#trplay'); pg.wait_for_timeout(600); pg.click('[data-t=ms]'); pg.wait_for_timeout(300)
+        stopped = pg.evaluate("()=>!document.querySelector('#trplay.on')")
+        pg.click('[data-t=dc]'); pg.wait_for_timeout(500)
+        check('another page of the program stops the sound; the TacRef comes back as it was', stopped and 'SA-6 Gainful' in pg.inner_text('#trhero .dctb'))
+        # ---- entries without a scope
+        def entry(q, name):
+            pg.fill('#trq', q); pg.wait_for_timeout(250); pg.click('#tritems .dcf >> text="%s"' % name); pg.wait_for_timeout(300)
+            return pg.inner_text('#trhero')
+        check('ZU-23: optical tracking, nothing on the RWR', 'Optical tracking: nothing on the RWR.' in entry('zu-23', 'ZU-23'))
+        check('AIM-9M: infrared, nothing on the RWR', 'Infrared guidance' in entry('aim-9m', 'AIM-9M Sidewinder'))
+        check('AIM-7M: semi-active, the RWR shows the aircraft', 'Semi-active radar' in entry('aim-7m', 'AIM-7M Sparrow'))
+        t = entry('m977', 'M977 HEMTT'); check('M977 HEMTT: no RWR card', pg.locator('#trhero .trrwr').count() == 0)
+        entry('amraam', 'AIM-120C AMRAAM'); check('AIM-120C: In the air and Tracking', pg.locator('#trmodes button').all_inner_texts() == ['In the air', 'Tracking'])
+        entry('guideline', 'SA-2 Guideline (S-75)')
+        check('SA-2: the Spoon Rest is band A, no symbol and the note says why', 'Band A' in pg.inner_text('#trnote') and '<text' not in pg.inner_html('#trscope'))
+        entry('gopher', 'SA-13 Gopher (9K35)')
+        check('SA-13: no Launch, the IR note', 'Launch' not in pg.locator('#trmodes button').all_inner_texts() and 'IR missiles: no launch warning' in pg.inner_text('#trhero'))
+        # ---- category change and the list
+        pg.fill('#trq', ''); pg.wait_for_timeout(200)
+        pg.click('#trcats button[data-c="8400"]'); pg.wait_for_timeout(200)
+        sw = pg.evaluate("()=>{const s=document.querySelector('#trsubs').getBoundingClientRect(),b=document.querySelector('#trsubs button:last-child').getBoundingClientRect();return Math.round(s.right-b.right)}")
+        check('Missiles: its sub-categories, the bar stops at the last button', 'A-A IR' in pg.inner_text('#trsubs') and sw <= 2)
+        # ---- animations: the entry fades in; off with Settings > Animations
+        pg.click('#tritems .dcf >> nth=2'); a1 = pg.evaluate("()=>document.querySelector('#trhero .trbody').getAnimations().length")
+        pg.evaluate("()=>document.body.classList.add('noanim')"); pg.click('#tritems .dcf >> nth=1'); pg.wait_for_timeout(100)
+        a2 = pg.evaluate("()=>document.querySelector('#trhero .trbody').getAnimations().length")
+        pg.evaluate("()=>document.body.classList.remove('noanim')")
+        check('the entry fades in (%d), not with the animations off (%d)' % (a1, a2), a1 >= 1 and a2 == 0)
+        # ---- the charts come back
+        pg.click('#dctabs [data-tab=charts]'); pg.wait_for_timeout(300)
+        check('Charts again: the list is shown, the TacRef is hidden', pg.is_visible('.dcg2') and not pg.is_visible('#dctr'))
+        # ---- without the BMS folder
+        pg.evaluate("()=>{__app.CFG.paths.bmsInstall=''}"); pg.click('#dctabs [data-tab=tacref]'); pg.wait_for_timeout(300)
+        check('without the BMS folder: the message says to set it', 'Set the Falcon BMS folder' in pg.inner_text('#dctr'))
+        csp = open(LOG).read().strip()
+        check('no page errors %s and no CSP violation' % errs[:2], not errs and not csp)
+        br.close()
+finally:
+    srv.kill()
+print('ALL OK' if ok else 'SOME FAILED'); sys.exit(0 if ok else 1)

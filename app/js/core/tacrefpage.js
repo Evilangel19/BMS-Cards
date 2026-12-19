@@ -1,0 +1,456 @@
+// Docs > TacRef: the encyclopedia of Falcon BMS (the TacRef of the game) with the RWR of each threat on four receivers and its sound.
+// deps: esc, src() -> null (not the desktop app) | '' (no BMS folder) | {key, tacref: [paths of TacRefDB.xml], objects (folder of
+//       Falcon4_*.xml), radar (Data\Sim\Radar), sounds (Data\Sounds), art (Data\Art\TacRData)}, listDir(path), readBytes(path), join(a, b)
+// The files are read once when the tab opens (then kept while the BMS folder and the theater stay the same); a picture and a sound
+// are read when they are needed. Rules and data: bmsdata/tacref.js, core/rwrscope.js.
+import {
+  parseTacRef,
+  parseSoundTable,
+  parseRadarDat,
+  buildRwr,
+  CATS,
+  SUBS,
+  catOf,
+  factsOf,
+  bmsFields,
+  searchText,
+} from '../bmsdata/tacref.js';
+import { decodeTga } from '../bmsdata/tga.js';
+import { RWR_TYPES, scopeSvg, soundPlan, SHORT_S, GAP_MS, RECYCLE_MS } from './rwrscope.js';
+
+const RWR_KEY = 'bmstrrwr'; // the receiver chosen: remembered
+const readRwr = () => {
+  try {
+    const v = localStorage.getItem(RWR_KEY);
+    return RWR_TYPES.some(r => r[0] == v) ? v : '56';
+  } catch (e) {
+    return '56';
+  }
+};
+const saveRwr = v => {
+  try {
+    localStorage.setItem(RWR_KEY, v);
+  } catch (e) {
+    /* no storage: not remembered */
+  }
+};
+const PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg>',
+  STOP =
+    '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor"/></svg>';
+const dec = (b, enc = 'latin1') => new TextDecoder(enc).decode(b);
+
+export function createTacRefPage(deps) {
+  const { esc } = deps;
+  let root = null,
+    D = null, // {key, E: entries, W: Map index -> rwr, pics: Map lower name -> path, twi: Map lower 'twi\x.ogg' -> path, err}
+    loading = null,
+    cur = null,
+    cat = 8100,
+    sub = 8110,
+    Q = '',
+    RM = 0,
+    RT = readRwr();
+  const PICS = new Map(), // picture name -> data URL ('' = none)
+    SNDS = new Map(); // sound path -> blob URL
+  const $ = id => root && root.querySelector('#' + id);
+
+  // ---- reading the files
+  async function load(s) {
+    const out = { key: s.key, E: [], W: new Map(), pics: new Map(), twi: new Map(), err: '' };
+    let txt = null;
+    for (const p of s.tacref) {
+      try {
+        txt = dec(await deps.readBytes(p)); // ISO-8859-1
+        break;
+      } catch (e) {
+        /* next place */
+      }
+    }
+    if (txt == null) {
+      out.err = 'TacRefDB.xml was not found in Data\\TerrData of the BMS folder.';
+      return out;
+    }
+    out.E = parseTacRef(txt);
+    const list = async p => {
+      try {
+        return (await deps.listDir(p)) || [];
+      } catch (e) {
+        return [];
+      }
+    };
+    const read = async p => {
+      try {
+        return dec(await deps.readBytes(p));
+      } catch (e) {
+        return '';
+      }
+    };
+    // the pictures and the sounds by their name in lower case (the sound table writes "Twi\sa6.ogg", the file is "Sa6.ogg")
+    for (const f of await list(s.art)) if (!f.isDirectory) out.pics.set(f.name.toLowerCase(), deps.join(s.art, f.name));
+    const twiDir = deps.join(s.sounds, 'Twi');
+    for (const f of await list(twiDir)) {
+      if (f.isDirectory) {
+        const sd = deps.join(twiDir, f.name);
+        for (const g of await list(sd))
+          if (!g.isDirectory) out.twi.set(('twi\\' + f.name + '\\' + g.name).toLowerCase(), deps.join(sd, g.name));
+      } else out.twi.set(('twi\\' + f.name).toLowerCase(), deps.join(twiDir, f.name));
+    }
+    const [vcd, rcd, ucd, tp] = await Promise.all([
+      read(deps.join(s.objects, 'Falcon4_VCD.xml')),
+      read(deps.join(s.objects, 'Falcon4_RCD.xml')),
+      read(deps.join(s.objects, 'Falcon4_UCD.xml')),
+      read(deps.join(s.sounds, 'F4SndTbl.textproto')),
+    ]);
+    const snd = parseSoundTable(tp || (await read(deps.join(s.sounds, 'F4SndTbl.txt'))));
+    const files = (await list(s.radar)).filter(f => !f.isDirectory && /\.dat$/i.test(f.name)),
+      dats = [];
+    for (let i = 0; i < files.length; i += 24)
+      dats.push(
+        ...(await Promise.all(
+          files.slice(i, i + 24).map(async f => parseRadarDat(await read(deps.join(s.radar, f.name))))
+        ))
+      );
+    if (vcd && rcd) out.W = buildRwr(out.E, { vcd, rcd, ucd, dats, snd });
+    return out;
+  }
+  function ensure() {
+    const s = deps.src();
+    if (!s || (D && D.key == s.key) || loading) return;
+    loading = load(s)
+      .catch(e => ({
+        key: s.key,
+        E: [],
+        W: new Map(),
+        pics: new Map(),
+        twi: new Map(),
+        err: String((e && e.message) || e),
+      }))
+      .then(d => {
+        D = d;
+        loading = null;
+        PICS.clear();
+        stopSnd();
+        for (const u of SNDS.values()) URL.revokeObjectURL(u);
+        SNDS.clear();
+        if (!cur || !D.E.includes(cur)) {
+          cur = D.E.find(e => /^F-16CM Block 50/.test(e.n)) || D.E[0] || null;
+          if (cur) {
+            cat = catOf(cur);
+            sub = cur.c;
+          }
+        }
+        draw();
+      });
+  }
+
+  // ---- the sound of the RWR: the tone of the mode; on Launch the launch tone once on top, then the recycle tone every 10 s
+  let AU = null,
+    timers = [];
+  function stopSnd() {
+    (AU || []).forEach(a => {
+      a.onended = null;
+      a.pause();
+    });
+    AU = null;
+    timers.forEach(clearTimeout);
+    timers = [];
+    const b = $('trplay');
+    if (b) {
+      b.innerHTML = PLAY;
+      b.classList.remove('on');
+      b.title = 'Play the RWR sound of the mode';
+    }
+  }
+  async function url(rel) {
+    if (!rel || !D) return '';
+    if (SNDS.has(rel)) return SNDS.get(rel);
+    const p = D.twi.get(rel.toLowerCase());
+    if (!p) return '';
+    try {
+      const u = URL.createObjectURL(new Blob([await deps.readBytes(p)], { type: 'audio/ogg' }));
+      SNDS.set(rel, u);
+      return u;
+    } catch (e) {
+      return '';
+    }
+  }
+  async function play() {
+    if (AU) return stopSnd();
+    const w = cur && D.W.get(cur.i),
+      cm = w && w.m[RM],
+      plan = soundPlan(cm, RT);
+    if (!plan) return;
+    const mine = (AU = []); // a click on Stop while the files are read: this run ends
+    const [tu, lu, ru] = await Promise.all([url(plan.tone), url(plan.launch), url(plan.recycle)]);
+    if (AU !== mine) return;
+    if (!tu) {
+      AU = null;
+      deps.toast && deps.toast('The sound file of this mode was not found in Data\\Sounds\\Twi.');
+      return;
+    }
+    const t = new Audio(tu);
+    AU.push(t);
+    if (plan.gap)
+      t.onended = () => {
+        if (AU !== mine) return;
+        if (t.duration >= SHORT_S) t.play().catch(() => {});
+        else
+          timers.push(
+            setTimeout(() => {
+              if (AU === mine) t.play().catch(() => {});
+            }, GAP_MS)
+          );
+      };
+    else t.loop = true;
+    t.play().catch(() => {});
+    const one = u => {
+      if (!u || AU !== mine) return;
+      const a = new Audio(u);
+      AU.push(a);
+      a.play().catch(() => {});
+    };
+    one(lu);
+    if (ru) {
+      const again = () => {
+        if (AU !== mine) return;
+        one(ru);
+        timers.push(setTimeout(again, RECYCLE_MS));
+      };
+      timers.push(setTimeout(again, RECYCLE_MS));
+    }
+    const b = $('trplay');
+    if (b) {
+      b.innerHTML = STOP;
+      b.classList.add('on');
+      b.title = 'Stop the sound';
+    }
+  }
+
+  // ---- the page
+  const hit = e => !Q || e._q.includes(Q);
+  function navHtml() {
+    const cats = Object.keys(CATS)
+      .map(Number)
+      .map(
+        c =>
+          `<button type="button" data-c="${c}" class="${c == cat && !Q ? 'on' : ''}">${CATS[c]}<small>${D.E.filter(e => catOf(e) == c).length}</small></button>`
+      )
+      .join('');
+    const subs = Q
+      ? `<button type="button" class="on">Results for “${esc(Q)}” in all the categories</button>`
+      : [...new Set(D.E.filter(e => catOf(e) == cat).map(e => e.c))]
+          .sort()
+          .map(
+            s =>
+              `<button type="button" data-s="${s}" class="${s == sub ? 'on' : ''}">${SUBS[s] || s}<small>${D.E.filter(e => e.c == s).length}</small></button>`
+          )
+          .join('');
+    return [cats, subs];
+  }
+  function drawNav() {
+    const [c, s] = navHtml();
+    $('trcats').innerHTML = c;
+    $('trsubs').innerHTML = s;
+    const L = D.E.filter(e => (Q ? hit(e) : e.c == sub));
+    const l = $('tritems');
+    l.innerHTML = L.length
+      ? L.map(
+          e => `<button type="button" class="dcf${e == cur ? ' on' : ''}" data-i="${e.i}">${esc(e.n)}</button>`
+        ).join('')
+      : '<p class="hint">No entry matches.</p>';
+  }
+  function rwrHtml(e) {
+    const w = D.W.get(e.i);
+    if (!w) return '';
+    const msg = {
+      ir: 'Infrared guidance: nothing on the RWR.',
+      sarh: 'Semi-active radar: the RWR shows the aircraft that launches it.',
+      none: 'No radar: nothing on the RWR.',
+      opt: 'Optical tracking: nothing on the RWR.',
+    }[w.k];
+    if (msg) return `<div class="wcard trrwr"><h3>RWR</h3><div class="hint">${msg}</div></div>`;
+    return `<div class="wcard trrwr"><h3>RWR</h3>
+      <div class="dseg" id="trtype">${RWR_TYPES.map(r => `<button type="button" data-r="${r[0]}" class="${RT == r[0] ? 'on' : ''}">${r[1]}</button>`).join('')}</div>
+      <div class="trscope"><svg viewBox="0 0 160 160" id="trscope" role="img" aria-label="RWR scope"></svg><div class="trmodes" id="trmodes">${w.m
+        .map(
+          (m, j) => `<button type="button" data-m="${j}" class="btn g${j == RM ? ' on' : ''}">${esc(m.label)}</button>`
+        )
+        .join('')}</div></div>
+      <div class="trfoot"><div class="trnotes"><div class="hint" id="trnote"></div>${w.irl ? '<div class="hint">IR missiles: no launch warning on the RWR.</div>' : ''}</div><button type="button" class="trsnd" id="trplay" title="Play the RWR sound of the mode">${PLAY}</button></div></div>`;
+  }
+  function drawScope() {
+    const g = $('trscope'),
+      w = cur && D.W.get(cur.i);
+    if (!g || !w || !w.m.length) return;
+    const s = scopeSvg(cur.n, w, RM, RT);
+    g.innerHTML = s.svg;
+    $('trnote').textContent = s.note;
+    const b = $('trplay');
+    if (b) b.disabled = !(w.m[RM] && w.m[RM].snd);
+  }
+  async function picture(e) {
+    const k = String(e.p || '').toLowerCase(),
+      box = $('trpic');
+    if (!box) return;
+    let u = PICS.get(k);
+    if (u === undefined) {
+      u = '';
+      const p = D.pics.get(k + '.tga');
+      if (p)
+        try {
+          const im = decodeTga(await deps.readBytes(p));
+          if (im) {
+            const c = document.createElement('canvas');
+            c.width = im.width;
+            c.height = im.height;
+            c.getContext('2d').putImageData(new ImageData(im.data, im.width, im.height), 0, 0);
+            u = c.toDataURL('image/png');
+          }
+        } catch (er) {
+          u = '';
+        }
+      PICS.set(k, u);
+    }
+    if (cur !== e || !box.isConnected) return;
+    box.innerHTML = u ? `<img src="${u}" alt="${esc(e.n)}">` : '<span class="hint">No picture</span>';
+  }
+  function drawEntry() {
+    stopSnd();
+    const h = $('trhero'),
+      e = cur;
+    if (!e) {
+      h.innerHTML = '<div class="dcemp">Pick an entry on the left.</div>';
+      return;
+    }
+    const fx = factsOf(e),
+      kv = [...fx.map(f => [f[0], f[1], 0]), ...bmsFields(e, fx).map(b => [b, 'from the BMS tables', 1])],
+      rw = rwrHtml(e);
+    const spec = e.s
+      .map(([t, L]) => {
+        const rows = [],
+          fr = [];
+        for (const l of L) {
+          const m = l.match(/^([^:]{2,40}):\s*(.*)$/);
+          if (m) {
+            if (m[2]) rows.push(m);
+          } else if (l) fr.push(l);
+        }
+        if (!rows.length && !fr.length) return '';
+        return `<div class="trsec"><h4>${esc(t)}</h4>${rows.length ? `<table>${rows.map(m => `<tr><td>${esc(m[1])}</td><td>${esc(m[2])}</td></tr>`).join('')}</table>` : ''}${fr.length ? `<p>${esc(fr.join('\n'))}</p>` : ''}</div>`;
+      })
+      .join('');
+    h.innerHTML = `<div class="dctb"><b>${esc(e.n)}</b><span class="hint">${CATS[catOf(e)]} › ${SUBS[e.c] || ''}</span></div>
+      <div class="trbody">
+        <div class="trpic" id="trpic"></div>
+        <div class="trmid${rw ? '' : ' norwr'}"><div class="trkv">${kv.map(f => `<div class="${f[2] ? 'est' : ''}"><span>${esc(f[0])}</span><b title="${esc(f[1])}">${esc(f[1])}</b></div>`).join('')}</div>${rw}</div>
+        ${spec ? `<div class="wcard"><h3>Specifications</h3><div class="trspec">${spec}</div></div>` : ''}
+        ${e.d ? `<div class="wcard"><h3>History</h3><p class="trdesc">${esc(e.d)}</p></div>` : ''}
+      </div>`;
+    drawScope();
+    picture(e);
+  }
+  function draw() {
+    if (!root) return;
+    const s = deps.src();
+    if (s === null || s === '' || !D || D.err || !D.E.length) {
+      root.innerHTML = `<div class="trw"><div class="dcvv trmsg"><p class="hint">${
+        s === null
+          ? 'The TacRef is read from your Falcon BMS installation: only in the desktop app.'
+          : s === ''
+            ? 'Set the Falcon BMS folder in Settings first.'
+            : D && D.err
+              ? esc(D.err)
+              : 'Reading the TacRef…'
+      }</p></div></div>`;
+      return;
+    }
+    if (!$('trhero')) {
+      root.innerHTML = `<div class="trw"><div class="trnav"><div class="dseg" id="trcats"></div><div class="dseg" id="trsubs"></div></div>
+        <div class="trg"><aside class="dcl"><input id="trq" type="search" placeholder="Search all the TacRef…" autocomplete="off" value="${esc(Q)}"><div class="dcls" id="tritems"></div></aside><div class="dcvv" id="trhero"></div></div></div>`;
+      wire();
+    }
+    for (const e of D.E) if (e._q == null) e._q = searchText(e);
+    drawNav();
+    drawEntry();
+  }
+  function wire() {
+    $('trcats').onclick = ev => {
+      const b = ev.target.closest('button[data-c]');
+      if (!b) return;
+      cat = +b.dataset.c;
+      Q = '';
+      $('trq').value = '';
+      sub = Math.min(...D.E.filter(e => catOf(e) == cat).map(e => e.c));
+      drawNav();
+      $('tritems').scrollTop = 0;
+    };
+    $('trsubs').onclick = ev => {
+      const b = ev.target.closest('button[data-s]');
+      if (!b) return;
+      sub = +b.dataset.s;
+      drawNav();
+      $('tritems').scrollTop = 0;
+    };
+    $('tritems').onclick = ev => {
+      const b = ev.target.closest('[data-i]');
+      if (!b) return;
+      cur = D.E[+b.dataset.i];
+      RM = 0;
+      if (!Q) {
+        cat = catOf(cur);
+        sub = cur.c;
+      }
+      $('tritems')
+        .querySelectorAll('.dcf')
+        .forEach(x => x.classList.toggle('on', x == b));
+      drawEntry();
+    };
+    $('trq').oninput = ev => {
+      Q = ev.target.value.trim().toLowerCase();
+      if (!Q && cur) {
+        cat = catOf(cur);
+        sub = cur.c;
+      }
+      drawNav();
+    };
+    $('trhero').onclick = ev => {
+      const m = ev.target.closest('#trmodes button[data-m]'),
+        r = ev.target.closest('#trtype button[data-r]');
+      if (ev.target.closest('#trplay')) return play();
+      if (m) {
+        stopSnd();
+        RM = +m.dataset.m;
+        $('trmodes')
+          .querySelectorAll('button')
+          .forEach(x => x.classList.toggle('on', x == m));
+        drawScope();
+      } else if (r) {
+        stopSnd();
+        RT = r.dataset.r;
+        saveRwr(RT);
+        $('trtype')
+          .querySelectorAll('button')
+          .forEach(x => x.classList.toggle('on', x == r));
+        drawScope();
+      }
+    };
+  }
+  return {
+    // el: the container of the tab; drawn again only when the data changes
+    render(el) {
+      if (root !== el) {
+        root = el;
+        root.innerHTML = '';
+      }
+      const s = deps.src();
+      if (!(D && s && D.key == s.key && $('trhero'))) draw(); // the page shown again as it was: not drawn again
+      ensure();
+    },
+    hide: stopSnd,
+    refresh() {
+      D = null;
+      if (root) root.innerHTML = '';
+    },
+    state: () => ({ cur: cur && cur.n, cat, sub, RT, RM, playing: !!AU, n: D ? D.E.length : 0, rwr: D ? D.W.size : 0 }),
+  };
+}

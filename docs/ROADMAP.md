@@ -42,6 +42,7 @@ This file says what the program does today, how far each part has been checked, 
 | Fuel plan with the weather winds, Min.Fuel / On board on the datacard                      | Verified on Korea campaigns (F-16)                                                               |
 | Weather: Vertical profile along the route, Sun and Moon                                    | Implemented                                                                                      |
 | Kneeboard folders, Save to OpenKneeboard, Smart / Classic only                             | Implemented                                                                                      |
+| Docs > TacRef: entries, pictures, the RWR of each threat on four receivers and its sound   | Implemented; the RWR from the game data, the symbol texts from the Threat Guide of BMS 4.38      |
 
 ## Not yet verified in the game
 
@@ -55,6 +56,7 @@ This file says what the program does today, how far each part has been checked, 
 - The Squadron with more pilots than three: packages and flights edited at the same moment, templates, a card sent over the link, dragging on every PC.
 - Other theaters with more campaigns; the aircraft of those theaters.
 - A-G > Interdiction: the area of a unit at the TOT, the AAA ceiling of the floor (16 400 ft for all AAA) and the search speed fuel are estimates.
+- Docs > TacRef: the symbols that the Threat Guide does not give (the Carapace texts, the Snap Shot), the aircraft that carry only active radar missiles (launch shown as an M), the 1 s pause between the short search tones.
 - A-G > TASMO: some Harpoon limits are estimates; the datacard INTERCEPT of a launched QRA was not seen in a file.
 
 ## Assumptions made when reading BMS files
@@ -76,7 +78,6 @@ Nothing here is promised.
 - An MGRS grid, if BMS adds it.
 - A CAS page, pre-planned only (no JTAC), with the keyhole.
 - Attacks computed for all weapons (the gun, the GBUs).
-- An encyclopedia page in the style of the TacRef of BMS.
 - Support for future versions of Falcon BMS, and changes for new aircraft when BMS adds them.
 
 ## Security
