@@ -43,7 +43,7 @@ This file says what the program does today, how far each part has been checked, 
 | Fuel plan with the weather winds, Min.Fuel / On board on the datacard                      | Verified on Korea campaigns (F-16)                                                               |
 | Weather: Vertical profile along the route, Sun and Moon                                    | Implemented                                                                                      |
 | Kneeboard folders, Save to OpenKneeboard, Smart / Classic only                             | Implemented                                                                                      |
-| Docs > TacRef: entries, pictures, the RWR of each threat on four receivers and its sound   | Implemented; the RWR from the game data, the ALR-93 symbols from the radar files                 |
+| Docs > TacRef: entries, pictures, the RWR of each threat on eight receivers and its sound  | Implemented; the RWR from the game data, the ALR-93 symbols from the radar files                 |
 
 ## Not yet verified in the game
 

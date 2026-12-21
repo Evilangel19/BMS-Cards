@@ -4,13 +4,27 @@
 // the diamond, tracking with the diamond, launch with a flashing circle; TVM (SA-10, SA-20, Patriot) has no launch warning.
 
 export const RWR_TYPES = [
-  ['56', 'ALR-56M'],
+  ['56', 'ALR-56M'], // the main one: its own button; the others are in the list next to it (user, 2026-12-22)
+  ['56C', 'ALR-56C'],
+  ['67', 'ALR-67'],
   ['69', 'ALR-69'],
   ['93', 'ALR-93'],
   ['CA', 'Carapace'],
+  ['S1', 'SPS-1000'],
+  ['S3', 'SPS-3000'],
 ];
-// the bands each receiver covers (Dash-34 BMS 2.7.3.2-2.7.3.5): ALR-56M, ALR-69, ALR-93 C to J; Carapace C to K
-export const BANDS = { 56: 'CDEFGHIJ', 69: 'CDEFGHIJ', 93: 'CDEFGHIJ', CA: 'CDEFGHIJK' };
+// the bands each receiver covers (Dash-34 BMS 2.7.3.2-2.7.3.8): ALR-56M, ALR-69, ALR-93, SPS-1000 (S1), SPS-3000 (S3) C to J;
+// Carapace C to K; ALR-67 E to K; ALR-56C C to J (TO 1F-15C-34-1-1 BMS 14.2)
+export const BANDS = {
+  56: 'CDEFGHIJ',
+  '56C': 'CDEFGHIJ',
+  67: 'EFGHIJK',
+  69: 'CDEFGHIJ',
+  93: 'CDEFGHIJ',
+  CA: 'CDEFGHIJK',
+  S1: 'CDEFGHIJ',
+  S3: 'CDEFGHIJ',
+};
 
 // Symbol number of the game (RwrSymbol of Falcon4_RCD, Rwrsymbol... of the radar files) -> text: BMS 4.38 "The Vault - Threat Guide"
 // (tables of ALR-56M / ALR-69 and ALR-93), the radar names of the guide put on the numbers of the game. '' = no symbol on the RWR
@@ -101,7 +115,9 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
  * The scope of one mode: {svg (the inner SVG, viewBox 0 0 160 160), note (one line under the scope)}.
  * name: the TacRef name; w: the RWR of the entry ({k, m, rad}); mi: index of the mode; type: '56' | '69' | '93' | 'CA'.
  */
-export function scopeSvg(name, w, mi, type) {
+export function scopeSvg(name, w, mi, rwr) {
+  // SPS-3000: the symbols of the ALR-93 on its own scope (Dash-34 2.7.3.8)
+  const type = rwr == 'S3' ? '93' : rwr;
   const MS = w.m,
     cm = MS[mi] || MS[0],
     st = cm.st,
@@ -142,7 +158,7 @@ export function scopeSvg(name, w, mi, type) {
     sym = '',
     txt = null, // the text on the ALR-93 (null: the Threat Guide text of the symbol)
     viaPri = false;
-  if (type == '56' || type == '69') {
+  if (['56', '56C', '67', '69', 'S1'].includes(type)) {
     // the rings of the game (picture of the user, 2026-12-22): 1/5, 3/5 and 5/5 of the radius, so the bands are all as wide as the
     // centre circle; a mark every 15 degrees, longer at 45; the four noise bars from the centre circle inwards
     const ol = '#6b6a2a',
@@ -152,12 +168,41 @@ export function scopeSvg(name, w, mi, type) {
         return `<line x1="${F(80 + r1 * Math.sin(a))}" y1="${F(80 - r1 * Math.cos(a))}" x2="${F(80 + r2 * Math.sin(a))}" y2="${F(80 - r2 * Math.cos(a))}" stroke="${c}" stroke-width="${w}"/>`;
       },
       ring = r => `<circle cx="80" cy="80" r="${r}" fill="none" stroke="${ol}" stroke-width=".9"/>`;
-    bg =
-      `<circle cx="80" cy="80" r="76" fill="#0b130e" stroke="#2a3a2e" stroke-width="2"/>${ring(45.6)}${ring(15.2)}` +
-      Array.from({ length: 24 }, (_, q) => ray(q * 15, q % 6 ? (q % 3 ? 66 : 57) : 0, 76, ol, 0.8)).join('') +
-      [0, 90, 180, 270].map(d => ray(d, 7.6, 15.2, D, 1.6)).join('');
+    const face = `<circle cx="80" cy="80" r="76" fill="#0b130e" stroke="#2a3a2e" stroke-width="2"/>`,
+      W = '#cfd3d6',
+      dial = Array.from({ length: 12 }, (_, q) => q * 30),
+      seen = glyph(name, s, k, type) !== '' && (!cm.band || cm.band == '?' || BANDS[type].includes(cm.band)),
+      clear = dial.filter(d => d != 60 || R < 50 || !seen); // no mark under a symbol on the outer ring
+    const dot = (d, r) =>
+      `<circle cx="${F(80 + r * Math.sin((d * Math.PI) / 180))}" cy="${F(80 - r * Math.cos((d * Math.PI) / 180))}" r="2" fill="${D}"/>`;
+    // the ALR-56C (pictures of the user): a wide hat, its ends turned in at the height of the text; a ship is an N on a hull
+    const C = type == '56C',
+      hatC = `<path d="M${x - 9} ${y + 1} L${x - 14} ${y + 1} L${x} ${y - 11} L${x + 14} ${y + 1} L${x + 9} ${y + 1}" fill="none" stroke="${G}" stroke-width="1.3"/>`,
+      shipC = `${T('N', 12, x, y + 2)}<path d="M${x - 11} ${y + 4} l3 3 h16 l3 -3" fill="none" stroke="${G}" stroke-width="1.3"/>`;
+    if (type == '67')
+      // Dash-34 2.7.3.6: three rings and the hour marks in the outer band
+      bg =
+        face +
+        [10, 37.7, 50.7]
+          .map(r => `<circle cx="80" cy="80" r="${r}" fill="none" stroke="${W}" stroke-width="1"/>`)
+          .join('') +
+        clear.map(d => ray(d, d % 90 ? 54.5 : 50.7, 76, W, 1)).join('');
+    else if (type == 'S1')
+      // Dash-34 2.7.3.7: twelve dots and a small circle at the centre
+      bg =
+        face +
+        dial.map(d => dot(d, 45.6)).join('') +
+        `<circle cx="80" cy="80" r="4" fill="none" stroke="${D}" stroke-width="1.3"/>`;
+    else if (type == '56C')
+      // TO 1F-15C-34-1-1 14.2 and the pictures of the user (2026-12-22): twelve dots at the edge and an open cross at the centre
+      bg = face + clear.map(d => dot(d, 68)).join('') + [0, 90, 180, 270].map(d => ray(d, 5, 10, D, 1.4)).join('');
+    else
+      bg =
+        `<circle cx="80" cy="80" r="76" fill="#0b130e" stroke="#2a3a2e" stroke-width="2"/>${ring(45.6)}${ring(15.2)}` +
+        Array.from({ length: 24 }, (_, q) => ray(q * 15, q % 6 ? (q % 3 ? 66 : 57) : 0, 76, ol, 0.8)).join('') +
+        [0, 90, 180, 270].map(d => ray(d, 7.6, 15.2, D, 1.6)).join('');
     const t = glyph(name, s, k, type);
-    if (t == 'SHIP') sym = ship;
+    if (t == 'SHIP') sym = C ? shipC : ship;
     else if (st == 'alt')
       // SA-15 search / acquisition: 15 and M in turn
       sym =
@@ -167,12 +212,20 @@ export function scopeSvg(name, w, mi, type) {
     else
       sym =
         T(t.replace(/[.:]$/, ''), t.length > 2 ? 10 : 13) +
-        (k == 'air' && t != 'M' && st != 'arhA' ? hat : '') +
+        (k == 'air' && t != 'M' && st != 'arhA' ? (C ? hatC : hat) : '') +
         (/\.$/.test(t) ? `<circle cx="${x}" cy="${y + 10}" r="1.4" fill="${G}"/>` : '') +
         (/:$/.test(t)
           ? `<circle cx="${x - 3}" cy="${y + 10}" r="1.4" fill="${G}"/><circle cx="${x + 3}" cy="${y + 10}" r="1.4" fill="${G}"/>`
           : '');
-    sym += (showDia ? dia(19) : '') + (L ? flash : '');
+    // the ALR-67 marks the priority threat with a square; on the ALR-67 and the SPS-1000 the frame hides the scale under the symbol
+    const bk = '#0b130e',
+      pr =
+        type == '67'
+          ? `<rect x="${x - 13}" y="${y - 13}" width="26" height="26" fill="${bk}" stroke="${G}" stroke-width="1.4"/>`
+          : dia(19, type == 'S1' ? bk : 'none');
+    // no diamond on the ALR-56C: tracking brings the symbol nearer to the centre, a launch adds the circle
+    if (showDia && !C) sym = type == '67' || type == 'S1' ? pr + sym : sym + pr;
+    if (L) sym += flash;
   } else if (type == '93') {
     // the scope of the game (pictures of the user, 2026-12-21): the hour marks, longer at 12, 3, 6 and 9; a dashed ring at half range
     const W = '#e5e7eb',
@@ -188,6 +241,12 @@ export function scopeSvg(name, w, mi, type) {
         return `<line x1="${F(80 + 38 * Math.sin(a))}" y1="${F(80 - 38 * Math.cos(a))}" x2="${F(80 + 38 * Math.sin(b))}" y2="${F(80 - 38 * Math.cos(b))}" stroke="${W}" stroke-width="1.1"/>`;
       }).join('');
     bg = `<circle cx="80" cy="80" r="76" fill="#0b130e"/>${marks}${ring}<circle cx="80" cy="80" r="4" fill="none" stroke="${W}" stroke-width="1"/>`;
+    if (rwr == 'S3') {
+      const B = '#2b6ea3';
+      bg =
+        `<circle cx="80" cy="80" r="76" fill="#0a0d10" stroke="${B}" stroke-width="2.5"/><circle cx="80" cy="80" r="46" fill="none" stroke="${B}" stroke-width="2.5"/><circle cx="80" cy="80" r="4.5" fill="${B}"/>` +
+        `<path d="M76 10 a4 4 0 0 1 8 0 z M76 150 a4 4 0 0 0 8 0 z" fill="${B}"/>`;
+    }
     // the text: the own symbol of the radar file (RwrsymbolALR93Override), else the Threat Guide, else the code of the PRI and the band
     // (Dash-34 2.7.3.4.3: emitters that are not in the library); the order was approved by the user (2026-12-21)
     let t;
@@ -360,12 +419,13 @@ export const LAUNCH = {
   56: 'Twi\\ALR56\\ALR56_Launch.ogg',
   69: 'Twi\\ALR69\\ALR69_Launch.ogg',
   93: 'Twi\\ALR93\\ALR93_Launch.ogg',
+  S1: 'Twi\\SPS1000\\SPS1000_Launch.ogg',
 };
 export const RECYCLE = { 56: 'Twi\\ALR56\\ALR56_LaunchRecycle.ogg', 69: 'Twi\\ALR69\\ALR69_LaunchRecycle.ogg' };
 export const RECYCLE_MS = 10000;
 // Nails: the new-guy tone of the receiver in place of the tone of the radar (user, 2026-12-21: ALR56_NewAA). The ALR-69
 // keeps the tone of the radar: to check in the game.
-export const NAILS = { 56: 'Twi\\ALR56\\ALR56_NewAA.ogg' };
+export const NAILS = { 56: 'Twi\\ALR56\\ALR56_NewAA.ogg', S1: 'Twi\\SPS1000\\SPS1000_NewGuy.ogg' };
 // search and acquisition: a tone shorter than SHORT_S repeats after GAP_MS of silence, as on the RWR; tracking and launch: continuous (user)
 export const SHORT_S = 2;
 export const GAP_MS = 1000;
@@ -373,10 +433,15 @@ const GAPPED = ['nails', 'srch', 'ewr', 'alt', 'acq', 'tvms', 'tvma', 'air'];
 // The receivers with their own tones only (user, 2026-12-21, heard in the game; the sound table gives them no LOOP flag): never the tone
 // of the radar, one tone at a time, each one once. No tone known for the acquisition: silent, to check in the game.
 const CA_T = 'Twi\\Carapace\\CARAPACE_',
-  A93_T = 'Twi\\ALR93\\ALR93_';
+  A93_T = 'Twi\\ALR93\\ALR93_',
+  C56_T = 'Twi\\ALR56C\\ALR56C_',
+  A67_T = 'Twi\\ALR67V3\\ALR67V3_';
 export const OWN = {
   CA: { search: CA_T + '500Hz.ogg', track: CA_T + '1000Hz.ogg', launch: CA_T + '2000Hz.ogg' },
   93: { search: A93_T + 'NewGuy.ogg', track: A93_T + 'Spike.ogg', launch: LAUNCH[93] },
+  // the same three files, used in the same way (user, 2026-12-22): to check in the game
+  '56C': { search: C56_T + 'newguy.ogg', track: C56_T + 'lock.ogg', launch: C56_T + 'launch.ogg' },
+  67: { search: A67_T + 'NewGuy.ogg', track: A67_T + 'Lock.ogg', launch: A67_T + 'Launch.ogg' },
 };
 // {tone, loop} of a mode on such a receiver
 function ownTone(cm, type, kind) {
@@ -384,10 +449,10 @@ function ownTone(cm, type, kind) {
     st = cm.st;
   if (cm.band && cm.band != '?' && !BANDS[type].includes(cm.band)) return null; // the receiver does not see it
   if (isNew(cm)) return { tone: O.search };
-  // a launch: the Carapace repeats it for a SAM, the ALR-93 does not
+  // a launch: the Carapace repeats it for a SAM, the others do not
   if (st == 'L') return { tone: O.launch, loop: type == 'CA' && kind != 'air' };
-  // an active radar missile, from its entry or at the launch of its aircraft: once on the Carapace, in a loop on the ALR-93
-  if (st == 'arhA') return { tone: O.launch, loop: type == '93' };
+  // an active radar missile, from its entry or at the launch of its aircraft: once on the Carapace, in a loop on the others
+  if (st == 'arhA') return { tone: O.launch, loop: type != 'CA' };
   if (st == 'arhL') return type == 'CA' ? { tone: O.launch } : null;
   // tracking, also the launch of a SAM with track-via-missile (no launch warning)
   return ['track', 'air', 'tvmL'].includes(st) ? { tone: O.track } : null;
@@ -396,8 +461,9 @@ function ownTone(cm, type, kind) {
  * The sound of a mode on a receiver, null when there is none: {tone, over (a second loop), gap (repeat with a pause when short), once
  * (play the tone once), launch (once on top), recycle (every RECYCLE_MS)}. kind: the k of the entry (air, sam, arh...).
  */
-export function soundPlan(cm, type, kind) {
+export function soundPlan(cm, rwr, kind) {
   if (!cm) return null;
+  const type = rwr == 'S3' ? '93' : rwr; // SPS-3000: as the ALR-93 (Dash-34 2.7.3.8.1); SPS-1000: as the ALR-69 (2.7.3.7.1)
   const L = cm.st == 'L';
   if (OWN[type]) {
     const o = ownTone(cm, type, kind);

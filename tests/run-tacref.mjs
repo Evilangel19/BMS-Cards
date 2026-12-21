@@ -199,7 +199,47 @@ const done = () => {
     'ALR-56M and ALR-69: the bands between the rings are all of the same width (' + rings('56').join(' / ') + ')',
     ['56', '69'].every(t => (([a, b, c]) => Math.abs(c - b - (b - a)) < 0.1 && Math.abs(b - a - 2 * a) < 0.1)(rings(t)))
   );
-  ck('the four receivers', RWR_TYPES.map(r => r[0]).join() == '56,69,93,CA');
+  ck('the eight receivers, the ALR-56M first', RWR_TYPES.map(r => r[0]).join() == '56,56C,67,69,93,CA,S1,S3');
+  {
+    // the receivers of beta.10 (pictures of the user and of the Dash-34, 2026-12-22)
+    const sc = (t, i, W = w, n = 'F-4E Phantom') => scopeSvg(n, W, i, t).svg,
+      sam = { k: 'sam', rad: '', m: [{ label: 'Tracking', st: 'track', sym: 7, band: 'G', snd: 'b' }] },
+      boat = { k: 'ship', rad: '', m: [{ label: 'Tracking', st: 'track', sym: 'SHIP', band: 'E', snd: 'b' }] },
+      plan = (st, k, t, label = '') => soundPlan({ st, label, band: 'I', snd: 'Twi\\sa6.ogg' }, t, k);
+    ck(
+      'ALR-56C: the ALR-56M text, no diamond, a circle at launch, a ship is an N',
+      sc('56C', 0, sam, 'SA-2').includes('>2</text>') &&
+        !/<polygon/.test(sc('56C', 1)) &&
+        /r="13"[^>]*><animate/.test(sc('56C', 2)) &&
+        sc('56C', 0, boat, 'Kirov').includes('>N</text>')
+    );
+    ck('ALR-67: a square in place of the diamond', /<rect/.test(sc('67', 1)) && !/<polygon/.test(sc('67', 1)));
+    ck('SPS-1000: the symbols of the ALR-69', sc('S1', 1).includes('>4</text>') && /<polygon/.test(sc('S1', 1)));
+    const tail = v => v.slice(v.lastIndexOf('<polygon'));
+    ck(
+      'SPS-3000: the symbols and the sounds of the ALR-93 on its own scope',
+      tail(sc('S3', 1)) == tail(sc('93', 1)) &&
+        sc('S3', 1) != sc('93', 1) &&
+        JSON.stringify(plan('L', 'sam', 'S3')) == JSON.stringify(plan('L', 'sam', '93'))
+    );
+    ck(
+      'ALR-56C and ALR-67: new guy, lock, launch, once; SPS-1000: the radar tone, its own new guy and launch',
+      ['56C', '67'].every(
+        t =>
+          /newguy/i.test(plan('nails', 'air', t).tone) &&
+          /lock/i.test(plan('track', 'sam', t).tone) &&
+          /launch/i.test(plan('L', 'sam', t).tone) &&
+          plan('L', 'sam', t).once
+      ) &&
+        plan('track', 'sam', 'S1').tone == 'Twi\\sa6.ogg' &&
+        /SPS1000_NewGuy/.test(plan('nails', 'air', 'S1').tone) &&
+        /SPS1000_Launch/.test(plan('L', 'sam', 'S1').launch)
+    );
+    ck(
+      'ALR-67: bands E to K',
+      /does not see it/.test(scopeSvg('x', { ...sam, m: [{ ...sam.m[0], band: 'C' }] }, 0, '67').note)
+    );
+  }
   const sp = soundPlan({ st: 'L', snd: 'Twi\\sa6.ogg' }, '56'),
     tv = soundPlan({ st: 'tvmL', snd: 'Twi\\flaplid.ogg' }, '56'),
     ac = soundPlan({ st: 'acq', snd: 'Twi\\sa6acq.ogg' }, '69');

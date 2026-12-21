@@ -18,18 +18,23 @@ import {
 import { decodeTga } from '../bmsdata/tga.js';
 import { RWR_TYPES, scopeSvg, soundPlan, SHORT_S, GAP_MS, RECYCLE_MS } from './rwrscope.js';
 
-const RWR_KEY = 'bmstrrwr'; // the receiver chosen: remembered
-const readRwr = () => {
+// the receiver chosen, and the last one of the list (all but the ALR-56M, that has its own button): remembered
+const RWR_KEY = 'bmstrrwr',
+  RWR2_KEY = 'bmstrrwr2',
+  MAIN = RWR_TYPES[0][0],
+  OTHERS = RWR_TYPES.slice(1),
+  rwrName = v => (RWR_TYPES.find(r => r[0] == v) || RWR_TYPES[0])[1];
+const readKey = (k, list, def) => {
   try {
-    const v = localStorage.getItem(RWR_KEY);
-    return RWR_TYPES.some(r => r[0] == v) ? v : '56';
+    const v = localStorage.getItem(k);
+    return list.some(r => r[0] == v) ? v : def;
   } catch (e) {
-    return '56';
+    return def;
   }
 };
-const saveRwr = v => {
+const saveKey = (k, v) => {
   try {
-    localStorage.setItem(RWR_KEY, v);
+    localStorage.setItem(k, v);
   } catch (e) {
     /* no storage: not remembered */
   }
@@ -49,7 +54,8 @@ export function createTacRefPage(deps) {
     sub = 8110,
     Q = '',
     RM = 0,
-    RT = readRwr();
+    RT = readKey(RWR_KEY, RWR_TYPES, MAIN),
+    RT2 = RT != MAIN ? RT : readKey(RWR2_KEY, OTHERS, '69');
   const PICS = new Map(), // picture name -> data URL ('' = none)
     SNDS = new Map(); // sound path -> blob URL
   const $ = id => root && root.querySelector('#' + id);
@@ -294,6 +300,23 @@ export function createTacRefPage(deps) {
         ).join('')
       : '<p class="hint">No entry matches.</p>';
   }
+  // the ALR-56M, then the other receiver with the arrow that opens the list
+  const typeHtml = () =>
+    `<button type="button" class="trrb${RT == MAIN ? ' on' : ''}" data-r="${MAIN}">${rwrName(MAIN)}</button><div class="trrs${RT != MAIN ? ' on' : ''}"><button type="button" class="trrb" data-r="${RT2}">${rwrName(RT2)}</button><button type="button" class="trrb trra" id="trmore" aria-label="Other RWR" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button></div><div class="trmenu" id="trmenu" role="menu" hidden>${OTHERS.map(r => `<button type="button" role="menuitem" data-pick="${r[0]}" class="${r[0] == RT2 ? 'on' : ''}">${r[1]}</button>`).join('')}</div>`;
+  function menu(open) {
+    const m = $('trmenu');
+    if (!m) return;
+    m.hidden = !open;
+    $('trmore').setAttribute('aria-expanded', open);
+  }
+  function pickRwr(v) {
+    stopSnd();
+    RT = v;
+    saveKey(RWR_KEY, RT);
+    if (RT != MAIN) saveKey(RWR2_KEY, (RT2 = RT));
+    $('trtype').innerHTML = typeHtml();
+    drawScope();
+  }
   function rwrHtml(e) {
     const w = D.W.get(e.i);
     if (!w) return '';
@@ -309,7 +332,7 @@ export function createTacRefPage(deps) {
     if (!w.m.length)
       return `<div class="wcard trrwr"><h3>RWR</h3><div class="hint">Radar: ${esc(w.rad)}. The RWR has no tone for this radar.</div></div>`;
     return `<div class="wcard trrwr"><h3>RWR</h3>
-      <div class="dseg" id="trtype">${RWR_TYPES.map(r => `<button type="button" data-r="${r[0]}" class="${RT == r[0] ? 'on' : ''}">${r[1]}</button>`).join('')}</div>
+      <div class="trtype" id="trtype">${typeHtml()}</div>
       <div class="trscope"><svg viewBox="0 0 160 160" id="trscope" role="img" aria-label="RWR scope"></svg><div class="trmodes" id="trmodes">${w.m
         .map(
           (m, j) => `<button type="button" data-m="${j}" class="btn g${j == RM ? ' on' : ''}">${esc(m.label)}</button>`
@@ -453,9 +476,22 @@ export function createTacRefPage(deps) {
       }
       drawNav();
     };
+    // the list of the receivers closes with Esc and with a click on the rest of the tab
+    root.onkeydown = ev => {
+      const m = $('trmenu');
+      if (ev.key == 'Escape' && m && !m.hidden) {
+        menu(false);
+        $('trmore').focus();
+      }
+    };
+    root.onclick = ev => {
+      if (!ev.target.closest('#trhero')) menu(false);
+    };
     $('trhero').onclick = ev => {
       const m = ev.target.closest('#trmodes button[data-m]'),
-        r = ev.target.closest('#trtype button[data-r]');
+        r = ev.target.closest('#trtype [data-r], #trtype [data-pick]');
+      if (ev.target.closest('#trmore')) return menu($('trmenu').hidden);
+      if (!ev.target.closest('#trmenu')) menu(false);
       if (ev.target.closest('#trplay')) return play();
       if (m) {
         stopSnd();
@@ -465,13 +501,7 @@ export function createTacRefPage(deps) {
           .forEach(x => x.classList.toggle('on', x == m));
         drawScope();
       } else if (r) {
-        stopSnd();
-        RT = r.dataset.r;
-        saveRwr(RT);
-        $('trtype')
-          .querySelectorAll('button')
-          .forEach(x => x.classList.toggle('on', x == r));
-        drawScope();
+        pickRwr(r.dataset.r || r.dataset.pick);
       }
     };
   }

@@ -11,8 +11,7 @@
   margin-bottom: 12px;
 }
 /* equal buttons; the bar stops at the last one */
-.trw .trnav .dseg,
-.trw .trrwr .dseg {
+.trw .trnav .dseg {
   display: inline-grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
@@ -135,13 +134,91 @@
 .trw .trrwr h3 {
   margin-bottom: 8px;
 }
-.trw .trrwr .dseg {
+/* the receivers: the ALR-56M, the other one with the arrow, the list under it */
+.trw .trtype {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
   margin-bottom: 8px;
 }
-.trw .trrwr .dseg button {
+.trw .trrs {
+  display: flex;
+}
+.trw .trrb {
+  flex: 1;
   padding: 4px 10px;
-  font-size: 11.5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #0f1419;
+  color: var(--mu);
+  font: 600 11.5px system-ui;
   white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+.trw .trrs .trrb:first-child {
+  border-radius: 8px 0 0 8px;
+}
+.trw .trrs .trra {
+  flex: 0 0 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+}
+.trw .trra svg {
+  width: 10px;
+  transition: transform 0.15s;
+}
+.trw .trra[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.trw .trrb:hover {
+  background: #2a3442;
+  color: var(--tx);
+}
+.trw .trrb.on,
+.trw .trrs.on .trrb {
+  background: #1f7a46;
+  color: #fff;
+}
+.trw .trmenu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  width: calc(50% - 4px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #0f1419;
+  box-shadow: 0 8px 20px #0009;
+  animation: trin 0.15s ease-out;
+}
+.trw .trmenu[hidden] {
+  display: none;
+}
+.trw .trmenu button {
+  display: block;
+  width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  background: none;
+  color: var(--tx);
+  font: 600 11.5px system-ui;
+  text-align: left;
+  cursor: pointer;
+}
+.trw .trmenu button:hover {
+  background: #2a3442;
+}
+.trw .trmenu button.on {
+  background: #1f7a46;
+  color: #fff;
 }
 .trw .trscope {
   display: grid;
