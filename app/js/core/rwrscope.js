@@ -143,22 +143,19 @@ export function scopeSvg(name, w, mi, type) {
     txt = null, // the text on the ALR-93 (null: the Threat Guide text of the symbol)
     viaPri = false;
   if (type == '56' || type == '69') {
-    const ol = '#6b6a2a';
+    // the rings of the game (picture of the user, 2026-12-22): 1/5, 3/5 and 5/5 of the radius, so the bands are all as wide as the
+    // centre circle; a mark every 15 degrees, longer at 45; the four noise bars from the centre circle inwards
+    const ol = '#6b6a2a',
+      F = v => v.toFixed(1),
+      ray = (deg, r1, r2, c, w) => {
+        const a = (deg * Math.PI) / 180;
+        return `<line x1="${F(80 + r1 * Math.sin(a))}" y1="${F(80 - r1 * Math.cos(a))}" x2="${F(80 + r2 * Math.sin(a))}" y2="${F(80 - r2 * Math.cos(a))}" stroke="${c}" stroke-width="${w}"/>`;
+      },
+      ring = r => `<circle cx="80" cy="80" r="${r}" fill="none" stroke="${ol}" stroke-width=".9"/>`;
     bg =
-      `<circle cx="80" cy="80" r="76" fill="#0b130e" stroke="#2a3a2e" stroke-width="2"/><circle cx="80" cy="80" r="50" fill="none" stroke="${ol}" stroke-width=".9"/><circle cx="80" cy="80" r="14" fill="none" stroke="${ol}" stroke-width=".9"/>` +
-      `<line x1="80" y1="6" x2="80" y2="154" stroke="${ol}" stroke-width=".7"/><line x1="6" y1="80" x2="154" y2="80" stroke="${ol}" stroke-width=".7"/>` +
-      [
-        [80, 73, 80, 77],
-        [87, 80, 83, 80],
-        [80, 87, 80, 83],
-        [73, 80, 77, 80],
-      ]
-        .map(l => `<line x1="${l[0]}" y1="${l[1]}" x2="${l[2]}" y2="${l[3]}" stroke="${D}" stroke-width="1.6"/>`)
-        .join('') +
-      Array.from({ length: 36 }, (_, q) => {
-        const a = (q * Math.PI) / 18;
-        return `<line x1="${(80 + 70 * Math.sin(a)).toFixed(1)}" y1="${(80 - 70 * Math.cos(a)).toFixed(1)}" x2="${(80 + 76 * Math.sin(a)).toFixed(1)}" y2="${(80 - 76 * Math.cos(a)).toFixed(1)}" stroke="${ol}" stroke-width=".7"/>`;
-      }).join('');
+      `<circle cx="80" cy="80" r="76" fill="#0b130e" stroke="#2a3a2e" stroke-width="2"/>${ring(45.6)}${ring(15.2)}` +
+      Array.from({ length: 24 }, (_, q) => ray(q * 15, q % 6 ? (q % 3 ? 66 : 57) : 0, 76, ol, 0.8)).join('') +
+      [0, 90, 180, 270].map(d => ray(d, 7.6, 15.2, D, 1.6)).join('');
     const t = glyph(name, s, k, type);
     if (t == 'SHIP') sym = ship;
     else if (st == 'alt')

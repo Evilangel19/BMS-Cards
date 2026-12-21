@@ -191,6 +191,14 @@ const done = () => {
       soundPlan(w.m[0], '56').tone == 'Twi\\ALR56\\ALR56_NewAA.ogg' && soundPlan(w.m[0], '69').tone == 'Twi\\f4.ogg'
     );
   }
+  const rings = t =>
+    [...scopeSvg('F-4E Phantom', w, 0, t).svg.matchAll(/<circle cx="80" cy="80" r="([\d.]+)"/g)]
+      .map(m => +m[1])
+      .sort((x, y) => x - y);
+  ck(
+    'ALR-56M and ALR-69: the bands between the rings are all of the same width (' + rings('56').join(' / ') + ')',
+    ['56', '69'].every(t => (([a, b, c]) => Math.abs(c - b - (b - a)) < 0.1 && Math.abs(b - a - 2 * a) < 0.1)(rings(t)))
+  );
   ck('the four receivers', RWR_TYPES.map(r => r[0]).join() == '56,69,93,CA');
   const sp = soundPlan({ st: 'L', snd: 'Twi\\sa6.ogg' }, '56'),
     tv = soundPlan({ st: 'tvmL', snd: 'Twi\\flaplid.ogg' }, '56'),
