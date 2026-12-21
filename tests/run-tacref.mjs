@@ -133,6 +133,42 @@ const done = () => {
     ).note.startsWith('Band A')
   );
   ck('symbol 52: no symbol on the RWR', glyph('x', 52, 'ewr', '56') === '' && glyph('x', 52, 'ewr', '93') === '');
+  {
+    const sh = {
+      k: 'ship',
+      rad: 'Type 381',
+      m: [
+        { label: 'Search', st: 'srch', sym: 'SHIP', band: 'E', snd: 'a' },
+        { label: 'Tracking', st: 'track', sym: 'SHIP', band: 'E', snd: 'b' },
+      ],
+    };
+    const s0 = scopeSvg('Kirov', sh, 0, '56'),
+      s1 = scopeSvg('Kirov', sh, 1, '56'),
+      sa6 = {
+        k: 'sam',
+        rad: '',
+        m: [
+          { label: 'Search', st: 'srch', sym: 'S', band: 'H', snd: 'a' },
+          { label: 'Tracking', st: 'track', sym: 11, band: 'H', snd: 'b' },
+        ],
+      };
+    ck(
+      'the ship: one outline (one M, one Z)',
+      (s0.svg.match(/d="M[^"]*Z"/g) || []).some(d => d.split('M').length == 2)
+    );
+    ck(
+      'brevity: DIRT SHIP / MUD SHIP, DIRT 6 / MUD 6, none for an aircraft',
+      s0.brevity == 'DIRT SHIP' &&
+        s1.brevity == 'MUD SHIP' &&
+        scopeSvg('SA-6', sa6, 0, '56').brevity == 'DIRT 6' &&
+        scopeSvg('SA-6', sa6, 1, '93').brevity == 'MUD 6' &&
+        scopeSvg('F-4E Phantom', w, 1, '56').brevity === ''
+    );
+    ck(
+      'Nails on the ALR-56M: the NewAA tone; on the ALR-69: the radar tone',
+      soundPlan(w.m[0], '56').tone == 'Twi\\ALR56\\ALR56_NewAA.ogg' && soundPlan(w.m[0], '69').tone == 'Twi\\f4.ogg'
+    );
+  }
   ck('the four receivers', RWR_TYPES.map(r => r[0]).join() == '56,69,93,CA');
   const sp = soundPlan({ st: 'L', snd: 'Twi\\sa6.ogg' }, '56'),
     tv = soundPlan({ st: 'tvmL', snd: 'Twi\\flaplid.ogg' }, '56'),
@@ -312,9 +348,49 @@ ck(
 ck('SA-10: TVM stages, no launch tone', sa10 && sa10.m.some(m => m.st == 'tvmL') && !sa10.m.some(m => m.st == 'L'));
 const f4 = by('F-4E Phantom');
 ck(
-  'F-4E: Nails first, then the radar, then Launch: ' + labels(f4),
-  f4 && f4.k == 'air' && f4.m.map(m => m.st).join() == 'nails,air,L' && f4.m[1].label == 'AN/APQ-120'
+  'F-4E: Nails first, then Spike · radar, then Launch: ' + labels(f4),
+  f4 && f4.k == 'air' && f4.m.map(m => m.st).join() == 'nails,air,L' && f4.m[1].label == 'Spike · AN/APQ-120'
 );
+// beta.5 (user, 2026-12-21)
+const sts = n =>
+  by(n)
+    ? by(n)
+        .m.map(m => m.st)
+        .join()
+    : 'none';
+ck(
+  'Attack: no launch (A-6E, Tornado IDS GR.1)',
+  sts('A-6E Intruder') == 'nails,air' && sts('Tornado IDS (GR.1)') == 'nails,air'
+);
+ck(
+  'Attack with active radar missiles: AV-8B+ and Su-39 launch as an M',
+  sts('AV-8B+ Harrier II') == 'nails,air,arhA' && sts('Su-39 Frogfoot') == 'nails,air,arhA'
+);
+ck(
+  'A-4E and Su-17: radar with no tone in the game, no modes',
+  by('A-4E Skyhawk').rad == 'AN/APQ-145' && !by('A-4E Skyhawk').m.length && !by('Su-17 Fitter').m.length
+);
+ck(
+  'Bombers: the radar only, no Nails, no launch (B-52H, Tu-95MS)',
+  sts('B-52H Stratofortress') == 'air' &&
+    by('B-52H Stratofortress').m[0].label == 'AN/APQ-164' &&
+    sts('Tu-95MS Bear') == 'air'
+);
+ck('SA-19: search, tracking and launch', sts('SA-19 Grison (2K6)') == 'srch,track,L');
+ck('SA-13: Snap Shot search only, no launch', sts('SA-13 Gopher (9K35)') == 'srch');
+ck('SA-9: the Dog Ear note', /Dog Ear radar is not on the TELAR/.test(by('SA-9 Gaskin (9K31)').note));
+const kir = by('TARKR Kirov class');
+ck(
+  'Kirov: search longtrack, acquisition sidenet, tracking sa2 (the naval radar file)',
+  kir &&
+    kir.m.map(m => m.label + ':' + m.snd).join() ==
+      'Search:Twi\\longtrack.ogg,Acquisition:Twi\\sidenet.ogg,Tracking:Twi\\sa2.ogg'
+);
+ck(
+  'SAM missiles: SA-2 (V-750) uses the FCR, SA-7 is IR',
+  by('SA-2 (V-750)').k == 'fcr' && by('SA-7 Grail (9K32)').k == 'ir'
+);
+ck('Fan Song F keeps its search mode', sts('Fan Song F (SNR-75)') == 'srch,acq,track,L');
 ck('F-22: launch as an M in tracking', by('F-22A Raptor') && by('F-22A Raptor').m[2].st == 'arhA');
 const j20 = by('J-20 Mighty Dragon');
 ck(

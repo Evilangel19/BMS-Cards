@@ -214,10 +214,17 @@ const TVM = /^(SA-10|SA-20)|Flap Lid|Tombstone|Patriot|MIM-104|MPQ-53/;
 const IRN = /Stinger|Tien Chien I$|FIM-92|HN-5|Mistral/;
 // aircraft that carry only active radar missiles: their launch shows as an M in tracking (user, 2026-12-17; list to check in the game)
 const ARHONLY = /^F-22|^F-35|^J-20|Eurofighter|Typhoon|Rafale|JAS-?39|Gripen/;
+// attack aircraft with active radar missiles (AIM-120 on the AV-8B+, R-77 on the Su-39): the only attackers with a launch (user, 2026-12-21)
+const ARHATK = /^AV-8B\+|^Su-39/;
 // an active radar missile by its TacRef text (not "semi-active", not "Fuse: Active radar")
 const ARHX = /(?:type|guidance):[^|]*?(?<!semi[- ])(?<!semi)active radar|pulse doppler radar seeker/i;
 // SAMs with IR missiles: their radars show, the launch does not (user, 2026-12-19)
 const IRSAM = /SA-9 |SA-13 G|Avenger|Chaparral/;
+// AAA radars of a gun and missile system: they have a launch phase (user, 2026-12-21)
+const AAAL = /Hot Shot/;
+// radars with no search and no acquisition phase (Snap Shot: range only; its radar file has a tone and a symbol for the guide phase
+// only). The RWR shows the guide phase as search (user, 2026-12-21)
+const RANGEONLY = /Snap Shot/;
 // support vehicles the TacRef lists under SAM (M977 HEMTT, OE-349, AN/MSQ-104, 54K6E): no RWR (user, 2026-12-19)
 const SUPPORT = /^(Command Post|Transport|AVLB)$/i;
 
@@ -255,7 +262,8 @@ const mode = (label, st, sym, band, snd, r, w) => {
 
 /**
  * The RWR of every entry. g: {vcd, rcd, ucd: XML texts, dats: [parseRadarDat results], snd: Map index -> file}.
- * Returns Map(entry index -> {k, m: [mode], rad, irl}); k: air, arh, ir, sarh, none, opt (optical gun), sam, sys (battalion), ship, aaa, ewr.
+ * Returns Map(entry index -> {k, m: [mode], rad, irl, note}); k: air, arh, ir, sarh, fcr (SAM guided by the radar of its battery), none,
+ * opt (optical gun), sam, sys (battalion), ship, aaa, ewr.
  * An entry with no RWR at all (a tank, a bomb, a truck) has no key.
  */
 export function buildRwr(entries, g) {
@@ -301,6 +309,7 @@ export function buildRwr(entries, g) {
       sn = S(r, 'ss'),
       sa = S(r, 'sa'),
       sg = S(r, 'sg');
+    if (RANGEONLY.test(r.n)) return [mode(label ? 'Search · ' + label : 'Search', 'srch', 'S', d.bg, sg, r, 'g')];
     // SA-15 (Scrum Half): search and acquisition alternate 15 and M, no diamond (user, 2026-12-17)
     if (/Scrum/.test(r.n))
       return [
@@ -323,7 +332,12 @@ export function buildRwr(entries, g) {
     let r = radOf(e.ct),
       k = '',
       m = [];
-    if (c == 8410 || IRN.test(e.n) || (c == 8460 && !e.r.length)) k = 'ir';
+    if (c == 8410 || IRN.test(e.n)) k = 'ir';
+    else if (c == 8460 && !e.r.length)
+      // a SAM: IR by its guidance line, else guided by the radar of its battery (user, 2026-12-21)
+      k = e.s.some(([, L]) => L.some(l => /^Type:.*\b(I?IR|infrared)\b/i.test(l) && !/radar|command/i.test(l)))
+        ? 'ir'
+        : 'fcr';
     else if (c == 8420) {
       if ((e.r[0] && e.r[0][0] == 4) || ARHX.test(txt)) {
         k = 'arh';
@@ -337,17 +351,24 @@ export function buildRwr(entries, g) {
         const b = r.d ? r.d.bs : '?',
           sn = S(r, 'ss');
         k = 'air';
-        // Nails (user, 2026-12-19): the contact on the outer ring, no diamond
-        m = [
-          mode('Nails', 'nails', r.sym, b, sn, r, 's'),
-          mode(r.n, 'air', r.sym, b, sn, r, 's'),
-          mode('Launch', ARHONLY.test(e.n) ? 'arhA' : 'L', r.sym, b, sn, r, 'g'),
-        ];
+        // Nails and Spike are the brevity words of the RWR, not modes of the radar (user, 2026-12-21). Nails: the contact on the outer
+        // ring, no diamond. A radar with no tone in the game (Common\none.ogg: A-4, Su-17/20/22) shows its name only. Bombers: the
+        // radar only. Attack aircraft: no launch, except the ones with active radar missiles (AV-8B+, Su-39) (user, 2026-12-21)
+        if (!sn) m = [];
+        else if (e.c == 8140) m = [mode(r.n, 'air', r.sym, b, sn, r, 's')];
+        else {
+          m = [mode('Nails', 'nails', r.sym, b, sn, r, 's'), mode('Spike · ' + r.n, 'air', r.sym, b, sn, r, 's')];
+          if (e.c != 8130 || ARHATK.test(e.n))
+            m.push(mode('Launch', ARHONLY.test(e.n) || ARHATK.test(e.n) ? 'arhA' : 'L', r.sym, b, sn, r, 'g'));
+        }
       }
     } else if (r && r.d && r.d.t == 5) {
       k = 'ship';
+      // the three phases of the naval radar file (Rwrsound...: longtrack, sidenet, sa2 for most ships); the game values, not the TacRef
+      // ones (user, 2026-12-21)
       m = [
         mode('Search', 'srch', 'SHIP', r.d.bs, S(r, 'ss'), r, 's'),
+        mode('Acquisition', 'acq', 'SHIP', r.d.ba, S(r, 'sa'), r, 'a'),
         mode('Tracking', 'track', 'SHIP', r.d.bg, S(r, 'sg'), r, 'g'),
       ];
     } else if (r && r.d && r.d.t == 3) {
@@ -356,6 +377,8 @@ export function buildRwr(entries, g) {
         mode('Search', 'srch', 'S', r.d.bs, S(r, 'ss'), r, 's'),
         mode('Tracking', 'track', r.d.g || r.sym, r.d.bg, S(r, 'sg'), r, 'g'),
       ];
+      // SA-19 (Hot Shot): guns and radar-guided missiles, so the RWR shows a launch too (user, 2026-12-21)
+      if (AAAL.test(r.n)) m.push(mode('Launch', 'L', r.d.g || r.sym, r.d.bg, S(r, 'sg'), r, 'g'));
     } else if (r && r.d && r.d.t == 4) {
       k = 'ewr';
       m = [mode('Search', 'ewr', r.d.s || r.sym, r.d.bs, S(r, 'ss'), r, 's')];
@@ -401,7 +424,9 @@ export function buildRwr(entries, g) {
     } else if (e.r.length) k = 'none';
     const irl = IRSAM.test(e.n) && (k == 'sam' || k == 'sys');
     if (irl) m = m.filter(x => x.st != 'L' && x.st != 'tvmL');
-    if (k) out.set(e.i, { k, m, rad: r ? r.n : '', irl });
+    // SA-9: the Dog Ear of the battery is a separate vehicle (user, 2026-12-21)
+    const note = /^SA-9 /.test(e.n) ? 'The Dog Ear radar is not on the TELAR.' : '';
+    if (k) out.set(e.i, { k, m, rad: r ? r.n : '', irl, note });
   }
   return out;
 }

@@ -145,6 +145,7 @@ export function createTacRefPage(deps) {
 
   // ---- the sound of the RWR: the tone of the mode; on Launch the launch tone once on top, then the recycle tone every 10 s
   let AU = null,
+    ACX = null, // one AudioContext for the gapless loops
     timers = [];
   function stopSnd() {
     (AU || []).forEach(a => {
@@ -188,9 +189,30 @@ export function createTacRefPage(deps) {
       deps.toast && deps.toast('The sound file of this mode was not found in Data\\Sounds\\Twi.');
       return;
     }
-    const t = new Audio(tu);
-    AU.push(t);
-    if (plan.gap)
+    // tracking and launch: a loop with no gap (Web Audio). The loop of an <audio> element adds a short silence at each turn, and a short
+    // tone (SA-19 2s6.ogg: 0.05 s; SA-8, SA-15) then sounds slow (user, 2026-12-21)
+    if (!plan.gap && window.AudioContext) {
+      try {
+        const ac = (ACX = ACX || new AudioContext()),
+          buf = await ac.decodeAudioData(await (await fetch(tu)).arrayBuffer());
+        if (AU !== mine) return;
+        if (ac.state == 'suspended') await ac.resume();
+        const src = ac.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.connect(ac.destination);
+        src.start();
+        AU.push({ pause: () => src.stop() });
+      } catch (e) {
+        if (AU !== mine) return;
+        const t = new Audio(tu);
+        t.loop = true;
+        AU.push(t);
+        t.play().catch(() => {});
+      }
+    } else {
+      const t = new Audio(tu);
+      AU.push(t);
       t.onended = () => {
         if (AU !== mine) return;
         if (t.duration >= SHORT_S) t.play().catch(() => {});
@@ -201,8 +223,8 @@ export function createTacRefPage(deps) {
             }, GAP_MS)
           );
       };
-    else t.loop = true;
-    t.play().catch(() => {});
+      t.play().catch(() => {});
+    }
     const one = u => {
       if (!u || AU !== mine) return;
       const a = new Audio(u);
@@ -265,10 +287,14 @@ export function createTacRefPage(deps) {
     const msg = {
       ir: 'Infrared guidance: nothing on the RWR.',
       sarh: 'Semi-active radar: the RWR shows the aircraft that launches it.',
+      fcr: 'The missile has no radar. It uses the FCR of the battery.',
       none: 'No radar: nothing on the RWR.',
       opt: 'Optical tracking: nothing on the RWR.',
     }[w.k];
     if (msg) return `<div class="wcard trrwr"><h3>RWR</h3><div class="hint">${msg}</div></div>`;
+    // a radar with no tone in the game (A-4, Su-17): the name of the radar only (user, 2026-12-21)
+    if (!w.m.length)
+      return `<div class="wcard trrwr"><h3>RWR</h3><div class="hint">Radar: ${esc(w.rad)}. The RWR has no tone for this radar.</div></div>`;
     return `<div class="wcard trrwr"><h3>RWR</h3>
       <div class="dseg" id="trtype">${RWR_TYPES.map(r => `<button type="button" data-r="${r[0]}" class="${RT == r[0] ? 'on' : ''}">${r[1]}</button>`).join('')}</div>
       <div class="trscope"><svg viewBox="0 0 160 160" id="trscope" role="img" aria-label="RWR scope"></svg><div class="trmodes" id="trmodes">${w.m
@@ -276,7 +302,7 @@ export function createTacRefPage(deps) {
           (m, j) => `<button type="button" data-m="${j}" class="btn g${j == RM ? ' on' : ''}">${esc(m.label)}</button>`
         )
         .join('')}</div></div>
-      <div class="trfoot"><div class="trnotes"><div class="hint" id="trnote"></div>${w.irl ? '<div class="hint">IR missiles: no launch warning on the RWR.</div>' : ''}</div><button type="button" class="trsnd" id="trplay" title="Play the RWR sound of the mode">${PLAY}</button></div></div>`;
+      <div class="trfoot"><div class="trnotes"><div class="hint trbrev" id="trbrev"></div><div class="hint" id="trnote"></div>${w.note ? '<div class="hint">' + esc(w.note) + '</div>' : ''}${w.irl ? '<div class="hint">IR missiles: no launch warning on the RWR.</div>' : ''}</div><button type="button" class="trsnd" id="trplay" title="Play the RWR sound of the mode">${PLAY}</button></div></div>`;
   }
   function drawScope() {
     const g = $('trscope'),
@@ -285,6 +311,7 @@ export function createTacRefPage(deps) {
     const s = scopeSvg(cur.n, w, RM, RT);
     g.innerHTML = s.svg;
     $('trnote').textContent = s.note;
+    $('trbrev').textContent = s.brevity ? 'Brevity: ' + s.brevity : '';
     const b = $('trplay');
     if (b) b.disabled = !(w.m[RM] && w.m[RM].snd);
   }

@@ -114,7 +114,8 @@ export function scopeSvg(name, w, mi, type) {
     `<text x="${xx}" y="${yy}" text-anchor="middle" fill="${G}" font-size="${fs}" font-family="Consolas,monospace" font-weight="700">${esc(t)}</text>`;
   // the hat of an aircraft: an inverted V just above the text, always the width of the F-4E one (user, 2026-12-19)
   const hat = `<path d="M${x - 6} ${y - 5.5} L${x} ${y - 10.5} L${x + 6} ${y - 5.5}" fill="none" stroke="${G}" stroke-width="1.3"/>`;
-  const ship = `<path d="M${x - 10} ${y + 1} h20 l-3 5 h-14 z M${x - 4} ${y + 1} v-5 h6 v-3 h3 v8" fill="none" stroke="${G}" stroke-width="1.3"/>`;
+  // the ship: one outline, hull and superstructure with no line between them (user, 2026-12-21)
+  const ship = `<path d="M${x - 10} ${y + 1} H${x - 4} V${y - 4} H${x + 2} V${y - 7} H${x + 5} V${y + 1} H${x + 10} L${x + 7} ${y + 6} H${x - 7} Z" fill="none" stroke="${G}" stroke-width="1.3" stroke-linejoin="round"/>`;
   const blink = '<animate attributeName="opacity" values="1;0;1" dur=".5s" repeatCount="indefinite"/>';
   const oct = (r, fl) => {
     const p = [];
@@ -259,7 +260,17 @@ export function scopeSvg(name, w, mi, type) {
           : w.rad && !/No Radar/i.test(w.rad)
             ? 'Radar: ' + w.rad
             : '';
-  return { svg: bg + sym, note };
+  return { svg: bg + sym, note, brevity: brevity(name, w, cm) };
+}
+
+// the brevity call of a surface threat (user, 2026-12-21): DIRT in search and acquisition, MUD in tracking and launch, then the
+// Threat Guide symbol (ALR-56M) of the threat. Aircraft: Nails and Spike are on the mode buttons.
+const MUD = ['track', 'L', 'tvmL'];
+export function brevity(name, w, cm) {
+  if (!cm || !['sam', 'sys', 'aaa', 'ewr', 'ship'].includes(w.k)) return '';
+  const tm = w.m.find(m => m.st == 'track') || w.m.find(m => typeof m.sym == 'number') || cm,
+    g = w.k == 'ship' ? 'SHIP' : glyph(name, tm.sym, w.k, '56');
+  return (MUD.includes(cm.st) ? 'MUD' : 'DIRT') + (g && g != '?' && g != 'S' ? ' ' + g : '');
 }
 
 // the launch tone of each receiver (F4SndTbl 405, 345, 355) and the recycle tone every RECYCLE_MS after it: the same missile, no new
@@ -271,6 +282,9 @@ export const LAUNCH = {
 };
 export const RECYCLE = { 56: 'Twi\\ALR56\\ALR56_LaunchRecycle.ogg', 69: 'Twi\\ALR69\\ALR69_LaunchRecycle.ogg' };
 export const RECYCLE_MS = 10000;
+// Nails: the new-guy tone of the receiver in place of the tone of the radar (user, 2026-12-21: ALR56_NewAA). The ALR-69 and the
+// ALR-93 keep the tone of the radar: to check in the game.
+export const NAILS = { 56: 'Twi\\ALR56\\ALR56_NewAA.ogg' };
 // search and acquisition: a tone shorter than SHORT_S repeats after GAP_MS of silence, as on the RWR; tracking and launch: continuous (user)
 export const SHORT_S = 2;
 export const GAP_MS = 1000;
@@ -281,7 +295,7 @@ export function soundPlan(cm, type) {
   // SA-10 / SA-20 / Patriot (tvmL): no launch tone on the RWR, the tracking tone only
   const L = cm.st == 'L';
   return {
-    tone: cm.snd,
+    tone: (cm.st == 'nails' && NAILS[type]) || cm.snd,
     gap: GAPPED.includes(cm.st),
     launch: (L && LAUNCH[type]) || '',
     recycle: (L && RECYCLE[type]) || '',

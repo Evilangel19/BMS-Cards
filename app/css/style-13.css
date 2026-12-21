@@ -184,6 +184,15 @@
   flex: 1;
   min-width: 0;
 }
+/* the brevity call of a surface threat (DIRT / MUD): green monospace, it fades in at each mode */
+.trw .trbrev {
+  color: var(--ac);
+  font-family: Consolas, monospace;
+  font-weight: 700;
+}
+.trw .trbrev:not(:empty) {
+  animation: trin 0.25s ease-out;
+}
 /* the sound button: a square with play / stop at the bottom right of the RWR card; dark green and pulsing while the sound plays
    (blue is for the buttons that save a file) */
 .trw .trsnd {
