@@ -1,0 +1,243 @@
+/* A-G > CAS (core/caspage.js, 1.5.0-beta.3): the layout of A-G > Interdiction (style-12.css #wpint), scoped to #wpcas; the tags and the handles of
+   its map (the classes cstag and cshdl) */
+.wpg.sdg.cs {
+  grid-template-columns: 380px minmax(0, 1fr) 380px;
+}
+@media (max-width: 1499px) {
+  .wpg.sdg.cs {
+    grid-template-columns: 380px minmax(0, 1fr);
+  }
+}
+#wpcas .wrow > label {
+  width: 86px;
+}
+#wpcas .wrow .seg button {
+  padding: 3px 8px;
+}
+#wpcas #csmap {
+  height: 640px;
+}
+#wpcas #cszoom .seg {
+  margin-right: 6px;
+}
+/* the buttons of a choice: one width (the hold: AUTO, the four letters, Radial in one bar) */
+#wpcas .seg.cs6 {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1.2fr repeat(4, 0.7fr) 1.3fr;
+  margin: 2px 0 2px;
+}
+#wpcas .seg.cs6 button {
+  text-align: center;
+  padding: 4px 0;
+}
+#wpcas .seg.cs3 {
+  display: inline-grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#wpcas .seg.cs2 {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+}
+#wpcas .seg.cs3 button,
+#wpcas .seg.cs2 button {
+  text-align: center;
+  padding: 3px 8px;
+}
+#wpcas .seg button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#wpcas .kv {
+  margin-top: 8px;
+}
+#wpcas .kv b.cy {
+  color: #22d3ee;
+}
+#wpcas .kv b.yl {
+  color: #ffd23f;
+}
+#wpcas .slr em {
+  white-space: nowrap;
+}
+/* the DTC: the PPT and the FLOT side by side, one size (user, 1.5.0-beta.3); the offsets of the PPT ECH */
+#wpcas .indh {
+  display: block;
+  margin: 2px 0 4px;
+  font-size: 11.5px;
+  color: var(--mu, #8b98a8);
+}
+#wpcas .indg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+#wpcas .indg .btn {
+  padding: 7px 6px;
+  font-size: 12.5px;
+}
+#wpcas .csoa {
+  width: 100%;
+  border-collapse: collapse;
+  font:
+    12px ui-monospace,
+    monospace;
+  margin: 2px 0 8px;
+}
+#wpcas .csoa td {
+  padding: 3px 5px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+#wpcas .csoa td:first-child {
+  color: #ffd23f;
+  font-weight: 700;
+}
+#wpcas .cshint {
+  font-size: 11.5px;
+  line-height: 1.45;
+  margin: 6px 0 0;
+}
+/* the key values at the top of the right column */
+#wpcas .invals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 4px 2px 12px;
+}
+#wpcas .invals div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+#wpcas .invals span {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--mu, #8b98a8);
+}
+#wpcas .invals b {
+  font-size: 22px;
+  font-weight: 700;
+}
+#wpcas .invals em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--mu, #8b98a8);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#wpcas .intab {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin-bottom: 6px;
+}
+#wpcas .intab th {
+  text-align: left;
+  color: var(--mu, #8b98a8);
+  font-weight: 600;
+  padding: 3px 5px;
+  border-bottom: 1px solid var(--line);
+}
+#wpcas .intab td {
+  padding: 3px 5px;
+  border-bottom: 1px solid var(--line);
+}
+#wpcas .intab small {
+  color: var(--mu, #8b98a8);
+  font-size: 11px;
+}
+#wpcas .intab td.inseen {
+  color: #22d3ee;
+}
+#wpcas .intab td.jt {
+  color: #4f8cff;
+  font-weight: 700;
+}
+#wpcas .intab td.rd {
+  color: #ff6b6b;
+}
+#wpcas .tsck {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+#wpcas .tsck:last-child {
+  margin-bottom: 0;
+}
+/* the CAS brief and the ROE side by side under the map */
+#wpcas .inb2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+#wpcas .inbr {
+  font-family: ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  margin: 0 0 4px;
+}
+#wpcas .csbr h4 {
+  margin: 8px 0 2px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--mu, #8b98a8);
+  font-weight: 600;
+}
+#wpcas .csbr h4:first-of-type {
+  margin-top: 0;
+}
+#wpcas .cs9 {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  column-gap: 6px;
+}
+#wpcas .cs9 span {
+  color: var(--mu, #8b98a8);
+}
+#wpcas .cs9 b {
+  font-weight: 400;
+}
+/* the map: the letters of the keyhole, the distances of its rings, the handles E and IP */
+.leaflet-marker-icon.cstag.cslt span {
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  font-size: 15px;
+  font-weight: 800;
+  background: none;
+  padding: 0;
+  text-shadow:
+    0 0 3px #000,
+    0 0 2px #000;
+}
+.leaflet-marker-icon.cstag.cssm span {
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  font-size: 10px;
+  font-weight: 600;
+  background: none;
+  padding: 0;
+  text-shadow: 0 0 3px #000;
+}
+.leaflet-marker-icon.cshdl {
+  background: none;
+  border: 0;
+  cursor: move;
+}
+.leaflet-marker-icon.cshdl span {
+  display: block;
+  transition: transform 0.15s;
+}
+.leaflet-marker-icon.cshdl:hover span {
+  transform: scale(1.15);
+}
+.leaflet-marker-icon.cshdl svg {
+  display: block;
+  filter: drop-shadow(0 0 1.5px #000);
+}

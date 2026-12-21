@@ -630,6 +630,7 @@ const ALL_SRC = [
   ['dead', 'DEAD'],
   ['tasmo', 'TASMO'],
   ['int', 'Interdiction'],
+  ['cas', 'CAS'],
   ['atk', 'Attack'],
   ['faor', 'DCA'],
   ['oca', 'OCA'],

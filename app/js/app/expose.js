@@ -14,6 +14,7 @@ import {
   aarPage,
   tasmoPage,
   intPage,
+  casPage,
   sqPage,
   faorPage,
   ocaPage,
@@ -185,6 +186,9 @@ export async function init19() {
     },
     get intPage() {
       return intPage;
+    },
+    get casPage() {
+      return casPage;
     },
     get mapV() {
       return mapV;

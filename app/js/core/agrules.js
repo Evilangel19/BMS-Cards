@@ -5,6 +5,7 @@
 // KCAS above 10 000 ft AGL); 6.5 no climbing or diving delivery under a ceiling of 2 000 ft AGL (1 500 ft for a level one); 6.7 the target positively
 // identified before the release, at night one more cue than the eyes.
 import { roeLines, kft } from './interdiction.js';
+import { roeLines as casLines } from './cas.js';
 export const POPUP_KCAS = 350,
   POPUP_KCAS_HIGH = 300,
   HIGH_AGL = 10000,
@@ -73,7 +74,8 @@ export function agChecks(o) {
 // THE A-G BLOCK of the ROE (core/roesop.js sel.ag): kind POP-UP | HADB | TOSS | SEAD | DEAD; mra (ft AGL), abort (KCAS), night, ceil (ft AGL).
 // No weapon and no tactic: they are on the datacard already (the HARM page, the attack, the stores)
 // INT (A-G > Interdiction, 1.4.0-beta.86): the kill box (box: its GARS name, open, floor, ceil ft) and bai (no release on the friendly side of the FLOT)
-const KINDS = ['POP-UP', 'HADB', 'TOSS', 'SEAD', 'DEAD', 'INT'];
+// CAS (A-G > CAS, 1.5.0-beta.3): the restrictions of the keyhole: the cone of the final attack heading (lo, hi: magnetic, clockwise) and the floor (ft)
+const KINDS = ['POP-UP', 'HADB', 'TOSS', 'SEAD', 'DEAD', 'INT', 'CAS'];
 export function cleanAg(b) {
   if (!b || typeof b != 'object' || !KINDS.includes(b.kind)) return null;
   const n = (x, a, c) => Math.max(a, Math.min(c, Math.round(+x || 0)));
@@ -87,6 +89,13 @@ export function cleanAg(b) {
       floor: n(b.floor, 0, 60000),
       ceil: n(b.ceil, 0, 60000),
       bai: !!b.bai,
+    };
+  if (b.kind == 'CAS')
+    return {
+      kind: 'CAS',
+      lo: ((n(b.lo, -720, 720) % 360) + 360) % 360,
+      hi: ((n(b.hi, -720, 720) % 360) + 360) % 360,
+      floor: n(b.floor, 0, 60000),
     };
   return {
     kind: b.kind,
@@ -118,6 +127,7 @@ export function agLines(b, long) {
   if (!b) return [];
   if (b.kind == 'INT')
     return roeLines({ name: b.box, open: b.open, floor: b.floor, ceil: b.ceil, kind: b.bai ? 'BAI' : 'AI' }, long);
+  if (b.kind == 'CAS') return casLines(b, long);
   if (b.kind == 'SEAD') return (long ? SEAD_LONG : SEAD_SHORT).slice();
   if (b.kind == 'DEAD')
     return long
@@ -152,6 +162,10 @@ export function agBox(b) {
       'KB ' + b.box + ' ' + (b.open ? 'OPEN' : 'CLSD') + ' ' + kft(b.floor).slice(0, -1) + '-' + kft(b.ceil),
       'PID BEF RLS' + (b.bai ? ' · NO RLS OWN SIDE FLOT' : ''),
     ];
+  if (b.kind == 'CAS') {
+    const h = d => String(Math.round(d) || 360).padStart(3, '0');
+    return ['CLEARED HOT BEF RLS', 'FAH ' + h(b.lo) + '-' + h(b.hi) + ' · ABV ' + kft(b.floor)];
+  }
   if (b.kind == 'SEAD') return ['EMITTER ID · HAD PGM 1-2', 'MAGNUM · SLAPSHOT · ARIZONA'];
   if (b.kind == 'DEAD') return ['PID BEF RLS · HAD PGM 1-2', 'MAGNUM/RIFLE · ARIZONA'];
   return [

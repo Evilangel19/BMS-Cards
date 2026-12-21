@@ -24,6 +24,7 @@ This file says what the program does today, how far each part has been checked, 
 | Kneeboard: F-16 and F-15 files, one folder per theater, backups                            | Verified for F-16 and F-15; other aircraft not yet                                               |
 | Performance, weights and take-off data for every aircraft that has a data file             | Calculated the same way for all; F-16 and F-15 are the most checked                              |
 | A-G: pop-up, HADB, TOSS, Maverick, HARM, TASMO, Interdiction; the checks of the manuals    | Estimated (weapon models); the checks follow the manuals                                         |
+| A-G > CAS: the keyhole, the 9-line, the check-in and the CAS brief                         | Implemented; the AUTO hold and final attack heading Estimated                                    |
 | SEAD and DEAD (HARM shots, ALIC on the fire control radar)                                 | Implemented; ALIC codes from the HARM page of the DTC                                            |
 | Target picture (plan, map, screenshot, filters, cards)                                     | Implemented                                                                                      |
 | A-A: DCA, QRA, OCA, BVR timeline and MAR                                                   | Implemented; the timeline and MAR Estimated                                                      |
@@ -57,6 +58,7 @@ This file says what the program does today, how far each part has been checked, 
 - Other theaters with more campaigns; the aircraft of those theaters.
 - A-G > Interdiction: the area of a unit at the TOT, the AAA ceiling of the floor (16 400 ft for all AAA) and the search speed fuel are estimates.
 - Docs > TacRef: the symbols that the Threat Guide does not give (the Carapace texts, the Snap Shot), the aircraft that carry only active radar missiles (launch shown as an M), the 1 s pause between the short search tones. The ALR-93 symbols of the radar files where they differ from the Threat Guide (J-20 20, A-50 50, E-3A S, Long Track 4, Tu-95 95, A-4 A), the Su-17 / 20 / 22 (-17 in the file, read as no own symbol), the PRI codes of emitters not in the library.
+- A-G > CAS: the AUTO choices (the distance of the IP, the final attack heading along the FLOT, the egress) are estimates; the offsets typed into the PPT ECH on board (OA1 the IP, OA2 the end of the hold); which friendly unit BMS takes as JTAC (the program takes the nearest friendly ground unit with a name, of any kind; the Comms & Nav Book names HQ, infantry, mechanized, airmobile and marine units).
 - A-G > TASMO: some Harpoon limits are estimates; the datacard INTERCEPT of a launched QRA was not seen in a file.
 
 ## Assumptions made when reading BMS files
@@ -76,7 +78,6 @@ This file says what the program does today, how far each part has been checked, 
 Nothing here is promised.
 
 - An MGRS grid, if BMS adds it.
-- A CAS page, pre-planned only (no JTAC), with the keyhole.
 - Attacks computed for all weapons (the gun, the GBUs).
 - Support for future versions of Falcon BMS, and changes for new aircraft when BMS adds them.
 

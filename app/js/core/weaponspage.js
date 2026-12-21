@@ -57,6 +57,7 @@ const MODES = [
   ['hadb', 'HADB'],
   ['toss', 'TOSS'],
   ['int', 'Interdiction'],
+  ['cas', 'CAS'], // 1.5.0-beta.3
   ['harm', 'HARM'],
   ['tasmo', 'TASMO'],
   ['tgt', 'Target'],
@@ -773,6 +774,8 @@ export function createWeaponsPage(deps) {
       if (c && c.checks && c.checks.some(x => x[1] == 'y' && /^No A-G/.test(x[0])))
         return 'No A-G weapon in the loadout.';
     }
+    // CAS: orange when the flight is not a CAS flight (1.5.0-beta.3)
+    if (k == 'cas' && deps.misFit && !deps.misFit('cas')) return 'The flight is not a CAS flight.';
     return '';
   }
   const guided = () => st.fz.mode == 'c1' && !!bombSel().guided; // a guided bomb of the loadout: the C1 arming delays are not set here
@@ -3406,9 +3409,19 @@ export function createWeaponsPage(deps) {
   // dimmed when the page shown has nothing to put on a card (HARM: no SEAD or DEAD flight; Target: no target)
   // the page of its own of a tab (HARM, TASMO, Target), or null for an attack tab
   const subOf = m =>
-    (m == 'tgt' ? deps.tgt : m == 'harm' ? deps.harm : m == 'tasmo' ? deps.tasmo : m == 'int' ? deps.int : null) ||
-    null;
-  const subLeave = keep => ['harm', 'tasmo', 'int', 'tgt'].forEach(m => m != keep && subOf(m) && subOf(m).leave());
+    (m == 'tgt'
+      ? deps.tgt
+      : m == 'harm'
+        ? deps.harm
+        : m == 'tasmo'
+          ? deps.tasmo
+          : m == 'int'
+            ? deps.int
+            : m == 'cas'
+              ? deps.cas
+              : null) || null;
+  const subLeave = keep =>
+    ['harm', 'tasmo', 'int', 'cas', 'tgt'].forEach(m => m != keep && subOf(m) && subOf(m).leave());
   // FILL DATACARD (1.4.0, user): the A-G block of the attack shown goes into the ROE of the datacard only with this button; kept for the flight in
   // st.roeFill, so the flight chosen again (or the mission opened again) gets it back (roeNow)
   const fillBlock = () =>
@@ -3487,7 +3500,7 @@ export function createWeaponsPage(deps) {
           return `<button type="button" role="tab" class="${st.mode == k ? 'on' : ''}${w ? ' warn' : ''}" data-mode="${k}"${w ? ` title="${w}"` : ''}>${l}</button>`;
         }).join(
           ''
-        )}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the Interdiction, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
+        )}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the Interdiction, CAS, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
         root.appendChild(sub.root);
         root.querySelectorAll('[data-mode]').forEach(
           b =>
@@ -3553,7 +3566,7 @@ export function createWeaponsPage(deps) {
           return `<button type="button" role="tab" class="${md == k ? 'on' : ''}${w ? ' warn' : ''}" data-mode="${k}"${w ? ` title="${w}"` : ''}>${l}</button>`;
         }).join(
           ''
-        )}${deps.roeAg ? '<button type="button" class="btn wtcard" data-roefill title="Write the rules of this attack in the ROE of the datacard. The button is dim when the datacard has them.">Fill datacard</button>' : ''}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the Interdiction, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
+        )}${deps.roeAg ? '<button type="button" class="btn wtcard" data-roefill title="Write the rules of this attack in the ROE of the datacard. The button is dim when the datacard has them.">Fill datacard</button>' : ''}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the Interdiction, CAS, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
       const gq = grpOf(st.inMode),
         one = seatInfo().size <= 1,
         // the rows and buttons of the split fade in when they appear, not each time the panel is drawn again (a click on them would be lost)
@@ -4411,7 +4424,7 @@ export function createWeaponsPage(deps) {
     return m ? m.v : key;
   };
   function refresh() {
-    if (st.mode == 'harm' || st.mode == 'tasmo' || st.mode == 'int') {
+    if (st.mode == 'harm' || st.mode == 'tasmo' || st.mode == 'int' || st.mode == 'cas') {
       const p = subOf(st.mode);
       if (p && p.refresh) p.refresh();
       return;

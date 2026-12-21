@@ -62,9 +62,11 @@ import { nearAb, nearObj, csOf, acOf, tcnStr, rmf, opWin } from '../core/flight.
 import { createAarPage } from '../core/aarpage.js';
 import { createTasmoPage } from '../core/tasmopage.js';
 import { createIntPage } from '../core/intpage.js';
+import { createCasPage } from '../core/caspage.js';
+import { casKind } from '../core/cas.js';
 import { intKind, NEAR_KM, SAM_KM } from '../core/interdiction.js';
 import { patrolBoat } from '../core/tasmo.js';
-import { pickTankers, onStation } from '../rules/support.js';
+import { pickTankers, onStation, jtacPick } from '../rules/support.js';
 import { sopPhase } from '../core/roesop.js';
 // name of the campaign object closest to a point (campaign km), '' when there is none: precision targets have no name of their own
 export const nearName = (x, y) => {
@@ -155,6 +157,7 @@ export let pfPage;
 export let aarPage; // Performance > AAR
 export let tasmoPage; // A-G > TASMO
 export let intPage; // A-G > Interdiction
+export let casPage; // A-G > CAS (1.5.0-beta.3)
 export let faorPage; // A-A > DCA (the FAOR)
 export let ocaPage; // A-A > OCA
 export let qraPage; // A-A > DCA for a QRA flight
@@ -202,6 +205,8 @@ export async function init6() {
     tasmo: o => (tasmoPage ? tasmoPage.overlay(o) : false),
     // Display > Interdiction: the kill box, the intel, the search pattern of the flight (A-G > Interdiction)
     int: o => (intPage ? intPage.overlay(o) : false),
+    // Display > CAS: the keyhole of the flight (A-G > CAS)
+    cas: o => (casPage ? casPage.overlay(o) : false),
     // AUTO > FEZ of the DTC editing: the lines of the A-A page of the flight (DCA, QRA or OCA)
     aaCan: () => [dcaPage(), ocaPage].some(p => p && p.usable()),
     attackLines: () => (ST.wpPage ? ST.wpPage.attackLines() : null),
@@ -657,6 +662,7 @@ export function misFit(k) {
   if (k == 'harm') return isSeadM(m) || isDeadM(m);
   if (k == 'tasmo') return m == 'TASMO' || categoryOf(m) == 'Countersea';
   if (k == 'int') return !!intKind(m);
+  if (k == 'cas') return !!casKind(m);
   if (k == 'dca') return !!(capKind(m) || qraKind(m));
   if (k == 'oca') return !!ocaKind(m);
   return true;
@@ -1166,13 +1172,142 @@ function intCtx() {
   };
 }
 // the fuel of the flight at its first search and destroy steerpoint (Performance > Fuel plan): what is left over the need of the rest of the plan, the
-// burn of the leg to it, the speed there (true) for the search
-async function intFuel() {
+// burn of the leg to it, the speed there (true) for the search. acts: the actions of the steerpoints of the task (A-G > CAS: 14 and 16)
+// ---- A-G > CAS (1.5.0-beta.3): a CAS, On Call CAS or Pre-Plan CAS flight, its CAS steerpoints (act 14 or 16), the hostile battalion of the task (the
+// datacard: rules/support.js svc), the JTAC of BMS (jtacPick, as the datacard and the Map page), the friendly units, the enemy units and the threats our
+// side saw (the fog of war), the FLOT, the stores of the lead
+const GUN_RX = /^(\d+)\s*mm\b/i, // "20mm M61": 51 = 510 rounds (the loadout counts the gun by 10)
+  TGP_RX = /AAQ-(13|14|28|33)|SNIPER|LITENING|LANTIRN|ATFLIR|PAVE ?(TACK|SPIKE)/i,
+  LGB_RX = /GBU-(10|12|16|22|24|27|28|49|50|54)\b|Paveway|KAB-\d+L|Kh-29L|Kh-25ML|AGM-114|AGM-65E/i;
+function casCtx() {
+  if (!ST.C) return { ok: false, why: 'Open a campaign: CAS plans a CAS flight of its ATO.' };
+  const x = ST.CL && ST.CL[+(document.getElementById('fsel') || {}).value || 0],
+    e = x && ATOL.find(z => z.f === x.f);
+  if (!e) return { ok: false, why: 'Choose a flight in the ATO.' };
+  const kind = casKind(e.mission);
+  if (!kind)
+    return {
+      ok: false,
+      mis: true,
+      why: e.callsign + ' flies ' + e.mission + ': CAS is planned for a CAS, On Call CAS or Pre-Plan CAS flight.',
+    };
+  const route = (e.f.wps || [])
+      .map((p, i) => ({
+        n: i + 1,
+        x: p.x,
+        y: p.y,
+        ft: p.z ? -p.z * 10 : 0,
+        act: p.act,
+        arr: p.arr || 0,
+        dep: p.dep || 0,
+      }))
+      .filter(p => p.x || p.y),
+    cas = route.map((p, i) => (p.act == 14 || p.act == 16 ? i : -1)).filter(i => i >= 0);
+  if (!cas.length) return { ok: false, why: e.callsign + ' has no CAS steerpoint.' };
+  const c0 = route[cas[0]],
+    cl = route[cas[cas.length - 1]],
+    nearC = (u, km) => cas.some(i => Math.hypot(u.x - route[i].x, u.y - route[i].y) <= km),
+    friends = [],
+    enemies = [],
+    threats = [];
+  let tgt = null,
+    td = 5,
+    jtac = null,
+    flot = null;
+  try {
+    const j = jtacPick(ST.C, e.f);
+    if (j) jtac = { id: j.u.id.n + ':' + j.u.id.c, name: j.name, cat: j.cat, x: j.u.x, y: j.u.y };
+  } catch (er) {
+    jtac = null;
+  }
+  try {
+    const MU = mapUnits(ST.C, e.team);
+    MU.forEach(m => {
+      if (m.u.kind != 'gnd') return;
+      const id = m.u.id.n + ':' + m.u.id.c;
+      if (m.ally) {
+        if (nearC(m.u, 90)) friends.push({ id, name: m.bn, cat: m.cat, x: m.u.x, y: m.u.y });
+        return;
+      }
+      if (!m.hostile) return;
+      // the target of the task: the hostile battalion nearest a CAS steerpoint within 5 km, seen or not (the ATO names it)
+      if (m.u.nameId != null)
+        cas.forEach(i => {
+          const d = Math.hypot(m.u.x - route[i].x, m.u.y - route[i].y);
+          if (d < td) {
+            td = d;
+            tgt = m;
+          }
+        });
+      if (!m.spotted) return;
+      if (nearC(m.u, 60))
+        enemies.push({ name: m.bn, cat: m.cat, veh: m.name, x: m.u.x, y: m.u.y, spot: m.u.spot || 0 });
+      // a SAM without a fire control radar left cannot shoot: left out (as AUTO > PPT); AAA / SHORAD under 15 km
+      if (m.rng > 0 && !m.noFcr && nearC(m.u, 150))
+        threats.push({
+          name: m.name,
+          x: m.u.x,
+          y: m.u.y,
+          rng: m.rng,
+          kind: m.rng <= SAM_KM || m.cat == 'AAA' || m.cat == 'SHORAD' ? 'aaa' : 'sam',
+        });
+    });
+    const f = frontLine(
+      MU.filter(m => m.ally || m.spotted),
+      12
+    );
+    flot = f && f.length >= 2 ? f.map(p => ({ x: p.x, y: p.y })) : null;
+  } catch (er) {
+    /* no unit table */
+  }
+  const T = /** @type {any} */ (tgt);
+  const D = ST.C.D,
+    g = CAM.loadGroups(e.f).find(z => z.ac.includes(1)),
+    ld = new Map();
+  if (g)
+    g.ids.forEach((id, k) => {
+      const n = D.wn[id] || '',
+        c = g.cn[k] || 0;
+      if (c > 0 && n) ld.set(n, (ld.get(n) || 0) + c);
+    });
+  const L = [...ld].map(([n, c]) => ({ n, c })),
+    gn = L.find(l => GUN_RX.test(l.n)),
+    tp = L.find(l => TGP_RX.test(l.n));
+  return {
+    ok: true,
+    kind,
+    me: {
+      key: String(e.f.id.n),
+      name: e.callsign,
+      ac: e.ac,
+      n: Math.max(1, Math.min(4, CAM.nAcf(e.f))),
+      tag: flightTag() || e.callsign.toUpperCase() + ' · PKG ' + e.pkgNo,
+      pkg: String(e.pkgNo),
+    },
+    route,
+    cas,
+    win: [c0.arr, cl.dep || cl.arr],
+    now: ST.C.now || 0,
+    tgt: T
+      ? { name: T.bn, cat: T.cat, veh: T.name, x: T.u.x, y: T.u.y, spotted: !!T.spotted, spot: T.u.spot || 0 }
+      : null,
+    jtac,
+    friends,
+    enemies,
+    threats,
+    flot,
+    ag: L.filter(l => AG_RX.test(l.n)).map(l => l.c + ' × ' + l.n),
+    gun: gn ? gn.c * 10 + ' × ' + (gn.n.match(GUN_RX) || ['', ''])[1] + 'MM' : '',
+    tgp: tp ? tp.n.replace(/^AN\/AAQ-\d+\s*/i, '') : '',
+    lgb: L.some(l => LGB_RX.test(l.n)),
+  };
+}
+async function intFuel(acts = [16]) {
   try {
     const i = +(/** @type {HTMLSelectElement|null} */ (document.getElementById('fsel'))?.value || 0),
       r = await perfCalc(i),
       f = ST.CL && ST.CL[i] && ST.CL[i].f,
-      k = f ? (f.wps || []).findIndex(p => p.act == 16) : -1;
+      k = f ? (f.wps || []).findIndex(p => acts.includes(p.act)) : -1;
     if (!r || !r.plan || k < 1) return null;
     const row = r.plan.rows[k];
     if (!row || row.boardExact == null || row.minExact == null || !(row.t > 0) || !(row.burn > 0)) return null;
@@ -1180,7 +1315,7 @@ async function intFuel() {
     // steerpoint plus the burn of the leg to it). The time of the S&D window (the legs and the hold between the S&D steerpoints) is playtime: the
     // Min.Fuel of the first S&D steerpoint has it in already (user, 1.4.0-beta.96: the playtime was 0 with 8 600 lb on board)
     let j = k;
-    while (f.wps[j + 1] && f.wps[j + 1].act == 16) j++;
+    while (f.wps[j + 1] && acts.includes(f.wps[j + 1].act)) j++;
     const nx = r.plan.rows[j + 1],
       after = nx && nx.minExact != null ? nx.minExact + (nx.burn || 0) : r.plan.rows[j].minExact;
     const a = 661.47 * Math.sqrt(Math.max(0.5, 1 - 6.8756e-6 * Math.min(36089, row.alt))); // speed of sound (kt), standard atmosphere
@@ -1842,6 +1977,46 @@ export async function init9() {
       pagePpt: (slot, m) => mapV.pagePpt(slot, m),
     });
   }
+  {
+    casPage = createCasPage({
+      esc,
+      toast: appToast,
+      confirm: m => confirm(m),
+      ctx: casCtx,
+      combo: () => comboBase(), // the Smart mission
+      isEdit: () => mapV.isEdit(),
+      toggleEdit: () => mapV.toggleEdit(),
+      autoUsed: k => !!lines.length && !!mapV.autoUsed && mapV.autoUsed(k),
+      toLL: (x, y) => mapV.toLL(x, y),
+      attach: el => mapV.attach(el),
+      detach: () => mapV.detach(),
+      snap: scale => mapV.snap(scale),
+      kbAdd: (blob, name, alt, dark) => kbAddPic(blob, name, alt, dark),
+      cyclePlan: () => mapV.cyclePlan(),
+      planMode: () => mapV.planMode(),
+      fuel: () => intFuel([14, 16]), // the CAS steerpoints of the campaign: act 14 or 16
+      // the height of the BMS terrain at the Echo point (line 4 of the 9-line), null without the BMS folder
+      elev: async p => {
+        const t = await terrain();
+        if (!t) return null;
+        const h = await heightsOf(t, [{ n: p.y * FT_KM, e: p.x * FT_KM }]);
+        return h && h[0] != null ? h[0] : null;
+      },
+      // the CAS block goes on the card by itself only for a CAS flight (CAS opened on another flight is a look)
+      roeSet: b => {
+        const e = atoFlight();
+        return e && !casKind(e.mission) ? false : roeAgSet(b);
+      },
+      autoFront: async () => {
+        if (!lines.length) return appToast('Open a DTC first: the line is added to it.', true);
+        await mapV.ensure();
+        return mapV.autoFront();
+      },
+      addPpt: m => mapV.addPpt(m),
+      ppts: () => mapV.ppts(),
+      pagePpt: (slot, m) => mapV.pagePpt(slot, m),
+    });
+  }
   ST.tgPage = createTargetPage(tgtDeps());
   // Add all cards (Kneeboard): the cards of these pages, in the order of the window. The pages with a map make their cards on screen (the picture of
   // the map is taken from the map shown in them), under the cover of the Kneeboard: Weapons is opened on their tab, then put back as it was.
@@ -1879,6 +2054,8 @@ export async function init9() {
       else if (agKindOf(e.mission) == 'SEAD' || agKindOf(e.mission) == 'DEAD') roeAgSet({ kind: e.mission });
       else if (intKind(e.mission) && intPage)
         intPage.roeNow(); // AI, BAI, SCAR: the kill box block
+      else if (casKind(e.mission) && casPage)
+        casPage.roeNow(); // CAS: the restrictions of the keyhole
       else if (agKindOf(e.mission) == 'ATK' && ST.wpPage) ST.wpPage.roeNow();
     } catch (er) {
       /* the page cannot plan this flight */
@@ -1888,7 +2065,17 @@ export async function init9() {
   ST.agGo = b => {
     const k = b && b.kind;
     wpGo(
-      k == 'SEAD' || k == 'DEAD' ? 'harm' : k == 'HADB' ? 'hadb' : k == 'TOSS' ? 'toss' : k == 'INT' ? 'int' : 'popup',
+      k == 'SEAD' || k == 'DEAD'
+        ? 'harm'
+        : k == 'HADB'
+          ? 'hadb'
+          : k == 'TOSS'
+            ? 'toss'
+            : k == 'INT'
+              ? 'int'
+              : k == 'CAS'
+                ? 'cas'
+                : 'popup',
       k == 'SEAD' ? 'sead' : k == 'DEAD' ? 'dead' : undefined
     );
   };
@@ -1940,6 +2127,11 @@ export async function init9() {
     await wpGo('int');
     return intPage.allCards();
   };
+  KBX.src.cas = async () => {
+    if (!casPage.usable()) return [];
+    await wpGo('cas');
+    return casPage.allCards();
+  };
   KBX.src.tgt = async () => {
     await wpGo('tgt');
     return ST.tgPage.allCards();
@@ -1958,6 +2150,7 @@ export async function init9() {
     harm: harmTab,
     tasmo: tasmoPage,
     int: intPage,
+    cas: casPage,
     tgt: ST.tgPage,
     cyclePlan: () => mapV.cyclePlan(),
     planMode: () => mapV.planMode(),
