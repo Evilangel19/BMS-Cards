@@ -222,8 +222,9 @@ const ARH_TONE = 'Twi\\amraam.ogg';
 const ARHX = /(?:type|guidance):[^|]*?(?<!semi[- ])(?<!semi)active radar|pulse doppler radar seeker/i;
 // SAMs with IR missiles: their radars show, the launch does not (user, 2026-12-19)
 const IRSAM = /SA-9 |SA-13 G|Avenger|Chaparral/;
-// AAA radars of a gun and missile system: they have a launch phase (user, 2026-12-21)
-const AAAL = /Hot Shot/;
+// AAA entries with guns and missiles: they have a launch phase (user, 2026-12-21). By the name of the entry: the Gepard has the same
+// radar in the game (Hot Shot) but guns only
+const AAAL = /^SA-19 /;
 // radars with no search and no acquisition phase (Snap Shot: range only; its radar file has a tone and a symbol for the guide phase
 // only). The RWR shows the guide phase as search (user, 2026-12-21)
 const RANGEONLY = /Snap Shot/;
@@ -360,7 +361,7 @@ export function buildRwr(entries, g) {
         // missiles (AV-8B+, Su-39). Aircraft with active radar missiles only: at launch the missile tone plays on the radar tone (user,
         // 2026-12-21; the ARH tone of the TacRef missiles AIM-120 and R-77 is Twi\amraam.ogg)
         if (!sn) m = [];
-        else if (e.c == 8140) m = [mode(r.n, 'air', r.sym, b, sn, r, 's')];
+        else if (e.c == 8140) m = [{ ...mode(r.n, 'air', r.sym, b, sn, r, 's'), bomber: true }];
         else {
           m = [mode('Search', 'nails', r.sym, b, sn, r, 's'), mode('Tracking', 'air', r.sym, b, sn, r, 's')];
           const arh = ARHONLY.test(e.n) || ARHATK.test(e.n);
@@ -387,7 +388,7 @@ export function buildRwr(entries, g) {
         mode('Tracking', 'track', r.d.g || r.sym, r.d.bg, S(r, 'sg'), r, 'g'),
       ];
       // SA-19 (Hot Shot): guns and radar-guided missiles, so the RWR shows a launch too (user, 2026-12-21)
-      if (AAAL.test(r.n)) m.push(mode('Launch', 'L', r.d.g || r.sym, r.d.bg, S(r, 'sg'), r, 'g'));
+      if (AAAL.test(e.n)) m.push(mode('Launch', 'L', r.d.g || r.sym, r.d.bg, S(r, 'sg'), r, 'g'));
     } else if (r && r.d && r.d.t == 4) {
       k = 'ewr';
       m = [mode('Search', 'ewr', r.d.s || r.sym, r.d.bs, S(r, 'ss'), r, 's')];

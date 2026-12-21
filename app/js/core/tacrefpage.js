@@ -16,7 +16,7 @@ import {
   searchText,
 } from '../bmsdata/tacref.js';
 import { decodeTga } from '../bmsdata/tga.js';
-import { RWR_TYPES, scopeSvg, soundPlan, SHORT_S, GAP_MS } from './rwrscope.js';
+import { RWR_TYPES, scopeSvg, soundPlan, SHORT_S, GAP_MS, RECYCLE_MS } from './rwrscope.js';
 
 const RWR_KEY = 'bmstrrwr'; // the receiver chosen: remembered
 const readRwr = () => {
@@ -211,18 +211,12 @@ export function createTacRefPage(deps) {
         t.play().catch(() => {});
       }
     };
-    // the Carapace plays some tones once: Stop comes back when the last one ends
-    let left = 0;
-    const done = a => {
-      left++;
-      a.onended = () => {
-        if (AU === mine && --left == 0 && !plan.recycle) stopSnd();
-      };
-    };
     if (plan.once) {
       const t = new Audio(tu);
       AU.push(t);
-      done(t);
+      t.onended = () => {
+        if (AU === mine) stopSnd(); // the button goes back to play
+      };
       t.play().catch(() => {});
     } else if (!plan.gap) {
       await loop(tu);
@@ -244,21 +238,20 @@ export function createTacRefPage(deps) {
       };
       t.play().catch(() => {});
     }
-    const one = (u, last) => {
+    const one = u => {
       if (!u || AU !== mine) return;
       const a = new Audio(u);
       AU.push(a);
-      if (last) done(a);
       a.play().catch(() => {});
     };
-    one(lu, plan.once);
+    one(lu);
     if (ru) {
       const again = () => {
         if (AU !== mine) return;
         one(ru);
-        timers.push(setTimeout(again, plan.every));
+        timers.push(setTimeout(again, RECYCLE_MS));
       };
-      timers.push(setTimeout(again, plan.every));
+      timers.push(setTimeout(again, RECYCLE_MS));
     }
     const b = $('trplay');
     if (b) {
@@ -333,7 +326,7 @@ export function createTacRefPage(deps) {
     $('trnote').textContent = s.note;
     $('trbrev').textContent = s.brevity ? 'Brevity: ' + s.brevity : '';
     const b = $('trplay');
-    if (b) b.disabled = !(w.m[RM] && w.m[RM].snd);
+    if (b) b.disabled = !soundPlan(w.m[RM], RT, w.k);
   }
   async function picture(e) {
     const k = String(e.p || '').toLowerCase(),

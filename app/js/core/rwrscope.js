@@ -91,6 +91,8 @@ const RING = {
   arhA: 26,
   tvmL: 26,
 };
+// the first contact of a threat: the search of an aircraft or of a surface radar, a bomber
+const isNew = cm => cm.st == 'nails' || !!cm.bomber || /^Search/.test(cm.label);
 // the diamond: tracking, an aircraft painting, a launch, a missile tracking, SA-10 / SA-20 from acquisition on
 const DIAMOND = ['air', 'track', 'L', 'arhA', 'tvma', 'tvmL'];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -106,7 +108,7 @@ export function scopeSvg(name, w, mi, type) {
     k = w.k,
     G = '#4ade80',
     D = '#2fbf5f',
-    A = (40 * Math.PI) / 180,
+    A = Math.PI / 3, // two o'clock, as the brevity line says
     R = RING[st] || 40,
     x = +(80 + R * Math.sin(A)).toFixed(1),
     y = +(80 - R * Math.cos(A)).toFixed(1);
@@ -231,6 +233,7 @@ export function scopeSvg(name, w, mi, type) {
       `<circle cx="80" cy="80" r="76" fill="#06140a"/>` +
       Array.from({ length: 12 }, (_, q) => {
         const a = (q * Math.PI) / 6;
+        if (q == 2 && R > 50) return ''; // the scale dot under a symbol on the outer ring
         return `<circle cx="${(80 + 64 * Math.sin(a)).toFixed(1)}" cy="${(80 - 64 * Math.cos(a)).toFixed(1)}" r="1.8" fill="${D}"/>`;
       }).join('') +
       Array.from({ length: 10 }, (_, q) => {
@@ -244,7 +247,7 @@ export function scopeSvg(name, w, mi, type) {
       t56 = G56[n],
       ct =
         k == 'ship'
-          ? ''
+          ? 'SHIP'
           : t56 != null && /^[0-9A-Z]+$/.test(t56)
             ? t56
             : G93[n] != null
@@ -253,7 +256,8 @@ export function scopeSvg(name, w, mi, type) {
                 ? t56
                 : 'X';
     txt = ct;
-    // new threat (Search of an aircraft, an active radar missile in the air): the diamond with a dot at each side (user, 2026-12-21)
+    // new threat (Search of an aircraft or of a surface radar, a bomber, an active radar missile in the air): the diamond with four dots
+    // (user, 2026-12-21)
     const dots = [
       [-1, -1],
       [1, -1],
@@ -267,9 +271,9 @@ export function scopeSvg(name, w, mi, type) {
       (k == 'air'
         ? `<path d="M${x - 6} ${y - 3} L${x} ${y - 7} L${x + 6} ${y - 3} Z" fill="none" stroke="${G}" stroke-width="1.1"/>`
         : '') +
-      (['track', 'air', 'tvma', 'tvmL', 'arhA'].includes(st) || L
+      (!cm.bomber && (['track', 'air', 'tvma', 'tvmL', 'arhA'].includes(st) || L)
         ? oct(15, L)
-        : dia(16) + (st == 'nails' || st == 'arhL' ? dots : ''));
+        : dia(16) + (isNew(cm) || st == 'arhL' ? dots : ''));
   }
   const g = txt != null ? txt : glyph(name, s, k, type),
     out = cm.band && cm.band != '?' && !BANDS[type].includes(cm.band);
@@ -287,26 +291,47 @@ export function scopeSvg(name, w, mi, type) {
           : w.rad && !/No Radar/i.test(w.rad)
             ? 'Radar: ' + w.rad
             : '';
-  return { svg: bg + sym, note, brevity: brevity(name, w, cm) };
+  // no symbol on the scope: no call
+  return { svg: bg + sym, note, brevity: sym ? brevity(name, w, cm) : '' };
 }
 
-// the brevity call (ATP 1-02.1 / AFTTP 3-2.5), then the ALR-56M symbol of the threat (user, 2026-12-21). Aircraft: NAILS in search,
-// SPIKE in tracking and launch. Surface threats: DIRT in search and acquisition, MUD in tracking, SINGER at a SAM launch; a TVM launch
-// gives no warning on the RWR, so MUD. No brevity word for an air-to-air missile on the RWR.
-const BREV = { nails: 'NAILS', air: 'SPIKE', arhA: 'SPIKE', track: 'MUD', L: 'SINGER', tvmL: 'MUD' };
+// the name of a threat in a call: the type without its variant (user, 2026-12-21: "SA-2")
+// prettier-ignore
+const SAY = {
+  5: 'Hawk', 6: 'Patriot', 7: 'SA-2', 8: 'SA-3', 9: 'SA-4', 10: 'SA-5', 11: 'SA-6', 12: 'SA-8', 14: 'SA-10', 20: 'SA-15', 21: 'Nike',
+  25: 'Skyguard', 111: 'SA-11', 117: 'SA-17', 156: 'SA-20',
+};
+export function sayName(name, w) {
+  if (w.k == 'ship') return 'Ship';
+  if (w.k == 'air') {
+    const m =
+      name.match(/^(Mirage (?:2000|F1|III)|F-CK-1|F\/A-18|[A-Z][A-Za-z]*-\d+)/) ||
+      name.match(/^(?:Eurofighter |Mitsubishi )?([A-Z]-\d+|[A-Z][a-z]+)/);
+    return m ? m[1] : name;
+  }
+  const sa = name.match(/^SA-\d+/);
+  if (sa) return sa[0];
+  const tr = w.m.find(m => m.st == 'track');
+  if ((w.k == 'sam' || w.k == 'sys') && tr && SAY[tr.sym]) return SAY[tr.sym];
+  // a gun or a search radar: the name with no second name, no parentheses, no AN/ and no variant letter
+  return name
+    .split(/ \(| \/ /)[0]
+    .replace(/^AN\//, '')
+    .replace(/^(K-SAM|K263|GDF-005|ZSU-23-4) .*/, '$1')
+    .replace(/ [A-Z]$/, '');
+}
+
+// the brevity call (ATP 1-02.1 / AFTTP 3-2.5), complete: word, threat, clock position (user, 2026-12-21; the symbol is always at two
+// o'clock). Aircraft: NAILS in search, SPIKE in tracking and launch. Surface threats: DIRT in search and acquisition, MUD in tracking,
+// SINGER at a SAM launch; a TVM launch gives no warning on the RWR, so MUD. No brevity word for an air-to-air missile on the RWR.
+const BREV = { nails: 'Nails', air: 'Spike', arhA: 'Spike', track: 'Mud', L: 'Singer', tvmL: 'Mud' };
 export function brevity(name, w, cm) {
   if (!cm) return '';
-  let word;
-  if (w.k == 'air') {
-    word = BREV[cm.st];
-    if (cm.st == 'L') word = 'SPIKE';
-    // a bomber (one mode, its radar name): no real tracking, so NAILS
-    if (w.m.length == 1 && cm.st == 'air') word = 'NAILS';
-  } else if (['sam', 'sys', 'aaa', 'ewr', 'ship'].includes(w.k)) word = BREV[cm.st] || 'DIRT';
-  if (!word) return '';
-  const tm = w.k == 'air' ? cm : w.m.find(m => m.st == 'track') || w.m.find(m => typeof m.sym == 'number') || cm,
-    g = w.k == 'ship' ? 'SHIP' : glyph(name, tm.sym, w.k, '56');
-  return word + (g && g != '?' && g != 'S' ? ', ' + g : '');
+  let word = '';
+  // a bomber: no real tracking, so NAILS
+  if (w.k == 'air') word = cm.bomber ? 'Nails' : cm.st == 'L' ? 'Spike' : BREV[cm.st];
+  else if (['sam', 'sys', 'aaa', 'ewr', 'ship'].includes(w.k)) word = BREV[cm.st] || 'Dirt';
+  return word ? `${word}, ${sayName(name, w)} Two o'clock` : '';
 }
 
 // the launch tone of each receiver (F4SndTbl 405, 345, 355) and the recycle tone every RECYCLE_MS after it: the same missile, no new
@@ -325,39 +350,33 @@ export const NAILS = { 56: 'Twi\\ALR56\\ALR56_NewAA.ogg' };
 export const SHORT_S = 2;
 export const GAP_MS = 1000;
 const GAPPED = ['nails', 'srch', 'ewr', 'alt', 'acq', 'tvms', 'tvma', 'air'];
-// Carapace tones (user, 2026-12-21, heard in the game; the sound table gives them no LOOP flag, so the game plays each one once):
-// search of an aircraft (new threat) 500 Hz, tracking of an aircraft 1000 Hz, active radar missile and launch 2000 Hz. Tracking plays
-// once. A SAM launch repeats with a pause of about 2 s (Estimated, by ear); a fighter launch plays once.
+// Carapace tones (user, 2026-12-21, heard in the game; the sound table gives them no LOOP flag): only its own tones, never the tone of
+// the radar. New threat 500 Hz, tracking 1000 Hz, launch and active radar missile 2000 Hz, each one once; a SAM launch repeats after
+// GAP_MS. No tone known for the acquisition: silent, to check in the game.
 const CA_T = 'Twi\\Carapace\\CARAPACE_';
-export const CA_TONE = {
-  nails: CA_T + '500Hz.ogg',
-  air: CA_T + '1000Hz.ogg',
-  M: CA_T + '2000Hz.ogg',
-  L: CA_T + '2000Hz.ogg',
-};
-export const CA_SAM_EVERY_MS = 3000;
+export const CA_TONE = { search: CA_T + '500Hz.ogg', track: CA_T + '1000Hz.ogg', launch: CA_T + '2000Hz.ogg' };
+function caTone(cm, kind) {
+  if (cm.band && cm.band != '?' && !BANDS.CA.includes(cm.band)) return ''; // the Carapace does not see it
+  if (kind == 'arh') return cm.snd ? CA_TONE.launch : '';
+  if (isNew(cm)) return CA_TONE.search;
+  if (cm.st == 'L') return CA_TONE.launch;
+  // tracking, and the launches with no warning: the SAMs with track-via-missile (tvmL) and the aircraft with active radar missiles (arhA)
+  return ['track', 'air', 'tvmL', 'arhA'].includes(cm.st) ? CA_TONE.track : '';
+}
 /**
- * The sound of a mode on a receiver: {tone, over (a second loop), gap (repeat with a pause when short), once (play the tone once),
- * launch (once on top), recycle (again every `every` ms)}. kind: the k of the entry (air, sam, arh...).
+ * The sound of a mode on a receiver, null when there is none: {tone, over (a second loop), gap (repeat with a pause when short), once
+ * (play the tone once), launch (once on top), recycle (every RECYCLE_MS)}. kind: the k of the entry (air, sam, arh...).
  */
 export function soundPlan(cm, type, kind) {
-  if (!cm || !cm.snd) return null;
-  // SA-10 / SA-20 / Patriot (tvmL): no launch tone on the RWR, the tracking tone only
+  if (!cm) return null;
   const L = cm.st == 'L';
   if (type == 'CA') {
-    const air = kind == 'air',
-      launch = L || (air && cm.st == 'arhA'),
-      p = { tone: cm.snd, over: '', gap: false, once: true, launch: '', recycle: '', every: 0 };
-    if (cm.st == 'nails') p.tone = CA_TONE.nails;
-    else if (air) p.tone = CA_TONE.air;
-    else if (kind == 'arh') p.tone = CA_TONE.M;
-    else if (!['track', 'tvmL'].includes(cm.st) && !L) Object.assign(p, { gap: GAPPED.includes(cm.st), once: false });
-    if (launch) {
-      p.launch = CA_TONE.L;
-      if (!air) Object.assign(p, { recycle: CA_TONE.L, every: CA_SAM_EVERY_MS });
-    }
-    return p;
+    const tone = caTone(cm, kind),
+      gap = L && kind != 'air';
+    return tone ? { tone, over: '', gap, once: !gap, launch: '', recycle: '' } : null;
   }
+  if (!cm.snd) return null;
+  // SA-10 / SA-20 / Patriot (tvmL): no launch tone on the RWR, the tracking tone only
   return {
     tone: (cm.st == 'nails' && NAILS[type]) || cm.snd,
     over: cm.ms || '', // a second tone in a loop on top (the missile of an aircraft with active radar missiles only)
@@ -365,6 +384,5 @@ export function soundPlan(cm, type, kind) {
     once: false,
     launch: (L && LAUNCH[type]) || '',
     recycle: (L && RECYCLE[type]) || '',
-    every: RECYCLE_MS,
   };
 }

@@ -16,7 +16,7 @@ import {
   priCode,
 } from '../app/js/bmsdata/tacref.js';
 import { decodeTga } from '../app/js/bmsdata/tga.js';
-import { scopeSvg, soundPlan, glyph, RWR_TYPES } from '../app/js/core/rwrscope.js';
+import { scopeSvg, soundPlan, sayName, glyph, RWR_TYPES } from '../app/js/core/rwrscope.js';
 import { has, skip } from './fixture.mjs';
 
 let n = 0,
@@ -157,16 +157,34 @@ const done = () => {
       (s0.svg.match(/d="M[^"]*Z"/g) || []).some(d => d.split('M').length == 2)
     );
     const sa6L = { ...sa6, m: [...sa6.m, { label: 'Launch', st: 'L', sym: 11, band: 'H', snd: 'b' }] };
+    const call = (n, W, i, t = '56') => scopeSvg(n, W, i, t).brevity;
     ck(
-      'brevity: DIRT, SHIP / MUD, SHIP, DIRT, 6 / MUD, 6 / SINGER, 6; aircraft NAILS, 4 / SPIKE, 4',
-      s0.brevity == 'DIRT, SHIP' &&
-        s1.brevity == 'MUD, SHIP' &&
-        scopeSvg('SA-6', sa6, 0, '56').brevity == 'DIRT, 6' &&
-        scopeSvg('SA-6', sa6, 1, '93').brevity == 'MUD, 6' &&
-        scopeSvg('SA-6', sa6L, 2, '56').brevity == 'SINGER, 6' &&
-        scopeSvg('F-4E Phantom', w, 0, '56').brevity == 'NAILS, 4' &&
-        scopeSvg('F-4E Phantom', w, 1, '56').brevity == 'SPIKE, 4' &&
-        scopeSvg('F-4E Phantom', w, 2, '56').brevity == 'SPIKE, 4'
+      'brevity: the complete call (word, threat, two o clock)',
+      s0.brevity == "Dirt, Ship Two o'clock" &&
+        s1.brevity == "Mud, Ship Two o'clock" &&
+        call('SA-6 Gainful (2K12)', sa6, 0) == "Dirt, SA-6 Two o'clock" &&
+        call('Straight Flush (1S91)', sa6, 1, '93') == "Mud, SA-6 Two o'clock" &&
+        call('SA-6 Gainful (2K12)', sa6L, 2) == "Singer, SA-6 Two o'clock" &&
+        call('F-4E Phantom', w, 0) == "Nails, F-4 Two o'clock" &&
+        call('F-4E Phantom', w, 1) == "Spike, F-4 Two o'clock" &&
+        call('F-4E Phantom', w, 2) == "Spike, F-4 Two o'clock"
+    );
+    ck(
+      'the names of the calls: no variant, no second name',
+      [
+        ['Mirage 2000-5F', 'Mirage 2000'],
+        ['F/A-18C Hornet', 'F/A-18'],
+        ['F-CK-1C Ching-Kuo', 'F-CK-1'],
+        ['Eurofighter Typhoon', 'Typhoon'],
+        ['Mitsubishi F-1', 'F-1'],
+        ['Tornado IDS (GR.1)', 'Tornado'],
+      ].every(([n, x]) => sayName(n, { k: 'air', m: [] }) == x) &&
+        sayName('Bar Lock B (P-35)', { k: 'ewr', m: [] }) == 'Bar Lock'
+    );
+    ck('Carapace: the ship shows its outline', /d="M[^"]*Z"/.test(scopeSvg('Kirov', sh, 0, 'CA').svg));
+    ck(
+      'no symbol on the scope (52): no call',
+      call('x', { k: 'ewr', rad: '', m: [{ label: 'Search', st: 'ewr', sym: 52, band: 'E', snd: '' }] }, 0) === ''
     );
     ck(
       'Nails on the ALR-56M: the NewAA tone; on the ALR-69: the radar tone',
@@ -186,28 +204,31 @@ const done = () => {
   );
   ck('TVM launch: no launch tone; ALR-93: no recycle', !tv.launch && !soundPlan({ st: 'L', snd: 'a' }, '93').recycle);
   {
-    // Carapace (user, 2026-12-21)
-    const ca = (st, k) => soundPlan({ st, snd: 'Twi\\sa6.ogg' }, 'CA', k);
-    const sam = ca('L', 'sam'),
-      fl = ca('L', 'air'),
-      tr = ca('track', 'sam');
+    // Carapace (user, 2026-12-21): only its own tones
+    const ca = (st, k, x = {}) => soundPlan({ st, label: '', band: 'I', snd: 'Twi\\sa6.ogg', ...x }, 'CA', k),
+      is = (p, hz, loop) =>
+        !!p && p.tone.endsWith('_' + hz + 'Hz.ogg') && p.gap == loop && p.once == !loop && !p.launch && !p.over;
     ck(
-      'Carapace: Search of an aircraft 500 Hz, tracking 1000 Hz once, missile M 2000 Hz',
-      ca('nails', 'air').tone.endsWith('500Hz.ogg') &&
-        ca('air', 'air').tone.endsWith('1000Hz.ogg') &&
-        ca('air', 'air').once &&
-        ca('arhA', 'arh').tone.endsWith('2000Hz.ogg')
+      'Carapace: search 500 Hz (aircraft, SAM, bomber), tracking 1000 Hz, missile M 2000 Hz, each one once',
+      is(ca('nails', 'air'), 500, false) &&
+        is(ca('srch', 'sam', { label: 'Search · Fan Song F' }), 500, false) &&
+        is(ca('air', 'air', { bomber: true }), 500, false) &&
+        is(ca('air', 'air'), 1000, false) &&
+        is(ca('track', 'sam'), 1000, false) &&
+        is(ca('arhA', 'arh'), 2000, false)
     );
     ck(
-      'Carapace: SAM tracking once; SAM launch 2000 Hz again every 3 s; fighter launch 2000 Hz once',
-      tr.once &&
-        tr.tone == 'Twi\\sa6.ogg' &&
-        sam.launch.endsWith('2000Hz.ogg') &&
-        sam.recycle.endsWith('2000Hz.ogg') &&
-        sam.every == 3000 &&
-        fl.launch.endsWith('2000Hz.ogg') &&
-        !fl.recycle &&
-        fl.once
+      'Carapace launch: SAM 2000 Hz in a loop with a pause, fighter 2000 Hz once; TVM and ARH fighter: the tracking tone only',
+      is(ca('L', 'sam'), 2000, true) &&
+        is(ca('L', 'air'), 2000, false) &&
+        is(ca('tvmL', 'sam'), 1000, false) &&
+        is(ca('arhA', 'air', { ms: 'Twi\\amraam.ogg' }), 1000, false)
+    );
+    ck(
+      'Carapace: no sound in acquisition, for the Active missile and out of its bands',
+      !ca('acq', 'sam', { label: 'Acquisition' }) &&
+        !ca('arhL', 'arh', { snd: '' }) &&
+        !ca('ewr', 'ewr', { label: 'Search', band: 'A' })
     );
     const w5 = { k: 'air', rad: 'X', m: [{ label: 'Search', st: 'nails', sym: 32, band: 'I', snd: 'a' }] },
       cs = scopeSvg('F-4E Phantom', w5, 0, 'CA').svg,
@@ -429,6 +450,7 @@ ck(
     .m.map(m => m.label)
     .join() == 'Active,Tracking'
 );
+ck('Gepard: guns only, no launch', sts('Gepard') == 'srch,track');
 ck('SA-19: search, tracking and launch', sts('SA-19 Grison (2K6)') == 'srch,track,L');
 ck('SA-13: Snap Shot search only, no launch', sts('SA-13 Gopher (9K35)') == 'srch');
 ck('SA-9: the Dog Ear note', /Dog Ear radar is not on the TELAR/.test(by('SA-9 Gaskin (9K31)').note));
