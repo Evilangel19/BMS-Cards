@@ -243,8 +243,8 @@ export function createCasPage(deps) {
       R = Math.max(20, Math.ceil((P.dist + S.leg) / 10) * 10),
       arrow = (tip, h, s) => [at(tip, n360(h + 150), s), tip, at(tip, n360(h - 150), s)],
       V = fitPts(zoom),
-      // the room from the Echo to the edge of the plan of the cards along a letter (NM): the view widened to a plan 1.5 times as wide as high (the
-      // narrowest plan, the Smart mission), so the letters stay in it
+      // the room from the Echo to the edge of the plan of the cards along a letter (NM): the view widened as the narrowest plan (the Smart mission,
+      // 1.5 times as wide as high) for the width and as the widest plan (the Smart CAS, 2.3 times) for the height, so the letters stay in both
       vx = V.map(p => p.x),
       vy = V.map(p => p.y),
       x0 = Math.min(...vx),
@@ -252,7 +252,7 @@ export function createCasPage(deps) {
       y0 = Math.min(...vy),
       y1 = Math.max(...vy),
       vw = Math.max(x1 - x0, (y1 - y0) * 1.5) / 2,
-      vh = Math.max(y1 - y0, (x1 - x0) / 1.5) / 2,
+      vh = Math.max(y1 - y0, (x1 - x0) / 2.3) / 2,
       room = b =>
         (b == 0
           ? (y0 + y1) / 2 + vh - E.y
