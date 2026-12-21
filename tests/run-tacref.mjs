@@ -194,7 +194,7 @@ const done = () => {
   ck('the four receivers', RWR_TYPES.map(r => r[0]).join() == '56,69,93,CA');
   const sp = soundPlan({ st: 'L', snd: 'Twi\\sa6.ogg' }, '56'),
     tv = soundPlan({ st: 'tvmL', snd: 'Twi\\flaplid.ogg' }, '56'),
-    ac = soundPlan({ st: 'acq', snd: 'Twi\\sa6acq.ogg' }, '93');
+    ac = soundPlan({ st: 'acq', snd: 'Twi\\sa6acq.ogg' }, '69');
   ck(
     'Launch: tracking tone, launch tone and recycle (ALR-56M)',
     sp.tone == 'Twi\\sa6.ogg' &&
@@ -218,17 +218,60 @@ const done = () => {
         is(ca('arhA', 'arh'), 2000, false)
     );
     ck(
-      'Carapace launch: SAM 2000 Hz in a loop with a pause, fighter 2000 Hz once; TVM and ARH fighter: the tracking tone only',
+      'Carapace launch: SAM 2000 Hz in a loop with a pause, fighter 2000 Hz once; TVM: the tracking tone only; ARH fighter: the missile 2000 Hz once',
       is(ca('L', 'sam'), 2000, true) &&
         is(ca('L', 'air'), 2000, false) &&
         is(ca('tvmL', 'sam'), 1000, false) &&
-        is(ca('arhA', 'air', { ms: 'Twi\\amraam.ogg' }), 1000, false)
+        is(ca('arhA', 'air', { ms: 'Twi\\amraam.ogg' }), 2000, false)
     );
     ck(
-      'Carapace: no sound in acquisition, for the Active missile and out of its bands',
+      'Carapace: no sound in acquisition and out of its bands; the Active missile 2000 Hz',
       !ca('acq', 'sam', { label: 'Acquisition' }) &&
-        !ca('arhL', 'arh', { snd: '' }) &&
+        is(ca('arhL', 'arh', { snd: '' }), 2000, false) &&
         !ca('ewr', 'ewr', { label: 'Search', band: 'A' })
+    );
+    // ALR-93 (user, 2026-12-21): its own three tones, once; the active radar missile in a loop; the frames of the symbols
+    const p93 = (st, k, x = {}) => soundPlan({ st, label: '', band: 'I', snd: 'Twi\\sa6.ogg', ...x }, '93', k),
+      is93 = (p, n, loop) =>
+        !!p && p.tone == 'Twi\\ALR93\\ALR93_' + n + '.ogg' && p.gap == loop && p.once == !loop && !p.launch && !p.over;
+    ck(
+      'ALR-93: NewGuy, Spike, Launch once; the launch of an F-22 (AM) in a loop; SA-10 launch: Spike',
+      is93(p93('nails', 'air'), 'NewGuy', false) &&
+        is93(p93('srch', 'sam', { label: 'Search' }), 'NewGuy', false) &&
+        is93(p93('air', 'air'), 'Spike', false) &&
+        is93(p93('L', 'air'), 'Launch', false) &&
+        is93(p93('L', 'sam'), 'Launch', false) &&
+        is93(p93('arhA', 'air'), 'Launch', true) &&
+        is93(p93('tvmL', 'sam'), 'Spike', false) &&
+        !p93('acq', 'sam', { label: 'Acquisition' })
+    );
+    const one = (k, st, label, sym = 45) =>
+        scopeSvg('x', { k, rad: '', m: [{ label, st, sym, band: 'I', snd: 'a', t: k == 'sam' ? 2 : 1 }] }, 0, '93').svg,
+      pts = v => [...v.matchAll(/points="([^"]*)"/g)].map(m => m[1].trim().split(/\s+/).length).join();
+    ck(
+      'ALR-93 frames: aircraft search diamond and square, SAM search diamond only, tracking an octagon in the diamond, launch flashing',
+      pts(one('air', 'nails', 'Search')) == '4' &&
+        /<rect [^>]*width="24" height="24"/.test(one('air', 'nails', 'Search')) &&
+        pts(one('sam', 'srch', 'Search', 7)) == '4' &&
+        !/<rect/.test(one('sam', 'srch', 'Search', 7)) &&
+        pts(one('air', 'air', 'Tracking')) == '4,8' &&
+        !/<animate/.test(one('air', 'air', 'Tracking')) &&
+        pts(one('air', 'L', 'Launch')) == '4,8' &&
+        /<animate/.test(one('air', 'L', 'Launch')) &&
+        one('air', 'arhA', 'Launch').includes('>AM</text>') &&
+        one('sam', 'L', 'Launch', 7).includes('>2T</text>')
+    );
+    ck('ALR-93: a ship is FT', one('ship', 'track', 'Tracking', 'SHIP').includes('>FT</text>'));
+    ck(
+      'Carapace: the launch of an active radar missile shows the M with the four dots, no octagon',
+      (v => v.includes('>M</text>') && pts(v) == '4' && (v.match(/r="1.8" fill="#4ade80"/g) || []).length == 4)(
+        scopeSvg(
+          'F-22A Raptor',
+          { k: 'air', rad: '', m: [{ label: 'Launch', st: 'arhA', sym: 42, band: 'I', snd: 'a' }] },
+          0,
+          'CA'
+        ).svg
+      )
     );
     const w5 = { k: 'air', rad: 'X', m: [{ label: 'Search', st: 'nails', sym: 32, band: 'I', snd: 'a' }] },
       cs = scopeSvg('F-4E Phantom', w5, 0, 'CA').svg,
