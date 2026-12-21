@@ -137,7 +137,9 @@ export function parseSoundTable(text) {
 }
 
 // Data\Sim\Radar\<name>.dat -> {idx, t (CustomSymbolType: 1 aircraft, 2 SAM fire control, 3 AAA, 4 search, 5 naval), s/a/g (symbol of
-// search, acquisition, guidance), ss/sa/sg (sound numbers), bs/ba/bg (bands)}; null when it is not a radar file
+// search, acquisition, guidance), ss/sa/sg (sound numbers), bs/ba/bg (bands), ps/pa/pg (PRI, 0 when the file has none), ys/ya/yg (kind of
+// signal: P pulse, D pulse-Doppler, C continuous wave), ov (RwrsymbolALR93Override, the last one of the file; null when there is none)};
+// null when it is not a radar file
 export function parseRadarDat(text) {
   const s = String(text),
     m = s.match(/^\s*Indx\s+(\d+)/);
@@ -158,7 +160,51 @@ export function parseRadarDat(text) {
     bs: v('Bandsearch1') || '?',
     ba: v('Bandacuire') || '?',
     bg: v('Bandguide') || '?',
+    ps: +v('PRIsearch1') || 0,
+    pa: +v('PRIacuire') || 0,
+    pg: +v('PRIguide') || 0,
+    ys: v('Typesearch1'),
+    ya: v('Typeacuire'),
+    yg: v('Typeguide'),
+    // Snow_Drift.dat of BMS 4.38.2 has it twice (-1, then 68): the last one is kept
+    ov: (o => (o.length ? +o[o.length - 1][1] : null))([...s.matchAll(/^\s*RwrsymbolALR93Override\s+(-?\d+)/gm)]),
   };
+}
+
+// The own symbol of the ALR-93 for a radar (RwrsymbolALR93Override of its file). The radar files of BMS 4.38.2 have the same field for the
+// ALR-56, ALR-67, ALR-69, Carapace and SPS-1000, but only in Snow_Drift.dat and at -1: only the ALR-93 has symbols of its own.
+// -1 or none: no own symbol; -1NN: the number NN; 65 to 90: the letter of that character code (69 E, 72 H, 80 P, 84 T); another positive
+// value: the symbol of that number (156 = 20, as on the other receivers). Read from the data, not documented: checked against the ALR-93 table
+// of the Threat Guide of BMS 4.38 (2026-12-21), 97 of 124 entries the same, the others where the guide is older (J-20 20, F-35 35,
+// Rafale R, A-50 50 ...). Other negative values (-17 in SRD-5M_Kvantum.dat, probably -117) are not read.
+// Returns '' (none), a text, or a symbol number (positive, not a letter).
+export function alr93Text(ov) {
+  if (ov == null || ov == -1) return '';
+  if (ov <= -100) return String(-ov - 100);
+  if (ov >= 65 && ov <= 90) return String.fromCharCode(ov);
+  return ov > 0 ? ov : '';
+}
+
+// The ALR-93 code of an emitter that is not in its library (AAA, search, unknown, continuous wave): Dash-34 BMS 2.7.3.4.3, the first
+// character from the PRI, the second from the band. A continuous-wave emitter shows CW and the band: "CW2" for the SA-5 and "CW3" for the
+// LAV-AD in a BMS forum thread (2017, BMS 4.33), the same values as the radar files give.
+const PRI_DIGIT = [
+  [200, '0'],
+  [300, '1'],
+  [400, '2'],
+  [500, '3'],
+  [700, '4'],
+  [900, '5'],
+  [1200, '6'],
+  [1500, '7'],
+  [2000, '8'],
+];
+const BAND_DIGIT = { E: '1', F: '1', G: '2', H: '2', I: '3', J: '4' };
+export function priCode(pri, band, kind) {
+  const b = BAND_DIGIT[band] || '1';
+  if (/^C/i.test(kind || '')) return 'CW' + b;
+  if (!(pri > 0)) return '';
+  return (PRI_DIGIT.find(x => pri <= x[0]) || [0, '9'])[1] + b;
 }
 
 // ---- the RWR of each entry
@@ -186,10 +232,26 @@ export function specVal(e, keys) {
 }
 const specLines = (e, title) => (e.s.find(x => x[0] == title) || [0, []])[1];
 
-// mode: {label, st (stage), sym (number | 'S' | 'SHIP'), band, snd (file in Data\Sounds)}
+// mode: {label, st (stage), sym (number | 'S' | 'SHIP'), band, snd (file in Data\Sounds), t (CustomSymbolType of the radar), n (the
+// symbol number of the radar in this phase, also when sym is 'S'), a93 (own
+// symbol of the ALR-93, alr93Text), pri (ALR-93 code from the PRI and the band, priCode)}
 // stages: nails (aircraft, outer ring, no diamond), air (aircraft painting), srch / ewr / alt (search), acq, tvms / tvma (TVM search and
 // acquisition), track, L (launch), tvmL (TVM launch), arhL (active missile in the air), arhA (active missile tracking)
-const mode = (label, st, sym, band, snd) => ({ label, st, sym, band: band || '?', snd: snd || '' });
+// r: the radar of the mode, w: which phase of the radar file ('s' search, 'a' acquisition, 'g' guidance)
+const mode = (label, st, sym, band, snd, r, w) => {
+  const d = (r && r.d) || null;
+  return {
+    label,
+    st,
+    sym,
+    band: band || '?',
+    snd: snd || '',
+    t: d ? d.t : 0,
+    n: r ? (d && w && d[w]) || r.sym || 0 : 0,
+    a93: d ? alr93Text(d.ov) : '',
+    pri: d && w ? priCode(d['p' + w], d['b' + w], d['y' + w]) : '',
+  };
+};
 
 /**
  * The RWR of every entry. g: {vcd, rcd, ucd: XML texts, dats: [parseRadarDat results], snd: Map index -> file}.
@@ -235,23 +297,23 @@ export function buildRwr(entries, g) {
       s1 = d.s || r.sym,
       a1 = d.a || r.sym,
       g1 = d.g || r.sym,
-      p = label ? label + ' · ' : '',
+      srch = label ? 'Search · ' + label : 'Search',
       sn = S(r, 'ss'),
       sa = S(r, 'sa'),
       sg = S(r, 'sg');
     // SA-15 (Scrum Half): search and acquisition alternate 15 and M, no diamond (user, 2026-12-17)
     if (/Scrum/.test(r.n))
       return [
-        mode(p + 'Search', 'alt', 20, d.bs, sn),
-        mode(p + 'Acquisition', 'alt', 20, d.ba, sa),
-        mode('Tracking', 'track', g1, d.bg, sg),
-        mode('Launch', 'L', g1, d.bg, sg),
+        mode(srch, 'alt', 20, d.bs, sn, r, 's'),
+        mode('Acquisition', 'alt', 20, d.ba, sa, r, 'a'),
+        mode('Tracking', 'track', g1, d.bg, sg, r, 'g'),
+        mode('Launch', 'L', g1, d.bg, sg, r, 'g'),
       ];
     return [
-      mode(p + 'Search', tv ? 'tvms' : 'srch', tv ? s1 : 'S', d.bs, sn),
-      mode('Acquisition', tv ? 'tvma' : 'acq', a1, d.ba, sa),
-      mode('Tracking', 'track', g1, d.bg, sg),
-      mode('Launch', tv ? 'tvmL' : 'L', g1, d.bg, sg),
+      mode(srch, tv ? 'tvms' : 'srch', tv ? s1 : 'S', d.bs, sn, r, 's'),
+      mode('Acquisition', tv ? 'tvma' : 'acq', a1, d.ba, sa, r, 'a'),
+      mode('Tracking', 'track', g1, d.bg, sg, r, 'g'),
+      mode('Launch', tv ? 'tvmL' : 'L', g1, d.bg, sg, r, 'g'),
     ];
   };
   const out = new Map();
@@ -277,23 +339,26 @@ export function buildRwr(entries, g) {
         k = 'air';
         // Nails (user, 2026-12-19): the contact on the outer ring, no diamond
         m = [
-          mode('Nails', 'nails', r.sym, b, sn),
-          mode(r.n, 'air', r.sym, b, sn),
-          mode('Launch', ARHONLY.test(e.n) ? 'arhA' : 'L', r.sym, b, sn),
+          mode('Nails', 'nails', r.sym, b, sn, r, 's'),
+          mode(r.n, 'air', r.sym, b, sn, r, 's'),
+          mode('Launch', ARHONLY.test(e.n) ? 'arhA' : 'L', r.sym, b, sn, r, 'g'),
         ];
       }
     } else if (r && r.d && r.d.t == 5) {
       k = 'ship';
-      m = [mode('Search', 'srch', 'SHIP', r.d.bs, S(r, 'ss')), mode('Tracking', 'track', 'SHIP', r.d.bg, S(r, 'sg'))];
+      m = [
+        mode('Search', 'srch', 'SHIP', r.d.bs, S(r, 'ss'), r, 's'),
+        mode('Tracking', 'track', 'SHIP', r.d.bg, S(r, 'sg'), r, 'g'),
+      ];
     } else if (r && r.d && r.d.t == 3) {
       k = 'aaa';
       m = [
-        mode('Search', 'srch', 'S', r.d.bs, S(r, 'ss')),
-        mode('Tracking', 'track', r.d.g || r.sym, r.d.bg, S(r, 'sg')),
+        mode('Search', 'srch', 'S', r.d.bs, S(r, 'ss'), r, 's'),
+        mode('Tracking', 'track', r.d.g || r.sym, r.d.bg, S(r, 'sg'), r, 'g'),
       ];
     } else if (r && r.d && r.d.t == 4) {
       k = 'ewr';
-      m = [mode('Search', 'ewr', r.d.s || r.sym, r.d.bs, S(r, 'ss'))];
+      m = [mode('Search', 'ewr', r.d.s || r.sym, r.d.bs, S(r, 'ss'), r, 's')];
     } else if (r && r.d && r.d.t == 2) {
       k = 'sam';
       m = samModes(r, TVM.test(r.n) || TVM.test(e.n), '');
@@ -318,8 +383,8 @@ export function buildRwr(entries, g) {
         r = fa[0];
         k = 'aaa';
         m = [
-          mode('Search', 'srch', 'S', r.d.bs, S(r, 'ss')),
-          mode('Tracking', 'track', r.d.g || r.sym, r.d.bg, S(r, 'sg')),
+          mode('Search', 'srch', 'S', r.d.bs, S(r, 'ss'), r, 's'),
+          mode('Tracking', 'track', r.d.g || r.sym, r.d.bg, S(r, 'sg'), r, 'g'),
         ];
       }
     } else if (c == 8240 && SUPPORT.test(specVal(e, ['type']))) k = '';
@@ -329,7 +394,7 @@ export function buildRwr(entries, g) {
       const tv = TVM.test(e.n),
         rs = [...bat.get(e.ct).values()];
       for (const x of rs.filter(x => x.d && x.d.t == 4).sort((a, b) => a.n.localeCompare(b.n)))
-        m.push(mode('Search · ' + x.n.split(' (')[0], 'ewr', x.d.s || x.sym, x.d.bs, S(x, 'ss')));
+        m.push(mode('Search · ' + x.n.split(' (')[0], 'ewr', x.d.s || x.sym, x.d.bs, S(x, 'ss'), x, 's'));
       for (const x of rs.filter(x => x.d && x.d.t == 2).slice(0, 1))
         m.push(...samModes(x, tv || TVM.test(x.n), x.n.split(' (')[0]));
       if (!m.length) k = 'none';

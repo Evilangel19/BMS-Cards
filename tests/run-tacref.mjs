@@ -1,4 +1,4 @@
-// TacRef (1.5.0-beta.1): the reader of TacRefDB.xml, the sound table, the radar files, the RWR of each entry, the scope, the sound plan
+// TacRef (1.5.0-beta.1/2): the reader of TacRefDB.xml, the sound table, the radar files, the RWR of each entry, the scope, the sound plan
 // and the TGA pictures. BMS files in tests/fixtures/tacref (gitignored): TacRefDB.xml, Falcon4_VCD/RCD/UCD.xml, Radar\*.dat (Data\Sim\Radar),
 // F4SndTbl.textproto (the RWR rows), TacRData\*.tga.
 import fs from 'node:fs';
@@ -12,6 +12,8 @@ import {
   catOf,
   CATS,
   SUBS,
+  alr93Text,
+  priCode,
 } from '../app/js/bmsdata/tacref.js';
 import { decodeTga } from '../app/js/bmsdata/tga.js';
 import { scopeSvg, soundPlan, glyph, RWR_TYPES } from '../app/js/core/rwrscope.js';
@@ -147,6 +149,96 @@ const done = () => {
     !tv.launch && !soundPlan({ st: 'L', snd: 'a' }, '93').recycle && !soundPlan({ st: 'L', snd: 'a' }, 'CA').launch
   );
   ck('acquisition repeats with a pause; no sound: no plan', ac.gap && soundPlan({ st: 'acq', snd: '' }, '56') === null);
+
+  // ALR-93 (1.5.0-beta.2): the own symbol of the radar file, the Threat Guide, the code of the PRI and the band
+  ck(
+    'ALR-93 override: -1 none, -120 = 20, 69 = E, 84 = T, 156 = symbol 156, -17 not read',
+    alr93Text(-1) === '' &&
+      alr93Text(null) === '' &&
+      alr93Text(-120) === '20' &&
+      alr93Text(-150) === '50' &&
+      alr93Text(69) === 'E' &&
+      alr93Text(84) === 'T' &&
+      alr93Text(156) === 156 &&
+      alr93Text(-17) === ''
+  );
+  ck(
+    'PRI code (Dash-34 2.7.3.4.3): Square Pair 92, Fire Dome 03, CW2, limits 200 / 201, no PRI: none',
+    priCode(2666, 'H', 'P') == '92' &&
+      priCode(40, 'I', 'D') == '03' &&
+      priCode(0, 'H', 'C') == 'CW2' &&
+      priCode(200, 'G', 'P') == '02' &&
+      priCode(201, 'G', 'P') == '12' &&
+      priCode(10001, 'J', 'P') == '94' &&
+      priCode(300, 'D', 'P') == '11' &&
+      priCode(0, 'H', 'P') === ''
+  );
+  const dat = parseRadarDat(
+    'Indx 9 - X\r\nCustomSymbolType 4\r\nPRIsearch1 2666\r\nTypesearch1 P\r\nBandsearch1 H\r\nRwrsymbolALR93Override -1\r\nRwrsymbolALR93Override 68\r\n'
+  );
+  ck(
+    'radar file: the last ALR-93 override, the PRI and the kind of signal',
+    dat.ov == 68 && dat.ps == 2666 && dat.ys == 'P' && parseRadarDat('Indx 3\n').ov === null
+  );
+  const one = (m, k) => ({ k, rad: '', m: [m] }),
+    txt93 = (n, w, i) => [...scopeSvg(n, w, i || 0, '93').svg.matchAll(/<text[^>]*>([^<]*)</g)].map(x => x[1]).join('');
+  ck(
+    'ALR-93: the override of the radar file before the Threat Guide (A-50: 50, not 41), the hat stays',
+    txt93('A-50 Mainstay', one({ label: 'X', st: 'air', sym: 53, band: 'I', snd: '', t: 1, a93: '50' }, 'air')) ==
+      '50' &&
+      /<path d="M[\d.]+ [\d.]+ L/.test(
+        scopeSvg(
+          'A-50 Mainstay',
+          one({ label: 'X', st: 'air', sym: 53, band: 'I', snd: '', t: 1, a93: '50' }, 'air'),
+          0,
+          '93'
+        ).svg
+      ) &&
+      txt93('A-50 Mainstay', one({ label: 'X', st: 'air', sym: 53, band: 'I', snd: '' }, 'air')) == '41'
+  );
+  const fc = { label: 'X', st: 'track', sym: 16, band: 'E', snd: '', t: 3, a93: 'K' },
+    fcs = scopeSvg('Fire Can', one(fc, 'aaa'), 0, '93').svg;
+  ck(
+    'ALR-93: Fire Can K in a box, with T in tracking',
+    txt93('Fire Can', one(fc, 'aaa')) == 'KT' && /<rect /.test(fcs)
+  );
+  const unk = scopeSvg(
+    'x',
+    one({ label: 'S', st: 'ewr', sym: 99, band: 'H', snd: '', t: 4, a93: '', pri: '92' }, 'ewr'),
+    0,
+    '93'
+  );
+  ck(
+    'ALR-93: not in the library and not in the guide: the PRI code and a note',
+    unk.svg.includes('>92</text>') && unk.note.startsWith('Not in the RWR library: the first digit')
+  );
+  const cw = scopeSvg(
+    'x',
+    one({ label: 'S', st: 'ewr', sym: 99, band: 'H', snd: '', t: 4, a93: '', pri: 'CW2' }, 'ewr'),
+    0,
+    '93'
+  );
+  ck(
+    'ALR-93: a CW code has no sign on its left',
+    cw.svg.includes('>CW2</text>') &&
+      cw.note.includes('CW signal') &&
+      !/<path d="M[\d.]+ [\d.]+ L[\d.]+ [\d.]+ L[\d.]+ [\d.]+" stroke/.test(cw.svg)
+  );
+  ck(
+    'ALR-93: the search of a fire-control radar shows the symbol of that radar, not the one of the search radar before it',
+    txt93(
+      'x',
+      {
+        k: 'sys',
+        rad: '',
+        m: [
+          { label: 'Search · A', st: 'ewr', sym: 70, band: 'C', snd: '', t: 4, n: 70, a93: '' },
+          { label: 'Search · B', st: 'srch', sym: 'S', band: 'G', snd: '', t: 2, n: 11, a93: '' },
+        ],
+      },
+      1
+    ) == '6'
+  );
 }
 
 // ---- the BMS files
@@ -190,7 +282,7 @@ ck(
   sa6 &&
     sa6.k == 'sys' &&
     labels(sa6) ==
-      'Search · Flat Face B:ewr:70:C:flatface.ogg | Straight Flush · Search:srch:S:G:sa6acq.ogg | Acquisition:acq:11:H:sa6acq.ogg | Tracking:track:11:I:sa6.ogg | Launch:L:11:I:sa6.ogg'
+      'Search · Flat Face B:ewr:70:C:flatface.ogg | Search · Straight Flush:srch:S:G:sa6acq.ogg | Acquisition:acq:11:H:sa6acq.ogg | Tracking:track:11:I:sa6.ogg | Launch:L:11:I:sa6.ogg'
 );
 const sa2 = by('SA-2 Guideline (S-75)');
 ck(
@@ -198,6 +290,25 @@ ck(
   sa2 && sa2.m[0].band == 'A' && sa2.m[0].snd == 'Twi\\sidenet.ogg' && sa2.m[0].sym == 52
 );
 const sa10 = by('SA-10 Grumble (S-300P)');
+ck(
+  'the RWR buttons start with Search, then the radar (no "<radar> · Search")',
+  [...W.values()].every(w => w.m.every(m => !/ · Search$/.test(m.label)))
+);
+const a93 = (n, i) => {
+  const e = E.find(x => x.n == n),
+    w = e && W.get(e.i);
+  return w ? [...scopeSvg(n, w, i, '93').svg.matchAll(/<text[^>]*>([^<]*)</g)].map(x => x[1]).join('') : '';
+};
+ck(
+  'ALR-93 from the radar files: J-20 20, A-50 50, E-3A S, Rafale C R, Fire Can K, KT in tracking, SA-6 search 6',
+  a93('J-20 Mighty Dragon', 0) == '20' &&
+    a93('A-50 Mainstay', 1) == '50' &&
+    a93('E-3A Sentry', 0) == 'S' &&
+    a93('Rafale C', 0) == 'R' &&
+    a93('Fire Can (Son-9)', 0) == 'K' &&
+    a93('Fire Can (Son-9)', 1) == 'KT' &&
+    a93('SA-6 Gainful (2K12)', 1) == '6'
+);
 ck('SA-10: TVM stages, no launch tone', sa10 && sa10.m.some(m => m.st == 'tvmL') && !sa10.m.some(m => m.st == 'L'));
 const f4 = by('F-4E Phantom');
 ck(

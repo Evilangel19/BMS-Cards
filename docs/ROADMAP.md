@@ -42,7 +42,7 @@ This file says what the program does today, how far each part has been checked, 
 | Fuel plan with the weather winds, Min.Fuel / On board on the datacard                      | Verified on Korea campaigns (F-16)                                                               |
 | Weather: Vertical profile along the route, Sun and Moon                                    | Implemented                                                                                      |
 | Kneeboard folders, Save to OpenKneeboard, Smart / Classic only                             | Implemented                                                                                      |
-| Docs > TacRef: entries, pictures, the RWR of each threat on four receivers and its sound   | Implemented; the RWR from the game data, the symbol texts from the Threat Guide of BMS 4.38      |
+| Docs > TacRef: entries, pictures, the RWR of each threat on four receivers and its sound   | Implemented; the RWR from the game data, the ALR-93 symbols from the radar files                 |
 
 ## Not yet verified in the game
 
@@ -56,7 +56,7 @@ This file says what the program does today, how far each part has been checked, 
 - The Squadron with more pilots than three: packages and flights edited at the same moment, templates, a card sent over the link, dragging on every PC.
 - Other theaters with more campaigns; the aircraft of those theaters.
 - A-G > Interdiction: the area of a unit at the TOT, the AAA ceiling of the floor (16 400 ft for all AAA) and the search speed fuel are estimates.
-- Docs > TacRef: the symbols that the Threat Guide does not give (the Carapace texts, the Snap Shot), the aircraft that carry only active radar missiles (launch shown as an M), the 1 s pause between the short search tones.
+- Docs > TacRef: the symbols that the Threat Guide does not give (the Carapace texts, the Snap Shot), the aircraft that carry only active radar missiles (launch shown as an M), the 1 s pause between the short search tones. The ALR-93 symbols of the radar files where they differ from the Threat Guide (J-20 20, A-50 50, E-3A S, Long Track 4, Tu-95 95, A-4 A), the Su-17 / 20 / 22 (-17 in the file, read as no own symbol), the PRI codes of emitters not in the library.
 - A-G > TASMO: some Harpoon limits are estimates; the datacard INTERCEPT of a launched QRA was not seen in a file.
 
 ## Assumptions made when reading BMS files

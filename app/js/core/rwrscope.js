@@ -132,7 +132,9 @@ export function scopeSvg(name, w, mi, type) {
     s = cm.sym,
     firstNum = (MS.find(m => typeof m.sym == 'number') || { sym: 0 }).sym;
   let bg = '',
-    sym = '';
+    sym = '',
+    txt = null, // the text on the ALR-93 (null: the Threat Guide text of the symbol)
+    viaPri = false;
   if (type == '56' || type == '69') {
     const ol = '#6b6a2a';
     bg =
@@ -174,9 +176,36 @@ export function scopeSvg(name, w, mi, type) {
         return `<line x1="${(80 + r * Math.sin(a)).toFixed(1)}" y1="${(80 - r * Math.cos(a)).toFixed(1)}" x2="${(80 + r * Math.sin(a + 0.25)).toFixed(1)}" y2="${(80 - r * Math.cos(a + 0.25)).toFixed(1)}" stroke="#e5e7eb" stroke-width="1.1"/>`;
       }).join('');
     bg = `<circle cx="80" cy="80" r="76" fill="#0b130e" stroke="#2a3a2e" stroke-width="2"/>${dash(64, 12)}${dash(36, 10)}<circle cx="80" cy="80" r="3.5" fill="none" stroke="#e5e7eb" stroke-width="1"/>`;
-    let t = st == 'arhA' && k == 'air' ? 'AM' : glyph(name, s, k, type);
-    if (t == 'S') t = glyph(name, firstNum, k, type);
-    const kk = k == 'air' ? 'air' : k == 'arh' ? '' : K93(typeof s == 'number' ? s : firstNum),
+    // the text: the own symbol of the radar file (RwrsymbolALR93Override), else the Threat Guide, else the code of the PRI and the band
+    // (Dash-34 2.7.3.4.3: emitters that are not in the library); the order was approved by the user (2026-12-21)
+    let t;
+    if (s == 'SHIP') t = 'SHIP';
+    else if (st == 'arhA' && k == 'air') t = 'AM';
+    else if (cm.a93 !== '' && cm.a93 != null && k != 'arh')
+      t = typeof cm.a93 == 'number' ? glyph(name, cm.a93, '', type) : cm.a93;
+    else {
+      t = glyph(name, s, k, type);
+      // search of a fire-control radar: the symbol of that radar (the 'S' is for the ALR-56M and the ALR-69)
+      if (t == 'S') t = glyph(name, cm.n || firstNum, k, type);
+      if (t == '?' && cm.pri) {
+        t = cm.pri;
+        viaPri = true;
+      }
+    }
+    txt = t;
+    // the sign left of the text: by the kind of the radar file (CustomSymbolType), else by the symbol; none for a CW code
+    const kk =
+        k == 'air'
+          ? 'air'
+          : k == 'arh' || /^CW/.test(t)
+            ? ''
+            : cm.t == 2
+              ? 'sam'
+              : cm.t == 4
+                ? 'srch'
+                : cm.t == 3
+                  ? 'aaa'
+                  : K93(typeof s == 'number' ? s : firstNum),
       tr = st == 'track' && t.length == 1 ? 'T' : '',
       pre =
         kk == 'sam'
@@ -214,7 +243,7 @@ export function scopeSvg(name, w, mi, type) {
         : '') +
       (['track', 'air', 'tvma', 'tvmL', 'arhA'].includes(st) || L ? oct(15, L) : dia(16));
   }
-  const g = glyph(name, s, k, type),
+  const g = txt != null ? txt : glyph(name, s, k, type),
     out = cm.band && cm.band != '?' && !BANDS[type].includes(cm.band);
   if (out || g === '') sym = '';
   const note = out
@@ -223,9 +252,13 @@ export function scopeSvg(name, w, mi, type) {
       ? 'No symbol on the RWR.'
       : g == '?'
         ? 'Symbol not in the Threat Guide: to check in the game.'
-        : w.rad && !/No Radar/i.test(w.rad)
-          ? 'Radar: ' + w.rad
-          : '';
+        : viaPri
+          ? /^CW/.test(g)
+            ? 'Not in the RWR library: CW signal, then the band.'
+            : 'Not in the RWR library: the first digit shows the PRI, the second the band.'
+          : w.rad && !/No Radar/i.test(w.rad)
+            ? 'Radar: ' + w.rad
+            : '';
   return { svg: bg + sym, note };
 }
 

@@ -4,7 +4,7 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 
 ## 1.5.0 (not released yet)
 
-- New: **Docs > TacRef**, the encyclopedia of BMS: all the entries of the TacRef with their pictures, main values, specifications and history. For each threat, the RWR shows what you see and hear on the ALR-56M, ALR-69, ALR-93 or Carapace, mode by mode, with the sound of the game.
+- New: **Docs > TacRef**, the encyclopedia of BMS: all the entries of the TacRef with their pictures, main values, specifications and history. For each threat, the RWR shows what you see and hear on the ALR-56M, ALR-69, ALR-93 or Carapace, mode by mode, with the sound of the game. The ALR-93 shows the symbols of the BMS radar files.
 
 ## 1.4.0 (2026-12-12)
 

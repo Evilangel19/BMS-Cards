@@ -1,6 +1,7 @@
-"""Docs > TacRef (1.5.0-beta.1): the tab, the categories and the list, an entry (picture, values, specifications, history), the RWR (Nails,
-the scopes of the four receivers, the hat, the band, IR / optical / support entries), the sound (Play / Stop, the launch tone, stop on a
-change and when the page goes away), the search, the receiver remembered, the animations and the messages without the BMS folder.
+"""Docs > TacRef (1.5.0-beta.1/2): the tab, the categories and the list, an entry (picture, values, specifications, history), the RWR
+(Nails, the scopes of the four receivers, the ALR-93 symbols of the radar files, the hat, the band, IR / optical / support entries), the
+sound (Play / Stop, the launch tone, stop on a change and when the page goes away), the search, the receiver remembered, the animations and
+the messages without the BMS folder.
 The BMS files are those of tests/fixtures/tacref (gitignored), given to the page as a Windows file system that the page reads through
 fetch. With the Content Security Policy of the program (CSP=1). Usage: python3 tools/tacref-test.py [SHOTS=<folder> for screenshots]"""
 import subprocess, sys, time, os, json
@@ -84,6 +85,12 @@ try:
         pg.click('#tritems .dcf >> text=SA-6 Gainful'); pg.wait_for_timeout(500)
         modes = pg.locator('#trmodes button').all_inner_texts()
         check('SA-6: Flat Face search, Straight Flush search, Acquisition, Tracking, Launch (%s)' % modes, len(modes) == 5 and modes[0].startswith('Search · Flat Face') and modes[-1] == 'Launch')
+        check('SA-6: the buttons start with Search, then the radar (%s)' % modes[:2], modes[1] == 'Search · Straight Flush')
+        pg.click('#trtype button[data-r="93"]'); pg.click('#trmodes button >> text=Search · Straight Flush'); pg.wait_for_timeout(150)
+        svg = pg.inner_html('#trscope')
+        check('ALR-93: the Straight Flush in search shows its own 6 with the SAM sign', '>6</text>' in svg and 'l-3 1' in svg)
+        if SHOTS: pg.screenshot(path=SHOTS + '/tacref-sa6-93.png')
+        pg.click('#trtype button[data-r="56"]'); pg.wait_for_timeout(100)
         pg.click('#trmodes button >> text=Launch'); pg.wait_for_timeout(150)
         check('Launch: the diamond and the flashing circle', '<polygon' in pg.inner_html('#trscope') and '<animate' in pg.inner_html('#trscope'))
         pg.click('#trplay'); pg.wait_for_timeout(1200)
@@ -105,6 +112,13 @@ try:
         def entry(q, name):
             pg.fill('#trq', q); pg.wait_for_timeout(250); pg.click('#tritems .dcf >> text="%s"' % name); pg.wait_for_timeout(300)
             return pg.inner_text('#trhero')
+        # ---- ALR-93: the symbols of the radar files (1.5.0-beta.2)
+        pg.click('#trtype button[data-r="93"]'); entry('j-20', 'J-20 Mighty Dragon')
+        check('ALR-93: the J-20 shows 20 (its radar file), with the hat', '>20</text>' in pg.inner_html('#trscope'))
+        entry('fire can', 'Fire Can (Son-9)'); svg = pg.inner_html('#trscope')
+        check('ALR-93: the Fire Can shows K in a box', '>K</text>' in svg and '<rect' in svg)
+        if SHOTS: pg.screenshot(path=SHOTS + '/tacref-firecan-93.png')
+        pg.click('#trtype button[data-r="56"]'); pg.wait_for_timeout(100)
         check('ZU-23: optical tracking, nothing on the RWR', 'Optical tracking: nothing on the RWR.' in entry('zu-23', 'ZU-23'))
         check('AIM-9M: infrared, nothing on the RWR', 'Infrared guidance' in entry('aim-9m', 'AIM-9M Sidewinder'))
         check('AIM-7M: semi-active, the RWR shows the aircraft', 'Semi-active radar' in entry('aim-7m', 'AIM-7M Sparrow'))
