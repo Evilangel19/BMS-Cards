@@ -216,6 +216,8 @@ const IRN = /Stinger|Tien Chien I$|FIM-92|HN-5|Mistral/;
 const ARHONLY = /^F-22|^F-35|^J-20|Eurofighter|Typhoon|Rafale|JAS-?39|Gripen/;
 // attack aircraft with active radar missiles (AIM-120 on the AV-8B+, R-77 on the Su-39): the only attackers with a launch (user, 2026-12-21)
 const ARHATK = /^AV-8B\+|^Su-39/;
+// the RWR tone of an active radar missile (the TacRef gives it to the AIM-120 and the R-77)
+const ARH_TONE = 'Twi\\amraam.ogg';
 // an active radar missile by its TacRef text (not "semi-active", not "Fuse: Active radar")
 const ARHX = /(?:type|guidance):[^|]*?(?<!semi[- ])(?<!semi)active radar|pulse doppler radar seeker/i;
 // SAMs with IR missiles: their radars show, the launch does not (user, 2026-12-19)
@@ -341,9 +343,10 @@ export function buildRwr(entries, g) {
     else if (c == 8420) {
       if ((e.r[0] && e.r[0][0] == 4) || ARHX.test(txt)) {
         k = 'arh';
-        const s = (e.r[0] && twi(e.r[0][2])) || 'Twi\\amraam.ogg';
-        // "In the air": M on the outer ring, no diamond; "Tracking": M with the diamond near the centre (user, 2026-12-17)
-        m = [mode('In the air', 'arhL', 4, 'I', ''), mode('Tracking', 'arhA', 4, 'I', s)];
+        const s = (e.r[0] && twi(e.r[0][2])) || ARH_TONE;
+        // "Active" (was "In the air"): M on the outer ring, no diamond; "Tracking": M with the diamond near the centre (user,
+        // 2026-12-17; names 2026-12-21)
+        m = [mode('Active', 'arhL', 4, 'I', ''), mode('Tracking', 'arhA', 4, 'I', s)];
       } else k = 'sarh';
     } else if (catOf(e) == 8100) {
       if (!r) k = 'none';
@@ -351,15 +354,21 @@ export function buildRwr(entries, g) {
         const b = r.d ? r.d.bs : '?',
           sn = S(r, 'ss');
         k = 'air';
-        // Nails and Spike are the brevity words of the RWR, not modes of the radar (user, 2026-12-21). Nails: the contact on the outer
-        // ring, no diamond. A radar with no tone in the game (Common\none.ogg: A-4, Su-17/20/22) shows its name only. Bombers: the
-        // radar only. Attack aircraft: no launch, except the ones with active radar missiles (AV-8B+, Su-39) (user, 2026-12-21)
+        // Search (Nails), Tracking (Spike), Launch: the brevity words are on the line under the scope, not on the buttons (user,
+        // 2026-12-21). Search: the contact on the outer ring, no diamond. A radar with no tone in the game (Common\none.ogg: A-4,
+        // Su-17/20/22) shows its name only. Bombers: tracking only. Attack aircraft: no launch, except the ones with active radar
+        // missiles (AV-8B+, Su-39). Aircraft with active radar missiles only: at launch the missile tone plays on the radar tone (user,
+        // 2026-12-21; the ARH tone of the TacRef missiles AIM-120 and R-77 is Twi\amraam.ogg)
         if (!sn) m = [];
-        else if (e.c == 8140) m = [mode(r.n, 'air', r.sym, b, sn, r, 's')];
+        else if (e.c == 8140) m = [mode('Tracking', 'air', r.sym, b, sn, r, 's')];
         else {
-          m = [mode('Nails', 'nails', r.sym, b, sn, r, 's'), mode('Spike · ' + r.n, 'air', r.sym, b, sn, r, 's')];
-          if (e.c != 8130 || ARHATK.test(e.n))
-            m.push(mode('Launch', ARHONLY.test(e.n) || ARHATK.test(e.n) ? 'arhA' : 'L', r.sym, b, sn, r, 'g'));
+          m = [mode('Search', 'nails', r.sym, b, sn, r, 's'), mode('Tracking', 'air', r.sym, b, sn, r, 's')];
+          const arh = ARHONLY.test(e.n) || ARHATK.test(e.n);
+          if (e.c != 8130 || ARHATK.test(e.n)) {
+            const L = mode('Launch', arh ? 'arhA' : 'L', r.sym, b, sn, r, 'g');
+            if (arh) L.ms = ARH_TONE;
+            m.push(L);
+          }
         }
       }
     } else if (r && r.d && r.d.t == 5) {

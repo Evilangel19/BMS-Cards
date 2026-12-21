@@ -230,6 +230,14 @@
 .trw .trsnd.on:hover {
   background: #27935a;
 }
+/* no sound for this mode (the Active phase of a missile): dark grey, no hover */
+.trw .trsnd:disabled {
+  color: #4b5563;
+  border-color: #2a3441;
+  background: #0b0f14;
+  cursor: default;
+  transform: none;
+}
 .trw .trspec {
   column-count: 3;
   column-gap: 16px;

@@ -114,8 +114,9 @@ export function scopeSvg(name, w, mi, type) {
     `<text x="${xx}" y="${yy}" text-anchor="middle" fill="${G}" font-size="${fs}" font-family="Consolas,monospace" font-weight="700">${esc(t)}</text>`;
   // the hat of an aircraft: an inverted V just above the text, always the width of the F-4E one (user, 2026-12-19)
   const hat = `<path d="M${x - 6} ${y - 5.5} L${x} ${y - 10.5} L${x + 6} ${y - 5.5}" fill="none" stroke="${G}" stroke-width="1.3"/>`;
-  // the ship: one outline, hull and superstructure with no line between them (user, 2026-12-21)
-  const ship = `<path d="M${x - 10} ${y + 1} H${x - 4} V${y - 4} H${x + 2} V${y - 7} H${x + 5} V${y + 1} H${x + 10} L${x + 7} ${y + 6} H${x - 7} Z" fill="none" stroke="${G}" stroke-width="1.3" stroke-linejoin="round"/>`;
+  // the ship: one outline, a deck house with no funnel, the bow raked on the left, the stern straight on the right (user picture,
+  // 2026-12-21)
+  const ship = `<path d="M${x - 10} ${y + 1} H${x - 3} V${y - 4.5} H${x + 6} V${y + 1} H${x + 10} V${y + 7} H${x - 7.5} Z" fill="none" stroke="${G}" stroke-width="1.3" stroke-linejoin="round"/>`;
   const blink = '<animate attributeName="opacity" values="1;0;1" dur=".5s" repeatCount="indefinite"/>';
   const oct = (r, fl) => {
     const p = [];
@@ -263,14 +264,21 @@ export function scopeSvg(name, w, mi, type) {
   return { svg: bg + sym, note, brevity: brevity(name, w, cm) };
 }
 
-// the brevity call of a surface threat (user, 2026-12-21): DIRT in search and acquisition, MUD in tracking and launch, then the
-// Threat Guide symbol (ALR-56M) of the threat. Aircraft: Nails and Spike are on the mode buttons.
-const MUD = ['track', 'L', 'tvmL'];
+// the brevity call (ATP 1-02.1 / AFTTP 3-2.5), then the ALR-56M symbol of the threat (user, 2026-12-21). Aircraft: NAILS in search,
+// SPIKE in tracking and launch. Surface threats: DIRT in search and acquisition, MUD in tracking, SINGER at a SAM launch; a TVM launch
+// gives no warning on the RWR, so MUD. No brevity word for an air-to-air missile on the RWR.
+const BREV = { nails: 'NAILS', air: 'SPIKE', arhA: 'SPIKE', track: 'MUD', L: 'SINGER', tvmL: 'MUD' };
 export function brevity(name, w, cm) {
-  if (!cm || !['sam', 'sys', 'aaa', 'ewr', 'ship'].includes(w.k)) return '';
-  const tm = w.m.find(m => m.st == 'track') || w.m.find(m => typeof m.sym == 'number') || cm,
+  if (!cm) return '';
+  let word;
+  if (w.k == 'air') {
+    word = BREV[cm.st];
+    if (cm.st == 'L') word = 'SPIKE';
+  } else if (['sam', 'sys', 'aaa', 'ewr', 'ship'].includes(w.k)) word = BREV[cm.st] || 'DIRT';
+  if (!word) return '';
+  const tm = w.k == 'air' ? cm : w.m.find(m => m.st == 'track') || w.m.find(m => typeof m.sym == 'number') || cm,
     g = w.k == 'ship' ? 'SHIP' : glyph(name, tm.sym, w.k, '56');
-  return (MUD.includes(cm.st) ? 'MUD' : 'DIRT') + (g && g != '?' && g != 'S' ? ' ' + g : '');
+  return word + (g && g != '?' && g != 'S' ? ', ' + g : '');
 }
 
 // the launch tone of each receiver (F4SndTbl 405, 345, 355) and the recycle tone every RECYCLE_MS after it: the same missile, no new
@@ -289,13 +297,14 @@ export const NAILS = { 56: 'Twi\\ALR56\\ALR56_NewAA.ogg' };
 export const SHORT_S = 2;
 export const GAP_MS = 1000;
 const GAPPED = ['nails', 'srch', 'ewr', 'alt', 'acq', 'tvms', 'tvma', 'air'];
-/** The sound of a mode on a receiver: {tone, gap (repeat with a pause when short), launch (once on top), recycle (every RECYCLE_MS)}. */
+/** The sound of a mode on a receiver: {tone, over (a second loop), gap (repeat with a pause when short), launch (once on top), recycle (every RECYCLE_MS)}. */
 export function soundPlan(cm, type) {
   if (!cm || !cm.snd) return null;
   // SA-10 / SA-20 / Patriot (tvmL): no launch tone on the RWR, the tracking tone only
   const L = cm.st == 'L';
   return {
     tone: (cm.st == 'nails' && NAILS[type]) || cm.snd,
+    over: cm.ms || '', // a second tone in a loop on top (the missile of an aircraft with active radar missiles only)
     gap: GAPPED.includes(cm.st),
     launch: (L && LAUNCH[type]) || '',
     recycle: (L && RECYCLE[type]) || '',

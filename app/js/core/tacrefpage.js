@@ -182,7 +182,7 @@ export function createTacRefPage(deps) {
       plan = soundPlan(cm, RT);
     if (!plan) return;
     const mine = (AU = []); // a click on Stop while the files are read: this run ends
-    const [tu, lu, ru] = await Promise.all([url(plan.tone), url(plan.launch), url(plan.recycle)]);
+    const [tu, lu, ru, ou] = await Promise.all([url(plan.tone), url(plan.launch), url(plan.recycle), url(plan.over)]);
     if (AU !== mine) return;
     if (!tu) {
       AU = null;
@@ -191,10 +191,10 @@ export function createTacRefPage(deps) {
     }
     // tracking and launch: a loop with no gap (Web Audio). The loop of an <audio> element adds a short silence at each turn, and a short
     // tone (SA-19 2s6.ogg: 0.05 s; SA-8, SA-15) then sounds slow (user, 2026-12-21)
-    if (!plan.gap && window.AudioContext) {
+    const loop = async u => {
       try {
         const ac = (ACX = ACX || new AudioContext()),
-          buf = await ac.decodeAudioData(await (await fetch(tu)).arrayBuffer());
+          buf = await ac.decodeAudioData(await (await fetch(u)).arrayBuffer());
         if (AU !== mine) return;
         if (ac.state == 'suspended') await ac.resume();
         const src = ac.createBufferSource();
@@ -205,11 +205,17 @@ export function createTacRefPage(deps) {
         AU.push({ pause: () => src.stop() });
       } catch (e) {
         if (AU !== mine) return;
-        const t = new Audio(tu);
+        const t = new Audio(u);
         t.loop = true;
         AU.push(t);
         t.play().catch(() => {});
       }
+    };
+    if (!plan.gap) {
+      await loop(tu);
+      // the missile tone on the radar tone (an aircraft with active radar missiles only, at launch)
+      if (ou && AU === mine) await loop(ou);
+      if (AU !== mine) return;
     } else {
       const t = new Audio(tu);
       AU.push(t);

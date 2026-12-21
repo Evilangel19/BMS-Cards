@@ -156,13 +156,17 @@ const done = () => {
       'the ship: one outline (one M, one Z)',
       (s0.svg.match(/d="M[^"]*Z"/g) || []).some(d => d.split('M').length == 2)
     );
+    const sa6L = { ...sa6, m: [...sa6.m, { label: 'Launch', st: 'L', sym: 11, band: 'H', snd: 'b' }] };
     ck(
-      'brevity: DIRT SHIP / MUD SHIP, DIRT 6 / MUD 6, none for an aircraft',
-      s0.brevity == 'DIRT SHIP' &&
-        s1.brevity == 'MUD SHIP' &&
-        scopeSvg('SA-6', sa6, 0, '56').brevity == 'DIRT 6' &&
-        scopeSvg('SA-6', sa6, 1, '93').brevity == 'MUD 6' &&
-        scopeSvg('F-4E Phantom', w, 1, '56').brevity === ''
+      'brevity: DIRT, SHIP / MUD, SHIP, DIRT, 6 / MUD, 6 / SINGER, 6; aircraft NAILS, 4 / SPIKE, 4',
+      s0.brevity == 'DIRT, SHIP' &&
+        s1.brevity == 'MUD, SHIP' &&
+        scopeSvg('SA-6', sa6, 0, '56').brevity == 'DIRT, 6' &&
+        scopeSvg('SA-6', sa6, 1, '93').brevity == 'MUD, 6' &&
+        scopeSvg('SA-6', sa6L, 2, '56').brevity == 'SINGER, 6' &&
+        scopeSvg('F-4E Phantom', w, 0, '56').brevity == 'NAILS, 4' &&
+        scopeSvg('F-4E Phantom', w, 1, '56').brevity == 'SPIKE, 4' &&
+        scopeSvg('F-4E Phantom', w, 2, '56').brevity == 'SPIKE, 4'
     );
     ck(
       'Nails on the ALR-56M: the NewAA tone; on the ALR-69: the radar tone',
@@ -348,8 +352,8 @@ ck(
 ck('SA-10: TVM stages, no launch tone', sa10 && sa10.m.some(m => m.st == 'tvmL') && !sa10.m.some(m => m.st == 'L'));
 const f4 = by('F-4E Phantom');
 ck(
-  'F-4E: Nails first, then Spike · radar, then Launch: ' + labels(f4),
-  f4 && f4.k == 'air' && f4.m.map(m => m.st).join() == 'nails,air,L' && f4.m[1].label == 'Spike · AN/APQ-120'
+  'F-4E: Search, Tracking, Launch: ' + labels(f4),
+  f4 && f4.k == 'air' && f4.m.map(m => m.label + ':' + m.st).join() == 'Search:nails,Tracking:air,Launch:L'
 );
 // beta.5 (user, 2026-12-21)
 const sts = n =>
@@ -371,10 +375,22 @@ ck(
   by('A-4E Skyhawk').rad == 'AN/APQ-145' && !by('A-4E Skyhawk').m.length && !by('Su-17 Fitter').m.length
 );
 ck(
-  'Bombers: the radar only, no Nails, no launch (B-52H, Tu-95MS)',
+  'Bombers: Tracking only, no search, no launch (B-52H, Tu-95MS)',
   sts('B-52H Stratofortress') == 'air' &&
-    by('B-52H Stratofortress').m[0].label == 'AN/APQ-164' &&
+    by('B-52H Stratofortress').m[0].label == 'Tracking' &&
     sts('Tu-95MS Bear') == 'air'
+);
+ck(
+  'F-22 and AV-8B+ launch: the AMRAAM tone on the radar tone; F-4E launch: none',
+  by('F-22A Raptor').m[2].ms == 'Twi\\amraam.ogg' &&
+    soundPlan(by('AV-8B+ Harrier II').m[2], '56').over == 'Twi\\amraam.ogg' &&
+    !by('F-4E Phantom').m[2].ms
+);
+ck(
+  'AIM-120C: Active, then Tracking',
+  by('AIM-120C AMRAAM')
+    .m.map(m => m.label)
+    .join() == 'Active,Tracking'
 );
 ck('SA-19: search, tracking and launch', sts('SA-19 Grison (2K6)') == 'srch,track,L');
 ck('SA-13: Snap Shot search only, no launch', sts('SA-13 Gopher (9K35)') == 'srch');
