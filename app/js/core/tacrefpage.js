@@ -16,7 +16,7 @@ import {
   searchText,
 } from '../bmsdata/tacref.js';
 import { decodeTga } from '../bmsdata/tga.js';
-import { RWR_TYPES, scopeSvg, soundPlan, SHORT_S, GAP_MS, RECYCLE_MS } from './rwrscope.js';
+import { RWR_TYPES, scopeSvg, soundPlan, SHORT_S, GAP_MS } from './rwrscope.js';
 
 const RWR_KEY = 'bmstrrwr'; // the receiver chosen: remembered
 const readRwr = () => {
@@ -179,7 +179,7 @@ export function createTacRefPage(deps) {
     if (AU) return stopSnd();
     const w = cur && D.W.get(cur.i),
       cm = w && w.m[RM],
-      plan = soundPlan(cm, RT);
+      plan = soundPlan(cm, RT, w && w.k);
     if (!plan) return;
     const mine = (AU = []); // a click on Stop while the files are read: this run ends
     const [tu, lu, ru, ou] = await Promise.all([url(plan.tone), url(plan.launch), url(plan.recycle), url(plan.over)]);
@@ -211,7 +211,20 @@ export function createTacRefPage(deps) {
         t.play().catch(() => {});
       }
     };
-    if (!plan.gap) {
+    // the Carapace plays some tones once: Stop comes back when the last one ends
+    let left = 0;
+    const done = a => {
+      left++;
+      a.onended = () => {
+        if (AU === mine && --left == 0 && !plan.recycle) stopSnd();
+      };
+    };
+    if (plan.once) {
+      const t = new Audio(tu);
+      AU.push(t);
+      done(t);
+      t.play().catch(() => {});
+    } else if (!plan.gap) {
       await loop(tu);
       // the missile tone on the radar tone (an aircraft with active radar missiles only, at launch)
       if (ou && AU === mine) await loop(ou);
@@ -231,20 +244,21 @@ export function createTacRefPage(deps) {
       };
       t.play().catch(() => {});
     }
-    const one = u => {
+    const one = (u, last) => {
       if (!u || AU !== mine) return;
       const a = new Audio(u);
       AU.push(a);
+      if (last) done(a);
       a.play().catch(() => {});
     };
-    one(lu);
+    one(lu, plan.once);
     if (ru) {
       const again = () => {
         if (AU !== mine) return;
         one(ru);
-        timers.push(setTimeout(again, RECYCLE_MS));
+        timers.push(setTimeout(again, plan.every));
       };
-      timers.push(setTimeout(again, RECYCLE_MS));
+      timers.push(setTimeout(again, plan.every));
     }
     const b = $('trplay');
     if (b) {

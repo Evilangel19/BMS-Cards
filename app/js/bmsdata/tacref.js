@@ -356,11 +356,11 @@ export function buildRwr(entries, g) {
         k = 'air';
         // Search (Nails), Tracking (Spike), Launch: the brevity words are on the line under the scope, not on the buttons (user,
         // 2026-12-21). Search: the contact on the outer ring, no diamond. A radar with no tone in the game (Common\none.ogg: A-4,
-        // Su-17/20/22) shows its name only. Bombers: tracking only. Attack aircraft: no launch, except the ones with active radar
+        // Su-17/20/22) shows its name only. Bombers: no real tracking, one button with the radar name (user, 2026-12-21). Attack aircraft: no launch, except the ones with active radar
         // missiles (AV-8B+, Su-39). Aircraft with active radar missiles only: at launch the missile tone plays on the radar tone (user,
         // 2026-12-21; the ARH tone of the TacRef missiles AIM-120 and R-77 is Twi\amraam.ogg)
         if (!sn) m = [];
-        else if (e.c == 8140) m = [mode('Tracking', 'air', r.sym, b, sn, r, 's')];
+        else if (e.c == 8140) m = [mode(r.n, 'air', r.sym, b, sn, r, 's')];
         else {
           m = [mode('Search', 'nails', r.sym, b, sn, r, 's'), mode('Tracking', 'air', r.sym, b, sn, r, 's')];
           const arh = ARHONLY.test(e.n) || ARHATK.test(e.n);

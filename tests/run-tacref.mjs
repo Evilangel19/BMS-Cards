@@ -184,10 +184,47 @@ const done = () => {
       sp.recycle.endsWith('ALR56_LaunchRecycle.ogg') &&
       !sp.gap
   );
-  ck(
-    'TVM launch: no launch tone; ALR-93: no recycle; Carapace: no launch tone',
-    !tv.launch && !soundPlan({ st: 'L', snd: 'a' }, '93').recycle && !soundPlan({ st: 'L', snd: 'a' }, 'CA').launch
-  );
+  ck('TVM launch: no launch tone; ALR-93: no recycle', !tv.launch && !soundPlan({ st: 'L', snd: 'a' }, '93').recycle);
+  {
+    // Carapace (user, 2026-12-21)
+    const ca = (st, k) => soundPlan({ st, snd: 'Twi\\sa6.ogg' }, 'CA', k);
+    const sam = ca('L', 'sam'),
+      fl = ca('L', 'air'),
+      tr = ca('track', 'sam');
+    ck(
+      'Carapace: Search of an aircraft 500 Hz, tracking 1000 Hz once, missile M 2000 Hz',
+      ca('nails', 'air').tone.endsWith('500Hz.ogg') &&
+        ca('air', 'air').tone.endsWith('1000Hz.ogg') &&
+        ca('air', 'air').once &&
+        ca('arhA', 'arh').tone.endsWith('2000Hz.ogg')
+    );
+    ck(
+      'Carapace: SAM tracking once; SAM launch 2000 Hz again every 3 s; fighter launch 2000 Hz once',
+      tr.once &&
+        tr.tone == 'Twi\\sa6.ogg' &&
+        sam.launch.endsWith('2000Hz.ogg') &&
+        sam.recycle.endsWith('2000Hz.ogg') &&
+        sam.every == 3000 &&
+        fl.launch.endsWith('2000Hz.ogg') &&
+        !fl.recycle &&
+        fl.once
+    );
+    const w5 = { k: 'air', rad: 'X', m: [{ label: 'Search', st: 'nails', sym: 32, band: 'I', snd: 'a' }] },
+      cs = scopeSvg('F-4E Phantom', w5, 0, 'CA').svg,
+      c6 = scopeSvg(
+        'SA-6',
+        { k: 'sam', rad: '', m: [{ label: 'Tracking', st: 'track', sym: 11, band: 'H', snd: 'b' }] },
+        0,
+        'CA'
+      ).svg;
+    ck(
+      'Carapace: the radar number in place of the X (F-4E 4, SA-6 6); Search of an aircraft: diamond and four dots',
+      cs.includes('>4</text>') &&
+        c6.includes('>6</text>') &&
+        !cs.includes('>X<') &&
+        (cs.match(/r="1.8" fill="#4ade80"/g) || []).length == 4
+    );
+  }
   ck('acquisition repeats with a pause; no sound: no plan', ac.gap && soundPlan({ st: 'acq', snd: '' }, '56') === null);
 
   // ALR-93 (1.5.0-beta.2): the own symbol of the radar file, the Threat Guide, the code of the PRI and the band
@@ -375,9 +412,9 @@ ck(
   by('A-4E Skyhawk').rad == 'AN/APQ-145' && !by('A-4E Skyhawk').m.length && !by('Su-17 Fitter').m.length
 );
 ck(
-  'Bombers: Tracking only, no search, no launch (B-52H, Tu-95MS)',
+  'Bombers: the radar name only, no search, no launch (B-52H, Tu-95MS)',
   sts('B-52H Stratofortress') == 'air' &&
-    by('B-52H Stratofortress').m[0].label == 'Tracking' &&
+    by('B-52H Stratofortress').m[0].label == 'AN/APQ-164' &&
     sts('Tu-95MS Bear') == 'air'
 );
 ck(
