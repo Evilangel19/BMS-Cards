@@ -1665,6 +1665,13 @@ export function createCasPage(deps) {
       return !!(c && c.ok);
     },
     roeNow,
+    // the orange tab (core/weaponspage.js tabWarn): the page plans the keyhole of a Pre-Plan CAS flight without a JTAC (user, 1.5.0-beta.4)
+    warn: () => {
+      const c = deps.ctx();
+      if (!c || !c.ok) return '';
+      if (c.jtac) return 'The JTAC of BMS gives the Echo point and the IP: the keyhole can be different.';
+      return c.kind != 'PRE-PLAN CAS' ? 'Not a Pre-Plan CAS flight: the Echo point and the IP can change.' : '';
+    },
     // Display > CAS of the Map page: the plan without the handles (E and the IP as dots)
     overlay: o => {
       compute();

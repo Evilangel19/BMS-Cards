@@ -228,8 +228,11 @@ function survRows(C, f, P, skip = []) {
 // the friendly ground unit that acts as JTAC of a CAS flight: {u, cat, name, d, loc} or null
 function jtacPick(C, f) {
   if (!/CAS$/.test(C.D.S[300 + f.omis] || '')) return null;
+  // the target waypoints of BMS (Comms & Nav Book 2.2.3): the CAS steerpoints (act 14 or 16; 1.5.0-beta.4); a flight without them: the steerpoints
+  // that are not take-off, navigation, refuel or landing. The unit types (HQ, Infantry, Mech, Airmobile, Marine) are C.D.gu (bmsdata parseGroundUnits)
   const B = [0, 1, 2, 3, 4, 7, 8],
-    tg = f.wps.filter(p => !B.includes(p.act));
+    cs = f.wps.filter(p => p.act == 14 || p.act == 16),
+    tg = cs.length ? cs : f.wps.filter(p => !B.includes(p.act));
   if (!tg.length) return null;
   const ally = o => allyOf(C, o, f.owner),
     g = C.units.filter(u => u.kind == 'gnd'),

@@ -774,8 +774,12 @@ export function createWeaponsPage(deps) {
       if (c && c.checks && c.checks.some(x => x[1] == 'y' && /^No A-G/.test(x[0])))
         return 'No A-G weapon in the loadout.';
     }
-    // CAS: orange when the flight is not a CAS flight (1.5.0-beta.3)
-    if (k == 'cas' && deps.misFit && !deps.misFit('cas')) return 'The flight is not a CAS flight.';
+    // CAS: the page is for a Pre-Plan CAS flight without a JTAC (user, 1.5.0-beta.4); orange for the other flights, still usable
+    if (k == 'cas') {
+      if (deps.misFit && !deps.misFit('cas')) return 'The flight is not a CAS flight.';
+      const w = deps.cas && deps.cas.warn ? deps.cas.warn() : '';
+      if (w) return w;
+    }
     return '';
   }
   const guided = () => st.fz.mode == 'c1' && !!bombSel().guided; // a guided bomb of the loadout: the C1 arming delays are not set here

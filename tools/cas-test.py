@@ -167,6 +167,14 @@ try:
         P = plan()
         check('no target, no JTAC: the Echo on STPT 3, yellow lines, no JTA (%s)' % P['ppt'], P['echo'] == 'stpt' and P['ppt'] == ['ech', 'ip1', 'fri']
               and any(c[1] == 'y' and 'No JTAC' in c[0] for c in P['checks']) and pg.locator('[data-csset=echo][data-v=tgt][disabled]').count() == 1)
+        # the page is for a Pre-Plan CAS flight without a JTAC (user, 1.5.0-beta.4): the other CAS flights orange, still usable
+        tw = lambda: (pg.get_attribute('#wp [data-mode=cas]', 'title') or '', 'warn' in (pg.get_attribute('#wp [data-mode=cas]', 'class') or ''))
+        check('CAS without JTAC: the tab orange %s' % (tw(),), tw()[1] and 'Echo point and the IP can change' in tw()[0])
+        pg.evaluate(SETUP, {'kind': 'PRE-PLAN CAS', 'nojtac': True}); reopen()
+        check('Pre-Plan CAS without JTAC: the tab not orange, no JTAC line %s' % (tw(),), not tw()[1] and not any('JTAC' in c[0] for c in plan()['checks']))
+        pg.evaluate(SETUP, {'kind': 'PRE-PLAN CAS'}); reopen()
+        check('Pre-Plan CAS with a JTAC: the tab orange, a yellow line %s' % (tw(),), tw()[1] and 'JTAC of BMS gives' in tw()[0]
+              and any(c[1] == 'y' and 'can be different' in c[0] for c in plan()['checks']))
         pg.evaluate(SETUP, {'nocas': True}); reopen()
         check('not a CAS flight: the reason', 'CAS is planned for a CAS' in pg.inner_text('#wpcas'))
         pg.evaluate(SETUP, {}); reopen()

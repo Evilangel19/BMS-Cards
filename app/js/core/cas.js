@@ -356,7 +356,14 @@ export function casPlan(X, S, mag) {
         true,
       ]);
   });
-  if (!X.jtac) C.push(['No JTAC of BMS for this flight: no friendly unit near the CAS steerpoints.', 'y']);
+  // the page is for a Pre-Plan CAS flight without a JTAC (user, 1.5.0-beta.4): with a JTAC, or another CAS, the keyhole can change in flight
+  if (X.jtac)
+    C.push([
+      `The JTAC of BMS (${X.jtac.name}) gives the Echo point, the IP and the attack heading in the 9-line. They can be different from this plan.`,
+      'y',
+    ]);
+  else if (X.kind && X.kind != 'PRE-PLAN CAS')
+    C.push(['No JTAC of BMS for this flight. The Echo point and the IP can change in flight.', 'y']);
   if (echo == 'stpt')
     C.push([
       X.tgt

@@ -287,10 +287,17 @@ ck(
 );
 P = casPlan(base({ jtac: { name: 'HQ', x: 0, y: 40 } }), S0({}), mag);
 ck('AUTO: an IP within ' + JTAC_NM + ' NM of the JTAC (' + P.call + ')', nm(P.IP, { x: 0, y: 40 }) <= JTAC_NM);
-P = casPlan(base({ jtac: null }), S0({}), mag);
+P = casPlan(base({ jtac: null, kind: 'CAS' }), S0({}), mag);
 ck(
-  'no JTAC: a yellow line, no JTA',
+  'a CAS flight with no JTAC: a yellow line, no JTA',
   P.checks.some(c => c[1] == 'y' && /No JTAC of BMS/.test(c[0])) && P.ppt.map(p => p.k).join() == 'ech,ip1,fri'
+);
+P = casPlan(base({ jtac: null, kind: 'PRE-PLAN CAS' }), S0({}), mag);
+ck('a Pre-Plan CAS flight with no JTAC (the page is for it): no JTAC line', !P.checks.some(c => /JTAC/.test(c[0])));
+P = casPlan(base({ kind: 'PRE-PLAN CAS' }), S0({}), mag);
+ck(
+  'a JTAC: a yellow line, the keyhole can be different',
+  P.checks.some(c => c[1] == 'y' && /^The JTAC of BMS \(2nd Infantry HQ\) gives the Echo point, the IP/.test(c[0]))
 );
 P = casPlan(base(), S0({ hold: 'B', dist: 10 }), mag);
 ck(
