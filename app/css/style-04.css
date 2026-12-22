@@ -126,9 +126,21 @@
 .dcf:hover {
   background: #1f2832;
 }
-.dcf.on {
-  background: #1f7a46;
-  color: #fff;
+/* the selected row: the look of the drop-down lists (.ddi) */
+button.dcf {
+  border-left: 3px solid transparent;
+  border-radius: 11px;
+  transition: background-color 0.12s;
+}
+button.dcf.on {
+  border-left-color: var(--ac);
+  background: #4cc38a28;
+  color: var(--ac);
+  font-weight: 700;
+}
+/* the row with the focus is the selected one: no second mark */
+button.dcf.on:focus-visible {
+  outline: none;
 }
 .dcfl {
   border: 1px solid var(--line);

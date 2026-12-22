@@ -29,6 +29,16 @@ const RWR_KEY = 'bmstrrwr',
   MAIN = RWR_TYPES[0][0],
   OTHERS = RWR_TYPES.slice(1),
   rwrName = v => (RWR_TYPES.find(r => r[0] == v) || RWR_TYPES[0])[1];
+// the symbols of the categories (24 x 24, the line of the tabs of the program); the sub-categories have none: too many
+const ICON = {
+  8100: '<path d="M12 2.5c.9 0 1.4 1.4 1.4 3.2v3.6l7.6 4.6v2.2l-7.6-2.3v4.4l2.4 1.8v1.7L12 20.6l-3.8 1.1V20l2.4-1.8v-4.4L3 16.1v-2.2l7.6-4.6V5.7c0-1.8.5-3.2 1.4-3.2z"/>',
+  8200: '<g transform="translate(0 -2.5)"><rect x="2.5" y="13" width="19" height="6.5" rx="3.2"/><path d="M6 13l1.5-4.5h7L16 13M14.8 10h7"/><path d="M6.5 16.2h.01M12 16.2h.01M17.5 16.2h.01"/></g>',
+  8300: '<g transform="translate(0 -1)"><path d="M2.5 14.5h19l-2.7 5H5.5zM6 14.5V11h11v3.5M9 11V7.5h4.5V11M11.2 7.5v-4"/></g>',
+  8400: '<path d="M20.5 3.5c-3 0-5 1-6.8 2.8L6 14l4 4 7.7-7.7c1.8-1.8 2.8-3.8 2.8-6.8zM8 12l-4 1 1.5 2.5M12 16l-1 4-2.5-1.5M13.5 6.5L10 6l-1.5 2.5M17.5 10.5L18 14l-2.5 1.5"/>',
+  8500: '<path d="M12 21.5c-2.6-2.2-3.8-4.8-3.8-7.7 0-2.6 1.3-4.6 2.3-6.3h3c1 1.7 2.3 3.7 2.3 6.3 0 2.9-1.2 5.5-3.8 7.7zM10.5 7.5L7.5 5V2.5h9V5l-3 2.5M12 2.5v5"/>',
+  8600: '<path d="M2 14.5c2.5-3 5-4 8-4h5c3 0 5.2 1.5 7 4-1.8 2.5-4 4-7 4h-5c-3 0-5.5-1-8-4zM9 10.5V6h6v4.5M5 6h14"/>',
+};
+const icon = c => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[c] || ''}</svg>`;
 const readKey = (k, list, def) => {
   try {
     const v = localStorage.getItem(k);
@@ -293,7 +303,7 @@ export function createTacRefPage(deps) {
       .map(Number)
       .map(
         c =>
-          `<button type="button" data-c="${c}" class="${c == cat && !Q ? 'on' : ''}">${CATS[c]}<small>${D.E.filter(e => catOf(e) == c).length}</small></button>`
+          `<button type="button" data-c="${c}" class="${c == cat && !Q ? 'on' : ''}">${icon(c)}${CATS[c]}<small>${D.E.filter(e => catOf(e) == c).length}</small></button>`
       )
       .join('');
     const subs = Q
