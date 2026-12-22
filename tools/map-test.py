@@ -240,7 +240,10 @@ try:
         if shots: pg.screenshot(path=shots + '/map-nato.png')
         # BMS official picture (cross-origin: its pixels cannot be read back here)
         osan = "(()=>{const o=__app.mapV.overlay();if(!o)return null;const cv=o._url,b=o.getBounds(),ll=__app.mapV.toLL(469.6,354.6),W=cv.width,H=cv.height;const my=l=>Math.log(Math.tan(Math.PI/4+l*Math.PI/360));const x=(ll[1]-b.getWest())/(b.getEast()-b.getWest())*W,y=(my(b.getNorth())-my(ll[0]))/(my(b.getNorth())-my(b.getSouth()))*H;const d=cv.getContext('2d').getImageData(Math.round(x)-3,Math.round(y)-3,7,7).data;return [d[0],d[1],d[2],cv.width,cv.height]})()"
-        pg.check('#mpbase input[value=bms]'); pg.wait_for_timeout(2500)
+        pg.check('#mpbase input[value=bms]')
+        try: pg.wait_for_function("()=>{const o=__app.mapV.overlay();return o&&o._url&&o._url.width>3000&&document.querySelectorAll('#mpmap .leaflet-image-layer').length==1}", timeout=30000)
+        except Exception: pass
+        pg.wait_for_timeout(500)
         d = pg.evaluate("(()=>{const o=__app.mapV.overlay();return o?[o._url.width,o._url.height]:null})()"); check('official BMS map requested and shown (re-projected)', cdn[0] == 1 and d is not None and d[0] > 3000 and d[1] > 3000)
         check('picture sits under the data', pg.locator('#mpmap .leaflet-image-layer').count() == 1)
         check('on the BMS map the colours follow the game: white plan, red dashed SAM coverage, red hostile / cyan friendly symbols', pal()[0] == '#ffffff' and pg.evaluate("document.querySelector('#mpbody').classList.contains('game')") and pg.evaluate("getComputedStyle(document.querySelector('#mpmap .nsym svg.u-hostile .fr')).fill") == 'rgb(255, 59, 30)' and pg.evaluate("getComputedStyle(document.querySelector('#mpmap .nsym svg.u-friend .fr')).fill") == 'rgb(56, 214, 242)' and pg.evaluate("(()=>{let n=0;__app.mapV.leaflet.eachLayer(l=>{if(l.getRadius&&l.options.color=='#e0200f'&&l.options.dashArray&&l.options.fillOpacity>=.05)n++});return n})()") > 0)

@@ -2092,6 +2092,16 @@ export async function init9() {
   ST.roeBlocks = () => {
     const e = atoFlight();
     if (!e) return;
+    // the flight of an opened mission keeps the block of its card (the page plans with the units saved in the mission only: a CAS got another FAH)
+    const mc = ST.MSFCARD;
+    if (
+      mc &&
+      mc.C === ST.C &&
+      e.f.id &&
+      mc.key === e.f.id.n + ':' + e.f.id.c &&
+      /"(ag|faor)":\{/.test(String(F.roesel || ''))
+    )
+      return;
     try {
       if (capKind(e.mission) || qraKind(e.mission)) dcaPage().roeNow();
       else if (ocaKind(e.mission)) ocaPage.roeNow();

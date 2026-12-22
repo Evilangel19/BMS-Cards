@@ -2,6 +2,7 @@
 import {
   blankIndex,
   cleanIndex,
+  mergeIndex,
   addFolder,
   renameFolder,
   deleteFolder,
@@ -129,6 +130,31 @@ ok(
     .join() == 'November 2026,October 2026,Date not known',
   'by month, newest first'
 );
+
+// the index of another copy: the folders of the missions copied, one folder for the same name, the rest untouched
+{
+  const a = cleanIndex({
+      folders: [{ id: 'f1', name: 'Iron', parent: null }],
+      items: { A: { folder: 'f1' }, K: { folder: null } },
+    }),
+    b = {
+      folders: [
+        { id: 'f1', name: 'Other', parent: null },
+        { id: 'f2', name: 'iron', parent: null },
+        { id: 'f3', name: 'Day 1', parent: 'f2' },
+      ],
+      items: { B: { folder: 'f3', size: 5 }, K: { folder: 'f1' }, C: { folder: 'f1' } },
+    };
+  const did = mergeIndex(a, b, ['B', 'C']),
+    d1 = a.folders.find(f => f.id == folderOf(a, 'B'));
+  ok(did && d1.name == 'Day 1' && d1.parent == 'f1', 'another index: a folder inside the folder with the same name');
+  ok(a.folders.filter(f => f.name.toLowerCase() == 'iron').length == 1 && folderOf(a, 'A') == 'f1', 'no double folder');
+  ok(
+    folderOf(a, 'K') == null && a.folders.find(f => f.id == folderOf(a, 'C')).name == 'Other',
+    'a mission kept stays where it was'
+  );
+  ok(!mergeIndex(a, { folders: [], items: {} }, ['B']), 'nothing to add: no change');
+}
 
 if (bad) {
   console.error(`run-misindex.mjs: ${bad} of ${n} checks FAILED`);

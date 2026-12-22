@@ -451,8 +451,10 @@
                 a screenshot with no target, for example an aircraft to recognise. A callout is one drag, from the point
                 to the label. <span class="ui">Size</span> and the colours of the tool bar set the symbol;
                 <span class="ui">Label size</span> sets the labels. <span class="ui">Size for datacard</span>, then
-                <span class="ui">Put on datacard</span>, puts the picture in the map box of the datacard, which travels
-                with the mission.
+                <span class="ui">Put on datacard</span>, puts the picture in the map box of the datacard. With
+                <b>Select</b> and the zoom on, drag the ground to move the picture. The Smart Target card gives the
+                position and the elevation of each DMPI of the DTC. If the DTC has none, it gives the main parts of the
+                target, ammunition and fuel first.
               </li>
             </ul>
           </li>
@@ -592,15 +594,11 @@
         <td>
           The charts and manuals of the BMS Docs folder, in a large viewer. You can add one page, or all pages, to the
           kneeboard cards. The <b>TacRef</b> tab shows the encyclopedia of BMS: select a category, then an entry.
-          <b>Campaign</b> and the flags show the vehicles of the open campaign and the sides that have them. To see the
-          vehicles of a unit on the Map, click the unit, then <b>Details</b>. Red: none left. Click a vehicle to open it
-          here. Click the button with the name of the unit to go back. For a threat, the RWR card shows the symbol of
-          each mode on eight receivers. Click the arrow to select a receiver other than the ALR-56M. Click a mode, then
-          the play button to hear the RWR. Click the button again to stop the sound. The ALR-93 shows the symbols of the
-          BMS radar files. An emitter that is not in the RWR library shows a code: the first digit for the PRI, the
-          second for the band. The line under the scope gives the complete brevity call, for example: Dirt, SA-2 Two
-          o'clock. The play button is dark when the mode has no sound. The ALR-93 and the Carapace play only their own
-          tones.
+          <b>Campaign</b> and the flags show the vehicles of the open campaign and their sides. On the Map, click a
+          unit, then <b>Details</b>, to see its vehicles (red: none left) and open one here. For a threat, the RWR card
+          shows the symbol of each mode; its arrow selects a different receiver. The play button gives the sound; it is
+          dark when the mode has no sound. The line below gives the brevity call. On the ALR-93, a code shows an emitter
+          that is not in the library: the PRI, then the band.
         </td>
       </tr>
       <tr>
@@ -615,8 +613,9 @@
         <td><b>A-G</b></td>
         <td>
           The attack planner: delivery profiles, offsets, fuzes, stick and the DLZ of the weapons.
-          <span class="ui">Apply to the DTC</span> writes the attack. HARM: the SEAD and DEAD of a flight. TASMO: the
-          attack of a ship. Target: the target picture and pictures without a target.
+          <span class="ui">Apply to the DTC</span> writes the attack. HARM: the SEAD and DEAD of a flight. Interdiction:
+          the search for ground units. CAS: the keyhole and the 9-line. TASMO: the attack of a ship. Target: the target
+          picture and pictures without a target.
         </td>
       </tr>
       <tr>
@@ -807,12 +806,12 @@
         the field and 1,000 lb for an alternate. You can change the two values on the Performance page.
       </li>
       <li>
-        <b>Air refuelling (Performance > AAR).</b> The tanker flies its racetrack at 300 KCAS and does not turn to meet
-        you. The page plans the rendezvous (GOLF, ECHO, HEAD-ON) from the ARIP to the ARCP. When the Refuel steerpoint
-        has no time, choose <span class="ui">Join after</span>. A red check shows low fuel at the join. The fuel flow is
-        an estimate. <span class="ui">Write PPT RVP</span> and <span class="ui">Write PPT TNK</span> show the ARIP and
-        the anchor on the HSD. <span class="ui">Fill datacard</span> writes the onload in AAR fuel on the datacard. With
-        a tanker not on station, the onload is "--".
+        <b>Air refuelling (Performance > AAR).</b> The tanker flies its racetrack at 290 to 310 KCAS and does not turn
+        to meet you. The page plans the rendezvous (GOLF, ECHO, HEAD-ON) from the ARIP to the ARCP. When the Refuel
+        steerpoint has no time, choose <span class="ui">Join after</span>. A red check shows low fuel at the join. The
+        fuel flow is an estimate. <span class="ui">Write PPT RVP</span> and <span class="ui">Write PPT TNK</span> show
+        the ARIP and the anchor on the HSD. <span class="ui">Fill datacard</span> writes the onload in AAR fuel on the
+        datacard. With a tanker not on station, the onload is "--".
       </li>
       <li>
         <b>Target.</b> The primary target is the first steerpoint that is not take-off, route, tanker or landing.

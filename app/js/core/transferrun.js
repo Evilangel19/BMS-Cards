@@ -4,6 +4,7 @@
 //   list(dir) -> [{name, isDirectory}]   read(path) -> Uint8Array   write(path, bytes)   mkdir(path) (with the folders above)   exists(path)   size(path)   join(dir, name)
 import { mergeConfig } from '../config/config.js';
 import { readZip, ZipWriter } from './zip.js';
+import { cleanIndex, mergeIndex } from './misindex.js';
 import {
   FORMAT,
   MANIFEST,
@@ -420,6 +421,7 @@ export async function runImport(o) {
       replaced = 0,
       kept = 0,
       failed = 0;
+    const copied = [];
     if (src.kind === 'folder' && samePath(src.missionsDir, destMissions)) {
       row('missions', 'Missions', 'kept', 'The same folder: nothing to copy.');
       tick(all.filter(f => cat(f) === 'missions').length);
@@ -443,11 +445,26 @@ export async function runImport(o) {
             tick();
           }
           there ? replaced++ : added++;
+          copied.push(name);
         } catch (e) {
           failed++;
           bad('missions/' + name, e);
         }
       }
+      // the folders of the missions (Squadron > Missions): in the index of the missions folder
+      const ixf = src.find('missions/index.json');
+      if (ixf)
+        try {
+          const dest = J(destMissions, 'index.json'),
+            has = await io.exists(dest),
+            ix = cleanIndex(has ? parseJson((await readText(dest)) || '') : null);
+          if (mergeIndex(ix, parseJson(new TextDecoder().decode(await ixf.read())), copied)) {
+            if (has) await saveFirst('missions/index.json', dest);
+            await put(dest, enc.encode(JSON.stringify(ix)));
+          }
+        } catch (e) {
+          bad('missions/index.json', e);
+        }
       const parts = [
         added ? plural(added, 'mission') + ' copied' : '',
         replaced ? plural(replaced, 'mission') + ' replaced' : '',

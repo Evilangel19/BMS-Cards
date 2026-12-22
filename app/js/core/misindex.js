@@ -44,6 +44,35 @@ export function cleanIndex(o) {
     }
   return ix;
 }
+/**
+ * The index of other missions (another copy of the program, a backup) into this one: only the missions copied (names) take their folder and what is
+ * shown of them; a folder with the same name in the same place is the same folder. Returns true when something changed.
+ */
+export function mergeIndex(ix, other, names) {
+  const src = cleanIndex(other),
+    ids = new Map();
+  let ch = false;
+  const own = id => {
+    if (!id) return null;
+    if (ids.has(id)) return ids.get(id);
+    const f = src.folders.find(g => g.id == id);
+    if (!f) return null;
+    const par = own(f.parent),
+      same = ix.folders.find(g => g.parent == par && g.name.toLowerCase() == f.name.toLowerCase()),
+      to = same ? same.id : addFolder(ix, f.name, par);
+    if (!same) ch = true;
+    ids.set(id, to);
+    return to;
+  };
+  src.folders.forEach(f => own(f.id));
+  for (const n of names) {
+    const v = src.items[n];
+    if (!v) continue;
+    ix.items[n] = { ...v, folder: own(v.folder) };
+    ch = true;
+  }
+  return ch;
+}
 const item = (ix, k) => ix.items[k] || (ix.items[k] = { folder: null, size: -1, meta: null, from: '', squad: '' });
 export const folderOf = (ix, k) => (ix.items[k] && ix.items[k].folder) || null;
 
