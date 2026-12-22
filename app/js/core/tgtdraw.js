@@ -3,6 +3,8 @@
 // objectives, the threats near a target, the kind of a building from its name, the plan of an objective and the filters of a picture.
 // Ground positions are campaign km (x = east, y = north), like the rest of the program; a picture point is (u, v), 0..1 from its top left corner.
 
+import { featLook, lookOrder, drawLook } from './tgtlook.js';
+
 export const KM_NM = 1.852;
 /** colours of the page: the program (dark) or the paper of a Basic Target Graphic */
 export const PAL = {
@@ -186,16 +188,20 @@ export const KSIZE = {
 
 // the trees around a target: [x, y (km), radius (m), shade], the same every time, over 4 km around it
 const TREES = new Map();
-function trees(c, seed) {
-  const k = seed + ':' + c[0].toFixed(3) + ',' + c[1].toFixed(3);
+function trees(c, seed, far = 0) {
+  const k = (far || '') + seed + ':' + c[0].toFixed(3) + ',' + c[1].toFixed(3);
   if (TREES.has(k)) return TREES.get(k);
   const r = rng(k + 'trees'),
     out = [];
-  for (let i = 0; i < 160; i++) {
-    const cx = c[0] + (r() - 0.5) * 4,
-      cy = c[1] + (r() - 0.5) * 4,
+  // far (km): the ones round them, for a wide place (the same number on the same ground)
+  const S = far || 4,
+    N = Math.round((far ? 4 : 10) * S * S);
+  for (let i = 0; i < N; i++) {
+    const cx = c[0] + (r() - 0.5) * S,
+      cy = c[1] + (r() - 0.5) * S,
       n = 10 + ((r() * 50) | 0),
       sp = 0.02 + r() * 0.08;
+    if (far && Math.abs(cx - c[0]) < 2 && Math.abs(cy - c[1]) < 2) continue;
     for (let j = 0; j < n; j++)
       out.push([cx + (r() - 0.5) * 2 * sp, cy + (r() - 0.5) * 2 * sp * 0.7, 3 + r() * 3, r() < 0.5 ? 1 : 0]);
   }
@@ -218,21 +224,33 @@ const segDist = (a, b, x, y) => {
     t = l ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0;
   return Math.hypot(a[0] + t * dx - x, a[1] + t * dy - y);
 };
-function airfield(g, air, RW, TX, twid, mpx, nA = 0) {
+function airfield(g, air, RW, TX, PK, mpx, nA = 0) {
   g.save();
   g.lineCap = g.lineJoin = 'round';
-  // the taxiways: a darker edge, then the surface
-  for (const [w, col] of [
-    [twid + 3, '#55534d'],
-    [twid, '#8a867c'],
-  ]) {
+  // the taxiways: the shoulder, the surface, then the yellow centre line. A taxiway is about 23 m wide, the way to a parking place 15 m
+  const lines = (L, w, col) => {
     g.strokeStyle = col;
     g.lineWidth = w;
-    for (const l of TX) {
-      g.beginPath();
-      l.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
-      g.stroke();
-    }
+    g.beginPath();
+    for (const l of L) l.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+    g.stroke();
+  };
+  const sp = PK.map(q => [q.a, q.p]),
+    tw = Math.max(4, 23 * mpx),
+    sw = Math.max(2.6, 15 * mpx);
+  lines(TX, tw * 1.34, '#6f6c58');
+  lines(sp, sw * 1.34, '#6f6c58');
+  lines(TX, tw, '#8e8a80');
+  lines(sp, sw, '#8e8a80');
+  g.fillStyle = '#95918a';
+  for (const q of PK) {
+    g.beginPath();
+    g.arc(q.p[0], q.p[1], Math.max(2, (q.big ? 20 : 12) * mpx), 0, 7);
+    g.fill();
+  }
+  if (mpx > 0.25) {
+    lines(TX, Math.max(0.8, 0.5 * mpx), 'rgba(216,185,60,.75)');
+    lines(sp, Math.max(0.7, 0.4 * mpx), 'rgba(216,185,60,.5)');
   }
   RW.forEach((p, k) => {
     g.shadowColor = 'rgba(0,0,0,.45)';
@@ -294,71 +312,16 @@ function airfield(g, air, RW, TX, twid, mpx, nA = 0) {
 }
 
 /**
- * the symbol of a building (light roof and shadow, dark when destroyed), its size in metres at mpx px a metre (never smaller than a few px)
- * @param {CanvasRenderingContext2D} g @param {{name:string, st?:number}} f
+ * one feature on the picture (tgtlook.js), at px, py with mpx px a metre; nA: where north is on the picture (degrees clockwise from up)
+ * @param {CanvasRenderingContext2D} g @param {{name:string, st?:number, h?:number}} f
  */
-export function featSym(g, f, px, py, mpx, ang = 0, o = {}) {
-  const k = featKind(f.name),
-    [sw, sh] = KSIZE[k],
-    mn = o.min || 1,
-    w = Math.max(10 * mn, sw * mpx),
-    h = Math.max(8 * mn, sh * mpx);
+export function featSym(g, f, px, py, mpx, nA = 0, seed = 0, o = {}) {
+  const a = (((f.h || 0) + nA) * Math.PI) / 180;
   g.save();
   g.translate(px, py);
-  if (k == 'span') g.rotate(ang);
-  else if (o.grid) g.rotate(o.grid); // square to the grid of the ground, on a turned picture
-  g.shadowColor = 'rgba(0,0,0,.6)';
-  g.shadowOffsetX = g.shadowOffsetY = Math.max(3 * mn, 4 * mpx);
-  g.shadowBlur = 3;
-  g.fillStyle = f.st == 2 ? '#3b3530' : k == 'rwy' ? '#9a968c' : '#d8d4c8';
-  if (o.edge) {
-    g.strokeStyle = o.edge;
-    g.lineWidth = 1.2;
-  }
-  g.beginPath();
-  if (k == 'bunk') {
-    g.moveTo(-w / 2, h / 2);
-    g.lineTo(-w / 2, -h / 6);
-    g.quadraticCurveTo(0, -h * 0.75, w / 2, -h / 6);
-    g.lineTo(w / 2, h / 2);
-    g.closePath();
-  } else if (k == 'tank' || k == 'rad') g.arc(0, 0, w / 2, 0, 7);
-  else if (k != 'aaa') g.rect(-w / 2, -h / 2, w, h);
-  if (k == 'aaa') {
-    g.shadowColor = 'transparent';
-    g.strokeStyle = f.st == 2 ? '#3b3530' : '#d8d4c8';
-    g.lineWidth = Math.max(3, w / 6);
-    g.arc(0, 0, w / 2, 0, 7);
-    g.stroke();
-  } else {
-    g.fill();
-    if (o.edge) {
-      g.shadowColor = 'transparent';
-      g.stroke();
-    }
-  }
-  if (f.st == 2) {
-    g.shadowColor = 'transparent';
-    g.fillStyle = 'rgba(20,15,10,.7)';
-    g.beginPath();
-    g.arc(w * 0.12, h * 0.1, Math.max(w, h) * 0.55, 0, 7);
-    g.fill();
-  } else if (f.st == 1) {
-    g.shadowColor = 'transparent';
-    g.fillStyle = 'rgba(30,25,20,.55)';
-    g.beginPath();
-    g.arc(w * 0.2, 0, Math.max(w, h) * 0.28, 0, 7);
-    g.fill();
-  }
+  g.rotate(a);
+  drawLook(g, f, mpx, a, seed, o);
   g.restore();
-}
-/** the angle of a bridge (its spans in a line), for the plan and for the buildings drawn on a map */
-export function spanAngle(feats, P) {
-  const sp = feats.filter(f => featKind(f.name) == 'span');
-  if (sp.length < 2) return 0;
-  const a = P(sp[0].x, sp[0].y),
-    b = P(sp[sp.length - 1].x, sp[sp.length - 1].y);
-  return Math.atan2(b[1] - a[1], b[0] - a[0]);
 }
 /** a seeded random, the same picture every time */
 export function rng(s) {
@@ -426,10 +389,10 @@ export function hillshade(h, cols, rows, cellM, z = 2) {
 }
 /**
  * The plan: an aerial-like picture (the ground, trees, light roofs with their shadows), 2160 x 1040 px. feats: [{name, x, y, st (0 intact, 1 damaged,
- * 2 destroyed)}]. ground (optional): {cols, rows, h (ft, null outside the theater)} on the grid of groundGrid(planBox(...)): relief, and water where it is 0.
+ * 2 destroyed), h (heading, degrees)}]. around: the features of the other parts of the same place (drawn, not in the frame). ground (optional): {cols, rows, h (ft, null outside the theater)} on the grid of groundGrid(planBox(...)): relief, and water where it is 0.
  * @returns {{c: HTMLCanvasElement, geo: any}}
  */
-export function planPicture(feats, c, seed, extra = [], ground = null, box = null, air = null) {
+export function planPicture(feats, c, seed, extra = [], ground = null, box = null, air = null, around = []) {
   const W = 2160,
     H = 1040,
     geo = box || planBox([...feats, ...extra], c, W, H),
@@ -495,15 +458,18 @@ export function planPicture(feats, c, seed, extra = [], ground = null, box = nul
   }
   // trees: small dark green dots in groups, never on the water nor on the buildings (they are only a look: BMS gives no trees). They stand on the
   // ground (a zoom keeps them in place and makes them bigger)
-  const near = feats.map(f => P(f.x, f.y)),
+  const all = [...feats, ...around],
+    near = all.map(f => P(f.x, f.y)),
     clear = Math.max(30, 45 * mpx),
     RW = air && air.rwy && air.rwy.length ? air.rwy.map(r => r.c.map(q => P(q[0], q[1]))) : [],
     TX = RW.length && air.taxi ? air.taxi.map(l => l.map(q => P(q[0], q[1]))) : [],
+    PK = RW.length && air.park ? air.park.map(q => ({ p: P(q.p[0], q.p[1]), a: P(q.a[0], q.a[1]), big: q.big })) : [],
     twid = Math.max(5, 23 * mpx), // a taxiway about 23 m wide
     onAir = (px, py) =>
       RW.some(p => inPoly(p, px, py, 25)) ||
       TX.some(l => l.some((a, i) => i && segDist(l[i - 1], a, px, py) < twid + 25));
-  for (const t of trees(c, seed)) {
+  const wide = geoWidth(geo) * 1.05;
+  for (const t of wide > 4 ? [...trees(c, seed), ...trees(c, seed, wide > 9 ? 18 : 9)] : trees(c, seed)) {
     const [px, py] = P(t[0], t[1]),
       rad = Math.max(2.2, Math.min(18, t[2] * mpx));
     if (px < -20 || py < -20 || px > W + 20 || py > H + 20) continue;
@@ -518,37 +484,47 @@ export function planPicture(feats, c, seed, extra = [], ground = null, box = nul
     g.arc(px, py, rad, 0, 7);
     g.fill();
   }
-  // a bridge: the spans in a line; the water across it
-  const spans = feats.filter(f => featKind(f.name) == 'span');
-  let ang = 0;
-  const gridA = (northOn(geo) * Math.PI) / 180; // the east of the ground on the picture
-  if (spans.length >= 2) {
-    const a = P(spans[0].x, spans[0].y),
-      b = P(spans[spans.length - 1].x, spans[spans.length - 1].y);
-    ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
-    const m = P(c[0], c[1]);
+  // a bridge (most of the features are spans): the water across it
+  const nA = northOn(geo),
+    spans = feats.filter(f => featLook(f.name).k == 'span');
+  if (spans.length && spans.length * 2 > feats.length) {
+    const mid = q => spans.reduce((t, a) => t + a[q], 0) / spans.length,
+      m = P(mid('x'), mid('y'));
     g.save();
     g.translate(m[0], m[1]);
-    g.rotate(ang + Math.PI / 2);
+    g.rotate((((spans[0].h || 0) + nA) * Math.PI) / 180);
     g.fillStyle = '#2f4652';
-    g.fillRect(-W * 2, -Math.max(40, 90 * mpx), W * 4, Math.max(80, 180 * mpx));
+    // the length of the bridge: from its first span to its last one
+    const len =
+        Math.max(...spans.map(a => Math.hypot(a.x - spans[0].x, a.y - spans[0].y))) * 1000 + featLook(spans[0].name).l,
+      w = Math.max(24, len * 0.66 * mpx);
+    g.fillRect(-W * 2, -w / 2, W * 4, w);
     g.restore();
   }
-  if (RW.length) airfield(g, air, RW, TX, twid, mpx, northOn(geo));
-  for (const f of feats) {
-    // the runway sections are in the runway drawn above: only the destroyed ones show (craters)
-    if (RW.length && featKind(f.name) == 'rwy') {
-      if (f.st == 2) {
-        const [px, py] = P(f.x, f.y);
+  if (RW.length) airfield(g, air, RW, TX, PK, mpx, nA);
+  // the flat ones first, then the low ones: a tall one covers the shadow of its neighbours
+  const L = all.map((f, i) => ({ f, i, o: lookOrder(f) })).sort((a, b) => a.o - b.o || a.i - b.i);
+  for (const { f, i } of L) {
+    const [px, py] = P(f.x, f.y);
+    if (px < -200 || py < -200 || px > W + 200 || py > H + 200) continue;
+    if (featLook(f.name).k == 'rwy') {
+      // the runway sections are in the runway drawn above: only the destroyed ones show (craters)
+      if (RW.length && f.st == 2) {
         g.fillStyle = 'rgba(40,34,28,.85)';
         g.beginPath();
         g.arc(px, py, Math.max(5, 14 * mpx), 0, 7);
         g.fill();
+      } else if (!RW.length) {
+        g.save();
+        g.translate(px, py);
+        g.rotate((((f.h || 0) + nA) * Math.PI) / 180);
+        g.fillStyle = f.st == 2 ? '#4a443a' : '#8a867c';
+        g.fillRect(-15 * mpx, -30 * mpx, 30 * mpx, 60 * mpx);
+        g.restore();
       }
       continue;
     }
-    const [px, py] = P(f.x, f.y);
-    featSym(g, f, px, py, mpx, ang, { grid: gridA });
+    featSym(g, f, px, py, mpx, nA, i);
   }
   return { c: cv, geo };
 }

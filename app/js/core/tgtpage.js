@@ -28,7 +28,6 @@ import {
   northOn,
   groundGrid,
   featSym,
-  spanAngle,
   FILTERS,
   HUDS,
   filterPic,
@@ -860,12 +859,10 @@ export function createTargetPage(deps) {
       f = t && FEAT[t.key];
     if (!f || !f.feats) return;
     const mpx = pxPerKm() / 1000,
-      P = (gx, gy) => W2P(gx, gy),
-      ang = spanAngle(f.feats, P);
-    f.feats.forEach(q => {
+      P = (gx, gy) => W2P(gx, gy);
+    f.feats.forEach((q, i) => {
       const [px, py] = P(q.x, q.y);
-      if (inR(px, py, -10))
-        featSym(x, q, px, py, mpx, ang, { min: 0.6, edge: 'rgba(0,0,0,.6)', grid: (nUp() * Math.PI) / 180 });
+      if (inR(px, py, -10)) featSym(x, q, px, py, mpx, nUp(), i, { min: 0.6, edge: 'rgba(0,0,0,.6)' });
     });
   }
   // ---- the sensor displays of the UAV filters, over the picture and under the symbols, with the data of the mission (never a real organisation)
@@ -1813,18 +1810,20 @@ export function createTargetPage(deps) {
     const f = FEAT[t.key],
       shot = s.view == 'shot' && s.shot,
       fp = f && f.plan,
-      src = shot ? pic() : fp ? { c: planFiltered(), geo: fp.geo } : pic(),
+      own = !shot && !!fp,
+      src = shot ? pic() : fp ? { c: fp.c, geo: fp.geo } : pic(),
       pts = [];
     if (src) {
       if (src.geo)
         DM.filter(a => a.x != null).forEach(a => {
           const [u, v] = toUV(src.geo, a.x, a.y);
-          if (u > -0.1 && u < 1.1 && v > -0.1 && v < 1.1) pts.push({ u, v, t: a.t });
+          // the plan makes the picture of any point of the place; a map only of what it shows
+          if (own || (u > -0.1 && u < 1.1 && v > -0.1 && v < 1.1)) pts.push({ u, v, t: a.t, x: a.x, y: a.y });
         });
       else DM.filter(a => a.u != null).forEach(a => pts.push({ u: a.u, v: a.v, t: a.t }));
       if (!pts.length || (s.det && s.det.includes('TARGET'))) {
         const q = src.geo ? toUV(src.geo, t.x, t.y) : [0.5, 0.5];
-        pts.push({ u: q[0], v: q[1], t: 'TARGET' });
+        pts.push({ u: q[0], v: q[1], t: 'TARGET', x: t.x, y: t.y });
       }
     }
     // the two pictures: the aim points chosen above the page (Details), else the first two
@@ -1842,7 +1841,25 @@ export function createTargetPage(deps) {
         /** @type {any} */ (x).__raw = true; // the picture as it is
         x.fillStyle = '#000';
         x.fillRect(bx, by, bw, bh);
-        x.drawImage(src.c, a.u * src.c.width - sw / 2, a.v * src.c.height - sh / 2, sw, sh, bx, by, bw, bh);
+        if (own) {
+          const c = detPlan(t, f, a.x, a.y, bw / bh),
+            w = c.height * (bw / bh);
+          x.drawImage(c, (c.width - w) / 2, 0, w, c.height, bx, by, bw, bh);
+        } else {
+          // kept in the picture: no black band at its edge
+          const cl = (q, s, m) => Math.max(0, Math.min(m - s, q - s / 2));
+          x.drawImage(
+            src.c,
+            cl(a.u * src.c.width, sw, src.c.width),
+            cl(a.v * src.c.height, sh, src.c.height),
+            sw,
+            sh,
+            bx,
+            by,
+            bw,
+            bh
+          );
+        }
         /** @type {any} */ (x).__raw = r;
         x.strokeStyle = p.line;
         x.lineWidth = PF.pst == 'prog' ? 1 : 2;
@@ -1851,15 +1868,43 @@ export function createTargetPage(deps) {
         tag('DETAIL · ' + a.t, bx + 8, by + 20, {});
       });
   }
-  function planFiltered() {
-    const t = tgt(),
-      f = t && FEAT[t.key];
-    if (!f || !f.plan) return null;
-    const key = sel + '|plan|' + PF.filt + '|' + PF.con + '|' + PF.grn;
-    if (!FC.has(key)) FC.set(key, filterPic(f.plan.c, PF.filt, PF.con, PF.grn, stamp()));
-    return FC.get(key);
+  // a detail picture of the plan: drawn for its own place (the plan on the page may be zoomed on another one), a fifth of the objective wide, 250-700 m
+  function detPlan(t, f, gx, gy, ar) {
+    const z = st().pz || {},
+      wd = Math.max(0.25, Math.min(0.7, (f.w0 || 2) / 5)),
+      w = (wd * (2160 / 1040)) / ar,
+      box = rotBox(gx, gy, w, (w * 1040) / 2160, z.r || 0),
+      k = [gx.toFixed(4), gy.toFixed(4), w.toFixed(3), z.r || 0].join(',');
+    f.det = f.det || new Map();
+    let e = f.det.get(k);
+    if (!e) {
+      if (f.det.size > 7) f.det.clear();
+      f.det.set(k, (e = { p: null, g: null }));
+      const make = () => {
+        e.p = planPicture(f.feats, [t.x, t.y], t.key, [{ x: gx, y: gy }], e.g, box, f.air, f.around).c;
+        e.f = '';
+      };
+      make();
+      if (deps.heights) {
+        const gr = groundGrid(box);
+        deps
+          .heights(gr.pts)
+          .then(h => {
+            if (!h || !h.some(q => q != null)) return;
+            e.g = { cols: gr.cols, rows: gr.rows, h };
+            make();
+            if (sel == t.key && page == 't') draw();
+          })
+          .catch(() => {});
+      }
+    }
+    const fk = PF.filt + '|' + PF.con + '|' + PF.grn;
+    if (e.f != fk) {
+      e.c = filterPic(e.p, PF.filt, PF.con, PF.grn, stamp());
+      e.f = fk;
+    }
+    return e.c;
   }
-
   // ---- the page on screen: drawn at twice its size (sharp), in page pixels
   let cv = null;
   // under Style: the look of the cards (the ☀ / ☾ of the Kneeboard); the cards are in the Paper (BTG) layout whatever the Style
@@ -3378,7 +3423,7 @@ export function createTargetPage(deps) {
     try {
       const r = await deps.features(t.objId);
       if (r && r.feats && r.feats.length) {
-        FEAT[t.key] = { feats: r.feats, pct: r.pct, air: r.air || null, v: 0 };
+        FEAT[t.key] = { feats: r.feats, pct: r.pct, air: r.air || null, around: r.around || [], v: 0 };
         buildPlan(t);
       } else FEAT[t.key] = { none: true };
     } catch (e) {
@@ -3401,10 +3446,11 @@ export function createTargetPage(deps) {
       z = (s && s.pz) || { k: 1, c: [t.x, t.y] },
       r = z.r || 0, // the heading at the top of the plan
       g0 = planBox([...f.feats, ...ex, ...ar], [t.x, t.y], 2160, 1040, r),
-      w = geoWidth(g0) / z.k,
+      w0 = (f.w0 = geoWidth(g0)),
+      w = w0 / z.k,
       box = rotBox(z.c[0], z.c[1], w, (w * 1040) / 2160, r),
       key = z.k + ':' + z.c.join(',') + ':' + r;
-    f.plan = planPicture(f.feats, [t.x, t.y], t.key, ex, f.gk == key ? f.ground : null, box, f.air);
+    f.plan = planPicture(f.feats, [t.x, t.y], t.key, ex, f.gk == key ? f.ground : null, box, f.air, f.around);
     f.v++;
     if (!deps.heights || f.gk == key) return;
     clearTimeout(PLT);
@@ -3418,7 +3464,7 @@ export function createTargetPage(deps) {
           if (z2.k + ':' + z2.c.join(',') + ':' + (z2.r || 0) != key) return; // zoomed or turned again meanwhile
           f.ground = { cols: gr.cols, rows: gr.rows, h };
           f.gk = key;
-          f.plan = planPicture(f.feats, [t.x, t.y], t.key, ex, f.ground, box, f.air);
+          f.plan = planPicture(f.feats, [t.x, t.y], t.key, ex, f.ground, box, f.air, f.around);
           f.v++;
           if (sel == t.key) draw();
         })

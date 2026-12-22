@@ -1,3 +1,5 @@
+import { runwayNumber } from '../core/targets.js';
+import { toMag } from '../core/magvar.js';
 import { createMap } from '../core/mapview.js';
 import { createOffsets } from '../core/mapoffs.js';
 import { busyWrap } from '../core/busy.js';
@@ -498,22 +500,46 @@ function tgtDeps() {
       if (!td) return null;
       const o = (await td.objectives()).find(z => z.id === id);
       if (!o) return null;
-      const fs = await td.features(o),
-        S = ST.C && ST.C.objFeat ? ST.C.objFeat.get(id) : null,
-        af = td.airfield ? await td.airfield(o) : null,
-        K = ([n, e]) => [e / FT_KM, n / FT_KM];
-      return {
-        air:
-          af && af.rwy.length
-            ? { rwy: af.rwy.map(r => ({ c: r.c.map(K), ends: r.ends })), taxi: af.taxi.map(l => l.map(K)) }
-            : null,
-        feats: fs.map((q, k) => ({
+      const feat = (q, z) => ({
           name: q.name,
           value: q.value,
           x: q.e / FT_KM,
           y: q.n / FT_KM,
-          st: S && S[k] !== undefined ? featState(S[k]) : 0,
-        })),
+          h: q.h || 0,
+          st: z && z[q.k] !== undefined ? featState(z[q.k]) : 0,
+        }),
+        stOf = n => (ST.C && ST.C.objFeat ? ST.C.objFeat.get(n) : null);
+      const fs = await td.features(o),
+        S = stOf(id),
+        parts = td.parts ? await td.parts(o) : [],
+        K = ([n, e]) => [e / FT_KM, n / FT_KM],
+        around = [];
+      let af = td.airfield ? await td.airfield(o) : null,
+        base = id;
+      // the other parts of the same place (the depot and the service gear of an airbase); a part may hold the runways
+      for (const q of parts) {
+        try {
+          around.push(...(await td.features(q)).map((z, k) => feat({ ...z, k }, stOf(q.id))));
+          if (!(af && af.rwy.length) && td.airfield) {
+            af = await td.airfield(q);
+            base = q.id;
+          }
+        } catch (e) {}
+      }
+      // the number painted on a runway end: the ATC file of the airbase (Osan: heading 084, runway 09), else its magnetic heading
+      const ap = (ST.C && ST.C.D && ST.C.D.ap && ST.C.D.ap[base] && ST.C.D.ap[base].rw) || [],
+        num = d => runwayNumber(d, ap, toMag(d, o.e / FT_KM, o.n / FT_KM));
+      return {
+        air:
+          af && af.rwy.length
+            ? {
+                rwy: af.rwy.map(r => ({ c: r.c.map(K), ends: r.ends.map(e => ({ n: num(e.dir), dir: e.dir })) })),
+                taxi: af.taxi.map(l => l.map(K)),
+                park: (af.park || []).map(q => ({ p: K(q.p), a: K(q.a), big: q.big })),
+              }
+            : null,
+        around,
+        feats: fs.map((q, k) => feat({ ...q, k }, S)),
         pct: S ? operational(fs, S) : null,
       };
     },

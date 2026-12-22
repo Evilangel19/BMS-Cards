@@ -1,5 +1,6 @@
 // Target picture (core/tgtdraw.js): the place of a picture on the ground, the targets made from the DTC points, the threats near a target, the kind of a
 // building from its name. Small cases made here, no BMS file.
+import { featLook, lookOrder } from '../app/js/core/tgtlook.js';
 import {
   geoBox,
   geoCorners,
@@ -131,6 +132,62 @@ ok(
   ].every(([nm, k]) => featKind(nm) == k),
   'the kind of a building from its name'
 );
+{
+  const K = (n, k, l) => featLook(n).k == k && (l == null || featLook(n).l == l);
+  ok(
+    K('HAS NATO DD Open', 'has') && featLook('HAS NATO DD Open').v == 2 && featLook('HAS OPFOR 1 Closed').v == 1,
+    'the shelters: single and double'
+  );
+  ok(
+    K('Bridge Concrete', 'span', 101) &&
+      K('Bridge 1 Span Long', 'span', 183) &&
+      K('Bridge Steel 2 Ramp', 'span', 219) &&
+      K('Bridge 4 Span Pilar', 'span', 61) &&
+      K('Bridge Rural .5', 'span', 50),
+    'the spans have the length of their spacing in the files'
+  );
+  ok(
+    [
+      ['Storage Tank Huge', 'tank'],
+      ['Spherical Tank', 'sphere'],
+      ['Smokestack R&W', 'stack'],
+      ['Cooling Tower Large', 'cool'],
+      ['Reactor', 'react'],
+      ['Transformer', 'trafo'],
+      ['Water Tower', 'wtr'],
+      ['Control Tower', 'twr'],
+      ['Radio Tower Tall', 'mast'],
+      ['Chemical Tower', 'col'],
+      ['Radar EW Dome', 'dome'],
+      ['Ammo Dump', 'igloo'],
+      ['Wall U 3', 'uwall'],
+      ['Cars 9A', 'cars'],
+      ['Container Generator', 'equip'],
+      ['Containers 4A', 'cont'],
+      ['Pier Submarine', 'dock'],
+      ['Docked Sub Kilo', 'sub'],
+      ['Parking Lot', 'lot'],
+      ['Pk Area Large FL', 'pad'],
+      ['Warehouse', 'gable'],
+      ['Factory', 'saw'],
+      ['House', 'house'],
+      ['Church', 'church'],
+      ['Street Light', 'pole'],
+      ['Something new', 'flat'],
+    ].every(([n, k]) => K(n, k)),
+    'each feature has its own drawing'
+  );
+  ok(
+    ['Taxi Sign - DMS 1', 'PAPI (Left)', 'Lights ALSF 1', 'RKSS TS B1', 'Arrestor System 5'].every(n => K(n, 'skip')) &&
+      K('RKSO Runway Section', 'rwy'),
+    'signs and lights are not buildings'
+  );
+  ok(
+    lookOrder({ name: 'Parking Lot' }) < lookOrder({ name: 'House' }) &&
+      lookOrder({ name: 'House' }) < lookOrder({ name: 'Smokestack' }),
+    'the flat ones first, the tall ones last'
+  );
+}
 
 if (bad) {
   console.error(`run-tgtdraw.mjs: ${bad} of ${n} checks FAILED`);

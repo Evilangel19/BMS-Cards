@@ -52,7 +52,7 @@ export const fedPath = n => `ObjectiveRelatedData/OCD_${pad5(n)}/FED_${pad5(n)}.
 export const phdPath = n => `ObjectiveRelatedData/OCD_${pad5(n)}/PHD_${pad5(n)}.XML`;
 export const pdxPath = n => `ObjectiveRelatedData/OCD_${pad5(n)}/PDX_${pad5(n)}.XML`;
 export const ocdPath = n => `ObjectiveRelatedData/OCD_${pad5(n)}/OCD_${pad5(n)}.XML`;
-// CampObjData.XML -> [{id, name, ocd, n, e}]
+// CampObjData.XML -> [{id, name, ocd, n, e, h}] ; h: the heading of the objective, its features turn with it (one bridge model has hundreds of headings)
 export const parseObjectives = xml =>
   [...xml.matchAll(/<CampObj CampId="(\d+)">([\s\S]*?)<\/CampObj>/g)].map(m => ({
     id: +m[1],
@@ -60,6 +60,7 @@ export const parseObjectives = xml =>
     ocd: +tag(m[2], 'OcdIndex'),
     n: +tag(m[2], 'PositionX'),
     e: +tag(m[2], 'PositionY'),
+    h: +tag(m[2], 'Heading') || 0,
   }));
 // OCD_nnnnn.XML -> class table number of the objective
 export const parseOcdCt = xml => {
@@ -80,11 +81,19 @@ export function parseFcdRadar(xml) {
   return o;
 }
 // the radar features of an objective: [{k (index in the feature list), n, e (ft), det (km)}] for features that have a radar and a detection range of at least minKm
+// the place of a feature: its offset turned clockwise by the heading of the objective. Checked on the service gear of the airbases, an objective of its own
+// with a heading of 351-359: turned, it stands 72 ft from the parking points (median of 1,499), not turned 229 ft, turned the other way 334 ft (2026-12-22)
+export const featPlace = (obj, f) => {
+  const a = ((obj.h || 0) * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a);
+  return { n: obj.n + f.dn * c - f.de * s, e: obj.e + f.de * c + f.dn * s };
+};
 export const radarFeatures = (obj, fed, ct, fcdR, minKm = 30) =>
   fed
     .map((f, k) => {
       const r = fcdR[(ct[f.ct] || [])[4]] || [0, 0];
-      return { k, n: obj.n + f.dn, e: obj.e + f.de, det: r[1], detAir: r[2] || r[1], radar: r[0] };
+      return { k, ...featPlace(obj, f), det: r[1], detAir: r[2] || r[1], radar: r[0] };
     })
     .filter(f => f.radar > 0 && Math.max(f.det, f.detAir) >= minKm);
 // FED_nnnnn.XML -> [{i, ct, value, dn, de}] with dn / de = offset north / east in ft from the objective centre
@@ -95,6 +104,7 @@ export const parseFed = xml =>
     value: +tag(m[2], 'Value'),
     dn: +tag(m[2], 'OffsetY'),
     de: +tag(m[2], 'OffsetX'),
+    h: +tag(m[2], 'Heading') || 0,
   }));
 // the features of an objective with their name and position; `ct` is the table of parseCt (entityIdx at [4]), `fcd` the one of parseFcdNames
 export const featuresOf = (obj, fed, ct, fcd) =>
@@ -102,8 +112,8 @@ export const featuresOf = (obj, fed, ct, fcd) =>
     i: f.i,
     name: fcd[(ct[f.ct] || [])[4]] || '#' + f.ct,
     value: f.value,
-    n: obj.n + f.dn,
-    e: obj.e + f.de,
+    ...featPlace(obj, f),
+    h: ((f.h || 0) + (obj.h || 0)) % 360,
   }));
 // ini value of a target; empty slot when `t` is null
 export const targetLine = (t, old) => {
@@ -121,10 +131,20 @@ export function readTarget(v) {
   return { n: +p[0], e: +p[1], elv: Math.round(-p[2]), name: p.slice(4).join(', ') };
 }
 
+// The number painted on a runway end with the heading d (true). rw: the ends of the airbase from its ATC file [['09', 85, ...]]: the nearest one within 12
+// degrees (Osan: 084 is runway 09); with no ATC file, from the magnetic heading
+export function runwayNumber(d, rw, mag) {
+  const off = a => Math.abs(((a - d + 540) % 360) - 180),
+    q = (rw || []).filter(z => off(z[1]) < 12).sort((a, b) => off(a[1]) - off(b[1]))[0];
+  return q ? parseInt(q[0], 10) : Math.round(mag / 10) % 36 || 36;
+}
+
 // The runways and taxiways of an airbase from its point files (PHD / PDX: offsets in ft, OffsetX east, OffsetY north, from the centre of the objective):
 // the four corners of each runway (header and points of Type 8, as bmsdata/runways.js), the numbers of its ends (the landing headers, Type 1: Data = heading)
-// and the taxi paths (runs of points of Type 2-4, takeoff and taxi, one after another in a header, never more than 2,500 ft apart: approximate).
-// -> {rwy: [{c: [[n, e] x4], ends: [{n, dir}]}], taxi: [[[n, e], ...]]} in ft on the ground
+// and the taxi network: under each landing header a tree of points (Type 2 take-off, 15 line-up, 3 taxi), one after another; RootIdx (counted from the
+// first point of the header) starts a branch; a parking point (Type 11 small, 12 large) hangs from the taxi point before it. The same edges come under
+// each runway end: drawn once. Type 4 are SAM places, not taxiways.
+// -> {rwy: [{c: [[n, e] x4], ends: [{n, dir}]}], taxi: [[[n, e], ...]], park: [{p: [n, e], a: [n, e] (its taxi point), big}]} in ft on the ground
 export function parseAirfield(phdXml, pdxXml, obj) {
   const tg = (b, k) => {
       const q = b.match(new RegExp('<' + k + '>([^<]*)<'));
@@ -134,6 +154,7 @@ export function parseAirfield(phdXml, pdxXml, obj) {
       n: obj.n + +tg(m[2], 'OffsetY'),
       e: obj.e + +tg(m[2], 'OffsetX'),
       t: +tg(m[2], 'Type'),
+      root: tg(m[2], 'RootIdx'),
     })),
     H = [...String(phdXml).matchAll(/<PHD Num="(\d+)">([\s\S]*?)<\/PHD>/g)].map(m => ({
       t: +tg(m[2], 'Type'),
@@ -143,7 +164,10 @@ export function parseAirfield(phdXml, pdxXml, obj) {
       count: +tg(m[2], 'PointCount'),
     })),
     rwy = [],
-    taxi = [];
+    taxi = [],
+    park = new Map(),
+    seen = new Set(),
+    key = p => Math.round(p[0]) + ',' + Math.round(p[1]);
   for (const h of H) {
     const P = pts.slice(h.first, h.first + h.count);
     if (h.t === 8) {
@@ -166,15 +190,30 @@ export function parseAirfield(phdXml, pdxXml, obj) {
       run = [];
     };
     for (const p of P) {
-      if (p.t < 2 || p.t > 4) {
+      const at = [p.n, p.e];
+      if (p.root !== '' && P[+p.root]) {
+        flush();
+        run = [[P[+p.root].n, P[+p.root].e]];
+      }
+      const q = run[run.length - 1];
+      if (p.t === 11 || p.t === 12) {
+        if (q && !park.has(key(at))) park.set(key(at), { p: at, a: q, big: p.t === 12 });
+        continue;
+      }
+      if (p.t !== 2 && p.t !== 3 && p.t !== 15) {
         flush();
         continue;
       }
-      const q = run[run.length - 1];
-      if (q && Math.hypot(q[0] - p.n, q[1] - p.e) > 2500) flush();
-      run.push([p.n, p.e]);
+      if (q) {
+        const k = [key(q), key(at)].sort().join('|');
+        if (Math.hypot(q[0] - p.n, q[1] - p.e) > 2500 || seen.has(k)) {
+          flush();
+          run = [];
+        } else seen.add(k);
+      }
+      run.push(at);
     }
     flush();
   }
-  return { rwy, taxi };
+  return { rwy, taxi, park: [...park.values()] };
 }

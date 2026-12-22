@@ -73,6 +73,12 @@ export function createTargetData(io) {
         FCDN.names
       );
     },
+    // the other objectives on the same centre: the parts of one place (Osan AB is an airbase, an ammunition depot and a scenery of service gear)
+    async parts(o) {
+      return (await T.objectives()).filter(
+        q => q.id !== o.id && q.ocd !== o.ocd && Math.abs(q.n - o.n) < 100 && Math.abs(q.e - o.e) < 100
+      );
+    },
     // the runways and taxi paths of an objective (null when it has no point files)
     async airfield(o) {
       try {

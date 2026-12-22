@@ -2,7 +2,7 @@
 import { mergeItems, parseAip, aipFor } from '../app/js/bmsdata/aip.js';
 import { parseAtc, buildAirbases } from '../app/js/bmsdata/airbases.js';
 import { parseRunways, runwayLengths, describeRunways } from '../app/js/bmsdata/runways.js';
-import { parseAirfield } from '../app/js/core/targets.js';
+import { parseAirfield, featPlace, runwayNumber } from '../app/js/core/targets.js';
 let bad = 0,
   n = 0;
 const ok = (name, cond, info = '') => {
@@ -163,13 +163,22 @@ ok(
 {
   const pdx2 = pdx.replace(
       '</PDRecords>',
-      [pd(0, 0, 3), pd(800, 0, 4), pd(800, 600, 3), pd(9000, 9000, 3)].join('') + '</PDRecords>'
+      [
+        pd(0, 0, 3),
+        pd(800, 0, 3),
+        pd(800, 50, 11),
+        pd(800, 600, 3),
+        pd(9000, 9000, 3),
+        pd(50, 700, 3).replace('</PD>', '<RootIdx>1</RootIdx></PD>'),
+        pd(0, 0, 4),
+        pd(300, 0, 4),
+      ].join('') + '</PDRecords>'
     ),
     phd2 = phd
       .replace('<Type>1</Type><PointCount>1</PointCount>', '<Type>1</Type><Data>85</Data><PointCount>1</PointCount>')
       .replace(
         '</PHDRecords>',
-        '<PHD Num="3"><Type>3</Type><PointCount>4</PointCount><FirstPtIdx>10</FirstPtIdx><RunwayNumber>0</RunwayNumber></PHD></PHDRecords>'
+        '<PHD Num="3"><Type>3</Type><PointCount>8</PointCount><FirstPtIdx>10</FirstPtIdx><RunwayNumber>0</RunwayNumber></PHD></PHDRecords>'
       ),
     af = parseAirfield(phd2, pdx2, { n: 1000, e: 2000 });
   ok(
@@ -184,11 +193,45 @@ ok(
     af.rwy[0].ends.length === 1 && af.rwy[0].ends[0].n === 9
   );
   ok(
-    '...one taxi path of three points (the far point is left out)',
-    af.taxi.length === 1 && af.taxi[0].length === 3,
+    '...a taxi path of three points past a parking point, a branch from its root, no far point and no SAM place (type 4)',
+    af.taxi.length === 2 &&
+      af.taxi[0].length === 3 &&
+      af.taxi[1].length === 2 &&
+      af.taxi[1][0].join() === af.taxi[0][1].join(),
     JSON.stringify(af.taxi)
   );
+  ok(
+    '...the parking point hangs from the taxi point before it',
+    af.park.length === 1 && !af.park[0].big && af.park[0].a.join() === af.taxi[0][1].join()
+  );
+  // Osan (2026-12-22): a feature turns with its objective, clockwise
+  const q = featPlace({ n: 100, e: 200, h: 90 }, { dn: 10, de: 0 });
+  ok(
+    'featPlace: north of an objective with heading 090 is east',
+    Math.abs(q.n - 100) < 1e-9 && Math.abs(q.e - 210) < 1e-9
+  );
 }
+ok(
+  'the number of a runway end: the ATC file (084 -> 09, 264 -> 27), else the magnetic heading; 360 is 36',
+  runwayNumber(
+    84.3,
+    [
+      ['09', 85],
+      ['27', 265],
+    ],
+    92
+  ) === 9 &&
+    runwayNumber(
+      264.3,
+      [
+        ['09', 85],
+        ['27', 265],
+      ],
+      272
+    ) === 27 &&
+    runwayNumber(84.3, [], 92.4) === 9 &&
+    runwayNumber(355, null, 2) === 36
+);
 ok('no runway data: nothing', Object.keys(runwayLengths([atc2], {})).length === 0);
 console.log(bad ? `${bad} of ${n} AIP checks failed` : `OK - ${n} AIP/ATC checks`);
 process.exit(bad ? 1 : 0);
