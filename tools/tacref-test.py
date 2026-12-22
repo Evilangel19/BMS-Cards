@@ -192,6 +192,7 @@ try:
         pg.evaluate("()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
         pg.click('[data-t=dc]'); pg.click('#dctabs [data-tab=tacref]'); pg.wait_for_timeout(500)
         pg.click('#trcats button[data-c="8200"]'); pg.click('#trsubs button >> text=SAM'); pg.wait_for_timeout(200)
+        check('a flag on each Campaign label', pg.evaluate("()=>[...document.querySelectorAll('#tritems .dcf')].every(b=>!!b.querySelector('.trcp')==!!b.querySelector('.flg'))"))
         lab = pg.evaluate("()=>[...document.querySelectorAll('#tritems .dcf')].filter(b=>b.querySelector('.trcp')).map(b=>b.querySelector('span').textContent)"); al = pg.locator('#tritems .dcf').count()
         check('Campaign labels on some SAMs of the list (%d of %d: %s)' % (len(lab), al, ', '.join(lab)), 0 < len(lab) < al and any(x.startswith('SA-6 ') for x in lab) and not any(x.startswith('SA-2 ') for x in lab))
         if SHOTS: pg.screenshot(path=SHOTS + '/tacref-campaign.png')
@@ -208,24 +209,32 @@ try:
         check('a unit on the map: its popup has Details (%s)' % nm, nm and det.count() == 1 and det.is_enabled())
         det.click(); pg.wait_for_selector('.dtp .dtv button', timeout=8000)
         vs = pg.locator('.dtp .dtv button').all_inner_texts()
-        check('Details: the vehicles of the battalion (%s)' % ', '.join(vs), len(vs) > 1)
+        check('Details: the vehicles of the battalion with how many are left (%s)' % ', '.join(vs).replace('\n', ' '), len(vs) > 1 and all('/' in v for v in vs))
         if SHOTS: pg.wait_for_timeout(250); pg.screenshot(path=SHOTS + '/map-details.png')
         pg.click('.dtp [data-a=bk]'); pg.wait_for_timeout(100); check('Back: the popup of the unit again, Details works again', det.count() == 1 and det.is_enabled())
         det.click(); pg.wait_for_selector('.dtp .dtv button', timeout=8000)
-        en = pg.locator('.dtp .dtv button:enabled').first; want = en.inner_text(); en.click(); pg.wait_for_timeout(600)
+        en = pg.locator('.dtp .dtv button:enabled').first; want = en.locator('span').inner_text(); en.click(); pg.wait_for_timeout(600)
         check('a vehicle opens its entry in Docs > TacRef (%s)' % want, pg.is_visible('#dctr') and want in pg.inner_text('#trhero .dctb') and pg.locator('#tritems .dcf.on').count() == 1)
+        if SHOTS: pg.screenshot(path=SHOTS + '/tacref-back.png')
+        bk = pg.locator('#trback'); check('the button back to the unit, on the right of the name (%s)' % bk.inner_text(), nm in bk.inner_text() and pg.evaluate("()=>document.querySelector('#trback').previousElementSibling.tagName") == 'B')
+        bk.click(); pg.wait_for_timeout(700)
+        check('it goes back to the map with the list of the battalion open', pg.is_visible('#mpmap') and pg.locator('.dtp .dtv button').count() == len(vs) and nm in pg.inner_text('.dtp'))
+        pg.click('.dtp [data-a=bk]'); pg.wait_for_timeout(150); check('then Back shows the popup of the unit', pg.locator('.dtp [data-a=det]').count() == 1 and 'Vehicles' in pg.inner_text('.dtp'))
+        pg.click('[data-t=dc]'); pg.wait_for_timeout(200); pg.click('#dctabs [data-tab=charts]'); pg.click('#dctabs [data-tab=tacref]'); pg.wait_for_timeout(200)
+        check('no button back when the TacRef is opened from its tab', pg.locator('#trback').count() == 0)
         # a spotted enemy: its own popup (PPT or target) keeps its controls and has Details too
         pg.click('[data-t=mp]'); pg.wait_for_timeout(500)
         H = pg.evaluate('''()=>{const m=document.querySelector('#mpmap').getBoundingClientRect();return [...document.querySelectorAll('#mpmap .nsym')].map(e=>[e,e.getBoundingClientRect()]).map(([e,r])=>[e,r.left+r.width/2,r.top+r.height/2]).filter(([e,x,y])=>x>m.left+150&&x<m.right-150&&y>m.top+260&&y<m.bottom-60&&e.contains(document.elementFromPoint(x,y))).map(([e,x,y])=>[x,y])}''')
         en = None
         for x, y in H:
             pg.mouse.click(x, y); pg.wait_for_timeout(350)
-            if pg.locator('.dtp').count() and pg.locator('.dtp select, .dtp input, .dtp .bar button:not([data-a=det])').count():
+            if pg.locator('.dtp').count() and pg.locator('.dtp [data-a=ppt]').count():
                 en = pg.inner_text('.dtp b >> nth=0'); break
         check('a spotted enemy: Details in its popup (%s)' % en, en and pg.locator('.dtp [data-a=det]').count() == 1 and pg.locator('.dtp [data-a=det]').is_enabled())
         if SHOTS: pg.screenshot(path=SHOTS + '/map-enemy.png')
         pg.click('.dtp [data-a=det]'); pg.wait_for_timeout(500)
         check('its vehicles, or its entry when there is one type', pg.locator('.dtp .dtv button').count() > 1 or pg.is_visible('#dctr'))
+        check('the types with none left are red and open too', pg.locator('.dtp .dtv .gone:enabled').count() > 0 and pg.locator('.dtp .dtv .gone b').first.inner_text().startswith('0/'))
         if SHOTS: pg.screenshot(path=SHOTS + '/map-enemy2.png')
         pg.click('[data-t=dc]'); pg.wait_for_timeout(200)
         # ---- without the BMS folder

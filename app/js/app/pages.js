@@ -181,11 +181,18 @@ export async function init6() {
     // the button Details of a unit: its vehicles in the TacRef (Docs page)
     details: {
       ok: () => isDesktop() && !!ST.CFG.paths.bmsInstall && !!trPage,
-      list: cls => trPage.vehicles(cls),
-      open: i => {
+      list: (cls, roster) => trPage.vehicles(cls, roster),
+      open: (i, n, back) => {
+        const tab = t => /** @type {HTMLElement} */ (document.querySelector('.tab[data-t=' + t + ']')).click();
         dcPage.tacref();
-        trPage.open(i);
-        /** @type {HTMLElement} */ (document.querySelector('.tab[data-t=dc]')).click();
+        tab('dc');
+        trPage.open(i, {
+          n,
+          go: () => {
+            tab('mp');
+            setTimeout(back, 0);
+          },
+        });
       },
     },
     nearName,

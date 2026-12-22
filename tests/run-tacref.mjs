@@ -11,12 +11,14 @@ import {
   bmsValues,
   gameTables,
   campaignVehicles,
+  battalion,
   catOf,
   CATS,
   SUBS,
   alr93Text,
   priCode,
 } from '../app/js/bmsdata/tacref.js';
+import { flagSvg } from '../app/js/core/flags.js';
 import { decodeTga } from '../app/js/bmsdata/tga.js';
 import { scopeSvg, soundPlan, sayName, glyph, RWR_TYPES } from '../app/js/core/rwrscope.js';
 import { has, skip } from './fixture.mjs';
@@ -654,7 +656,7 @@ ck(
         [2, 14],
       ].map(([owner, i]) => ({ owner, c: { i }, spot: 0 })),
     },
-    set = () => [...campaignVehicles(C, 2, U)].sort().join();
+    set = () => [...campaignVehicles(C, 2, U).keys()].sort().join();
   ck(
     'campaign: our side, friends and the side at war, not spotted too; China (unfriendly) and a neutral side not',
     set() == '100,101,102,105'
@@ -663,6 +665,34 @@ ck(
   ck('China enters the war (relation 5): its vehicles too', set() == '100,101,102,103,105');
   for (const r of st) r.forEach((v, j) => v >= 4 && (r[j] = 0));
   ck('no side at war in the file (a TE): the hostile sides', set() == '100,101,102,103,105');
+  C.units.push({ owner: 1, c: { i: 14 }, spot: 0 });
+  ck('the sides that have a vehicle, in order', campaignVehicles(C, 2, U).get(105).join() == '1,2');
+  // the SA-2 battalion 313 of EvilIron: 4 of 6 launchers, no Fan Song (slot 3), 1 of 2 ZSU
+  const B = battalion(T, 313, 0),
+    A = battalion(T, 313, null);
+  ck(
+    'battalion: one row for each type, in order; roster 0 = none left, no roster = all',
+    B[0].ct == 710 &&
+      B[0].all == 6 &&
+      B.every(r => r.left == 0) &&
+      A.every(r => r.left == r.all && r.all > 0) &&
+      new Set(B.map(r => r.ct)).size == B.length
+  );
+  const R1 = battalion(T, 313, (2 << 0) | (1 << 2) | (1 << 4) | (1 << 6));
+  ck(
+    'battalion: the slots of the same vehicle add up (2 + 1 + 1 of 6)',
+    R1[0].left == 4 && R1[1].left == 1 && R1[1].all == 1
+  );
+  ck(
+    'battalion: slot 15 of the roster (sign bit) and an unknown class',
+    battalion({ slots: new Map([[1, [{ slot: 15, ct: 9, n: 3 }]]]) }, 1, -1 << 30)[0].left == 3 &&
+      battalion(T, 99999, 0).length == 0
+  );
+  ck(
+    'flags: a drawing for the sides of Korea, three letters for another',
+    ['U.S.', 'ROK', 'Japan', 'CIS', 'PRC', 'DPRK', 'NATO'].every(n => flagSvg(n).startsWith('<svg')) &&
+      flagSvg('Syria <x').includes('>SYR<')
+  );
   ck('no campaign: nothing', campaignVehicles(null, 2, U).size == 0);
 }
 for (const p of ['F4E', 'SA6', 'AIM120C']) {

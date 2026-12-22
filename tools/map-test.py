@@ -433,8 +433,8 @@ try:
         pg.mouse.click(*at(sam[0] + sam[2] * 0.5 / 111.12, sam[1])); pg.wait_for_timeout(400)
         check('clicking inside a SAM ring does nothing any more', pg.locator('.mpop').count() == 0)
         pg.evaluate("([a,b])=>{let m=null,best=1e9;__app.mapV.leaflet.eachLayer(l=>{if(l.options&&l.options.icon&&l.options.icon.options.className=='nsym'&&l._popup){const d=Math.abs(l.getLatLng().lat-a)+Math.abs(l.getLatLng().lng-b);if(d<best){best=d;m=l}}});m.openPopup()}", sam[:2]); pg.wait_for_timeout(300)
-        check('the unit popup offers "Add Pre-planned STPT" with the next free STPT', 'Add Pre-planned STPT' in pg.inner_text('.mpop') and 'STPT %d' % (56 + ppt_n) in pg.inner_text('.mpop'))
-        rk = sam[2]; check('SAM popup: only coordinates above the centred button (no name or range)', 'Range' not in pg.inner_text('.mpop') and pg.evaluate("(()=>{const b=document.querySelector('.mpop [data-a=ppt]').parentElement;return getComputedStyle(b).justifyContent=='center'})()"))
+        check('the unit popup offers "Add STPT n" with the next free STPT', 'Add STPT %d' % (56 + ppt_n) in pg.inner_text('.mpop'))
+        rk = sam[2]; t = pg.inner_text('.mpop'); check('SAM popup: type, range in NM, position; no Details without the desktop app (%s)' % t.replace('\n', ' '), all(k in t for k in ('Type', 'Range', ' NM', 'Position')) and 'Details' not in t and pg.locator('.mpop .flg').count() == 1)
         se0 = cnt('se'); pg.locator('.mpop [data-a=ppt]').click(); pg.wait_for_timeout(400)
         v = ln('ppt_%d' % ppt_n).split(', ')
         # beta.79: the nearest unit to the ring may be another air defense unit of the same site (a SHORAD beside an SA-2): its own range, not the ring's
@@ -460,7 +460,7 @@ try:
         pg.evaluate("__app.mapV.leaflet.setView(__app.mapV.toLL(300, 400), 9)"); pg.wait_for_timeout(500)
         # an enemy unit opens the same popup
         pg.locator('#mpmap .nsym:has(path.fr)').first.evaluate('e=>e.click()'); pg.wait_for_timeout(300)
-        check('clicking an enemy unit offers "Add Pre-planned STPT"', 'Add Pre-planned STPT' in pg.inner_text('.mpop')); pg.evaluate("__app.mapV.leaflet.closePopup()")
+        check('clicking an enemy unit offers "Add STPT"', 'Pre-planned threat' in pg.inner_text('.mpop') and 'Add STPT' in pg.inner_text('.mpop')); pg.evaluate("__app.mapV.leaflet.closePopup()")
         # rectangle for a geo line
         pg.click('#mpdrect'); pg.wait_for_timeout(200)
         check('rectangle tool refuses when no LINE has 5 free steerpoints', 'No LINE has 5 free' in pg.inner_text('#mptoast'))
@@ -582,9 +582,9 @@ try:
         pg.evaluate("document.querySelector('#mptoast button') && (document.querySelector('#mptoast button')||{click(){}}).click()")
         # an enemy unit that is not a SAM becomes a precision target
         np0 = pg.locator('#mpmap .dts.prec').count()
-        found = pg.evaluate("()=>{let m=null;__app.mapV.leaflet.eachLayer(l=>{if(!m&&l.options&&l.options.icon&&l.options.icon.options.className=='nsym'&&l._popup&&l._popup._content&&l._popup._content().textContent.includes('Add TGT Steerpoint'))m=l});if(!m)return false;m.openPopup();return true}")
+        found = pg.evaluate("()=>{let m=null;__app.mapV.leaflet.eachLayer(l=>{if(!m&&l.options&&l.options.icon&&l.options.icon.options.className=='nsym'&&l._popup&&l._popup._content&&l._popup._content().textContent.includes('Target steerpoint'))m=l});if(!m)return false;m.openPopup();return true}")
         pg.wait_for_timeout(300)
-        check('a non-SAM enemy unit offers "Add TGT Steerpoint"', found and 'Add TGT Steerpoint' in pg.inner_text('.mpop'))
+        check('a non-SAM enemy unit offers a target steerpoint', found and 'Target steerpoint' in pg.inner_text('.mpop') and 'Add STPT' in pg.inner_text('.mpop'))
         pg.locator('.mpop [data-a=ppt]').click(); pg.wait_for_timeout(400)
         check('it becomes a precision target (STPT 81-99), not a PPT', pg.locator('#mpmap .dts.prec').count() == np0 + 1 and npt() == na + g0 and 'precision target' in pg.inner_text('#mptoast'))
         pg.evaluate("document.querySelector('#mptoast button') && (document.querySelector('#mptoast button')||{click(){}}).click()")

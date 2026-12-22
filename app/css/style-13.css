@@ -62,6 +62,20 @@
   font-weight: 600;
   animation: appear 0.2s ease-out;
 }
+/* on the selected row the green label would not show */
+.trw .dcf.on .trcp {
+  border-color: #fff9;
+  color: #fff;
+}
+.trw .dcf .flg {
+  animation: appear 0.2s ease-out;
+}
+.trw .trbk {
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  animation: appear 0.16s ease-out;
+}
 .trw .dcvv {
   min-height: 0;
 }

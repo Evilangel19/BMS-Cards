@@ -324,21 +324,120 @@
   gap: 5px;
   font: 12px system-ui;
 }
-/* Map > a unit > Details: the vehicles of the battalion */
-.dtp .dtv {
+/* Map > a unit: its popup, then (Details) the vehicles of the battalion in two columns */
+.flg {
+  flex: none;
+  width: 18px;
+  height: 12px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #0006;
+}
+.flt {
+  width: auto;
+  height: auto;
+  padding: 0 3px;
+  background: #2a3441;
+  color: var(--tx);
+  font: 700 9px/13px system-ui;
+}
+.dtp.unb {
+  width: 256px;
+  padding: 3px 0;
+}
+.dtp.unl {
+  width: 380px;
+}
+.dtp .unh {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 210px;
-  overflow-y: auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.dtp .ung {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+}
+.dtp .ung span {
+  color: var(--mu);
+}
+.dtp .ung b {
+  font-weight: 500;
+  text-align: right;
+}
+.dtp .ung .bad {
+  color: #ff8a8a;
+}
+.dtp.unb .hint {
+  min-height: 0;
+}
+.dtp .unbar {
+  display: flex;
+  gap: 8px;
+  margin: 3px 0 0;
+}
+.dtp .unbar .btn {
+  flex: 1 1 0;
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+.dtp.unl .unbar .btn {
+  flex: none;
+  padding: 6px 14px;
+}
+.dtp .dtv {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
   animation: appear 0.16s ease-out;
 }
-.dtp .dtv .btn {
-  flex: none;
-  margin: 0;
-  padding: 4px 8px;
-  font-size: 12px;
+.dtp .dtv button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #10161d;
+  color: var(--tx);
+  font: 12px system-ui;
   text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.dtp .dtv button:hover:enabled {
+  border-color: var(--ac);
+}
+.dtp .dtv span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dtp .dtv b {
+  font-variant-numeric: tabular-nums;
+}
+.dtp .dtv i {
+  color: var(--mu);
+  font-style: normal;
+  font-weight: 400;
+}
+.dtp .dtv .gone {
+  border-color: #6b3238;
+  background: #24161a;
+  color: #ff8a8a;
+}
+.dtp .dtv .gone i {
+  color: #c97a7a;
+}
+.dtp .dtv .noe {
+  border-style: dashed;
+  cursor: default;
 }
 .dtp label {
   display: flex;

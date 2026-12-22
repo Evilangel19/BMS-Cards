@@ -15,9 +15,12 @@ import {
   bmsValues,
   gameTables,
   campaignVehicles,
+  battalion,
   searchText,
 } from '../bmsdata/tacref.js';
 import { decodeTga } from '../bmsdata/tga.js';
+import { flagSvg } from './flags.js';
+import { teamName } from './ato.js';
 import { RWR_TYPES, scopeSvg, soundPlan, SHORT_S, GAP_MS, RECYCLE_MS } from './rwrscope.js';
 
 // the receiver chosen, and the last one of the list (all but the ALR-56M, that has its own button): remembered
@@ -274,11 +277,12 @@ export function createTacRefPage(deps) {
   }
 
   // ---- the campaign that is open: its vehicles have a label in the list
-  let CP = { C: null, me: null, D: null, S: new Set() };
+  let CP = { C: null, me: null, D: null, S: new Map() },
+    BK = null; // the unit of the map that opened the entry: {n: its name, go: back to it}
   function camp() {
     const c = (deps.campaign && deps.campaign()) || { C: null, me: null };
     if (CP.C !== c.C || CP.me !== c.me || CP.D !== D)
-      CP = { C: c.C, me: c.me, D, S: c.C && D ? campaignVehicles(c.C, c.me, D.T.units) : new Set() };
+      CP = { C: c.C, me: c.me, D, S: c.C && D ? campaignVehicles(c.C, c.me, D.T.units) : new Map() };
     return CP;
   }
 
@@ -309,11 +313,15 @@ export function createTacRefPage(deps) {
     $('trsubs').innerHTML = s;
     const L = D.E.filter(e => (Q ? hit(e) : e.c == sub));
     const l = $('tritems'),
-      S = (drawn = camp()).S;
+      S = (drawn = camp()).S,
+      flags = ct =>
+        S.get(ct)
+          .map(t => flagSvg(teamName(CP.C.D, t)))
+          .join('');
     l.innerHTML = L.length
       ? L.map(
           e =>
-            `<button type="button" class="dcf${e == cur ? ' on' : ''}" data-i="${e.i}"><span>${esc(e.n)}</span>${S.has(e.ct) ? '<small class="trcp">Campaign</small>' : ''}</button>`
+            `<button type="button" class="dcf${e == cur ? ' on' : ''}" data-i="${e.i}"><span>${esc(e.n)}</span>${S.has(e.ct) ? flags(e.ct) + '<small class="trcp">Campaign</small>' : ''}</button>`
         ).join('')
       : '<p class="hint">No entry matches.</p>';
   }
@@ -419,7 +427,7 @@ export function createTacRefPage(deps) {
         return `<div class="trsec"><h4>${esc(t)}</h4>${rows.length ? `<table>${rows.map(m => `<tr><td>${esc(m[1])}</td><td>${esc(m[2])}</td></tr>`).join('')}</table>` : ''}${fr.length ? `<p>${esc(fr.join('\n'))}</p>` : ''}</div>`;
       })
       .join('');
-    h.innerHTML = `<div class="dctb"><b>${esc(e.n)}</b><span class="hint">${CATS[catOf(e)]} › ${SUBS[e.c] || ''}</span></div>
+    h.innerHTML = `<div class="dctb"><b>${esc(e.n)}</b>${BK ? `<button type="button" class="btn g trbk" id="trback">‹ ${esc(BK.n)}</button>` : ''}<span class="hint">${CATS[catOf(e)]} › ${SUBS[e.c] || ''}</span></div>
       <div class="trbody">
         <div class="trpic" id="trpic"></div>
         <div class="trmid${rw ? '' : ' norwr'}"><div class="trkv">${kv.map(f => `<div><span>${esc(f[0])}</span><b title="${esc(f[1])}">${esc(f[1])}</b></div>`).join('')}</div>${rw}</div>
@@ -510,6 +518,7 @@ export function createTacRefPage(deps) {
       if (ev.target.closest('#trmore')) return menu($('trmenu').hidden);
       if (!ev.target.closest('#trmenu')) menu(false);
       if (ev.target.closest('#trplay')) return play();
+      if (ev.target.closest('#trback')) return BK && BK.go();
       if (m) {
         stopSnd();
         RM = +m.dataset.m;
@@ -535,25 +544,32 @@ export function createTacRefPage(deps) {
       else if (camp() !== drawn) drawNav(); // another campaign: its labels
       ensure();
     },
-    hide: stopSnd,
-    // the button Details of a unit on the map: the vehicles of a unit class (Falcon4_UCD number): [{n: name, i: entry or -1}]
-    async vehicles(cls) {
+    hide() {
+      stopSnd();
+      BK = null;
+      const b = $('trback');
+      if (b) b.remove();
+    },
+    // a unit on the map: its vehicles (cls: Falcon4_UCD number; roster: of the save): [{n: name, i: entry or -1, left, all}]
+    async vehicles(cls, roster) {
       ensure();
       await loading;
       if (!D || D.err) return [];
-      return (D.T.units.get(cls) || []).map(ct => {
+      return battalion(D.T, cls, roster).map(({ ct, left, all }) => {
         const e = D.E.find(x => x.ct == ct),
           v = D.T.V.get(ct);
-        return { n: e ? e.n : ((v && v.match(/<Name>([^<]*)</)) || [])[1] || '?', i: e ? e.i : -1 };
+        return { n: e ? e.n : ((v && v.match(/<Name>([^<]*)</)) || [])[1] || '?', i: e ? e.i : -1, left, all };
       });
     },
-    open(i) {
+    // back: {n, go}: the button next to the name that goes back to the unit on the map
+    open(i, back) {
       const e = D && D.E.find(x => x.i == i);
       if (!e) return;
       cur = e;
       cat = catOf(e);
       sub = e.c;
       Q = '';
+      BK = back || null;
       if (!$('trhero')) return; // drawn when the tab shows
       $('trq').value = '';
       drawNav();

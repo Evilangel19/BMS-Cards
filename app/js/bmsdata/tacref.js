@@ -503,10 +503,32 @@ const radName = n => (n || '').replace(/^AN\/AGP-/, 'AN/APG-');
 export function gameTables(g) {
   const byCt = m => new Map([...m.values()].map(b => [+tag(b, 'CtIdx'), b])),
     WN = xmlRecs(g.wcd || '', 'WCD'),
-    units = new Map();
-  for (const [n, b] of xmlRecs(g.ucd || '', 'UCD'))
-    units.set(n, [...new Set([...b.matchAll(/<VehicleCtIdx_\d+>(\d+)</g)].map(m => +m[1]).filter(ct => ct > 0))]);
-  return { V: byCt(xmlRecs(g.vcd || '', 'VCD')), W: byCt(WN), WN, R: xmlRecs(g.rcd || '', 'RCD'), units };
+    units = new Map(),
+    slots = new Map();
+  for (const [n, b] of xmlRecs(g.ucd || '', 'UCD')) {
+    const cnt = new Map([...b.matchAll(/<ElementCount_(\d+)>(\d+)</g)].map(m => [+m[1], +m[2]])),
+      L = [...b.matchAll(/<VehicleCtIdx_(\d+)>(\d+)</g)]
+        .map(m => ({ slot: +m[1], ct: +m[2], n: cnt.get(+m[1]) || 0 }))
+        .filter(s => s.ct > 0);
+    slots.set(n, L);
+    units.set(n, [...new Set(L.map(s => s.ct))]);
+  }
+  return { V: byCt(xmlRecs(g.vcd || '', 'VCD')), W: byCt(WN), WN, R: xmlRecs(g.rcd || '', 'RCD'), units, slots };
+}
+/**
+ * The vehicles of a unit now: [{ct, left, all}] in the order of the battalion, one row for each type. The class (UCD) has up to 16 slots
+ * (vehicle, count), the roster of the unit in the save 2 bits for each slot: the vehicles left (checked on five campaigns: never more
+ * than the class has). No roster: all of them.
+ */
+export function battalion(T, cls, roster) {
+  const out = new Map();
+  for (const s of T.slots.get(cls) || []) {
+    const r = out.get(s.ct) || { ct: s.ct, left: 0, all: 0 };
+    r.all += s.n;
+    r.left += roster == null ? s.n : s.slot < 16 ? Math.min(s.n, (roster >>> (s.slot * 2)) & 3) : 0;
+    out.set(s.ct, r);
+  }
+  return [...out.values()].filter(r => r.all > 0);
 }
 /**
  * The values of the game for an entry, after the ones of its text: [[name, value]]. facts: factsOf(e). Only values that the game really
@@ -568,19 +590,26 @@ export function bmsValues(e, T, facts) {
 
 // ---- the campaign that is open
 /**
- * The vehicles of a campaign: a Set of ClassTable numbers. All the units of the sides that fight, spotted or not (user, 2026-12-22: the
- * pilot knows what a campaign has); no number and no place. A side fights when it is a friend of ours or at war with us (relation 5 of the
+ * The vehicles of a campaign: Map ClassTable number -> the sides that have it (team numbers, in order). All the units of the sides that fight, spotted or not (user, 2026-12-22: the
+ * pilot knows what a campaign has), also when all of them are destroyed (the pilot cannot know that); no number and no place. A side fights when it is a friend of ours or at war with us (relation 5 of the
  * .tea). A side that is only unfriendly (4: China before it enters the war) counts when the save says it is at war. A file with no war
  * (a TE): every hostile side.
  */
 export function campaignVehicles(C, me, units) {
-  const out = new Set();
+  const out = new Map();
   if (!C || !C.units) return out;
   const s = C.stance,
     war = t => !!(s && s[me] && s[t] && (s[me][t] == 5 || s[t][me] == 5)),
     any = [1, 2, 3, 4, 5, 6, 7].some(war),
     side = [0, 1, 2, 3, 4, 5, 6, 7].map(t => allyOf(C, t, me) || (any ? war(t) : hostileOf(C, t, me)));
-  for (const u of C.units) if (u.c && side[u.owner]) for (const ct of units.get(u.c.i) || []) out.add(ct);
+  for (const u of C.units)
+    if (u.c && side[u.owner])
+      for (const ct of units.get(u.c.i) || []) {
+        const L = out.get(ct);
+        if (!L) out.set(ct, [u.owner]);
+        else if (!L.includes(u.owner)) L.push(u.owner);
+      }
+  for (const L of out.values()) L.sort((a, b) => a - b);
   return out;
 }
 // the text that the search looks in (lower case): the name and the specifications

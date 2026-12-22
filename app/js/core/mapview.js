@@ -60,6 +60,7 @@ import { unitSymbol, placeIcon, glyphOf } from './mapsymbols.js';
 import { legendSections, legendHtml, GLYPH_WORD, SIDE_WORD } from './maplegend.js';
 import { msaSymbol } from './msamap.js';
 import { teamName } from './ato.js';
+import { flagSvg } from './flags.js';
 import { defaultStart, diffLines, kindRange, rangeText, slotName, startOptions } from './l16plan.js';
 import { jtacPick } from '../rules/support.js';
 import { actName, hms, els0, nearAb, opWin } from './flight.js';
@@ -3584,6 +3585,7 @@ export function createMap(host, deps) {
           closeButton: false,
           autoPan: false,
           minWidth: 190,
+          maxWidth: 420,
         }); // an enemy unit can become a PPT threat
       m.mk = mk;
       if (m.sam) G.su.addLayer(mk);
@@ -3694,56 +3696,95 @@ export function createMap(host, deps) {
   }
   // an enemy unit can be added to the open DTC (click on the unit): a SAM / AAA unit becomes a pre-planned threat (name from the list, ring = its range),
   // any other unit a precision target
-  // a friendly unit: only its name and place
-  function allyPopup(m) {
-    const w = document.createElement('div');
-    w.className = 'dtp';
-    w.innerHTML = `<div><b>${deps.esc(m.bn)}</b></div><div class="hint" style="min-height:0">${fmtLL(m.ll[0], m.ll[1])}</div><div class="bar" style="margin:6px 0 0;justify-content:center"></div>`;
+  // the popup of a unit: its side and name, what it is, its range and place; the buttons on one row; a line of help
+  function unitBox(m, btn, hint) {
+    const w = document.createElement('div'),
+      k = pptForUnit(m.name), // a unit with no range of its own: the ring of its pre-planned threat (SA-19)
+      nm = m.sam || m.navSam ? m.rng / 1.852 : k >= 0 && m.u.kind == 'gnd' ? pptRng(PPT[k]) : 0,
+      X = deps.details && deps.details.ok(),
+      row = (k, v, c = '') => `<span>${k}</span><b${c}>${v}</b>`,
+      dead = m.telar == 0 ? 'No TELAR' : m.noFcr ? 'No FCR' : '';
+    w.className = 'dtp unb';
+    w.innerHTML = `${unitHead(m)}<div class="ung">${row('Type', m.name == m.bn || m.name == m.cat ? deps.esc(m.cat) : deps.esc(m.name) + ' · ' + deps.esc(m.cat))}${
+      nm
+        ? row(
+            'Range',
+            nm.toFixed(1) + ' NM' + (dead ? ' · ' + dead : m.telar > 0 ? ' · ' + m.telar + ' TELAR' : ''),
+            dead ? ' class="bad"' : ''
+          )
+        : ''
+    }${X && m.u.c ? row('Vehicles', '…', ' data-a="cnt"') : ''}${row('Position', fmtLL(m.ll[0], m.ll[1]))}</div><div class="unbar">${btn}</div>${hint ? `<div class="hint">${hint}</div>` : ''}`;
     return w;
   }
-  // Details (1.5.0-beta.11): the vehicles of the battalion, each one opens its entry of the TacRef; a unit with one type opens it at once
+  const unitHead = m => `<div class="unh">${flagSvg(teamName(deps.getC().D, m.owner))}<b>${deps.esc(m.bn)}</b></div>`;
+  const allyPopup = m => unitBox(m, '', '');
+  // Details (1.5.0-beta.11): the vehicles of the battalion with how many are left, each one opens its entry of the TacRef; a type with
+  // none left is red and opens too. A unit with one type opens it at once.
+  let BACK = null; // the unit whose list opens at once: back from its entry of the TacRef
   function withDetails(w, m) {
     const X = deps.details,
-      bar = w.querySelector('.bar');
+      bar = w.querySelector('.unbar');
     if (!X || !X.ok() || !bar || !m.u.c) return w;
-    const b = document.createElement('button');
+    const b = document.createElement('button'),
+      cnt = w.querySelector('[data-a=cnt]'),
+      sum = L => L.reduce((t, v) => t + v.left, 0) + ' of ' + L.reduce((t, v) => t + v.all, 0),
+      list = X.list(m.u.c.i, m.u.roster);
+    list.then(L => {
+      cnt.textContent = L.length ? sum(L) : '--';
+    });
     b.type = 'button';
     b.className = 'btn g';
     b.dataset.a = 'det';
     b.dataset.look = '';
     b.textContent = 'Details';
-    bar.append(b);
+    bar.prepend(b);
+    const relay = () => {
+      // the size of the popup follows the new content (update() would build the content again)
+      const p = m.mk.getPopup();
+      p._updateLayout();
+      p._updatePosition();
+    };
+    const open = (v, L) => {
+      map.closePopup();
+      X.open(v.i, m.bn, () => {
+        const q = UL.find(x => x.u === m.u);
+        if (!q || !q.mk._map) return; // another campaign, or its layer is off
+        BACK = L.length > 1 ? { u: m.u, L } : null;
+        q.mk.openPopup();
+        BACK = null;
+      });
+    };
+    const show = L => {
+      const old = [...w.childNodes];
+      w.classList.add('unl');
+      w.innerHTML = `${unitHead(m)}<div class="hint">${m.name == m.bn ? '' : deps.esc(m.name) + ' · '}${sum(L)} vehicles</div><div class="dtv">${L.map(
+        (v, k) =>
+          `<button type="button" class="${v.left ? '' : 'gone'}${v.i < 0 ? ' noe' : ''}" data-look data-k="${k}"${v.i < 0 ? ' disabled title="Not in the TacRef"' : ''}><span>${deps.esc(v.n)}</span><b>${v.left}<i>/${v.all}</i></b></button>`
+      ).join(
+        ''
+      )}</div><div class="unbar"><button type="button" class="btn g" data-look data-a="bk">‹ Back</button></div>`;
+      w.querySelectorAll('.dtv button').forEach(x => (x.onclick = later(() => open(L[+x.dataset.k], L))));
+      w.querySelector('[data-a=bk]').onclick = later(() => {
+        w.classList.remove('unl');
+        w.replaceChildren(...old);
+        relay();
+      });
+    };
     b.onclick = later(async () => {
       b.disabled = true;
-      const L = await X.list(m.u.c.i);
+      const L = await list;
       b.disabled = false;
       if (!w.isConnected) return; // the popup was closed while the files were read
       if (!L.some(v => v.i >= 0)) return toast('The TacRef has no entry for this unit.', true);
-      if (L.length == 1) {
-        map.closePopup();
-        return X.open(L[0].i);
-      }
-      const old = [...w.childNodes];
-      w.innerHTML = `<div><b>${deps.esc(m.bn)}</b></div><div class="hint" style="min-height:0">Select a vehicle.</div><div class="dtv">${L.map(
-        v =>
-          `<button type="button" class="btn g" data-look data-i="${v.i}"${v.i < 0 ? ' disabled title="Not in the TacRef"' : ''}>${deps.esc(v.n)}</button>`
-      ).join(
-        ''
-      )}</div><div class="bar" style="margin:6px 0 0;justify-content:center"><button type="button" class="btn g" data-look data-a="bk">Back</button></div>`;
-      w.querySelectorAll('.dtv button').forEach(
-        x =>
-          (x.onclick = later(() => {
-            map.closePopup();
-            X.open(+x.dataset.i);
-          }))
-      );
-      w.querySelector('[data-a=bk]').onclick = later(() => w.replaceChildren(...old));
+      if (L.length == 1) return open(L[0], L);
+      show(L);
+      relay();
     });
+    if (BACK && BACK.u === m.u) show(BACK.L);
     return w;
   }
   function samPopup(m) {
-    const w = document.createElement('div'),
-      P = deps.dtc && deps.dtc.points(),
+    const P = deps.dtc && deps.dtc.points(),
       k = pptForUnit(m.name),
       en = k >= 0 ? PPT[k] : null,
       g = m.sam || en ? 'ppt' : 'prec';
@@ -3759,12 +3800,16 @@ export function createMap(host, deps) {
                 .slice(0, 6),
       rngNm = en ? pptRng(en) : m.sam ? m.rng / 1.852 : 0;
     const what = g == 'ppt' ? 'Pre-planned' : 'precision target',
-      btn = g == 'ppt' ? 'Add Pre-planned STPT' : 'Add TGT Steerpoint';
-    w.className = 'dtp';
+      btn = slot >= 0 ? 'Add STPT ' + (GROUPS[g].first + slot) : g == 'ppt' ? 'Add PPT' : 'Add TGT';
     const have = P ? P[g].find(q => !q.empty && Math.hypot(q.x - m.u.x, q.y - m.u.y) < 0.5) : null;
     if (have) {
       // already in the DTC: the same unit offers to remove it
-      w.innerHTML = `<div><b>${deps.esc(m.bn)}</b></div><div class="hint" style="min-height:0">STPT ${GROUPS[g].first + have.slot} (${deps.esc(have.name || '')}) is already in the DTC.</div><div class="bar" style="margin:6px 0 0;justify-content:center"><button class="btn g rd" data-a="rm">Remove STPT ${GROUPS[g].first + have.slot}</button></div>`;
+      const n = GROUPS[g].first + have.slot,
+        w = unitBox(
+          m,
+          `<button class="btn g rd" data-a="rm">Remove STPT ${n}</button>`,
+          `In the DTC as STPT ${n}${have.name ? ' (' + deps.esc(have.name) + ')' : ''}.`
+        );
       w.querySelector('[data-a=rm]').onclick = () => {
         deps.dtc.clear(g, have.slot);
         map.closePopup();
@@ -3774,7 +3819,19 @@ export function createMap(host, deps) {
       };
       return w;
     }
-    w.innerHTML = `<div><b>${deps.esc(m.bn)}</b></div><div class="hint" style="min-height:0">${fmtLL(m.ll[0], m.ll[1])}</div><div class="bar" style="margin:6px 0 0;justify-content:center"><button class="btn" data-a="ppt">${btn}</button></div><div class="hint" style="min-height:0">${!P ? 'Open a DTC to add it.' : slot < 0 ? 'No free slot left for this kind of point.' : 'Becomes STPT ' + (GROUPS[g].first + slot) + (g == 'ppt' ? ': ' + (en ? deps.esc(en[2]) + (rngNm ? ', ring ' + rngNm.toFixed(1) + ' NM' : '') : 'name ' + deps.esc(name)) : ' (' + deps.esc(name) + ')') + '.'}</div>`;
+    const w = unitBox(
+      m,
+      `<button class="btn" data-a="ppt">${btn}</button>`,
+      !P
+        ? 'Open a DTC to add it.'
+        : slot < 0
+          ? 'No free slot left for this kind of point.'
+          : g == 'prec'
+            ? 'Target steerpoint ' + deps.esc(name) + '.'
+            : 'Pre-planned threat ' +
+              (en ? deps.esc(en[2]) + (rngNm ? ', ring ' + rngNm.toFixed(1) + ' NM' : '') : deps.esc(name)) +
+              '.'
+    );
     w.querySelector('[data-a=ppt]').onclick = () => {
       if (!P) {
         toast('Open a DTC first: the point is added to it.', true);
