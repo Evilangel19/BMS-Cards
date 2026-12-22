@@ -823,9 +823,9 @@
   padding: 3px 10px;
 }
 .sdsn em {
+  display: block;
   font-style: normal;
   color: var(--mu);
-  margin-left: 4px;
   font-size: 11px;
 }
 #sdsch .sdscv {
@@ -966,7 +966,7 @@
 }
 .sdsr {
   display: grid;
-  grid-template-columns: 112px minmax(64px, 1fr) 112px 82px 82px 14px;
+  grid-template-columns: 108px minmax(84px, 1fr) 100px 78px 76px 10px;
   white-space: nowrap;
   gap: 6px;
   align-items: center;

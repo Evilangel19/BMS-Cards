@@ -333,7 +333,7 @@ export function createSeadPage(deps) {
             const L = z.launch,
               me = mine(z),
               r = P.rows.find(w => w.id == z.id);
-            return `<div class="sdsr${st.sel == z.key ? ' on' : ''}${me ? ' me' : ''}" data-sdrow="${esc(z.key)}"><select class="${me ? 'sdme' : ''}" data-sdseat="${esc(z.key)}" aria-label="Seat for ${esc(z.sam.name)}">${S.map(s => `<option value="${s.i}"${z.seat === s.i ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}</select><span class="sdsn">${esc(z.sam.name)}<em>${esc(nth(z))}</em></span>${
+            return `<div class="sdsr${st.sel == z.key ? ' on' : ''}${me ? ' me' : ''}" data-sdrow="${esc(z.key)}"><select class="${me ? 'sdme' : ''}" data-sdseat="${esc(z.key)}" aria-label="Seat for ${esc(z.sam.name)}">${S.map(s => `<option value="${s.i}"${z.seat === s.i ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}</select><span class="sdsn">${esc(z.sam.name)}<em>${esc(nth(z).replace(' · ', ''))}</em></span>${
               md == 'pos'
                 ? `<select data-sdref="${esc(z.id)}" aria-label="Steerpoint for ${esc(z.sam.name)}"${z.k > 1 ? ' disabled' : ''}>${refs.map(f => `<option value="${f.n}"${r.ref && r.ref.n == f.n ? ' selected' : ''}>${f.ppt ? 'PPT ' + (f.n - 55) + ' · ' : ''}STPT ${f.n}</option>`).join('')}</select>`
                 : '<span class="hint">at the SAM</span>'

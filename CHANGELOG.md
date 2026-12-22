@@ -10,6 +10,10 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 - Fixed: the position of the single buildings of an objective that has a heading (most bridges, some towns and cities). Choose again a weapon target that you put on one of them.
 - Fixed: the folders of Squadron > Missions were lost with an import from another version or a backup.
 - Fixed: the ROE of an opened mission could change when you selected its flight again.
+- **A-G**: the Heading sliders and boxes are magnetic, as all the other headings.
+- Fixed: the map of the A-G attack pages stayed on the target of the flight before.
+- Fixed: the name of a kill box was cut in the ROE of the datacard; the ROE of a TASMO flight with an anti-ship missile gave the limits of a bomb attack.
+- Fixed: brigades in the target and friendly lists of Interdiction and CAS; the names of the SAMs in SEAD; names with "&amp;".
 
 ## 1.4.0 (2026-12-12)
 

@@ -1,6 +1,6 @@
 // Magnetic variation (core/magvar.js): the MagVarMap CSV of a theater (a made-up grid in its format), the value between the nodes and outside, the headings
 // as the pilot reads them (magnetic = true - variation, east positive), and the places that use it (legs of the map, bullseye bearing of the datacard).
-import { parseMagVar, setMagGrid, magAt, toMag, setMagRef, magRef } from '../app/js/core/magvar.js';
+import { parseMagVar, setMagGrid, magAt, toMag, toTrue, setMagRef, magRef } from '../app/js/core/magvar.js';
 import { legs } from '../app/js/core/mapdata.js';
 import { locXY } from '../app/js/rules/geo.js';
 
@@ -52,5 +52,11 @@ const C = { bull: { x: 512, y: 500 } };
 ok('bullseye bearing: east of the bullseye reads 098', locXY(C, 532, 500).startsWith('098/'));
 setMagGrid(null);
 ok('...and 090 without the grid', locXY(C, 532, 500).startsWith('090/'));
+
+// a magnetic heading typed on the A-G pages and back
+ok(
+  'typed heading: magnetic -> true -> magnetic',
+  [1, 90, 360].every(h => Math.abs((Math.round(toMag(toTrue(h))) || 360) - h) < 1e-6) && toTrue(360) > 0
+);
 console.log(bad ? `${bad} of ${n} magnetic variation checks failed` : `OK - ${n} magnetic variation checks`);
 process.exit(bad ? 1 : 0);

@@ -25,7 +25,7 @@ import {
   HADB_LIMITS,
   TOSS_LIMITS,
 } from './strike.js';
-import { toMag } from './magvar.js';
+import { toMag, toTrue } from './magvar.js';
 import { agChecks, agAttack, TOSS_MAX } from './agrules.js';
 import { BASIC } from './fuelplan.js';
 import {
@@ -93,6 +93,9 @@ const nm2 = ft => (ft / FT_NM).toFixed(2) + ' nm';
 const h3 = h => String(Math.round(h) % 360 || 360).padStart(3, '0');
 // a heading the pilot flies: magnetic (BMS 4.38); the bearings of the NAV OFFSETS and of the VIP stay true, as the DED takes them
 const hm = h => h3(toMag(h));
+const hmN = h => Math.round(toMag(h)) || 360, // the heading sliders and boxes show magnetic, the plan keeps true
+  hTrue = m => Math.round(toTrue(+m) * 10) / 10 || 360,
+  isHd = f => f == 'heading' || f == 'egressHeading';
 // a time of the campaign (ms) as hh:mm
 const hmT = t => {
   const m = Math.floor((t || 0) / 60000);
@@ -1017,7 +1020,7 @@ export function createWeaponsPage(deps) {
     }
   }
   const VK = mapKeep(),
-    viewKey = () => st.mode + '|' + st.tgt;
+    viewKey = () => st.mode + '|' + st.tgt + '|' + (deps.fkey ? deps.fkey() : ''); // the same STPT of another flight is another place
   function detachMap() {
     if (!M) return;
     VK.save(M.map, viewKey());
@@ -2991,8 +2994,9 @@ export function createWeaponsPage(deps) {
       return `<div class="slr"><label>${label}</label><input type="range" min="${a}" max="${b}" step="${q}" value="${v}" data-sl="${f}"><em data-em="${f}">${v.toFixed(1)} nm</em></div>`;
     }
     const [a, b, s] = lim(f),
-      fine = f == 'heading' || f == 'egressHeading'; // headings: a number box beside the slider for exact values
-    return `<div class="slr"><label>${label}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${cur()[f]}" data-sl="${f}">${fine ? `<span class="wnumw"><input type="number" class="wnum" data-slnum="${f}" min="${a}" max="${b}" step="1" value="${cur()[f]}">°</span>` : `<em data-em="${f}">${fmt(cur()[f], dec)}${unit}</em>`}</div>`;
+      fine = isHd(f),
+      v0 = fine ? hmN(cur()[f]) : cur()[f]; // headings: a number box beside the slider for exact values
+    return `<div class="slr${fine ? ' fine' : ''}"><label>${label}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v0}" data-sl="${f}">${fine ? `<span class="wnumw"><input type="number" class="wnum" data-slnum="${f}" min="${a}" max="${b}" step="1" value="${v0}">°</span>` : `<em data-em="${f}">${fmt(cur()[f], dec)}${unit}</em>`}</div>`;
   };
   const fzSlider = k => {
     const [a, b, q] = FZ[k],
@@ -4258,7 +4262,7 @@ export function createWeaponsPage(deps) {
         const f = inp.dataset.sl,
           x = sliderOf(f);
         own();
-        cur()[f] = NM[f] ? Math.round(+inp.value * FT_NM) : +inp.value;
+        cur()[f] = NM[f] ? Math.round(+inp.value * FT_NM) : isHd(f) ? hTrue(inp.value) : +inp.value;
         if (f == 'egressHeading') cur().egressTurn = 'set';
         oa2Vis();
         const em = root.querySelector(`[data-em="${f}"]`);
@@ -4282,10 +4286,10 @@ export function createWeaponsPage(deps) {
             [a, b] = lim(f);
           let n = Math.round(+nb.value);
           own();
-          if (isNaN(n)) n = cur()[f];
+          if (isNaN(n)) n = hmN(cur()[f]);
           n = Math.min(b, Math.max(a, n));
           nb.value = n;
-          cur()[f] = n;
+          cur()[f] = hTrue(n);
           oa2Vis();
           if (f == 'egressHeading') cur().egressTurn = 'set';
           const sl = root.querySelector(`input[data-sl="${f}"]`);

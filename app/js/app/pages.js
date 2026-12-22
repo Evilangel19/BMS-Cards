@@ -1006,6 +1006,10 @@ function deadCtx() {
     harms,
   };
 }
+const shipMissile = () => {
+  const c = tasmoCtx();
+  return !!(c && c.ok && (c.weapons || []).some(w => w.kind == 'asm'));
+};
 // ---- A-G > TASMO: the flight chosen, the enemy ships near its task (the patrol boats with their MANPADS), its weapons for a ship, its radar
 function tasmoCtx() {
   if (!ST.C) return { ok: false, why: 'Open a campaign: TASMO plans the attack of a ship by a flight of its ATO.' };
@@ -1140,7 +1144,7 @@ function intCtx() {
     const MU = mapUnits(ST.C, e.team),
       nearSd = (m, km) => sd.some(p => Math.hypot(m.u.x - p.x, m.u.y - p.y) <= km);
     MU.forEach(m => {
-      if (m.u.kind != 'gnd') return;
+      if (m.u.kind != 'gnd' || m.u.c.t == 2) return; // a brigade has no vehicle: its battalions are in the list
       if (m.ally) {
         if (nearSd(m, 120)) friends.push({ x: m.u.x, y: m.u.y });
         return;
@@ -1269,7 +1273,7 @@ function casCtx() {
   try {
     const MU = mapUnits(ST.C, e.team);
     MU.forEach(m => {
-      if (m.u.kind != 'gnd') return;
+      if (m.u.kind != 'gnd' || m.u.c.t == 2) return; // a brigade has no vehicle: its battalions are in the list
       const id = m.u.id.n + ':' + m.u.id.c;
       if (m.ally) {
         if (nearC(m.u, 90)) friends.push({ id, name: m.bn, cat: m.cat, x: m.u.x, y: m.u.y });
@@ -1432,7 +1436,9 @@ function makeHarmTab() {
         ? 'The HARM shots of your SEAD flight that protect the flights of its package.'
         : p == deadPage
           ? 'Your DEAD flight against its SAM: HARM standoff, Hunter-Killer or bombs.'
-          : 'No DEAD flight chosen: HARM standoff, one HARM shot at a pre-planned threat of the DTC.'
+          : (atoFlight() || {}).mission == 'DEAD'
+            ? 'No enemy SAM within 25 NM of the target of this DEAD flight: HARM standoff, one HARM shot at a pre-planned threat of the DTC.'
+            : 'No DEAD flight chosen: HARM standoff, one HARM shot at a pre-planned threat of the DTC.'
     }</span>`;
     bar.querySelectorAll('[data-hsub]').forEach(
       b =>
@@ -2112,6 +2118,8 @@ export async function init9() {
         intPage.roeNow(); // AI, BAI, SCAR: the kill box block
       else if (casKind(e.mission) && casPage)
         casPage.roeNow(); // CAS: the restrictions of the keyhole
+      else if (e.mission == 'TASMO' && shipMissile())
+        roeAgSet({ kind: 'POP-UP', mra: null, abort: null }); // an anti-ship missile: no limit of a bomb release
       else if (agKindOf(e.mission) == 'ATK' && ST.wpPage) ST.wpPage.roeNow();
     } catch (er) {
       /* the page cannot plan this flight */

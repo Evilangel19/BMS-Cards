@@ -70,6 +70,8 @@ export function setMagRef(x, y) {
   REF = isFinite(x) && isFinite(y) ? magAt(x, y) : magAt(512, 512);
 }
 export const magRef = () => REF;
+/** a magnetic heading typed by the pilot as the plan keeps it: true, 0 < h <= 360 */
+export const toTrue = deg => (((deg + REF) % 360) + 360) % 360 || 360;
 /** a true heading or bearing (degrees) as the pilot reads it: magnetic, with the variation of the place (campaign km) or of the reference */
 export function toMag(deg, x, y) {
   const v = x === undefined || y === undefined ? REF : magAt(x, y);

@@ -411,6 +411,9 @@ textarea {
   font-size: 12px;
   color: var(--mu);
 }
+.wpg .slr.fine {
+  grid-template-columns: 104px 1fr auto; /* a number box with its arrows: 5 px out of the card before */
+}
 .wpg .slr input[type='range'] {
   width: 100%;
   accent-color: var(--ac);

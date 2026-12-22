@@ -49,7 +49,14 @@ export const ENCODING = {
 
 const tag = (b, k) => {
   const q = b.match(new RegExp('<' + k + '>([^<]*)<'));
-  return q ? q[1] : '';
+  return q
+    ? q[1]
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        .replace(/&amp;/g, '&')
+    : '';
 };
 const blocks = (x, name) => [...x.matchAll(new RegExp('<' + name + ' Num="(\\d+)">([\\s\\S]*?)</' + name + '>', 'g'))];
 

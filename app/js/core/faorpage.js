@@ -412,7 +412,7 @@ export function createFaorPage(deps) {
     if (!shown) return;
     const was = X && X.ok;
     compute();
-    const fk = X && X.ok ? X.me.key : '',
+    const fk = X && X.ok ? X.me.key : 'no ' + ((X && X.why) || ''), // no plan: the message names the flight
       other = fk !== fitKey;
     if (other) {
       fitKey = fk;

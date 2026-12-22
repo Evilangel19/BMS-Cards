@@ -83,8 +83,8 @@ export function cleanAg(b) {
     return {
       kind: 'INT',
       box: String(b.box || '')
-        .replace(/[^0-9A-Z-]/gi, '')
-        .slice(0, 10),
+        .replace(/[^0-9A-Z/-]/gi, '')
+        .slice(0, 40), // the longest GARS name: four quadrants of four cells ('617LT4/618LT3/617LS2/618LS1')
       open: !!b.open,
       floor: n(b.floor, 0, 60000),
       ceil: n(b.ceil, 0, 60000),

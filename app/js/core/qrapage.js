@@ -377,7 +377,7 @@ export function createQraPage(deps) {
   function draw(rebuild) {
     if (!shown) return;
     compute();
-    const fk = X && X.ok ? X.me.key + mode : '',
+    const fk = X && X.ok ? X.me.key + mode : 'no ' + ((X && X.why) || ''), // no plan: the message names the flight
       other = fk !== fitKey;
     if (other) {
       fitKey = fk;

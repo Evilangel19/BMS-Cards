@@ -5,7 +5,7 @@ import { mapKeep } from './mapkeep.js';
 import { timeline, CLASSES, STD, mslName, toKt, toMach } from './bvrtimeline.js';
 import { bvrShot, harmShot, marShot, HARM_SUB, NM } from './airmissile.js';
 import { bearing, project } from './popup.js';
-import { toMag } from './magvar.js';
+import { toMag, toTrue } from './magvar.js';
 
 const FT_KM = 3280.84;
 // surface-to-air missiles (they have a radar seeker too) and the inert training rounds are not air-to-air shots
@@ -305,16 +305,18 @@ export function createMissilesPage(deps) {
       : [...SL[f], 0];
   const stxt = (f, v) =>
     st.mode == 'bvr' && SPEED[f] && bvrU() == 'mach' ? 'Mach ' + Number(v).toFixed(2) : fmt(v) + SL[f][1];
+  const magH = () => Math.round(toMag(cur().heading)) || 360, // the heading box and slider: magnetic; the plan keeps true
+    trueH = m => Math.round(toTrue(+m) * 10) / 10 || 360;
   const slider = f => {
     const [l, u, a, b, s] = sdef(f),
-      v = cur()[f];
+      v = f == 'heading' ? magH() : cur()[f];
     if (st.mode == 'bvr' && !sliders())
       return `<div class="wrow"><label>${l}</label><span class="wnumw"><input type="number" class="wnum" data-num="${f}" min="${a}" max="${b}" step="${s}" value="${v}">${u.trim()}</span></div>`;
     const num =
       f == 'heading'
         ? `<span class="wnumw"><input type="number" class="wnum" data-num="${f}" min="${a}" max="${b}" step="1" value="${v}">°</span>`
         : `<em data-em="${f}">${stxt(f, v)}</em>`;
-    return `<div class="slr"><label>${l}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v}" data-sl="${f}">${num}</div>`;
+    return `<div class="slr${f == 'heading' ? ' fine' : ''}"><label>${l}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v}" data-sl="${f}">${num}</div>`;
   };
   const seg = (f, opts, c) =>
     `<span class="seg">${opts.map(([v, l]) => `<button type="button" class="${String(c) === String(v) ? 'on' : ''}" data-set="${f}" data-v="${v}">${l}</button>`).join('')}</span>`;
@@ -1203,7 +1205,7 @@ export function createMissilesPage(deps) {
       i =>
         (i.oninput = () => {
           const f = i.dataset.sl;
-          cur()[f] = +i.value;
+          cur()[f] = f == 'heading' ? trueH(i.value) : +i.value;
           const em = root.querySelector(`[data-em="${f}"]`);
           if (em) em.textContent = stxt(f, +i.value);
           const nb = root.querySelector(`input[data-num="${f}"]`);
@@ -1217,9 +1219,9 @@ export function createMissilesPage(deps) {
           const f = nb.dataset.num,
             [, , a, b, , dec] = sdef(f);
           let n = nb.value === '' ? NaN : rnd(+nb.value, a, b, dec);
-          if (isNaN(n)) n = cur()[f];
+          if (isNaN(n)) n = f == 'heading' ? magH() : cur()[f];
           nb.value = n;
-          cur()[f] = n;
+          cur()[f] = f == 'heading' ? trueH(n) : n;
           const s = root.querySelector(`input[data-sl="${f}"]`);
           if (s) s.value = n;
           upd();
