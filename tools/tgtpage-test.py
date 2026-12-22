@@ -225,13 +225,14 @@ try:
         TR = pg.evaluate("async()=>{const r=await __app.ST.tgPage._t.terr(async P=>P.map(([x,y])=>Math.max(60,900-Math.hypot(x-%f,y-%f-0.4)*1500)));return {n:r.h&&r.h.length,max:r.h?Math.max(...r.h):0}}" % (CX, CY))
         check('Smart Target: the terrain of its area is read before the card (%s)' % TR, TR['n'] and TR['max'] > 300)
         px = pg.evaluate("""async()=>{const K=await import('./js/core/cardink.js'),S=await import('./js/core/smarttgt.js'),rgb=c=>K.themeColor(c).match(/\\d+/g).map(Number),
-          R=rgb(S.RWY),T=rgb(S.TAXI),c=__app.ST.tgPage._t.card('s'),d=c.getContext('2d').getImageData(0,Math.round(168*1600/460),1600,Math.round(300*1600/460)).data;
+          R=rgb(S.RWY),T=rgb(S.TAXI),c=__app.ST.tgPage._t.card('s'),d=c.getContext('2d').getImageData(0,Math.round(168*1600/460),1600,Math.round(236*1600/460)).data;
           let rw=0,tx=0,grey=0;for(let i=0;i<d.length;i+=4){const q=[d[i],d[i+1],d[i+2]],eq=a=>a.every((v,k)=>Math.abs(v-q[k])<2);if(eq(R))rw++;else if(eq(T))tx++;else if(q[0]==q[1]&&q[1]==q[2]&&q[0]>40&&q[0]<200)grey++}return {rw,tx,grey}}""")
         check('...the runway and the taxiway drawn, contour lines over the hill %s' % px, px['rw'] > 5000 and px['tx'] > 1000 and px['grey'] > 500)
         if shots:
             d = pg.evaluate("()=>__app.ST.tgPage._t.card('s').toDataURL()"); open(shots + '/tgt-card-s2.png', 'wb').write(base64.b64decode(d.split(',')[1]))
+        check('one button for the datacard, Size for datacard at first', pg.inner_text('.tgp .tgdc') == 'Size for datacard' and not pg.locator('.tgp .tgcropbar').is_visible())
         pg.click('.tgp .tgdc'); pg.wait_for_timeout(300)
-        check('Put on datacard: first the crop frame of the datacard (its shape on the picture)', pg.locator('.tgp .tgcropbar').is_visible() and 'Datacard format' in pg.inner_text('.tgp .tgcropn'))
+        check('Size for datacard: the crop frame of the datacard (its shape on the picture)', pg.locator('.tgp .tgcropbar').is_visible() and 'Datacard format' in pg.inner_text('.tgp .tgthint') and pg.inner_text('.tgp .tgdc') == 'Put on datacard')
         if shots: pg.locator('.tgp .tgc').screenshot(path=shots + '/tgt-crop.png')
         pg.locator('.tgp canvas').scroll_into_view_if_needed(); cb = pg.locator('.tgp canvas').bounding_box()
         pg.mouse.move(*pt(0.5, 0.5)); pg.mouse.down(); pg.mouse.move(*pt(0.7, 0.5), steps=5); pg.mouse.up()
@@ -239,10 +240,17 @@ try:
         check('...the frame is dragged to the right (u %.2f)' % cr['u'], cr['u'] > 0.45)
         pg.mouse.move(*pt(0.6, 0.5)); pg.mouse.wheel(0, -300); pg.wait_for_timeout(200)
         check('...the wheel makes it smaller (w %.2f -> %.2f)' % (cr['w'], T('t.crop().w')), T('t.crop().w') < cr['w'])
-        pg.click('.tgp .tgcropok'); pg.wait_for_timeout(300)
+        pg.click('.tgp .tgdc'); pg.wait_for_timeout(300)
         check('...then the picture is the map screenshot of the datacard (564 x 752 shape)', pg.evaluate('()=>{const c=__app.ST.MAPSHOT;return c&&Math.abs(c.width/c.height-564/752)<0.01}') and not pg.locator('.tgp .tgcropbar').is_visible())
         # names, the × of a DMPI box, the × of a target
-        pg.click('.tgp [data-seg=view] [data-v=plan]'); pg.wait_for_timeout(300)
+        pg.click('.tgp [data-seg=view] [data-v=plan]'); pg.click('.tgp [data-tool=select]'); pg.wait_for_timeout(300)
+        # the pan: the zoomed plan is dragged by its ground
+        T("t.planZoom(4)"); pg.wait_for_timeout(400); pg.locator('.tgp canvas').scroll_into_view_if_needed(); cb = pg.locator('.tgp canvas').bounding_box()
+        c0 = T('t.state().pz.c'); w0 = T('t.geo().u[0]')
+        pg.mouse.move(*pt(0.5, 0.75)); pg.mouse.down(); pg.mouse.move(*pt(0.3, 0.75), steps=6); pg.mouse.up(); pg.wait_for_timeout(500); c1 = T('t.state().pz.c')
+        check('zoomed: the ground is dragged, a fifth of the picture to the left (%.3f of %.3f km)' % (c1[0] - c0[0], w0), abs((c1[0] - c0[0]) - 0.2 * w0) < 0.02 * w0 and abs(c1[1] - c0[1]) < 0.02 * w0)
+        T("t.planZoom(1)"); pg.wait_for_timeout(400); c2 = T('t.state().pz.c'); pg.mouse.move(*pt(0.5, 0.75)); pg.mouse.down(); pg.mouse.move(*pt(0.3, 0.75), steps=4); pg.mouse.up(); pg.wait_for_timeout(300)
+        check('...with no zoom it stays', T('t.state().pz.c') == c2)
         check('Names: on (green), the names of the DMPIs; All shows them all', pg.evaluate("()=>{const b=document.querySelector('.tgp .tgnames');return b.classList.contains('on')&&getComputedStyle(b).backgroundColor=='rgb(31, 122, 70)'}"))
         pg.click('.tgp [data-seg=nscope] [data-v=all]'); pg.wait_for_timeout(200)
         if shots: pg.locator('.tgp canvas').screenshot(path=shots + '/tgt-names.png')
@@ -270,9 +278,9 @@ try:
           c.toBlob(b=>{const dt=new DataTransfer();dt.items.add(new File([b],'p.png',{type:'image/png'}));document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true}));setTimeout(r,500)})})""")
         pg.wait_for_timeout(4500)  # the toast of the earlier Put on datacard
         pg.evaluate('()=>{window.__ms0=__app.ST.MAPSHOT;scrollTo(0,0)}'); pg.click('.tgp .tgdc'); pg.wait_for_timeout(900)
-        check('...the frame bar (under the picture) comes into view', pg.evaluate("()=>{const r=document.querySelector('.tgp .tgcropbar').getBoundingClientRect();return r.bottom<=innerHeight&&r.top>=0}"))
+        check('...Size and Cancel are in the bar at the top', pg.evaluate("()=>{const r=document.querySelector('.tgp .tgcropbar').getBoundingClientRect();return r.bottom<=innerHeight&&r.top>=0}"))
         if shots: pg.screenshot(path=shots + '/tgt-pic.png')
-        pg.click('.tgp .tgcropok'); pg.wait_for_timeout(400)
+        pg.click('.tgp .tgdc'); pg.wait_for_timeout(400)
         check('...Put on datacard: the picture becomes the map screenshot of the datacard (saved with the mission)', pg.evaluate("()=>window.__ms0!==__app.ST.MAPSHOT&&!!__app.ST.MAPSHOT"))
         pg.once('dialog', lambda d: d.accept())
         pg.click('.tgp .tgrowt .tgx'); pg.wait_for_timeout(400)

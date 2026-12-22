@@ -35,7 +35,7 @@ import {
 import { OBJ_TYPES } from './targets.js';
 import { toMag } from './magvar.js';
 import { drawSmartTarget, tgtArea } from './smarttgt.js';
-import { featKind } from './tgtdraw.js';
+import { mainParts, partGroups } from './tgtparts.js';
 // the headings and bearings the pilot reads: magnetic (BMS 4.38); the heading of the pod picture ("T"), the wind and the turn of the picture stay true
 const brgM = b => brg3(toMag(b));
 
@@ -61,7 +61,7 @@ const TOOLS = [
 ];
 const HINT = {
   select:
-    'Drag a symbol to move it. Drag the label of a callout to move only the label. Click a symbol to select it, double-click it to change its text. Delete removes the selected symbol.',
+    'Drag a symbol to move it. Drag the label of a callout to move only the label. Click a symbol to select it, double-click it to change its text. Delete removes the selected symbol. With the zoom on, drag the ground to move the picture.',
   callout:
     'Push on the point and drag to the place of the label, then type the text. A click puts the label above and to the right. The line goes to the nearest side of the label: select the callout and use Line to choose the side.',
   dmpi: 'Click the aim point: a red triangle with its DMPI number. The boxes under the picture fill themselves.',
@@ -1923,7 +1923,7 @@ export function createTargetPage(deps) {
     styleHint();
     lineShow();
     if (!cv) return;
-    q('.tgdc').disabled = !!CROP || !rawPic(); // Put on datacard: a picture first
+    q('.tgdc').disabled = !rawPic(); // the datacard: a picture first
     x = cv.getContext('2d');
     x.setTransform(2, 0, 0, 2, 0, 0);
     IMG = { x: 10, y: 122, w: 1080, h: 520 };
@@ -2141,18 +2141,34 @@ export function createTargetPage(deps) {
       feats = (f && f.feats) || [],
       hdgT = R && R.hdg != null ? R.hdg : null,
       hdg = hdgT != null ? String(Math.round(toMag(hdgT)) % 360 || 360).padStart(3, '0') + '°' : '--',
-      dm = t.dmpis.map((d, k) => ({ x: d.x, y: d.y, n: k + 1, short: d.short || '' })),
-      names = new Map();
-    feats.forEach(q => names.set(q.name, (names.get(q.name) || 0) + 1));
+      dm = t.dmpis.map((d, k) => ({ x: d.x, y: d.y, n: d.kind == 'stpt' ? d.short : k + 1, short: d.short || '' })),
+      around = (f && f.around) || [],
+      // the steerpoint of the attack planner is no aim point: with nothing else, the card gives the main parts of the target
+      real = t.dmpis.some(d => d.kind != 'stpt'),
+      pos = (gx, gy) =>
+        String(deps.geoLL ? deps.geoLL(gx, gy) : '')
+          .split(/\s+(?=[EW]\s?\d)/)
+          .map(q => q.replace(/\s+/g, '')),
+      elAt = (gx, gy) => ELV.get(gx.toFixed(3) + ',' + gy.toFixed(3)),
+      row = (id, name, gx, gy, alt, dmpi) => {
+        const [la, lo] = pos(gx, gy),
+          e = alt || elAt(gx, gy);
+        return {
+          id,
+          name: fit12(name),
+          la: la || '--',
+          lo: lo || '--',
+          elv: e == null ? '--' : String(Math.round(e)),
+          dmpi,
+        };
+      },
+      parts = real ? [] : mainParts([...feats, ...around], 10, (f && f.air && f.air.rwy) || []),
+      rows = real
+        ? t.dmpis
+            .slice(0, 8)
+            .map((d, k) => row(String(k + 1), (d.short ? d.short + ' ' : '') + (d.name || ''), d.x, d.y, d.altFt, true))
+        : parts.map((q, k) => row('ABCDEFGHJK'[k], q.name + (q.f.st == 1 ? ' DMG' : ''), q.f.x, q.f.y, 0, false));
     const comps = [
-      ...dm.map(
-        d =>
-          'DMPI ' +
-          d.n +
-          (d.short ? '  ' + d.short.toUpperCase() : '') +
-          (t.dmpis[d.n - 1].altFt ? '  ELEV ' + t.dmpis[d.n - 1].altFt : '')
-      ),
-      ...[...names.entries()].slice(0, 6).map(([n, c]) => '   ' + c + ' × ' + String(n).toUpperCase()),
       ...(D0 && PF.show.sam
         ? D0.sams
             .slice(0, 3)
@@ -2182,9 +2198,15 @@ export function createTargetPage(deps) {
       title: 'TARGET' + (t.refs.length ? ' · ' + t.refs[0] : ''),
       right: i.tag || i.cs || '',
       key: [
-        ['TARGET', ((s && s.fac) || t.name).toUpperCase().slice(0, 12)],
-        ['ELEV', elv ? elv.altFt : '--'],
-        ['DMPI', String(t.dmpis.length)],
+        [
+          'TARGET',
+          ((s && s.fac) || t.name)
+            .toUpperCase()
+            .replace(/\s*\([A-Z]{4}\)$/, '')
+            .slice(0, 12),
+        ],
+        ['ELEV', elv ? elv.altFt : d0 && elAt(d0.x, d0.y) != null ? String(Math.round(elAt(d0.x, d0.y))) : '--'],
+        ['DMPI', real ? String(t.dmpis.length) : '--'],
         ['ATK HDG', hdg],
         ['LAT', (ll[0] || '--').replace(/\s+/g, '')],
         ['LONG', (ll[1] || '--').replace(/\s+/g, '')],
@@ -2193,7 +2215,11 @@ export function createTargetPage(deps) {
       ],
       cx: t.x,
       cy: t.y,
-      feats: feats.map(q => ({ x: q.x, y: q.y, kind: featKind(q.name), st: q.st, name: q.name })),
+      feats: feats.map(q => ({ x: q.x, y: q.y, h: q.h || 0, st: q.st, name: q.name })),
+      around: around.map(q => ({ x: q.x, y: q.y, h: q.h || 0, st: q.st, name: q.name })),
+      rows,
+      refs: parts.map((q, k) => ({ id: 'ABCDEFGHJK'[k], x: q.f.x, y: q.f.y })),
+      groups: partGroups([...feats, ...around]),
       dmpis: dm,
       ing: R && R.ing && (!s || !s.auto || PF.show.route) ? R.ing : [],
       egr: R && R.egr && (!s || !s.auto || PF.show.egr) ? R.egr : [],
@@ -2226,9 +2252,25 @@ export function createTargetPage(deps) {
   }
   // the terrain of the Smart card's target area (the BMS height map), read before the cards are made: TERR {key of the view, h}
   let TERR = { key: '', h: null };
+  // the elevation of the ground under the points of the card (ft), by their place
+  const ELV = new Map(),
+    fit12 = n => {
+      const q = String(n).toUpperCase().replace(/\s+/g, ' ').trim();
+      return q.length > 24 ? q.slice(0, 23) + '.' : q;
+    };
   async function terrLoad() {
     const D = smartData();
     if (!D || !deps.heights) return;
+    const pt = [...D.refs, ...D.dmpis]
+      .map(q => [q.x, q.y])
+      .filter(q => !ELV.has(q[0].toFixed(3) + ',' + q[1].toFixed(3)));
+    if (pt.length)
+      try {
+        const h = await deps.heights(pt);
+        (h || []).forEach(
+          (v, i) => v != null && ELV.set(pt[i][0].toFixed(3) + ',' + pt[i][1].toFixed(3), Math.max(0, v))
+        );
+      } catch (e) {}
     const A = tgtArea(D);
     if (TERR.key == A.key && TERR.h) return;
     let h = null;
@@ -2334,22 +2376,29 @@ export function createTargetPage(deps) {
     CROP = { ...o, name: d.name || 'Datacard', dim: d.w + ' × ' + d.h, aspect: w / h };
     page = 'g';
     segSet('page', 'g');
-    q('.tgcropbar').hidden = false;
-    q('.tgdc').disabled = true;
+    cropUI(true);
     appear(q('.tgcropbar'));
-    q('.tgcropbar').scrollIntoView({ block: 'nearest', behavior: deps.anim && !deps.anim() ? 'auto' : 'smooth' });
-    q('.tgcropn').textContent =
-      CROP.name + ' format (' + CROP.dim + '): drag the frame; the wheel or the slider changes its size.';
+    q('.tgthint').textContent =
+      CROP.name +
+      ' format (' +
+      CROP.dim +
+      '): drag the frame. The wheel or Size changes its size. Then press Put on datacard.';
     q('.tgcrops').max = String(Math.round(w * 100)); // the largest frame that fits
     q('.tgcrops').value = String(Math.round(CROP.w * 100));
     draw();
+  }
+  // one button for the datacard: Size for datacard shows the frame, then it is Put on datacard, with the size and Cancel before it
+  function cropUI(on) {
+    q('.tgcropbar').hidden = !on;
+    q('.tginfo').hidden = on;
+    q('.tgdc').textContent = on ? 'Put on datacard' : 'Size for datacard';
   }
   function cropEnd(ok) {
     if (!CROP) return;
     const c = { u: CROP.u, v: CROP.v, w: CROP.w, h: CROP.h };
     CROP = null;
-    q('.tgcropbar').hidden = true;
-    q('.tgdc').disabled = false;
+    cropUI(false);
+    q('.tgthint').textContent = HINT[tool];
     draw();
     if (!ok) return;
     const s = st();
@@ -2470,7 +2519,7 @@ export function createTargetPage(deps) {
      ['t', 'Target information'],
    ],
    page
- )}<span class="tglev" hidden></span><span class="tgdetb" hidden title="The aim points of the two detail pictures (Target information and its Details card)"><span class="hint">Details</span><select data-det="0" aria-label="Detail 1"></select><select data-det="1" aria-label="Detail 2"></select></span><span class="tgmapb" hidden><button type="button" class="btn g tgpf" title="Map filters: as chosen on the Map page, none, only the flight plan, or the flight plan with the PPT rings. Press to change.">Map filters</button></span><span class="tgsp"></span><span class="hint tginfo"></span><button type="button" class="btn tgdc" title="The picture takes the place of the map screenshot of the datacard">Put on datacard</button></div>
+ )}<span class="tglev" hidden></span><span class="tgdetb" hidden title="The aim points of the two detail pictures (Target information and its Details card)"><span class="hint">Details</span><select data-det="0" aria-label="Detail 1"></select><select data-det="1" aria-label="Detail 2"></select></span><span class="tgmapb" hidden><button type="button" class="btn g tgpf" title="Map filters: as chosen on the Map page, none, only the flight plan, or the flight plan with the PPT rings. Press to change.">Map filters</button></span><span class="tgsp"></span><span class="hint tginfo"></span><span class="tgcropbar" hidden><label class="tgsl"><span>Size</span><input type="range" class="tgcrops" min="12" max="100" step="1"></label><button type="button" class="btn g tgcropno">Cancel</button></span><button type="button" class="btn tgdc" title="The picture takes the place of the map screenshot of the datacard">Size for datacard</button></div>
   <div class="tgtb">${TOOLS.map(
     ([k, l]) =>
       `<button type="button" class="t${k == tool ? ' on' : ''}" data-tool="${k}" title="${esc(k == 'select' ? 'Select and move' : k == 'axis' ? 'Attack axis' : l)}">${tico(k)}<span>${esc(l)}</span></button>`
@@ -2478,8 +2527,7 @@ export function createTargetPage(deps) {
     ''
   )}<i class="vs"></i><span class="tgcols">${COLS.map(c => `<i data-col="${c}" style="background:${c}" class="${c == col ? 'on' : ''}" title="Colour"></i>`).join('')}<i data-col="${PF.ccol}" style="background:${PF.ccol || 'transparent'}" class="tgccol${PF.ccol && PF.ccol == col ? ' on' : ''}" title="Your colour"${PF.ccol ? '' : ' hidden'}></i><button type="button" class="tgcpk" title="Choose a different colour. The colour stays as a swatch."></button></span><i class="vs"></i><button type="button" class="t tgszb" title="Size of the symbol (S, M, L, XL). Click to change the size. Select a symbol to change its size.">${szIcon(sz)}<span>Size</span></button><button type="button" class="t tglnb" title="The side of the label where the line of the callout goes: Auto (the nearest side), left, top, right, bottom. Click to change the side." hidden>${lnIcon('auto')}<span>Line</span></button><i class="vs"></i><button type="button" class="t tgbld${PF.bld ? ' on' : ''}" title="The buildings of the objective drawn on the picture of the map (where the objective files put them)" hidden>${tico('bld')}<span>Buildings</span></button><button type="button" class="t tgundo" title="Undo">${tico('undo')}<span>Undo</span></button><button type="button" class="t er tgdel" title="Delete the symbol chosen with the select tool" disabled>${tico('del')}<span>Selected</span></button><button type="button" class="t cl tgclr" title="Delete all the symbols and notes drawn on this background">${tico('clr')}<span>Annotations</span></button></div>
   <p class="hint tgthint">${esc(HINT[tool])}</p>
-  <div class="tgstage"><canvas width="${PW * 2}" height="${PH * 2}"></canvas><div class="tgmap" hidden></div><div class="tged" hidden><input type="text"><button type="button" class="btn">OK</button></div></div>
-  <div class="tgbar tgcropbar" hidden><span class="hint tgcropn"></span><span class="tgsp"></span><label class="tgsl" style="margin:0"><span>Size</span><input type="range" class="tgcrops" min="12" max="100" step="1"></label><button type="button" class="btn g tgcropno">Cancel</button><button type="button" class="btn tgcropok">Put on datacard</button></div></div>`;
+  <div class="tgstage"><canvas width="${PW * 2}" height="${PH * 2}"></canvas><div class="tgmap" hidden></div><div class="tged" hidden><input type="text"><button type="button" class="btn">OK</button></div></div></div>`;
     cv = root.querySelector('canvas');
     wire();
   }
@@ -2700,7 +2748,6 @@ export function createTargetPage(deps) {
       pf.textContent = PLAB[deps.planMode ? deps.planMode() : 0];
     };
     q('.tgcropno').onclick = () => cropEnd(false);
-    q('.tgcropok').onclick = () => cropEnd(true);
     q('.tgcrops').oninput = e => cropSize(+e.target.value / 100);
     cv.addEventListener(
       'wheel',
@@ -2820,6 +2867,7 @@ export function createTargetPage(deps) {
       }, 'image/png');
     };
     q('.tgdc').onclick = () => {
+      if (CROP) return cropEnd(true);
       if (!pic()) return deps.toast && deps.toast('There is no picture yet.', true);
       cropStart();
     };
@@ -2877,6 +2925,11 @@ export function createTargetPage(deps) {
           cv.setPointerCapture(e.pointerId);
         }
         draw();
+        if (selA < 0 && canPan()) {
+          panStart(px, py);
+          cv.setPointerCapture(e.pointerId);
+          cv.style.cursor = 'grabbing';
+        }
         return;
       }
       if (tool == 'callout') {
@@ -2915,6 +2968,7 @@ export function createTargetPage(deps) {
       cv.setPointerCapture(e.pointerId);
     };
     cv.onpointermove = e => {
+      if (PAN) return panMove(...pos(e));
       if (!mv && !drag) return hover(e);
       const [px, py] = pos(e),
         [u, v] = toU(px, py);
@@ -2947,7 +3001,13 @@ export function createTargetPage(deps) {
       }
       draw();
     };
+    cv.onpointercancel = () => PAN && panEnd();
     cv.onpointerup = e => {
+      if (PAN) {
+        panEnd();
+        cv.style.cursor = 'grab';
+        return;
+      }
       mv = null;
       if (!drag) return;
       const a = drag;
@@ -3006,7 +3066,7 @@ export function createTargetPage(deps) {
         c = 'pointer';
       else if (CROP)
         c = inPic && u >= CROP.u && u <= CROP.u + CROP.w && v >= CROP.v && v <= CROP.v + CROP.h ? 'move' : 'default';
-      else if (inPic) c = tool == 'select' ? (hit(px, py) >= 0 ? 'move' : 'default') : 'crosshair';
+      else if (inPic) c = tool == 'select' ? (hit(px, py) >= 0 ? 'move' : canPan() ? 'grab' : 'default') : 'crosshair';
       if (cv.style.cursor != c) cv.style.cursor = c;
     }
     cv.onpointerleave = () => (cv.style.cursor = 'default');
@@ -3496,6 +3556,90 @@ export function createTargetPage(deps) {
     replan(t, s, f, { ...z, k: nk, c });
     zoomUI();
   }
+  // ---- the zoomed plan is dragged by its ground (Select): the picture on the page slides with the pointer, the new place is drawn when the pointer rests
+  // or is let go
+  let PAN = null; // {x, y: the pointer at the start, dx, dy, s: the picture as it was, tm}
+  const canPan = () => {
+    const s = st(),
+      t = tgt();
+    return !!(s && s.view == 'plan' && s.pz && s.pz.k > 1 && t && FEAT[t.key] && FEAT[t.key].plan && !CROP);
+  };
+  const panShot = () => {
+    const c = document.createElement('canvas');
+    c.width = IMG.w * 2;
+    c.height = IMG.h * 2;
+    /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')).drawImage(
+      cv,
+      IMG.x * 2,
+      IMG.y * 2,
+      c.width,
+      c.height,
+      0,
+      0,
+      c.width,
+      c.height
+    );
+    return c;
+  };
+  function panStart(px, py) {
+    PAN = { x: px, y: py, dx: 0, dy: 0, s: panShot(), tm: 0 };
+  }
+  function panMove(px, py) {
+    PAN.dx = px - PAN.x;
+    PAN.dy = py - PAN.y;
+    const g = cv.getContext('2d');
+    g.save();
+    g.setTransform(2, 0, 0, 2, 0, 0);
+    g.beginPath();
+    g.rect(IMG.x, IMG.y, IMG.w, IMG.h);
+    g.clip();
+    g.fillStyle = '#4a4e48';
+    g.fillRect(IMG.x, IMG.y, IMG.w, IMG.h);
+    g.drawImage(PAN.s, IMG.x + PAN.dx, IMG.y + PAN.dy, IMG.w, IMG.h);
+    g.restore();
+    clearTimeout(PAN.tm);
+    PAN.tm = setTimeout(() => PAN && panTo(), 160);
+  }
+  async function panEnd() {
+    const p = PAN;
+    PAN = null;
+    clearTimeout(p.tm);
+    if (Math.hypot(p.dx, p.dy) > 2) await panTo(p);
+  }
+  // the plan at its new place. The relief is read first: the picture does not blink
+  async function panTo(p = PAN) {
+    const t = tgt(),
+      s = st(),
+      f = t && FEAT[t.key];
+    if (!p || !f || !f.plan) return;
+    const old = f.plan.geo,
+      dx = p.dx,
+      dy = p.dy,
+      r = prect(),
+      z = s.pz,
+      m = fromUV(old, 0.5 - dx / r.w, 0.5 - dy / r.h),
+      lim = (f.w0 || 4) * 0.75, // not away from the objective
+      c = [Math.max(t.x - lim, Math.min(t.x + lim, m[0])), Math.max(t.y - lim, Math.min(t.y + lim, m[1]))],
+      w = geoWidth(old),
+      gr = deps.heights ? groundGrid(rotBox(c[0], c[1], w, (w * 1040) / 2160, z.r || 0)) : null;
+    let h = null;
+    try {
+      h = gr && (await deps.heights(gr.pts));
+    } catch (e) {}
+    if (s.pz !== z || sel != t.key) return; // zoomed or another target meanwhile
+    f.ground = h && h.some(q => q != null) ? { cols: gr.cols, rows: gr.rows, h } : null;
+    f.gk = z.k + ':' + c.join(',') + ':' + (z.r || 0);
+    replan(t, s, f, { ...z, c });
+    // still held: go on from here
+    if (PAN === p) {
+      p.s = panShot();
+      p.x += dx;
+      p.y += dy;
+      p.dx -= dx;
+      p.dy -= dy;
+      if (p.dx || p.dy) panMove(p.x + p.dx, p.y + p.dy);
+    }
+  }
   // the turn of the plan: its top to the heading deg (0 north up); the symbols drawn by hand stay on their ground
   function planTurn(deg) {
     const t = tgt(),
@@ -3666,6 +3810,7 @@ export function createTargetPage(deps) {
       nUp: () => nUp(),
       air: () => (FEAT[sel] && FEAT[sel].air) || null,
       crop: () => CROP,
+      geo: () => geo(),
       boxX,
       list: () => TL,
       sel: () => sel,

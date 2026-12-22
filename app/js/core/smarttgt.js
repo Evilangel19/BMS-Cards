@@ -1,8 +1,9 @@
 // @ts-check
 // The Smart Target card (core/smartcard.js look): the key box (the target, its elevation, the DMPIs, the attack heading, the position, the status), a
 // sketch of the target area north up (the buildings of the objective at their size, the DMPIs numbered in red, the way in and out of the attack, the
-// attack heading), the list of the DMPIs and of the components, the remarks.
-// D: {title, right, key, cx, cy (km), feats [{x, y, kind, st, name}], dmpis [{x, y, n, short}], ing [[[x, y]...]], egr, hdg, comps [text], notes [text]}
+// attack heading), the DMPIs with their position and elevation (or, with no DMPI, the main parts of the target, a letter each), the other parts counted by
+// kind, the threats, the remarks.
+// D: {title, right, key, cx, cy (km), feats [{x, y, kind, st, name}], dmpis [{x, y, n, short}], ing [[[x, y]...]], egr, hdg, around (features of the other parts of the place), rows [{id, name, la, lo, elv, dmpi}], refs [{id, x, y}], groups [text], comps [text], notes [text]}
 import {
   scFrame,
   scKey,
@@ -18,21 +19,22 @@ import {
   wrap,
   scTerrain,
 } from './smartcard.js';
-import { KSIZE } from './tgtdraw.js';
+import { featLook } from './tgtlook.js';
 
 // the target area box (units of the card) and its view: the buildings, the DMPIs and the runways of an airbase, at least 600 m. The page asks the
 // terrain for this view (tgtArea(D).grid: the cell centres in km) before drawing
 // the grey of the runways and the taxiways (light: the buildings, the DMPIs and the lines read over them; the ink of the cards makes them darker)
 export const RWY = '#c4c4c4',
   TAXI = '#dcdcdc';
-export const TGT_BOX = [12, 168, 436, 300],
+export const TGT_BOX = [12, 168, 436, 236],
   TGT_NX = 120,
-  TGT_NY = Math.round((TGT_NX * 300) / 436);
+  TGT_NY = Math.round((TGT_NX * 236) / 436);
 export function tgtArea(D) {
   const [, , BW, BH] = TGT_BOX,
     pts = [
       ...D.feats,
       ...D.dmpis,
+      ...(D.refs || []),
       { x: D.cx, y: D.cy },
       ...((D.air && D.air.rwy) || []).flatMap(r => r.c.map(q => ({ x: q[0], y: q[1] }))),
     ],
@@ -126,24 +128,22 @@ export function drawSmartTarget(x, D) {
       { c: '#555555', w: 1.5, dash: [6, 4] }
     )
   );
-  // the buildings at their size (metres), a destroyed one dark
-  D.feats.forEach(f => {
-    const [w, h] = KSIZE[f.kind] || KSIZE.adm,
-      a = PX(f.x),
-      b = PY(f.y),
-      pw = Math.max(4, (w / 1000) * sc),
-      ph = Math.max(3, (h / 1000) * sc);
-    scLine(
-      x,
-      [
-        [a - pw / 2, b - ph / 2],
-        [a + pw / 2, b - ph / 2],
-        [a + pw / 2, b + ph / 2],
-        [a - pw / 2, b + ph / 2],
-      ],
-      { close: true, fill: f.st == 2 ? '#555555' : '#ffffff', w: 1.2 }
-    );
-    L.block(a, b, Math.max(pw, ph) / 2);
+  // the buildings at their size and heading, a destroyed one dark; not the signs, the lights, the walls, the vehicles
+  [...(D.around || []), ...D.feats].forEach(f => {
+    const K = featLook(f.name);
+    if (['skip', 'rwy', 'pole', 'wall', 'uwall', 'veh', 'cars', 'tree', 'pad', 'crater'].includes(K.k)) return;
+    const a = PX(f.x),
+      b = PY(f.y);
+    if (a < BX - 9 || a > BX + BW + 9 || b < BY - 9 || b > BY + BH + 9) return;
+    const w = Math.max(2.6, (K.w / 1000) * sc) / 2,
+      h = Math.max(2.6, (K.l / 1000) * sc) / 2,
+      A = ((f.h || 0) * Math.PI) / 180,
+      P = (u, v) => [a + u * Math.cos(A) - v * Math.sin(A), b + u * Math.sin(A) + v * Math.cos(A)],
+      o = { fill: f.st == 2 ? '#555555' : '#ffffff', w: w < 2.4 && h < 2.4 ? 0.7 : 1 };
+    if (['tank', 'sphere', 'dome', 'cool', 'stack', 'wtr'].includes(K.k))
+      scRing(x, a, b, w, { c: '#111111', w: o.w, fill: o.fill });
+    else scLine(x, [P(-w, -h), P(w, -h), P(w, h), P(-w, h)], { close: true, ...o });
+    if (w > 5 || h > 5) L.block(a, b, Math.max(w, h));
   });
   // what the page shows with Fill from the datacard: the impacts, the SAMs (their ring, or an arrow at the edge toward them), the enemy units
   const inBox = (a, b, m = 0) => a > BX + m && a < BX + BW - m && b > BY + m && b < BY + BH - m,
@@ -193,6 +193,23 @@ export function drawSmartTarget(x, D) {
   D.dmpis.forEach(d => {
     scTri(x, PX(d.x), PY(d.y), 8);
     L.block(PX(d.x), PY(d.y), 9);
+  });
+  // the main parts: their letter in a box
+  (D.refs || []).forEach(q => {
+    const a = PX(q.x),
+      b = PY(q.y);
+    scLine(
+      x,
+      [
+        [a - 6.5, b - 7],
+        [a + 6.5, b - 7],
+        [a + 6.5, b + 7],
+        [a - 6.5, b + 7],
+      ],
+      { close: true, fill: '#111111', c: '#ffffff', w: 1 }
+    );
+    scText(x, a, b + 4.5, 12, q.id, { w: 700, al: 'center', c: '#ffffff' });
+    L.block(a, b, 9);
   });
   if (D.hdg != null && D.dmpis.length) {
     const d = D.dmpis[0],
@@ -244,24 +261,50 @@ export function drawSmartTarget(x, D) {
   );
   scText(x, BX + BW - 12 - w / 2, BY + 30, 10, m + ' m', { al: 'center', halo: '#f4f4f4' });
   scText(x, BX + 8, BY + 18, 12, 'N ↑', { w: 700, halo: '#f4f4f4' });
-  // ---- the DMPIs and the components
-  scSec(x, 476, 'DMPI / COMPONENTS');
-  let y = 508;
+  // ---- the DMPIs, or the main parts of the target, with their position; then the other parts and the threats
+  const rows = D.rows || [],
+    notes = (D.notes || []).flatMap(t => wrap(x, t, 13, 432)),
+    end = notes.length ? 634 : 686; // no remarks: their place goes to the list
+  let y = 446;
+  scSec(x, 412, rows.length && !rows[0].dmpi ? 'MAIN COMPONENTS' : 'DMPI / COMPONENTS');
+  if (rows.length) {
+    scText(x, 212, y, 10, 'LAT', { c: '#666666' });
+    scText(x, 304, y, 10, 'LONG', { c: '#666666' });
+    scText(x, 448, y, 10, 'ELEV FT', { c: '#666666', al: 'right' });
+    y += 14;
+  }
+  for (const q of rows) {
+    if (y > end) break;
+    const c = q.dmpi ? '#cc0000' : undefined;
+    scText(x, 12, y, 12, q.id, { w: 700, c });
+    scText(x, 28, y, 12, q.name);
+    scText(x, 212, y, 12, q.la);
+    scText(x, 304, y, 12, q.lo);
+    scText(x, 448, y, 12, q.elv, { al: 'right' });
+    y += 15;
+  }
+  if (rows.length) y += 3;
+  for (const l of D.groups && D.groups.length ? wrap(x, D.groups.join(' · '), 11, 432).slice(0, 4) : []) {
+    if (y > end) break;
+    scText(x, 12, y, 11, l, { c: '#444444' });
+    y += 13;
+  }
+  if (D.groups && D.groups.length) y += 3;
   for (const r of D.comps) {
-    if (y > 596) break;
+    if (y > end) break;
     const [t, red] = Array.isArray(r) ? r : [r, false];
-    scText(x, 12, y, 13, t, { c: red ? '#cc0000' : undefined });
-    y += 16;
+    scText(x, 12, y, 12, t, { c: red ? '#cc0000' : undefined });
+    y += 14;
   }
   // ---- the remarks
-  scSec(x, 602, 'REMARKS');
-  y = 634;
-  const notes = (D.notes || []).flatMap(t => wrap(x, t, 13, 432));
-  for (const l of notes) {
-    if (y > 684) break;
-    scText(x, 12, y, 13, l);
-    y += 16;
+  if (notes.length) {
+    scSec(x, 638, 'REMARKS');
+    y = 670;
+    for (const l of notes) {
+      if (y > 688) break;
+      scText(x, 12, y, 13, l);
+      y += 16;
+    }
   }
-  if (!notes.length) scText(x, 12, y, 12, 'none', { c: '#888888' });
   scEnd(x);
 }

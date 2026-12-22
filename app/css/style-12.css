@@ -298,6 +298,23 @@
 .tgp .tginfo {
   margin: 0;
 }
+.tgp .tgcropbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tgp .tgcropbar[hidden] {
+  display: none;
+}
+.tgp .tgcropbar .tgsl {
+  margin: 0;
+}
+.tgp .tgcropbar .tgsl > span {
+  width: auto;
+}
+.tgp .tgcropbar input {
+  width: 150px;
+}
 .tgp .tgstage {
   position: relative;
 }
