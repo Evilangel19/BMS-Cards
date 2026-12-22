@@ -21,15 +21,32 @@
   white-space: nowrap;
 }
 .trw .trnav .dseg svg {
-  width: 16px;
-  height: 16px;
   margin: -3px 7px -3px 0;
   vertical-align: middle;
+}
+.trw .tri {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  fill-rule: evenodd;
+}
+.trw .nts {
+  width: 22px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+.trw .nts * {
+  vector-effect: non-scaling-stroke;
+}
+.trw .nts .f {
+  fill: currentColor;
+}
+.trw .nts text {
+  fill: currentColor;
+  stroke: none;
+  font: 700 10px system-ui;
 }
 .trw .trnav .dseg button small {
   font-weight: 400;

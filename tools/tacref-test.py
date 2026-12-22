@@ -55,6 +55,7 @@ try:
         bar = pg.evaluate("()=>{const a=document.querySelector('#trcats').getBoundingClientRect(),b=document.querySelector('#trcats button:last-child').getBoundingClientRect();return Math.round(a.right-b.right)}")
         check('the category buttons are all as wide (%s) and the bar stops at the last one (%d px)' % (w, bar), max(w) - min(w) <= 1 and bar <= 2)
         check('the first entry: F-16CM Block 50, Aircraft > Multi-Role', 'F-16CM Block 50' in pg.inner_text('#trhero .dctb') and 'Multi-Role' in pg.inner_text('#trhero .dctb'))
+        check('a symbol on each category; the NATO signs only on the sub-categories of the vehicles', pg.locator('#trcats .tri').count() == 6 and pg.locator('#trsubs svg').count() == 0)
         check('no campaign open: no Campaign label', pg.locator('#tritems .trcp').count() == 0)
         def rwr(v):
             if v == '56': return pg.click('#trtype button[data-r="56"]')
@@ -193,6 +194,8 @@ try:
         pg.click('[data-t=dc]'); pg.click('#dctabs [data-tab=tacref]'); pg.wait_for_timeout(500)
         pg.click('#trcats button[data-c="8200"]'); pg.click('#trsubs button >> text=SAM'); pg.wait_for_timeout(200)
         check('a flag on each Campaign label', pg.evaluate("()=>[...document.querySelectorAll('#tritems .dcf')].every(b=>!!b.querySelector('.trcp')==!!b.querySelector('.flg'))"))
+        check('the seven sub-categories of the vehicles have their sign', pg.locator('#trsubs .nts').count() == 7)
+        if SHOTS: pg.locator('.trnav').screenshot(path=SHOTS + '/tacref-nav.png')
         lab = pg.evaluate("()=>[...document.querySelectorAll('#tritems .dcf')].filter(b=>b.querySelector('.trcp')).map(b=>b.querySelector('span').textContent)"); al = pg.locator('#tritems .dcf').count()
         check('Campaign labels on some SAMs of the list (%d of %d: %s)' % (len(lab), al, ', '.join(lab)), 0 < len(lab) < al and any(x.startswith('SA-6 ') for x in lab) and not any(x.startswith('SA-2 ') for x in lab))
         if SHOTS: pg.screenshot(path=SHOTS + '/tacref-campaign.png')

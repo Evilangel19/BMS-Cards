@@ -20,6 +20,7 @@ import {
 } from '../bmsdata/tacref.js';
 import { decodeTga } from '../bmsdata/tga.js';
 import { flagSvg } from './flags.js';
+import { plainSymbol } from './mapsymbols.js';
 import { teamName } from './ato.js';
 import { RWR_TYPES, scopeSvg, soundPlan, SHORT_S, GAP_MS, RECYCLE_MS } from './rwrscope.js';
 
@@ -29,16 +30,19 @@ const RWR_KEY = 'bmstrrwr',
   MAIN = RWR_TYPES[0][0],
   OTHERS = RWR_TYPES.slice(1),
   rwrName = v => (RWR_TYPES.find(r => r[0] == v) || RWR_TYPES[0])[1];
-// the symbols of the categories (24 x 24, the line of the tabs of the program); the sub-categories have none: too many
+// the symbols of the categories: solid shapes (24 x 24), as on a recognition chart. The sub-categories of the vehicles have the NATO signs
+// of the map (grey: no side); the others have none (the map has one sign for all the ships, and none for aircraft and weapons).
 const ICON = {
-  8100: '<path d="M12 2.5c.9 0 1.4 1.4 1.4 3.2v3.6l7.6 4.6v2.2l-7.6-2.3v4.4l2.4 1.8v1.7L12 20.6l-3.8 1.1V20l2.4-1.8v-4.4L3 16.1v-2.2l7.6-4.6V5.7c0-1.8.5-3.2 1.4-3.2z"/>',
-  8200: '<g transform="translate(0 -2.5)"><rect x="2.5" y="13" width="19" height="6.5" rx="3.2"/><path d="M6 13l1.5-4.5h7L16 13M14.8 10h7"/><path d="M6.5 16.2h.01M12 16.2h.01M17.5 16.2h.01"/></g>',
-  8300: '<g transform="translate(0 -1)"><path d="M2.5 14.5h19l-2.7 5H5.5zM6 14.5V11h11v3.5M9 11V7.5h4.5V11M11.2 7.5v-4"/></g>',
-  8400: '<path d="M20.5 3.5c-3 0-5 1-6.8 2.8L6 14l4 4 7.7-7.7c1.8-1.8 2.8-3.8 2.8-6.8zM8 12l-4 1 1.5 2.5M12 16l-1 4-2.5-1.5M13.5 6.5L10 6l-1.5 2.5M17.5 10.5L18 14l-2.5 1.5"/>',
-  8500: '<path d="M12 21.5c-2.6-2.2-3.8-4.8-3.8-7.7 0-2.6 1.3-4.6 2.3-6.3h3c1 1.7 2.3 3.7 2.3 6.3 0 2.9-1.2 5.5-3.8 7.7zM10.5 7.5L7.5 5V2.5h9V5l-3 2.5M12 2.5v5"/>',
-  8600: '<path d="M2 14.5c2.5-3 5-4 8-4h5c3 0 5.2 1.5 7 4-1.8 2.5-4 4-7 4h-5c-3 0-5.5-1-8-4zM9 10.5V6h6v4.5M5 6h14"/>',
+  8100: '<path d="M12 1L12.9 4.5 13.2 8 14.2 10 21.5 15.2V17L14 16.2 13.7 18.3 17 20.7V22L13.2 21.5 12.8 23H11.2L10.8 21.5 7 22V20.7L10.3 18.3 10 16.2 2.5 17V15.2L9.8 10 10.8 8 11.1 4.5z"/>',
+  8200: '<path d="M6.2 10.6L8 7H14.4L16 8.3H23.5V9.5H16.3L15.9 10.6zM1.6 11.7H20.8L22.6 13.4 19.6 18H4.8L1.2 14.2zM6 13.9a1.25 1.25 0 1 0 0 2.5a1.25 1.25 0 1 0 0-2.5zM10 13.9a1.25 1.25 0 1 0 0 2.5a1.25 1.25 0 1 0 0-2.5zM14 13.9a1.25 1.25 0 1 0 0 2.5a1.25 1.25 0 1 0 0-2.5zM18 13.9a1.25 1.25 0 1 0 0 2.5a1.25 1.25 0 1 0 0-2.5z"/>',
+  8300: '<path d="M.8 14H15.5L23.5 13 20.5 18.5H2.3zM4.5 13V10.8H7V9H9.4V4H10.4V9H12.8L14 10.8H15.5V13zM17 12.7V11.3H18.8L22 10.7V11.4L19.5 12.1V12.5z"/>',
+  8400: '<g transform="rotate(45 12 12)"><path d="M12 -1.5C12.9 0 13.2 1.2 13.2 2.8V9L16 12.3V13.7L13.2 13V19L16.2 21.8V23.5L13.2 22.8V24.5H10.8V22.8L7.8 23.5V21.8L10.8 19V13L8 13.7V12.3L10.8 9V2.8C10.8 1.2 11.1 0 12-1.5z"/></g>',
+  8500: '<g transform="rotate(-45 12 12)"><path d="M12 24C9.9 21.6 9 18.8 9 15.6 9 12.2 10.3 9.8 11.1 7L7.6 4.8V-.2L11.2 2V.3H12.8V2L16.4-.2V4.8L12.9 7C13.7 9.8 15 12.2 15 15.6 15 18.8 14.1 21.6 12 24z"/></g>',
+  8600: '<path d="M.5 15.8C3 13.9 6 13.2 10 13.2H14.5C18 13.2 20 13.9 21.3 14.7L23.5 12.6V19L21.3 16.9C20 17.7 18 18.4 14.5 18.4H10C6 18.4 3 17.7.5 15.8zM8 12.3L9 7.5H16.5L17 12.3zM2 6.6C5 4.9 9 4.5 13 4.8L22 6.6z"/>',
 };
-const icon = c => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[c] || ''}</svg>`;
+const SUBICON = { 8210: 'armor', 8220: 'mech', 8230: 'art', 8240: 'ad', 8250: 'aaa', 8260: 'radar', 8270: 'sup' };
+const icon = c => `<svg class="tri" viewBox="0 0 24 24" aria-hidden="true">${ICON[c] || ''}</svg>`,
+  subIcon = c => (SUBICON[c] ? plainSymbol(SUBICON[c]) : '');
 const readKey = (k, list, def) => {
   try {
     const v = localStorage.getItem(k);
@@ -312,7 +316,7 @@ export function createTacRefPage(deps) {
           .sort()
           .map(
             s =>
-              `<button type="button" data-s="${s}" class="${s == sub ? 'on' : ''}">${SUBS[s] || s}<small>${D.E.filter(e => e.c == s).length}</small></button>`
+              `<button type="button" data-s="${s}" class="${s == sub ? 'on' : ''}">${subIcon(s)}${SUBS[s] || s}<small>${D.E.filter(e => e.c == s).length}</small></button>`
           )
           .join('');
     return [cats, subs];

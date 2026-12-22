@@ -156,3 +156,14 @@ export function airbaseSvg(side, px = 20) {
   const st = `<style>.ol{display:none}.th{stroke:${col};stroke-width:2.4;fill:none}</style>`;
   return { w: px, h: px, svg: s.replace('>', '>' + st) };
 }
+// A unit sign in the friendly frame, in the colour of the text around it (class nts): the lists of the TacRef. The radar is not a unit of
+// the map, so it is not in G (the briefing board offers all of G).
+const RADAR = '<path d="M-.75-.65Q-.8 .75 .65 .7M-.2 .1L.25-.35L.3 .1L.8-.6"/>';
+export function plainSymbol(gk) {
+  const g = gk == 'radar' ? RADAR : G[gk] || G.unk;
+  return `<svg class="nts" viewBox="0 0 28 20" aria-hidden="true"><rect x="2" y="2" width="24" height="16"/>${
+    g.startsWith('T:')
+      ? `<text x="14" y="13.6" text-anchor="middle">${g.slice(2)}</text>`
+      : `<g transform="translate(14 10) scale(8 5)">${g}</g>`
+  }</svg>`;
+}
