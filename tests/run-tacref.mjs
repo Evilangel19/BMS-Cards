@@ -8,7 +8,9 @@ import {
   parseRadarDat,
   buildRwr,
   factsOf,
-  bmsFields,
+  bmsValues,
+  gameTables,
+  campaignVehicles,
   catOf,
   CATS,
   SUBS,
@@ -603,14 +605,66 @@ ck(
   E.filter(e => catOf(e) == 8500).every(e => !W.get(e.i))
 );
 const fx = factsOf(f4 && E.find(e => e.n == 'F-4E Phantom'));
+const txt = f => rd(f).toString('latin1');
+const T = gameTables({
+    vcd: txt('Falcon4_VCD.xml'),
+    rcd: txt('Falcon4_RCD.xml'),
+    ucd: txt('Falcon4_UCD.xml'),
+    wcd: txt('Falcon4_WCD.xml'),
+  }),
+  val = (n, k) => {
+    const e = E.find(x => x.n == n || x.n.startsWith(n + ' (')),
+      v = bmsValues(e, T, factsOf(e)).find(x => x[0] == k);
+    return v ? v[1] : '';
+  };
 ck(
-  'F-4E facts and the BMS fields without double names',
-  fx.some(f => f[0] == 'Ceiling') &&
-    !bmsFields(
-      E.find(e => e.n == 'F-4E Phantom'),
-      fx
-    ).includes('Ceiling')
+  'F-4E: the text gives the ceiling, the game the radar',
+  fx.some(f => f[0] == 'Ceiling') && val('F-4E Phantom', 'Radar') == 'AN/APQ-120'
 );
+ck('F-16CM Block 50: internal fuel 7,162 lb', val('F-16CM Block 50', 'Internal fuel').startsWith('7,162 lb'));
+ck('T-72: its weapons, each one once', val('T-72', 'Weapons') == '125mm AP, 125mm HE, 12.7mm, 7.62mm MG, 125mm HEAT');
+ck(
+  'SA-6: radar guidance; Bar Lock B: detection range in NM and km',
+  val('SA-6 Gainful', 'Guidance') == 'Radar' && val('Bar Lock B', 'Detection range') == '135 nm (250 km)'
+);
+ck(
+  'no missile warner or dispenser as a radar, no "from the BMS tables", no empty value',
+  E.every(e => bmsValues(e, T, factsOf(e)).every(([k, v]) => k && v && !/MAWS|^UV-|BMS tables|^-/.test(v)))
+);
+{
+  // the vehicles of a campaign: 2 is our side, 1 our friend, 6 at war with us, 5 (China) only unfriendly, 7 neutral
+  const st = Array.from({ length: 8 }, () => Array(8).fill(3));
+  st[2][1] = st[1][2] = 1;
+  st[2][6] = st[6][2] = 5;
+  st[2][5] = st[5][2] = 4;
+  const U = new Map([
+      [10, [100]],
+      [11, [101, 102]],
+      [12, [103]],
+      [13, [104]],
+      [14, [105]],
+    ]),
+    C = {
+      stance: st,
+      units: [
+        [1, 10],
+        [6, 11],
+        [5, 12],
+        [7, 13],
+        [2, 14],
+      ].map(([owner, i]) => ({ owner, c: { i }, spot: 0 })),
+    },
+    set = () => [...campaignVehicles(C, 2, U)].sort().join();
+  ck(
+    'campaign: our side, friends and the side at war, not spotted too; China (unfriendly) and a neutral side not',
+    set() == '100,101,102,105'
+  );
+  st[5][2] = 5;
+  ck('China enters the war (relation 5): its vehicles too', set() == '100,101,102,103,105');
+  for (const r of st) r.forEach((v, j) => v >= 4 && (r[j] = 0));
+  ck('no side at war in the file (a TE): the hostile sides', set() == '100,101,102,103,105');
+  ck('no campaign: nothing', campaignVehicles(null, 2, U).size == 0);
+}
 for (const p of ['F4E', 'SA6', 'AIM120C']) {
   const im = decodeTga(rd('TacRData/' + p + '.tga'));
   ck(

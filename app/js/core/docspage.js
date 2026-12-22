@@ -903,6 +903,10 @@ export function createDocsPage(deps) {
     refresh() {
       S.trees = {};
     },
+    // the TacRef tab first (Details of a unit on the map); the page draws when it shows
+    tacref() {
+      S.tab = 'tacref';
+    },
     state: () => S,
   };
 }

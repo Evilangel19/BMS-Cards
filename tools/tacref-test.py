@@ -4,13 +4,13 @@ sound (Play / Stop, the launch tone, stop on a change and when the page goes awa
 the messages without the BMS folder.
 The BMS files are those of tests/fixtures/tacref (gitignored), given to the page as a Windows file system that the page reads through
 fetch. With the Content Security Policy of the program (CSP=1). Usage: python3 tools/tacref-test.py [SHOTS=<folder> for screenshots]"""
-import subprocess, sys, time, os, json
+import base64, subprocess, sys, time, os, json
 from playwright.sync_api import sync_playwright
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, R + '/tools')
 import dialogs
 from fixtures import need
-need('tests/fixtures/tacref/TacRefDB.xml', 'tests/fixtures/tacref/Falcon4_RCD.xml', 'tests/fixtures/tacref/F4SndTbl.textproto')
+need('tests/fixtures/tacref/TacRefDB.xml', 'tests/fixtures/tacref/Falcon4_RCD.xml', 'tests/fixtures/tacref/F4SndTbl.textproto', 'tests/fixtures/tacref/Falcon4_WCD.xml', 'tests/fixtures/beartrap/PSI_BEAR_TRAP_26.cam')
 FX = R + '/tests/fixtures/tacref'
 PORT = 8746
 LOG = '/tmp/csp-tacref.log'
@@ -19,7 +19,7 @@ srv = subprocess.Popen([sys.executable, R + '/tools/serve.py', str(PORT), '--dir
                        env={**os.environ, 'CSP': '1', 'CSP_LOG': LOG}); time.sleep(1)
 D = 'C:\\bms\\Data\\'
 files = {D + 'TerrData\\TacRefDB.xml': 'TacRefDB.xml', D + 'Sounds\\F4SndTbl.textproto': 'F4SndTbl.textproto'}
-for n in ['Falcon4_VCD.xml', 'Falcon4_RCD.xml', 'Falcon4_UCD.xml']: files[D + 'TerrData\\Objects\\' + n] = n
+for n in ['Falcon4_VCD.xml', 'Falcon4_RCD.xml', 'Falcon4_UCD.xml', 'Falcon4_WCD.xml']: files[D + 'TerrData\\Objects\\' + n] = n
 for n in os.listdir(FX + '/Radar'): files[D + 'Sim\\Radar\\' + n] = 'Radar/' + n
 for n in os.listdir(FX + '/TacRData'): files[D + 'Art\\TacRData\\' + n] = 'TacRData/' + n
 for root, ds, fs in os.walk(FX + '/Twi'):
@@ -55,7 +55,7 @@ try:
         bar = pg.evaluate("()=>{const a=document.querySelector('#trcats').getBoundingClientRect(),b=document.querySelector('#trcats button:last-child').getBoundingClientRect();return Math.round(a.right-b.right)}")
         check('the category buttons are all as wide (%s) and the bar stops at the last one (%d px)' % (w, bar), max(w) - min(w) <= 1 and bar <= 2)
         check('the first entry: F-16CM Block 50, Aircraft > Multi-Role', 'F-16CM Block 50' in pg.inner_text('#trhero .dctb') and 'Multi-Role' in pg.inner_text('#trhero .dctb'))
-        check('no filter (All / Campaign / My threats) and no Map / ATO button in beta.1', pg.locator('#dctr .dseg >> text=Campaign').count() == 0 and pg.locator('#trhero .dctb .btn').count() == 0)
+        check('no campaign open: no Campaign label', pg.locator('#tritems .trcp').count() == 0)
         def rwr(v):
             if v == '56': return pg.click('#trtype button[data-r="56"]')
             pg.click('#trmore'); pg.click('#trmenu button[data-pick="%s"]' % v)
@@ -64,7 +64,7 @@ try:
         pg.click('#tritems .dcf >> text="F-4E Phantom"'); pg.wait_for_timeout(800)
         check('F-4E: the picture of Art\\TacRData (TGA) is shown', pg.evaluate("()=>{const i=document.querySelector('#trpic img');return !!i&&i.naturalWidth>100}"))
         kv = pg.locator('#trhero .trkv > div').all_inner_texts()
-        check('F-4E: the main values, then the BMS ones (no Ceiling twice): %s' % [k.replace('\n', '=') for k in kv][:6], any(k.startswith('Ceiling') for k in kv) and sum(k.startswith('Ceiling') for k in kv) == 1 and any('from the BMS tables' in k for k in kv))
+        check('F-4E: the main values, then the BMS ones (no Ceiling twice): %s' % [k.replace('\n', '=') for k in kv][:6], any(k.startswith('Ceiling') for k in kv) and sum(k.startswith('Ceiling') for k in kv) == 1 and any('AN/APQ-120' in k for k in kv) and not any('BMS tables' in k for k in kv))
         check('F-4E: specifications in sections and the history', pg.locator('#trhero .trsec').count() >= 4 and 'HISTORY' in pg.inner_text('#trhero').upper())
         modes = pg.locator('#trmodes button').all_inner_texts()
         check('F-4E: modes Search, Tracking, Launch (%s)' % modes, modes == ['Search', 'Tracking', 'Launch'])
@@ -186,6 +186,48 @@ try:
         # ---- the charts come back
         pg.click('#dctabs [data-tab=charts]'); pg.wait_for_timeout(300)
         check('Charts again: the list is shown, the TacRef is hidden', pg.is_visible('.dcg2') and not pg.is_visible('#dctr'))
+        # ---- a campaign: the labels of the list and the button Details of the units on the map (1.5.0-beta.11)
+        b = base64.b64encode(open(R + '/tests/fixtures/beartrap/PSI_BEAR_TRAP_26.cam', 'rb').read()).decode()
+        pg.evaluate("async b=>{await __app.loadCam(new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],'x.cam'))}", b); pg.wait_for_timeout(500)
+        pg.evaluate("()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
+        pg.click('[data-t=dc]'); pg.click('#dctabs [data-tab=tacref]'); pg.wait_for_timeout(500)
+        pg.click('#trcats button[data-c="8200"]'); pg.click('#trsubs button >> text=SAM'); pg.wait_for_timeout(200)
+        lab = pg.evaluate("()=>[...document.querySelectorAll('#tritems .dcf')].filter(b=>b.querySelector('.trcp')).map(b=>b.querySelector('span').textContent)"); al = pg.locator('#tritems .dcf').count()
+        check('Campaign labels on some SAMs of the list (%d of %d: %s)' % (len(lab), al, ', '.join(lab)), 0 < len(lab) < al and any(x.startswith('SA-6 ') for x in lab) and not any(x.startswith('SA-2 ') for x in lab))
+        if SHOTS: pg.screenshot(path=SHOTS + '/tacref-campaign.png')
+        pg.click('[data-t=mp]'); pg.wait_for_selector('#mpmap .leaflet-pane', state='attached', timeout=8000); pg.wait_for_timeout(900)
+        PICK = '''(k)=>{const A=[...document.querySelectorAll('#mpmap .nsym')].filter(e=>k.some(x=>(e.querySelector('.nm')||{}).textContent.includes(x)));const m=document.querySelector('#mpmap').getBoundingClientRect();
+          for(const e of A){const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;if(x<m.left+150||x>m.right-150||y<m.top+260||y>m.bottom-60)continue;const t=document.elementFromPoint(x,y);if(t&&e.contains(t))return [x,y,e.querySelector('.nm').textContent]}return null}'''
+        def unit(k):
+            q = pg.evaluate(PICK, k)
+            if not q: return ''
+            pg.mouse.click(q[0], q[1]); pg.wait_for_timeout(350); return q[2]
+        # the layers of the units: all on
+        pg.evaluate("()=>document.querySelectorAll('#mpfilw input[type=checkbox]').forEach(i=>{if(/^(uf|ue|su)$/.test(i.dataset.k||'')&&!i.checked)i.click()})"); pg.wait_for_timeout(500)
+        nm = unit(['Air Defense', 'Mech', 'Armor', 'Infantry']); det = pg.locator('.dtp [data-a=det]')
+        check('a unit on the map: its popup has Details (%s)' % nm, nm and det.count() == 1 and det.is_enabled())
+        det.click(); pg.wait_for_selector('.dtp .dtv button', timeout=8000)
+        vs = pg.locator('.dtp .dtv button').all_inner_texts()
+        check('Details: the vehicles of the battalion (%s)' % ', '.join(vs), len(vs) > 1)
+        if SHOTS: pg.wait_for_timeout(250); pg.screenshot(path=SHOTS + '/map-details.png')
+        pg.click('.dtp [data-a=bk]'); pg.wait_for_timeout(100); check('Back: the popup of the unit again, Details works again', det.count() == 1 and det.is_enabled())
+        det.click(); pg.wait_for_selector('.dtp .dtv button', timeout=8000)
+        en = pg.locator('.dtp .dtv button:enabled').first; want = en.inner_text(); en.click(); pg.wait_for_timeout(600)
+        check('a vehicle opens its entry in Docs > TacRef (%s)' % want, pg.is_visible('#dctr') and want in pg.inner_text('#trhero .dctb') and pg.locator('#tritems .dcf.on').count() == 1)
+        # a spotted enemy: its own popup (PPT or target) keeps its controls and has Details too
+        pg.click('[data-t=mp]'); pg.wait_for_timeout(500)
+        H = pg.evaluate('''()=>{const m=document.querySelector('#mpmap').getBoundingClientRect();return [...document.querySelectorAll('#mpmap .nsym')].map(e=>[e,e.getBoundingClientRect()]).map(([e,r])=>[e,r.left+r.width/2,r.top+r.height/2]).filter(([e,x,y])=>x>m.left+150&&x<m.right-150&&y>m.top+260&&y<m.bottom-60&&e.contains(document.elementFromPoint(x,y))).map(([e,x,y])=>[x,y])}''')
+        en = None
+        for x, y in H:
+            pg.mouse.click(x, y); pg.wait_for_timeout(350)
+            if pg.locator('.dtp').count() and pg.locator('.dtp select, .dtp input, .dtp .bar button:not([data-a=det])').count():
+                en = pg.inner_text('.dtp b >> nth=0'); break
+        check('a spotted enemy: Details in its popup (%s)' % en, en and pg.locator('.dtp [data-a=det]').count() == 1 and pg.locator('.dtp [data-a=det]').is_enabled())
+        if SHOTS: pg.screenshot(path=SHOTS + '/map-enemy.png')
+        pg.click('.dtp [data-a=det]'); pg.wait_for_timeout(500)
+        check('its vehicles, or its entry when there is one type', pg.locator('.dtp .dtv button').count() > 1 or pg.is_visible('#dctr'))
+        if SHOTS: pg.screenshot(path=SHOTS + '/map-enemy2.png')
+        pg.click('[data-t=dc]'); pg.wait_for_timeout(200)
         # ---- without the BMS folder
         pg.evaluate("()=>{__app.CFG.paths.bmsInstall=''}"); pg.click('#dctabs [data-tab=tacref]'); pg.wait_for_timeout(300)
         check('without the BMS folder: the message says to set it', 'Set the Falcon BMS folder' in pg.inner_text('#dctr'))

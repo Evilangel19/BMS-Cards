@@ -13,6 +13,7 @@ import {
 } from '../core/kneeboard.js';
 import { pickAll, setCardLook, cardLook } from '../core/tgdlg.js';
 import { createDocsPage } from '../core/docspage.js';
+import { PLAYER } from './ato.js';
 import { createTacRefPage } from '../core/tacrefpage.js';
 import {
   listDir,
@@ -862,6 +863,7 @@ export const dcIcaos = () => {
   return o;
 };
 export let dcPage;
+export let trPage; // the TacRef tab of the Docs page
 export async function kbDecodeUsed() {
   let again = false;
   const used = new Set();
@@ -2241,7 +2243,8 @@ export async function init17() {
     addCard: kbAddPic,
     airports: dcIcaos,
     toast: appToast,
-    tacref: createTacRefPage({
+    tacref: (trPage = createTacRefPage({
+      campaign: () => ({ C: ST.C, me: PLAYER == null ? ST.VIEW : PLAYER }),
       esc,
       listDir,
       readBytes,
@@ -2268,7 +2271,7 @@ export async function init17() {
           art: jp(data, 'Art', 'TacRData'),
         };
       },
-    }),
+    })),
   });
   kbWatch();
   onFilesDropped(

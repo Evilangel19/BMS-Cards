@@ -104,7 +104,7 @@ import { apply, fkey } from './selection.js';
 import { stationLoads } from '../core/fillcard.js';
 import { F, dtcChanged, setField, TOPOWER, setToPower, FUELCOL, setFuelCol } from './datacard.js';
 import { applyDTC, dtcClear, dtcSet, sitOn, sitSetMeta } from './dtcapply.js';
-import { kbAddShot, kbAddTray, kbAddPic, KBX } from './kneeboard.js';
+import { kbAddShot, kbAddTray, kbAddPic, KBX, dcPage, trPage } from './kneeboard.js';
 import { draw } from './cardview.js';
 import { SHOT } from '../core/cardlayout.js';
 import { dtcDir, wxWind, wxAir, wxAt, wxKey, wxLoadKeys, wxFlight, wxPage } from './campaign.js';
@@ -178,6 +178,16 @@ function selectFlightOf(f) {
 export async function init6() {
   mapV = createMap($('mpbody'), {
     toastOut: (m, w) => appToast(m, w),
+    // the button Details of a unit: its vehicles in the TacRef (Docs page)
+    details: {
+      ok: () => isDesktop() && !!ST.CFG.paths.bmsInstall && !!trPage,
+      list: cls => trPage.vehicles(cls),
+      open: i => {
+        dcPage.tacref();
+        trPage.open(i);
+        /** @type {HTMLElement} */ (document.querySelector('.tab[data-t=dc]')).click();
+      },
+    },
     nearName,
     offs: OFFS,
     objects: {

@@ -241,11 +241,11 @@ export function createMap(host, deps) {
     WEDIT = false; // WEDIT: the choice of the user for the A-G pages ("Edit points"), kept while the pages are redrawn
   const ro = w => {
     if (!EDIT)
-      w.querySelectorAll('input,select,button').forEach(x => {
+      w.querySelectorAll('input,select,button:not([data-look])').forEach(x => {
         x.disabled = true;
       });
     return w;
-  }; // with the editing off the popups only show
+  }; // with the editing off the popups only show (data-look: a button that changes nothing)
   function setEdit(b) {
     EDIT = !!b;
     if (map) map.closePopup();
@@ -3578,8 +3578,13 @@ export function createMap(host, deps) {
         keyboard: false,
         zIndexOffset: m.sam ? 800 + Math.round(Math.min(m.rng || 0, 190)) : m.ally ? 0 : 200,
       }).bindTooltip(tip, { direction: 'top', offset: [0, -s.h / 2] }); // exact position; when icons overlap the SAM / air defense units are on top (the dangerous ones), the longest range on top (SA-10 over SHORAD), then the enemy ones
-      if (!m.ally)
-        mk.bindPopup(() => ro(samPopup(m)), { className: 'mpop', closeButton: false, autoPan: false, minWidth: 190 }); // an enemy unit can become a PPT threat
+      if (!m.ally || (deps.details && deps.details.ok()))
+        mk.bindPopup(() => ro(withDetails(m.ally ? allyPopup(m) : samPopup(m), m)), {
+          className: 'mpop',
+          closeButton: false,
+          autoPan: false,
+          minWidth: 190,
+        }); // an enemy unit can become a PPT threat
       m.mk = mk;
       if (m.sam) G.su.addLayer(mk);
       else mk.addTo(G[m.ally ? 'uf' : 'ue']);
@@ -3689,6 +3694,53 @@ export function createMap(host, deps) {
   }
   // an enemy unit can be added to the open DTC (click on the unit): a SAM / AAA unit becomes a pre-planned threat (name from the list, ring = its range),
   // any other unit a precision target
+  // a friendly unit: only its name and place
+  function allyPopup(m) {
+    const w = document.createElement('div');
+    w.className = 'dtp';
+    w.innerHTML = `<div><b>${deps.esc(m.bn)}</b></div><div class="hint" style="min-height:0">${fmtLL(m.ll[0], m.ll[1])}</div><div class="bar" style="margin:6px 0 0;justify-content:center"></div>`;
+    return w;
+  }
+  // Details (1.5.0-beta.11): the vehicles of the battalion, each one opens its entry of the TacRef; a unit with one type opens it at once
+  function withDetails(w, m) {
+    const X = deps.details,
+      bar = w.querySelector('.bar');
+    if (!X || !X.ok() || !bar || !m.u.c) return w;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn g';
+    b.dataset.a = 'det';
+    b.dataset.look = '';
+    b.textContent = 'Details';
+    bar.append(b);
+    b.onclick = later(async () => {
+      b.disabled = true;
+      const L = await X.list(m.u.c.i);
+      b.disabled = false;
+      if (!w.isConnected) return; // the popup was closed while the files were read
+      if (!L.some(v => v.i >= 0)) return toast('The TacRef has no entry for this unit.', true);
+      if (L.length == 1) {
+        map.closePopup();
+        return X.open(L[0].i);
+      }
+      const old = [...w.childNodes];
+      w.innerHTML = `<div><b>${deps.esc(m.bn)}</b></div><div class="hint" style="min-height:0">Select a vehicle.</div><div class="dtv">${L.map(
+        v =>
+          `<button type="button" class="btn g" data-look data-i="${v.i}"${v.i < 0 ? ' disabled title="Not in the TacRef"' : ''}>${deps.esc(v.n)}</button>`
+      ).join(
+        ''
+      )}</div><div class="bar" style="margin:6px 0 0;justify-content:center"><button type="button" class="btn g" data-look data-a="bk">Back</button></div>`;
+      w.querySelectorAll('.dtv button').forEach(
+        x =>
+          (x.onclick = later(() => {
+            map.closePopup();
+            X.open(+x.dataset.i);
+          }))
+      );
+      w.querySelector('[data-a=bk]').onclick = later(() => w.replaceChildren(...old));
+    });
+    return w;
+  }
   function samPopup(m) {
     const w = document.createElement('div'),
       P = deps.dtc && deps.dtc.points(),

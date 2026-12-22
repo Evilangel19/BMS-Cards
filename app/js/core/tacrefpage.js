@@ -12,7 +12,9 @@ import {
   SUBS,
   catOf,
   factsOf,
-  bmsFields,
+  bmsValues,
+  gameTables,
+  campaignVehicles,
   searchText,
 } from '../bmsdata/tacref.js';
 import { decodeTga } from '../bmsdata/tga.js';
@@ -53,6 +55,7 @@ export function createTacRefPage(deps) {
     cat = 8100,
     sub = 8110,
     Q = '',
+    drawn = null, // the campaign of the labels on the screen
     RM = 0,
     RT = readKey(RWR_KEY, RWR_TYPES, MAIN),
     RT2 = RT != MAIN ? RT : readKey(RWR2_KEY, OTHERS, '69');
@@ -62,7 +65,7 @@ export function createTacRefPage(deps) {
 
   // ---- reading the files
   async function load(s) {
-    const out = { key: s.key, E: [], W: new Map(), pics: new Map(), twi: new Map(), err: '' };
+    const out = { key: s.key, E: [], W: new Map(), T: gameTables({}), pics: new Map(), twi: new Map(), err: '' };
     let txt = null;
     for (const p of s.tacref) {
       try {
@@ -101,10 +104,11 @@ export function createTacRefPage(deps) {
           if (!g.isDirectory) out.twi.set(('twi\\' + f.name + '\\' + g.name).toLowerCase(), deps.join(sd, g.name));
       } else out.twi.set(('twi\\' + f.name).toLowerCase(), deps.join(twiDir, f.name));
     }
-    const [vcd, rcd, ucd, tp] = await Promise.all([
+    const [vcd, rcd, ucd, wcd, tp] = await Promise.all([
       read(deps.join(s.objects, 'Falcon4_VCD.xml')),
       read(deps.join(s.objects, 'Falcon4_RCD.xml')),
       read(deps.join(s.objects, 'Falcon4_UCD.xml')),
+      read(deps.join(s.objects, 'Falcon4_WCD.xml')),
       read(deps.join(s.sounds, 'F4SndTbl.textproto')),
     ]);
     const snd = parseSoundTable(tp || (await read(deps.join(s.sounds, 'F4SndTbl.txt'))));
@@ -116,6 +120,7 @@ export function createTacRefPage(deps) {
           files.slice(i, i + 24).map(async f => parseRadarDat(await read(deps.join(s.radar, f.name))))
         ))
       );
+    out.T = gameTables({ vcd, rcd, ucd, wcd });
     if (vcd && rcd) out.W = buildRwr(out.E, { vcd, rcd, ucd, dats, snd });
     return out;
   }
@@ -127,6 +132,7 @@ export function createTacRefPage(deps) {
         key: s.key,
         E: [],
         W: new Map(),
+        T: gameTables({}),
         pics: new Map(),
         twi: new Map(),
         err: String((e && e.message) || e),
@@ -267,6 +273,15 @@ export function createTacRefPage(deps) {
     }
   }
 
+  // ---- the campaign that is open: its vehicles have a label in the list
+  let CP = { C: null, me: null, D: null, S: new Set() };
+  function camp() {
+    const c = (deps.campaign && deps.campaign()) || { C: null, me: null };
+    if (CP.C !== c.C || CP.me !== c.me || CP.D !== D)
+      CP = { C: c.C, me: c.me, D, S: c.C && D ? campaignVehicles(c.C, c.me, D.T.units) : new Set() };
+    return CP;
+  }
+
   // ---- the page
   const hit = e => !Q || e._q.includes(Q);
   function navHtml() {
@@ -293,10 +308,12 @@ export function createTacRefPage(deps) {
     $('trcats').innerHTML = c;
     $('trsubs').innerHTML = s;
     const L = D.E.filter(e => (Q ? hit(e) : e.c == sub));
-    const l = $('tritems');
+    const l = $('tritems'),
+      S = (drawn = camp()).S;
     l.innerHTML = L.length
       ? L.map(
-          e => `<button type="button" class="dcf${e == cur ? ' on' : ''}" data-i="${e.i}">${esc(e.n)}</button>`
+          e =>
+            `<button type="button" class="dcf${e == cur ? ' on' : ''}" data-i="${e.i}"><span>${esc(e.n)}</span>${S.has(e.ct) ? '<small class="trcp">Campaign</small>' : ''}</button>`
         ).join('')
       : '<p class="hint">No entry matches.</p>';
   }
@@ -386,7 +403,7 @@ export function createTacRefPage(deps) {
       return;
     }
     const fx = factsOf(e),
-      kv = [...fx.map(f => [f[0], f[1], 0]), ...bmsFields(e, fx).map(b => [b, 'from the BMS tables', 1])],
+      kv = [...fx, ...bmsValues(e, D.T, fx)],
       rw = rwrHtml(e);
     const spec = e.s
       .map(([t, L]) => {
@@ -405,7 +422,7 @@ export function createTacRefPage(deps) {
     h.innerHTML = `<div class="dctb"><b>${esc(e.n)}</b><span class="hint">${CATS[catOf(e)]} › ${SUBS[e.c] || ''}</span></div>
       <div class="trbody">
         <div class="trpic" id="trpic"></div>
-        <div class="trmid${rw ? '' : ' norwr'}"><div class="trkv">${kv.map(f => `<div class="${f[2] ? 'est' : ''}"><span>${esc(f[0])}</span><b title="${esc(f[1])}">${esc(f[1])}</b></div>`).join('')}</div>${rw}</div>
+        <div class="trmid${rw ? '' : ' norwr'}"><div class="trkv">${kv.map(f => `<div><span>${esc(f[0])}</span><b title="${esc(f[1])}">${esc(f[1])}</b></div>`).join('')}</div>${rw}</div>
         ${spec ? `<div class="wcard"><h3>Specifications</h3><div class="trspec">${spec}</div></div>` : ''}
         ${e.d ? `<div class="wcard"><h3>History</h3><p class="trdesc">${esc(e.d)}</p></div>` : ''}
       </div>`;
@@ -513,10 +530,35 @@ export function createTacRefPage(deps) {
         root.innerHTML = '';
       }
       const s = deps.src();
-      if (!(D && s && D.key == s.key && $('trhero'))) draw(); // the page shown again as it was: not drawn again
+      if (!(D && s && D.key == s.key && $('trhero')))
+        draw(); // the page shown again as it was: not drawn again
+      else if (camp() !== drawn) drawNav(); // another campaign: its labels
       ensure();
     },
     hide: stopSnd,
+    // the button Details of a unit on the map: the vehicles of a unit class (Falcon4_UCD number): [{n: name, i: entry or -1}]
+    async vehicles(cls) {
+      ensure();
+      await loading;
+      if (!D || D.err) return [];
+      return (D.T.units.get(cls) || []).map(ct => {
+        const e = D.E.find(x => x.ct == ct),
+          v = D.T.V.get(ct);
+        return { n: e ? e.n : ((v && v.match(/<Name>([^<]*)</)) || [])[1] || '?', i: e ? e.i : -1 };
+      });
+    },
+    open(i) {
+      const e = D && D.E.find(x => x.i == i);
+      if (!e) return;
+      cur = e;
+      cat = catOf(e);
+      sub = e.c;
+      Q = '';
+      if (!$('trhero')) return; // drawn when the tab shows
+      $('trq').value = '';
+      drawNav();
+      drawEntry();
+    },
     refresh() {
       D = null;
       if (root) root.innerHTML = '';

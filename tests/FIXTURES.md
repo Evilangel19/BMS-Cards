@@ -43,7 +43,7 @@ Rules: never `git add -f` a file of these folders; a new real-file check must sk
 ## tacref/ (Docs > TacRef, 1.5.0-beta.1)
 
 - `tacref/TacRefDB.xml`: `Data\TerrData\TacRefDB.xml` of BMS 4.38.2 (ISO-8859-1), 752 entries.
-- `tacref/Falcon4_VCD.xml`, `Falcon4_RCD.xml`, `Falcon4_UCD.xml`: the objects folder of BMS 4.38.2; `tacref/Radar/*.dat`: `Data\Sim\Radar` (106 files).
+- `tacref/Falcon4_VCD.xml`, `Falcon4_RCD.xml`, `Falcon4_UCD.xml`, `Falcon4_WCD.xml`: the objects folder of BMS 4.38.2; `tacref/Radar/*.dat`: `Data\Sim\Radar` (106 files).
 - `tacref/F4SndTbl.textproto`: only the RWR rows (index and file) of `Data\Sounds\F4SndTbl.textproto` of BMS 4.38.
 - `tacref/TacRData/F4E.tga`, `SA6.tga`, `AIM120C.tga` (`Data\Art\TacRData`); `tacref/Twi/*.ogg` and `Twi/ALR56/*.ogg` (`Data\Sounds\Twi`): a few pictures and sounds.
 - Tests: `tests/run-tacref.mjs`, `tools/tacref-test.py`.

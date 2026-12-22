@@ -5,6 +5,8 @@
 // (Falcon4_UCD VehicleCtIdx_n). Sound numbers -> files: Data\Sounds\F4SndTbl.textproto (BMS 4.36 and later) or F4SndTbl.txt.
 // Pure: text in, data out (no file access, no DOM).
 
+import { allyOf, hostileOf } from '../core/coalitions.js';
+
 // Categories and sub-categories, with the names of the TacRef screen of BMS (Data\Art\TacRef\TacRef.scf). 8700 "Other" is hidden, as BMS does.
 export const CATS = {
   8100: 'Aircraft',
@@ -477,22 +479,109 @@ export function factsOf(e) {
     .filter(x => x[1])
     .slice(0, 8);
 }
-// the values that will come from the BMS tables (1.5.0-beta.2): their names only for now, without the ones the specifications already give
-export function bmsFields(e, facts) {
-  const k = catOf(e),
-    L =
-      k == 8100
-        ? ['Max speed', 'Ceiling', 'Internal fuel', 'Radar']
-        : e.c == 8240 || e.c == 8460 || e.c == 8250
-          ? ['Max range', 'Altitude', 'Guidance', 'Radar']
-          : k == 8400
-            ? ['Max range', 'Speed', 'Guidance']
-            : e.c == 8260
-              ? ['Detection range', 'Altitude']
-              : ['Speed', 'Weapons'];
-  return L.filter(
-    b => !facts.some(f => f[0].toLowerCase() == b.toLowerCase() || (b == 'Max speed' && f[0] == 'Top speed'))
+// ---- the values of the game tables
+// Falcon4_WCD Guidance: 1 anti-radiation, 2 infrared (+32 rear aspect), 4 radar (+64 from the surface or against ships), 8 laser, 16 TV
+const guidance = n =>
+  n & 1
+    ? 'Anti-radiation'
+    : n & 2
+      ? 'Infrared' + (n & 32 ? ', rear aspect' : '')
+      : n & 4
+        ? 'Radar'
+        : n & 8
+          ? 'Laser'
+          : n & 16
+            ? 'TV'
+            : '';
+// the names of the tables as they are, but the "AN/AGP-68" of Falcon4_RCD is the AN/APG-68
+const radName = n => (n || '').replace(/^AN\/AGP-/, 'AN/APG-');
+/**
+ * The records an entry takes its values from. g: {vcd, rcd, ucd, wcd: XML texts}.
+ * Returns {V: Map ClassTable -> VCD block, W: Map ClassTable -> WCD block, WN: Map WCD number -> block, R: Map RCD number -> block,
+ * units: Map UCD number -> [ClassTable of each vehicle type, in the order of the battalion]}.
+ */
+export function gameTables(g) {
+  const byCt = m => new Map([...m.values()].map(b => [+tag(b, 'CtIdx'), b])),
+    WN = xmlRecs(g.wcd || '', 'WCD'),
+    units = new Map();
+  for (const [n, b] of xmlRecs(g.ucd || '', 'UCD'))
+    units.set(n, [...new Set([...b.matchAll(/<VehicleCtIdx_\d+>(\d+)</g)].map(m => +m[1]).filter(ct => ct > 0))]);
+  return { V: byCt(xmlRecs(g.vcd || '', 'VCD')), W: byCt(WN), WN, R: xmlRecs(g.rcd || '', 'RCD'), units };
+}
+/**
+ * The values of the game for an entry, after the ones of its text: [[name, value]]. facts: factsOf(e). Only values that the game really
+ * uses: MaxAlt is the same number for every fighter (500) and every vehicle (800); Range of the WCD is for the fights the campaign
+ * computes (AGM-88 27 NM, AIM-120 19 NM), not the reach of the missile: both left out (2026-12-22).
+ */
+export function bmsValues(e, T, facts) {
+  const v = T.V.get(e.ct),
+    out = [],
+    add = (k, x) => {
+      if (x && !facts.some(f => f[0].toLowerCase() == k.toLowerCase())) out.push([k, x]);
+    },
+    rec = v && T.R.get(+tag(v, 'RadarIdx')),
+    // the table also files missile warners and dispensers as radars (EM MAWS, UV-26)
+    radar = rec && !/^-|MAWS|^UV-\d/.test(tag(rec, 'Name')) ? radName(tag(rec, 'Name')) : '';
+  if (catOf(e) == 8400) {
+    const w = T.W.get(e.ct);
+    // the table files the anti-tank and anti-ship missiles of 8470 as TV: not their real guidance
+    if (w && e.c != 8470) add('Guidance', guidance(+tag(w, 'Guidance')));
+    return out;
+  }
+  if (!v) return out;
+  if (catOf(e) == 8100) {
+    const f = +tag(v, 'FuelWeight');
+    if (f > 0)
+      add(
+        'Internal fuel',
+        f.toLocaleString('en-US') + ' lb (' + Math.round(f * 0.45359237).toLocaleString('en-US') + ' kg)'
+      );
+    add('Radar', radar);
+    return out;
+  }
+  if (radar && e.c != 8260) add('Radar', radar);
+  if (rec && e.c == 8260) {
+    const km = +tag(rec, 'DetectionRange'); // km
+    if (km > 0) add('Detection range', Math.round(km / 1.852) + ' nm (' + Math.round(km) + ' km)');
+  }
+  const ws = [...v.matchAll(/<WpnOrHpIdx_\d+>(\d+)</g)].map(m => T.WN.get(+m[1])).filter(Boolean);
+  if (e.c == 8240 || e.c == 8250) {
+    const g = [...new Set(ws.map(w => guidance(+tag(w, 'Guidance'))).filter(Boolean))];
+    add('Guidance', g.join(', '));
+  }
+  add(
+    'Weapons',
+    [
+      ...new Set(
+        ws
+          .map(w =>
+            tag(w, 'Name')
+              .replace(/ \(RG\)|\*| x\d$/g, '')
+              .trim()
+          )
+          .filter(n => n && !/^-/.test(n))
+      ),
+    ].join(', ')
   );
+  return out;
+}
+
+// ---- the campaign that is open
+/**
+ * The vehicles of a campaign: a Set of ClassTable numbers. All the units of the sides that fight, spotted or not (user, 2026-12-22: the
+ * pilot knows what a campaign has); no number and no place. A side fights when it is a friend of ours or at war with us (relation 5 of the
+ * .tea). A side that is only unfriendly (4: China before it enters the war) counts when the save says it is at war. A file with no war
+ * (a TE): every hostile side.
+ */
+export function campaignVehicles(C, me, units) {
+  const out = new Set();
+  if (!C || !C.units) return out;
+  const s = C.stance,
+    war = t => !!(s && s[me] && s[t] && (s[me][t] == 5 || s[t][me] == 5)),
+    any = [1, 2, 3, 4, 5, 6, 7].some(war),
+    side = [0, 1, 2, 3, 4, 5, 6, 7].map(t => allyOf(C, t, me) || (any ? war(t) : hostileOf(C, t, me)));
+  for (const u of C.units) if (u.c && side[u.owner]) for (const ct of units.get(u.c.i) || []) out.add(ct);
+  return out;
 }
 // the text that the search looks in (lower case): the name and the specifications
 export const searchText = e => (e.n + ' ' + e.s.map(s => s[1].join(' ')).join(' ')).toLowerCase();

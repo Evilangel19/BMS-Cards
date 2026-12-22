@@ -324,6 +324,22 @@
   gap: 5px;
   font: 12px system-ui;
 }
+/* Map > a unit > Details: the vehicles of the battalion */
+.dtp .dtv {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 210px;
+  overflow-y: auto;
+  animation: appear 0.16s ease-out;
+}
+.dtp .dtv .btn {
+  flex: none;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  text-align: left;
+}
 .dtp label {
   display: flex;
   flex-direction: column;

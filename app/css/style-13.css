@@ -41,8 +41,26 @@
   flex: none;
 }
 .trw .dcls .dcf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-top: 2px;
   text-align: left;
+}
+.trw .dcf span {
+  flex: 1;
+  min-width: 0;
+}
+/* a vehicle of the campaign that is open */
+.trw .trcp {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid #2f6b4a;
+  border-radius: 999px;
+  color: var(--ac);
+  font-size: 10px;
+  font-weight: 600;
+  animation: appear 0.2s ease-out;
 }
 .trw .dcvv {
   min-height: 0;
@@ -119,12 +137,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.trw .trkv .est b {
-  color: var(--mu);
-  font-style: italic;
-  font-weight: 400;
-  font-size: 12px;
 }
 .trw .trrwr {
   padding: 10px 12px;
