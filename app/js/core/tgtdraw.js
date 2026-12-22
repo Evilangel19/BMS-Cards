@@ -389,10 +389,10 @@ export function hillshade(h, cols, rows, cellM, z = 2) {
 }
 /**
  * The plan: an aerial-like picture (the ground, trees, light roofs with their shadows), 2160 x 1040 px. feats: [{name, x, y, st (0 intact, 1 damaged,
- * 2 destroyed), h (heading, degrees)}]. around: the features of the other parts of the same place (drawn, not in the frame). ground (optional): {cols, rows, h (ft, null outside the theater)} on the grid of groundGrid(planBox(...)): relief, and water where it is 0.
+ * 2 destroyed), h (heading, degrees)}]. around: the features of the other parts of the same place (drawn, not in the frame). wood: the trees of BMS [[x, y]], in place of ours. ground (optional): {cols, rows, h (ft, null outside the theater)} on the grid of groundGrid(planBox(...)): relief, and water where it is 0.
  * @returns {{c: HTMLCanvasElement, geo: any}}
  */
-export function planPicture(feats, c, seed, extra = [], ground = null, box = null, air = null, around = []) {
+export function planPicture(feats, c, seed, extra = [], ground = null, box = null, air = null, around = [], wood = []) {
   const W = 2160,
     H = 1040,
     geo = box || planBox([...feats, ...extra], c, W, H),
@@ -469,12 +469,19 @@ export function planPicture(feats, c, seed, extra = [], ground = null, box = nul
       RW.some(p => inPoly(p, px, py, 25)) ||
       TX.some(l => l.some((a, i) => i && segDist(l[i - 1], a, px, py) < twid + 25));
   const wide = geoWidth(geo) * 1.05;
-  for (const t of wide > 4 ? [...trees(c, seed), ...trees(c, seed, wide > 9 ? 18 : 9)] : trees(c, seed)) {
+  const real = wood.length > 0, // the trees of BMS, where they are; else ours
+    T = real
+      ? wood.map((q, i) => [q[0], q[1], 3.4 + ((i * 7) % 11) * 0.24, i % 3 ? 1 : 0])
+      : wide > 4
+        ? [...trees(c, seed), ...trees(c, seed, wide > 9 ? 18 : 9)]
+        : trees(c, seed);
+  for (const t of T) {
     const [px, py] = P(t[0], t[1]),
       rad = Math.max(2.2, Math.min(18, t[2] * mpx));
     if (px < -20 || py < -20 || px > W + 20 || py > H + 20) continue;
-    if (water(px, py) || near.some(q => Math.abs(q[0] - px) < clear && Math.abs(q[1] - py) < clear)) continue;
-    if (RW.length && onAir(px, py)) continue;
+    if (!real && (water(px, py) || near.some(q => Math.abs(q[0] - px) < clear && Math.abs(q[1] - py) < clear)))
+      continue;
+    if (!real && RW.length && onAir(px, py)) continue;
     g.fillStyle = 'rgba(20,30,16,.35)';
     g.beginPath();
     g.arc(px + rad * 0.5, py + rad * 0.5, rad, 0, 7);

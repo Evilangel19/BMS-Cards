@@ -1881,7 +1881,7 @@ export function createTargetPage(deps) {
       if (f.det.size > 7) f.det.clear();
       f.det.set(k, (e = { p: null, g: null }));
       const make = () => {
-        e.p = planPicture(f.feats, [t.x, t.y], t.key, [{ x: gx, y: gy }], e.g, box, f.air, f.around).c;
+        e.p = planPicture(f.feats, [t.x, t.y], t.key, [{ x: gx, y: gy }], e.g, box, f.air, f.around, f.wood).c;
         e.f = '';
       };
       make();
@@ -3483,7 +3483,14 @@ export function createTargetPage(deps) {
     try {
       const r = await deps.features(t.objId);
       if (r && r.feats && r.feats.length) {
-        FEAT[t.key] = { feats: r.feats, pct: r.pct, air: r.air || null, around: r.around || [], v: 0 };
+        FEAT[t.key] = {
+          feats: r.feats,
+          pct: r.pct,
+          air: r.air || null,
+          around: r.around || [],
+          wood: r.wood || [],
+          v: 0,
+        };
         buildPlan(t);
       } else FEAT[t.key] = { none: true };
     } catch (e) {
@@ -3510,7 +3517,7 @@ export function createTargetPage(deps) {
       w = w0 / z.k,
       box = rotBox(z.c[0], z.c[1], w, (w * 1040) / 2160, r),
       key = z.k + ':' + z.c.join(',') + ':' + r;
-    f.plan = planPicture(f.feats, [t.x, t.y], t.key, ex, f.gk == key ? f.ground : null, box, f.air, f.around);
+    f.plan = planPicture(f.feats, [t.x, t.y], t.key, ex, f.gk == key ? f.ground : null, box, f.air, f.around, f.wood);
     f.v++;
     if (!deps.heights || f.gk == key) return;
     clearTimeout(PLT);
@@ -3524,7 +3531,7 @@ export function createTargetPage(deps) {
           if (z2.k + ':' + z2.c.join(',') + ':' + (z2.r || 0) != key) return; // zoomed or turned again meanwhile
           f.ground = { cols: gr.cols, rows: gr.rows, h };
           f.gk = key;
-          f.plan = planPicture(f.feats, [t.x, t.y], t.key, ex, f.ground, box, f.air, f.around);
+          f.plan = planPicture(f.feats, [t.x, t.y], t.key, ex, f.ground, box, f.air, f.around, f.wood);
           f.v++;
           if (sel == t.key) draw();
         })

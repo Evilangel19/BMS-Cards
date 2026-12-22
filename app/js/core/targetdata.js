@@ -14,6 +14,9 @@ import {
   phdPath,
   pdxPath,
   parseAirfield,
+  otdPath,
+  parseTrees,
+  featPlace,
 } from './targets.js';
 export function createTargetData(io) {
   let OBJC = null,
@@ -78,6 +81,19 @@ export function createTargetData(io) {
       return (await T.objectives()).filter(
         q => q.id !== o.id && q.ocd !== o.ocd && Math.abs(q.n - o.n) < 100 && Math.abs(q.e - o.e) < 100
       );
+    },
+    // the trees that BMS gives to an objective [{n, e}] (most have no file: [])
+    async trees(o) {
+      const out = [];
+      for (let k = 1; k < 5; k++) {
+        try {
+          const t = this.dec(await io.readBytes(io.jp(io.dir(), ...otdPath(o.ocd, k).split('/'))));
+          out.push(...parseTrees(t).map(f => featPlace(o, f)));
+        } catch (e) {
+          break;
+        }
+      }
+      return out;
     },
     // the runways and taxi paths of an objective (null when it has no point files)
     async airfield(o) {

@@ -2,7 +2,7 @@
 import { mergeItems, parseAip, aipFor } from '../app/js/bmsdata/aip.js';
 import { parseAtc, buildAirbases } from '../app/js/bmsdata/airbases.js';
 import { parseRunways, runwayLengths, describeRunways } from '../app/js/bmsdata/runways.js';
-import { parseAirfield, featPlace, runwayNumber } from '../app/js/core/targets.js';
+import { parseAirfield, featPlace, runwayNumber, parseTrees, otdPath } from '../app/js/core/targets.js';
 let bad = 0,
   n = 0;
 const ok = (name, cond, info = '') => {
@@ -210,6 +210,16 @@ ok(
     'featPlace: north of an objective with heading 090 is east',
     Math.abs(q.n - 100) < 1e-9 && Math.abs(q.e - 210) < 1e-9
   );
+}
+{
+  const T = parseTrees(
+    'ct_idx: 116\nproto_trees {\n  pos_x: 2211.04102\n  pos_y: -5406.5\n}\nproto_trees {\n  pos_y: 12\n  pos_z: 3\n}\n'
+  );
+  ok(
+    'the trees of an objective: x north, y east, a value that is not written is 0',
+    T.length === 2 && T[0].dn === 2211.04102 && T[0].de === -5406.5 && T[1].dn === 0 && T[1].de === 12
+  );
+  ok('...their file', otdPath(37, 1) === 'ObjectiveRelatedData/OCD_00037/OTD_00037_L00001.TPB');
 }
 ok(
   'the number of a runway end: the ATC file (084 -> 09, 264 -> 27), else the magnetic heading; 360 is 36',

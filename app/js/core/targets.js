@@ -131,6 +131,16 @@ export function readTarget(v) {
   return { n: +p[0], e: +p[1], elv: Math.round(-p[2]), name: p.slice(4).join(', ') };
 }
 
+// The trees of an objective: ObjectiveRelatedData/OCD_nnnnn/OTD_nnnnn_L0000k.TPB (text, 157 files in BMS 4.38.2): proto_trees {pos_x pos_y pos_z}, offsets in
+// ft from the centre, pos_x NORTH and pos_y east as in CampObjData (a value of 0 is not written). Checked on the 26,931 trees: read so, 297 stand within
+// 50 ft of a building or a taxiway and 5,687 within 150 ft; the other way round 783 and 3,677
+export const otdPath = (n, k) => `ObjectiveRelatedData/OCD_${pad5(n)}/OTD_${pad5(n)}_L${pad5(k)}.TPB`;
+export const parseTrees = txt =>
+  [...String(txt).matchAll(/proto_trees\s*\{([^}]*)\}/g)].map(m => {
+    const v = k => +(m[1].match(new RegExp(k + ':\\s*(-?[\\d.eE+-]+)')) || [0, 0])[1] || 0;
+    return { dn: v('pos_x'), de: v('pos_y') };
+  });
+
 // The number painted on a runway end with the heading d (true). rw: the ends of the airbase from its ATC file [['09', 85, ...]]: the nearest one within 12
 // degrees (Osan: 084 is runway 09); with no ATC file, from the magnetic heading
 export function runwayNumber(d, rw, mag) {

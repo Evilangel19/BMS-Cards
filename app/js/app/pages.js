@@ -513,13 +513,15 @@ function tgtDeps() {
         S = stOf(id),
         parts = td.parts ? await td.parts(o) : [],
         K = ([n, e]) => [e / FT_KM, n / FT_KM],
-        around = [];
+        around = [],
+        wood = td.trees ? await td.trees(o) : [];
       let af = td.airfield ? await td.airfield(o) : null,
         base = id;
       // the other parts of the same place (the depot and the service gear of an airbase); a part may hold the runways
       for (const q of parts) {
         try {
           around.push(...(await td.features(q)).map((z, k) => feat({ ...z, k }, stOf(q.id))));
+          if (td.trees) wood.push(...(await td.trees(q)));
           if (!(af && af.rwy.length) && td.airfield) {
             af = await td.airfield(q);
             base = q.id;
@@ -539,6 +541,7 @@ function tgtDeps() {
               }
             : null,
         around,
+        wood: wood.map(q => [q.e / FT_KM, q.n / FT_KM]),
         feats: fs.map((q, k) => feat({ ...q, k }, S)),
         pct: S ? operational(fs, S) : null,
       };
