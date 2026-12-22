@@ -143,13 +143,20 @@ export { allyOf, hostileOf };
 export const spottedBy = (u, teams) => teams.some(t => ((u.spA | 0) >> t) & 1);
 const SAMCAT = new Set(['Air Defense', 'SHORAD']);
 
+// A brigade (class type 2) is in the save as a unit with no vehicles, on the place of one of its battalions: subs = its battalions.
 // Ground and naval units: [{u, ll, owner, name, cat, rng, low, sam, navSam, noFcr, ally, spotted}] seen from team `view`.
 // noFcr: a SAM unit whose fire control radar vehicle is gone (the class names the slot of that vehicle, the roster has 2 bits of count per slot): it cannot engage, so no ring and no automatic threat.
 // telar: for the classes whose radar is in every launcher vehicle (slot 0, SA-8/11/15/17/19...) the TELARs that are left (-1 for the others); 0 = no TELAR, the same as noFcr there.
 export function mapUnits(C, view) {
   const cvs = new Map(carriers(C).map(r => [r.unit, r]));
   const D = C.D,
-    mates = [0, 1, 2, 3, 4, 5, 6, 7].filter(t => allyOf(C, t, view));
+    mates = [0, 1, 2, 3, 4, 5, 6, 7].filter(t => allyOf(C, t, view)),
+    subs = new Map(); // brigade -> its battalions
+  for (const u of C.units)
+    if (u.kind == 'gnd' && u.parent && u.parent.n) {
+      const k = u.parent.n + ':' + u.parent.c;
+      (subs.get(k) || subs.set(k, []).get(k)).push(u);
+    }
   return C.units
     .filter(u => (u.kind == 'gnd' || u.kind == 'sea') && u.c)
     .map(u => {
@@ -161,8 +168,12 @@ export function mapUnits(C, view) {
         ll: toLL(u.x, u.y),
         owner: u.owner,
         name: D.ac[u.c.i] || i[0],
-        bn: u.kind == 'gnd' ? ord(u.nameId) + ' ' + ((D.gu || {})[u.c.i] || i[0]) + ' Battalion' : D.ac[u.c.i] || i[0],
+        bn:
+          u.kind == 'gnd'
+            ? ord(u.nameId) + ' ' + ((D.gu || {})[u.c.i] || i[0]) + (u.c.t == 2 ? ' Brigade' : ' Battalion')
+            : D.ac[u.c.i] || i[0],
         cat: i[0],
+        subs: u.kind == 'gnd' && u.c.t == 2 ? subs.get(u.id.n + ':' + u.id.c) || [] : null,
         rng: i[1],
         low: i[2],
         det: i[4] || 0,

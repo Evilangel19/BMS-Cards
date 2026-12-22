@@ -3713,7 +3713,7 @@ export function createMap(host, deps) {
             dead ? ' class="bad"' : ''
           )
         : ''
-    }${X && m.u.c ? row('Vehicles', '…', ' data-a="cnt"') : ''}${row('Position', fmtLL(m.ll[0], m.ll[1]))}</div><div class="unbar">${btn}</div>${hint ? `<div class="hint">${hint}</div>` : ''}`;
+    }${m.subs ? row('Battalions', m.subs.length) : ''}${X && m.u.c ? row('Vehicles', '…', ' data-a="cnt"') : ''}${row('Position', fmtLL(m.ll[0], m.ll[1]))}</div><div class="unbar">${btn}</div>${hint ? `<div class="hint">${hint}</div>` : ''}`;
     return w;
   }
   const unitHead = m => `<div class="unh">${flagSvg(teamName(deps.getC().D, m.owner))}<b>${deps.esc(m.bn)}</b></div>`;
@@ -3728,7 +3728,7 @@ export function createMap(host, deps) {
     const b = document.createElement('button'),
       cnt = w.querySelector('[data-a=cnt]'),
       sum = L => L.reduce((t, v) => t + v.left, 0) + ' of ' + L.reduce((t, v) => t + v.all, 0),
-      list = X.list(m.u.c.i, m.u.roster);
+      list = X.list((m.subs || [m.u]).map(u => [u.c.i, u.roster])); // a brigade: all its battalions
     list.then(L => {
       cnt.textContent = L.length ? sum(L) : '--';
     });
@@ -3759,11 +3759,18 @@ export function createMap(host, deps) {
       w.classList.add('unl');
       w.innerHTML = `${unitHead(m)}<div class="hint">${m.name == m.bn ? '' : deps.esc(m.name) + ' · '}${sum(L)} vehicles</div><div class="dtv">${L.map(
         (v, k) =>
-          `<button type="button" class="${v.left ? '' : 'gone'}${v.i < 0 ? ' noe' : ''}" data-look data-k="${k}"${v.i < 0 ? ' disabled title="Not in the TacRef"' : ''}><span>${deps.esc(v.n)}</span><b>${v.left}<i>/${v.all}</i></b></button>`
+          `<button type="button" class="${v.left ? '' : 'gone'}${v.i < 0 ? ' noe' : ''}" data-look data-k="${k}"><span>${deps.esc(v.n)}</span><b>${v.left}<i>/${v.all}</i></b></button>`
       ).join(
         ''
       )}</div><div class="unbar"><button type="button" class="btn g" data-look data-a="bk">‹ Back</button></div>`;
-      w.querySelectorAll('.dtv button').forEach(x => (x.onclick = later(() => open(L[+x.dataset.k], L))));
+      w.querySelectorAll('.dtv button').forEach(
+        x =>
+          (x.onclick = later(() => {
+            const v = L[+x.dataset.k];
+            if (v.i < 0) toast(v.n + ' is not in the TacRef.', true);
+            else open(v, L);
+          }))
+      );
       w.querySelector('[data-a=bk]').onclick = later(() => {
         w.classList.remove('unl');
         w.replaceChildren(...old);
@@ -3775,8 +3782,8 @@ export function createMap(host, deps) {
       const L = await list;
       b.disabled = false;
       if (!w.isConnected) return; // the popup was closed while the files were read
-      if (!L.some(v => v.i >= 0)) return toast('The TacRef has no entry for this unit.', true);
-      if (L.length == 1) return open(L[0], L);
+      if (!L.length) return toast('The game data has no vehicles for this unit.', true);
+      if (L.length == 1 && L[0].i >= 0) return open(L[0], L);
       show(L);
       relay();
     });

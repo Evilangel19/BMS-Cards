@@ -661,8 +661,18 @@ ck(
     'campaign: our side, friends and the side at war, not spotted too; China (unfriendly) and a neutral side not',
     set() == '100,101,102,105'
   );
+  st[5][6] = 1;
+  ck('China allied with the side at war (PSIKorea, EvilKorea): its vehicles too', set() == '100,101,102,103,105');
+  st[5][6] = 2;
+  ck('China only a friend of it (EvilIron): not', set() == '100,101,102,105');
+  st[5][1] = 5;
+  ck(
+    'China at war with a friend of ours only (the trigger PRC - ROK): its vehicles too',
+    set() == '100,101,102,103,105'
+  );
+  st[5][1] = 4;
   st[5][2] = 5;
-  ck('China enters the war (relation 5): its vehicles too', set() == '100,101,102,103,105');
+  ck('China at war with us: its vehicles too', set() == '100,101,102,103,105');
   for (const r of st) r.forEach((v, j) => v >= 4 && (r[j] = 0));
   ck('no side at war in the file (a TE): the hostile sides', set() == '100,101,102,103,105');
   C.units.push({ owner: 1, c: { i: 14 }, spot: 0 });

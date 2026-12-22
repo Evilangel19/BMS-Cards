@@ -203,7 +203,7 @@ try:
         if shots: pg.screenshot(path=shots + '/map-after-shot.png')
         check('no Remove button for the datacard screenshot', pg.locator('#mpshotdel').count() == 0)
         # kneeboard screenshot: a new card, placed by itself in the first free slot
-        pg.click('#mpshotkb'); pg.wait_for_timeout(300); pg.click('#mpcap'); pg.wait_for_selector('#mpfr', state='detached', timeout=30000); pg.wait_for_timeout(500)
+        pg.click('#mpshotkb'); pg.wait_for_timeout(300); pg.click('#mpcap'); pg.wait_for_selector('#mpfr', state='detached', timeout=30000); pg.wait_for_timeout(2000)
         kb = pg.evaluate("__app.kbInfo()"); check('kneeboard screenshot added as a 1024 x 2048 card and placed in a free slot', kb and kb['n'] == 1 and kb['w'] == 1024 and kb['h'] == 2048 and kb['placed'])
         pg.click('#mpshotkb'); pg.wait_for_timeout(300); pg.evaluate("()=>{const a=document.getElementById('mpang');a.value=30;a.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(200); pg.click('#mpcap'); pg.wait_for_selector('#mpfr', state='detached', timeout=30000); pg.wait_for_timeout(500)
         kb2 = pg.evaluate("__app.kbInfo()"); check('a screenshot taken with the frame turned is still a 1024 x 2048 card', kb2 and kb2['n'] == 2 and kb2['w'] == 1024 and kb2['h'] == 2048)

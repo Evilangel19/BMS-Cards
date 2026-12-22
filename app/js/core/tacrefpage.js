@@ -427,7 +427,7 @@ export function createTacRefPage(deps) {
         return `<div class="trsec"><h4>${esc(t)}</h4>${rows.length ? `<table>${rows.map(m => `<tr><td>${esc(m[1])}</td><td>${esc(m[2])}</td></tr>`).join('')}</table>` : ''}${fr.length ? `<p>${esc(fr.join('\n'))}</p>` : ''}</div>`;
       })
       .join('');
-    h.innerHTML = `<div class="dctb"><b>${esc(e.n)}</b>${BK ? `<button type="button" class="btn g trbk" id="trback">‹ ${esc(BK.n)}</button>` : ''}<span class="hint">${CATS[catOf(e)]} › ${SUBS[e.c] || ''}</span></div>
+    h.innerHTML = `<div class="dctb"><b>${esc(e.n)}</b><span class="hint">${CATS[catOf(e)]} › ${SUBS[e.c] || ''}</span>${BK ? `<button type="button" class="btn g gn trbk" id="trback">‹ ${esc(BK.n)}</button>` : ''}</div>
       <div class="trbody">
         <div class="trpic" id="trpic"></div>
         <div class="trmid${rw ? '' : ' norwr'}"><div class="trkv">${kv.map(f => `<div><span>${esc(f[0])}</span><b title="${esc(f[1])}">${esc(f[1])}</b></div>`).join('')}</div>${rw}</div>
@@ -550,12 +550,21 @@ export function createTacRefPage(deps) {
       const b = $('trback');
       if (b) b.remove();
     },
-    // a unit on the map: its vehicles (cls: Falcon4_UCD number; roster: of the save): [{n: name, i: entry or -1, left, all}]
-    async vehicles(cls, roster) {
+    // a unit on the map: its vehicles; L: [[Falcon4_UCD number, roster of the save]], more than one for a brigade: [{n: name, i: entry or -1, left, all}]
+    async vehicles(L) {
       ensure();
       await loading;
       if (!D || D.err) return [];
-      return battalion(D.T, cls, roster).map(({ ct, left, all }) => {
+      const sum = new Map();
+      for (const [cls, roster] of L)
+        for (const r of battalion(D.T, cls, roster)) {
+          const s = sum.get(r.ct);
+          if (s) {
+            s.left += r.left;
+            s.all += r.all;
+          } else sum.set(r.ct, r);
+        }
+      return [...sum.values()].map(({ ct, left, all }) => {
         const e = D.E.find(x => x.ct == ct),
           v = D.T.V.get(ct);
         return { n: e ? e.n : ((v && v.match(/<Name>([^<]*)</)) || [])[1] || '?', i: e ? e.i : -1, left, all };

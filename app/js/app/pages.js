@@ -181,7 +181,7 @@ export async function init6() {
     // the button Details of a unit: its vehicles in the TacRef (Docs page)
     details: {
       ok: () => isDesktop() && !!ST.CFG.paths.bmsInstall && !!trPage,
-      list: (cls, roster) => trPage.vehicles(cls, roster),
+      list: L => trPage.vehicles(L),
       open: (i, n, back) => {
         const tab = t => /** @type {HTMLElement} */ (document.querySelector('.tab[data-t=' + t + ']')).click();
         dcPage.tacref();

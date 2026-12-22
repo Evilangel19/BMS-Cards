@@ -590,18 +590,23 @@ export function bmsValues(e, T, facts) {
 
 // ---- the campaign that is open
 /**
- * The vehicles of a campaign: Map ClassTable number -> the sides that have it (team numbers, in order). All the units of the sides that fight, spotted or not (user, 2026-12-22: the
- * pilot knows what a campaign has), also when all of them are destroyed (the pilot cannot know that); no number and no place. A side fights when it is a friend of ours or at war with us (relation 5 of the
- * .tea). A side that is only unfriendly (4: China before it enters the war) counts when the save says it is at war. A file with no war
- * (a TE): every hostile side.
+ * The vehicles of a campaign: Map ClassTable number -> the sides that have it (team numbers, in order). All the units of the sides that
+ * fight, spotted or not (user, 2026-12-22: the pilot knows what a campaign has), also when all of them are destroyed (the pilot cannot
+ * know that); no number and no place. A side fights when it is a friend of ours, at war (relation 5 of the .tea) with us or with a
+ * friend of ours (the trigger "China joins the war" writes only PRC - ROK), or allied (1) with a side at war: in PSIKorea China flies
+ * CAS on our troops with the relation still at 4, but it is allied with the DPRK; at the start (EvilIron, KoreaU2) it is only its friend
+ * (2) and does not count. A file with no war (a TE): every hostile side.
  */
 export function campaignVehicles(C, me, units) {
   const out = new Map();
   if (!C || !C.units) return out;
   const s = C.stance,
-    war = t => !!(s && s[me] && s[t] && (s[me][t] == 5 || s[t][me] == 5)),
-    any = [1, 2, 3, 4, 5, 6, 7].some(war),
-    side = [0, 1, 2, 3, 4, 5, 6, 7].map(t => allyOf(C, t, me) || (any ? war(t) : hostileOf(C, t, me)));
+    T = [1, 2, 3, 4, 5, 6, 7],
+    rel = (a, b, v) => !!(s && s[a] && s[b] && (s[a][b] == v || s[b][a] == v)),
+    ours = T.filter(t => allyOf(C, t, me)),
+    foes = T.filter(t => !ours.includes(t) && ours.some(m => rel(t, m, 5))),
+    war = t => foes.includes(t) || foes.some(e => rel(t, e, 1)),
+    side = [0, ...T].map(t => ours.includes(t) || (foes.length ? war(t) : hostileOf(C, t, me)));
   for (const u of C.units)
     if (u.c && side[u.owner])
       for (const ct of units.get(u.c.i) || []) {
