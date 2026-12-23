@@ -29,6 +29,7 @@ import {
 import { busyRun } from './busy.js';
 import { mapKeep } from './mapkeep.js';
 import { harmShot, NM } from './airmissile.js';
+import { keepApart, mapLabels } from './maptags.js';
 import { threatOf } from './harmcodes.js';
 import { drawSeadCard, cardBox, SDC_W, SDC_H, SD_COL } from './seadcard.js';
 import { toMag } from './magvar.js';
@@ -329,7 +330,7 @@ export function createSeadPage(deps) {
       const f0 = X.flights.find(f => !f.sead && st.prot[f.key] !== false && P.task[f.key]),
         tk = f0 && P.task[f0.key];
       q('#sddtn').textContent = tk
-        ? `TOT ${f0.name} STPT ${tk.n} ${st.dt ? hms(tk.t0 - st.dt * 1000) + ' → ' + hms(tk.t0) + ' (' + dtTxt() + (st.dt > 0 ? ': the package late)' : ': the package early)') : hms(tk.t0) + ' (as planned)'}. Every flight of the package but the SEAD ones moves; your flight plan stays.${st.dt ? ` If you move your flight and not the package: the launch points stay, and all the times are ${mmss(st.dt)} ${st.dt < 0 ? 'later' : 'earlier'}.` : ''}`
+        ? `TOT ${f0.name} STPT ${tk.n} ${st.dt ? hms(tk.t0 - st.dt * 1000) + ' → ' + hms(tk.t0) + ' (' + dtTxt() + (st.dt > 0 ? ': the package late)' : ': the package early)') : hms(tk.t0) + ' (as planned)'}. Every flight of the package but the SEAD ones moves; your flight plan stays.${st.dt ? ` If you move your flight and not the package: the launch points stay, and all the times are ${lateTxt()}.` : ''}`
         : 'Every flight of the package but the SEAD ones moves by this time; your flight plan stays.';
     }
     q('#sdkn').textContent =
@@ -524,8 +525,9 @@ export function createSeadPage(deps) {
           hms(P0.task.t0).slice(0, 5) +
           (P0.task.loiter ? '–' + hms(P0.task.t1).slice(0, 5) : ''),
         right = tkx + 14 + cw(lab, 11.5) < XR;
+      // on station: the line runs beside the triangle, the text goes over it
       o.push(
-        `<text x="${right ? tkx + 14 : tkx - 14}" y="${y - 8}" class="sdtk"${right ? '' : ' text-anchor="end"'}>${lab}</text>`
+        `<text x="${right ? tkx + 14 : tkx - 14}" y="${y - (P0.task.loiter ? 18 : 8)}" class="sdtk"${right ? '' : ' text-anchor="end"'}>${lab}</text>`
       );
       o.push(`<path d="M${tkx} ${y - 2}V${yOut + 2}" stroke="#fff" stroke-dasharray="3 3" opacity=".7"/>`);
       if (P0.task.loiter)
@@ -597,52 +599,52 @@ export function createSeadPage(deps) {
     });
     y = yEnd + 24;
     o.push(`<path d="M6 ${y - 8}H${W - 6}" stroke="#2a3441"/>`);
-    // the seats: the launches and their times of flight under the name, a row for each launch
+    // the seats: under the name a row for each launch: its time and time of flight, the bar, and beside the bar the SAM, the impact and the aim (on the
+    // right, or on the left when there is no room)
     m.seats.forEach(s => {
       const a = s.mine ? 1 : 0.62,
         rows = Math.max(1, s.shots.length);
       o.push(
-        `<text x="8" y="${y + 14}" class="sdsl${s.mine ? ' sdme' : ''}">${esc(s.label)}${s.mine ? ' · YOU' : ''}</text><text x="${X0 - 8}" y="${y + 14}" class="sdss" text-anchor="end">${s.used}/${s.harms == null ? '?' : s.harms}</text>`
+        `<text x="8" y="${y + 12}" class="sdsl${s.mine ? ' sdme' : ''}">${esc(s.label)}${s.mine ? ' · YOU' : ''}</text><text x="${X0 - 8}" y="${y + 12}" class="sdss" text-anchor="end">${s.used}/${s.harms == null ? '?' : s.harms}</text>`
       );
-      s.shots.forEach((z, i) =>
-        o.push(
-          `<text x="8" y="${y + 30 + i * 15}" class="sdss${s.mine ? ' sdme' : ''}">L ${hms(z.tl)} · TOF ${z.tof} s</text>`
-        )
-      );
-      if (!s.shots.length) o.push(`<path d="M${X0} ${y + 10}H${XR}" stroke="#202a36"/>`);
+      if (!s.shots.length) o.push(`<path d="M${X0} ${y + 26}H${XR}" stroke="#202a36"/>`);
       s.shots.forEach((z, i) => {
-        const yy = y + i * 36,
+        const yy = y + 16 + i * 20,
           xl = Xt(z.tl),
           xi = Xt(z.imp),
           xc = Xt(z.cover),
           tx = `${esc(z.sam)} · ◆ ${hms(z.imp).slice(3)}${z.aim ? ' · ' + esc(z.aim) : ''}${z.ok ? '' : ' · !'}`,
-          tr = xl + cw(tx, 11) > XR;
+          tr = Math.max(xi + 14, xc + 4) + cw(tx, 11) > XR;
         o.push(
-          `<path d="M${X0} ${yy + 10}H${XR}" stroke="#202a36"/><g opacity="${a}"><rect x="${xl}" y="${yy + 5}" width="${Math.max(2, xi - xl)}" height="10" rx="2" fill="${HARM}"/><rect x="${xi}" y="${yy + 5}" width="${Math.max(0, xc - xi)}" height="10" fill="${HARM}" fill-opacity=".28"/><text x="${xl - 4}" y="${yy + 14}" text-anchor="end" class="sdsm" fill="${s.mine ? YOU : HARM}">L</text><path d="M${xi} ${yy + 1}l9 9-9 9-9-9z" fill="${IMP}" stroke="#fff" stroke-width="1.2"/><text x="${tr ? xi : xl}" y="${yy + 30}" class="sdss${s.mine ? ' sdme' : ''}"${tr ? ' text-anchor="end"' : ''}>${tx}</text></g>`
+          `<text x="8" y="${yy + 14}" class="sdss${s.mine ? ' sdme' : ''}">L ${hms(z.tl)} · TOF ${z.tof} s</text><path d="M${X0} ${yy + 10}H${XR}" stroke="#202a36"/><g opacity="${a}"><rect x="${xl}" y="${yy + 5}" width="${Math.max(2, xi - xl)}" height="10" rx="2" fill="${HARM}"/><rect x="${xi}" y="${yy + 5}" width="${Math.max(0, xc - xi)}" height="10" fill="${HARM}" fill-opacity=".28"/><text x="${xl - 4}" y="${yy + 14}" text-anchor="end" class="sdsm" fill="${s.mine ? YOU : HARM}">L</text><path d="M${xi} ${yy + 1}l9 9-9 9-9-9z" fill="${IMP}" stroke="#fff" stroke-width="1.2"/></g><text x="${tr ? xl - 16 : Math.max(xi + 14, xc + 4)}" y="${yy + 14}" class="sdss sdlb${s.mine ? ' sdme' : ''}"${tr ? ' text-anchor="end"' : ''}>${tx}</text>`
         );
       });
-      y += Math.max(26 + rows * 15, rows * 36) + 8;
+      y += 16 + rows * 20 + 8;
     });
     // the time scale
     for (let t = Math.ceil(m.t0 / step) * step; t <= m.t1; t += step)
       o.unshift(
-        `<path d="M${Xt(t)} 18V${y - 6}" stroke="#202a36"/><text x="${Xt(t)}" y="12" class="sdss" text-anchor="middle">${hms(t).slice(0, 5)}</text>`
+        `<path d="M${Xt(t)} 18V${y - 6}" stroke="#202a36"/><text x="${Math.min(Xt(t), W - 20)}" y="12" class="sdss" text-anchor="middle">${hms(t).slice(0, 5)}</text>`
       );
     return `<svg viewBox="0 0 ${W} ${y}" class="sdscv" role="img" aria-label="SEAD scheme"><rect width="${W}" height="${y}" rx="6" fill="#121820"/>${o.join('')}</svg>`;
   }
-  // the events of the plan in time order: the launches (yours in green), the impacts, the protected flights entering the rings, at k, their tasks, the
-  // parts not covered
+  // the events of the plan in time order: the launches (yours in green), the impacts (h: the SAM presumed hit from then), the protected flights entering
+  // the rings, at k (c 'k'), their tasks, the parts not covered (in the line of the flight that enters the ring, when they begin there)
   function events() {
     const E = [];
     P.rows
       .filter(r => !st.skip[r.id])
       .forEach(r => {
-        E.push({ t: r.tin, c: 'in', s: r.flight + ' IN ' + r.sam.name });
-        E.push({ t: r.t85, c: 'in', s: r.flight + ' ' + r.sam.name + ' ' + st.k + '%' });
-        if (r.hit.length) E.push({ t: r.hitAt, c: 'hit', s: r.sam.name + ' PRESUMED HIT' });
-        r.gaps.forEach(g =>
-          E.push({ t: g.t0, c: 'gap', s: r.sam.name + ' NOT COVERED to ' + hms(g.t1) + (g.ing ? ' (ingress)' : '') })
+        const g0 = r.gaps.find(g => Math.abs(g.t0 - r.tin) < 1000),
+          inTxt = r.flight + ' IN ' + r.sam.name;
+        E.push(
+          g0 ? { t: r.tin, c: 'gap', s: inTxt + ' · NOT COVERED to ' + hms(g0.t1) } : { t: r.tin, c: 'in', s: inTxt }
         );
+        E.push({ t: r.t85, c: 'k', s: r.flight + ' ' + r.sam.name + ' ' + st.k + '%' });
+        r.gaps.forEach(g => {
+          if (g !== g0)
+            E.push({ t: g.t0, c: 'gap', s: r.sam.name + ' NOT COVERED to ' + hms(g.t1) + (g.ing ? ' (ingress)' : '') });
+        });
       });
     P.shots
       .filter(z => !st.skip[z.id])
@@ -659,7 +661,13 @@ export function createSeadPage(deps) {
             (mode() == 'had' ? '' : noStpt(z) ? ' (NO STPT)' : ' STPT ' + z.ref.n) +
             (z.kind == 'own' ? ' · SELF' : ''),
         });
-        E.push({ t: z.imp, c: 'imp', s: '◆ ' + z.sam.name + ' (' + seatNo(z.seat) + ')' });
+        const r = P.rows.find(q => q.id == z.id);
+        E.push({
+          t: z.imp,
+          c: 'imp',
+          s: '◆ ' + z.sam.name + ' (' + seatNo(z.seat) + ')',
+          h: r && r.hit.length && Math.abs(r.hitAt - z.imp) < 1 ? 'PRESUMED HIT' : '',
+        });
       });
     X.flights
       .filter(
@@ -682,7 +690,10 @@ export function createSeadPage(deps) {
   }
   const eventsHtml = () =>
     `<h3 class="sdevh">Events</h3><div class="sdev">${events()
-      .map(e => `<div class="e-${e.c}"><span class="mono">${hms(e.t)}</span><span>${esc(e.s)}</span></div>`)
+      .map(
+        e =>
+          `<div class="e-${e.c}"><span class="mono">${hms(e.t)}</span><span>${esc(e.s)}${e.h ? ` <em>· ${e.h}</em>` : ''}</span></div>`
+      )
       .join('')}</div>`;
   const kv = (a, b, c) => `<span>${a}</span><b${c ? ` class="${c}"` : ''}>${b}</b>`;
   function details() {
@@ -735,29 +746,42 @@ export function createSeadPage(deps) {
     const card = (h, a, b, k = 'PROBLEM') =>
         `<div class="wcard sdpb"><h3>${esc(h)}</h3><div class="kv">${kv(k, a, 'sdw')}${kv('FIX', b)}</div></div>`,
       R = P.rows.filter(r => !st.skip[r.id]);
+    // the names of the SAMs, the equal ones counted: "SA-2 (S-75) ×3, SA-5 (S-200)"
+    const names = L => {
+        const n = new Map();
+        L.forEach(r => n.set(r.sam.name, (n.get(r.sam.name) || 0) + 1));
+        return [...n].map(([t, k]) => t + (k > 1 ? ' ×' + k : '')).join(', ');
+      },
+      Z = P.shots.filter(z => !st.skip[z.id] && noStpt(z)),
+      seats = L => [...new Set(L.map(z => seatNo(z.seat)))].sort().join(', '),
+      noShot = R.filter(r => r.noShot),
+      noHarm = R.filter(r => r.noHarm);
     return [
-      ...P.shots
-        .filter(z => !st.skip[z.id] && noStpt(z))
-        .map(z =>
-          card(
-            seatNo(z.seat) + ' · ' + z.sam.name + nth(z),
-            z.ref
-              ? `${refName(z.ref)} is ${z.ref.d.toFixed(1)} nm from the SAM, the ${sub()} area ${POS_AREA[sub()].toFixed(1)} nm`
-              : 'no steerpoint',
-            'press Auto PPT: it adds the SAM as a steerpoint. Or choose another steerpoint, PB or HAD',
-            'POS'
+      // POS: one card for all the SAMs with no steerpoint in the area of the seeker, a line for each SAM
+      Z.length
+        ? card(
+            'POS · no steerpoint within ' + POS_AREA[sub()].toFixed(1) + ' nm (' + sub() + ')',
+            [...new Set(Z.map(z => z.id))]
+              .map(id => {
+                const L = Z.filter(z => z.id == id),
+                  f = L[0].ref;
+                return `${esc(L[0].sam.name)} · ${seats(L)}: ${f ? refName(f) + ' at ' + f.d.toFixed(1) + ' nm' : 'no steerpoint'}`;
+              })
+              .join('<br>'),
+            'press Auto PPT: it adds each SAM as a steerpoint. Or choose another steerpoint, PB or HAD',
+            'SAM'
           )
-        ),
-      ...R.filter(r => r.noShot).map(r =>
-        card(
-          r.sam.name,
-          'no launch in range, ' + MIN_LAUNCH_NM + ' nm or more away, with the SAM ahead of your 3-9 line',
-          'change Package time, or move a steerpoint closer to the SAM'
-        )
-      ),
-      ...R.filter(r => r.noHarm).map(r =>
-        card(r.sam.name, 'no HARM left for it', 'leave out another SAM or give it a seat with a HARM')
-      ),
+        : '',
+      noShot.length
+        ? card(
+            names(noShot),
+            'no launch in range, ' + MIN_LAUNCH_NM + ' nm or more away, with the SAM ahead of your 3-9 line',
+            'change Package time, or move a steerpoint closer to the SAM'
+          )
+        : '',
+      noHarm.length
+        ? card(names(noHarm), 'no HARM left', 'leave out another SAM, or choose a seat that has a HARM')
+        : '',
     ].join('');
   }
 
@@ -808,12 +832,20 @@ export function createSeadPage(deps) {
       all = [];
     WL.clearLayers();
     const line = (pts, o) => L.polyline(pts.map(ll), { renderer: RN, interactive: false, ...o }).addTo(WL);
-    const tag = (p, html, cls = '') =>
-      L.marker(ll(p), {
-        icon: L.divIcon({ className: 'sdtag ' + cls, html, iconSize: [0, 0] }),
-        interactive: false,
-        keyboard: false,
-      }).addTo(WL);
+    // the labels, kept apart at the end (pr: the most important first), and the marks with no label
+    const tags = [],
+      marks = [];
+    const tag = (p, html, cls, pr, dx = 10) =>
+      tags.push({
+        pr,
+        dx,
+        m: L.marker(ll(p), {
+          icon: L.divIcon({ className: 'sdtag ' + cls, html, iconSize: [0, 0] }),
+          interactive: false,
+          keyboard: false,
+          zIndexOffset: 1200, // over the units, under the labels of the flights
+        }).addTo(WL),
+      });
     // the routes: drawn here only when the Map page does not show them (its flight plan and package layers)
     X.flights
       .filter(f => !f.sead && st.prot[f.key] !== false)
@@ -829,7 +861,10 @@ export function createSeadPage(deps) {
         if (tk && P.rows.some(r => !st.skip[r.id] && r.by.includes(f.name)))
           tag(
             { x: tk.x, y: tk.y },
-            `<i class="sdtri"></i><span>${esc(f.name)} · STPT ${tk.n} ${tk.loiter ? 'ON STATION ' + hms(tk.t0).slice(0, 5) + '–' + hms(tk.t1).slice(0, 5) : hms(tk.t0).slice(0, 5)}</span>`
+            `<i class="sdtri"></i><span>${esc(f.name)} · STPT ${tk.n} ${tk.loiter ? 'ON STATION ' + hms(tk.t0).slice(0, 5) + '–' + hms(tk.t1).slice(0, 5) : hms(tk.t0).slice(0, 5)}</span>`,
+            '',
+            2,
+            14
           );
       });
     const mw = timed(X.me.f.wps);
@@ -868,7 +903,8 @@ export function createSeadPage(deps) {
       tag(
         s,
         `<b class="sdsamt" style="color:${c.ring}">▲</b><span style="color:${c.ring}">${esc(s.name)}</span>`,
-        'sdsamm'
+        'sdsamm',
+        1
       );
       all.push({ x: s.x - s.rng, y: s.y }, { x: s.x + s.rng, y: s.y });
       // POS: the steerpoint and the area the seeker looks at
@@ -932,17 +968,33 @@ export function createSeadPage(deps) {
       tag(
         Lp,
         `<span class="${me ? 'sdme' : ''}" style="${me ? '' : 'color:' + c.harm + ';opacity:' + (a < 1 ? 0.85 : 1)}">${seatNo(z.seat)} L ${hms(Lp.t).slice(3)} ${md.toUpperCase()}</span>`,
-        'sdl'
+        'sdl',
+        me ? 0 : 3
       );
       const r = P.rows.find(w => w.id == z.id),
         p = impAt(z, r, mw, fw);
-      if (p) tag(p, `<i class="sdimpm"></i>`, 'sdimp');
+      if (p)
+        marks.push({
+          r: 8,
+          m: L.marker(ll(p), {
+            icon: L.divIcon({ className: 'sdtag sdimp', html: '<i class="sdimpm"></i>', iconSize: [0, 0] }),
+            interactive: false,
+            keyboard: false,
+          }).addTo(WL),
+        });
     });
+    // the labels do not cover each other: placed now, and again when the map moves (the Map page moves its own labels then), as long as this drawing is on it
+    tags.sort((a, b) => a.pr - b.pr);
+    const place = () => (map.hasLayer(WL) ? keepApart(map, tags, marks) : map.off('moveend', place));
+    if (map._sdPlace) map.off('moveend', map._sdPlace);
+    map._sdPlace = place;
+    map.on('moveend', place);
     if (fit && all.length) {
       fit = false;
       map.invalidateSize();
       map.fitBounds(L.latLngBounds(all.map(ll)), { padding: [30, 30], maxZoom: 10, animate: false });
     }
+    place();
   }
   async function draw(rebuild) {
     if (!shown) return;
@@ -1125,6 +1177,9 @@ export function createSeadPage(deps) {
   }
 
   // ---- the Kneeboard cards: with the map or with the scheme
+  // the package time is not the one of the plan: how much the times change when your flight moves and the package does not
+  const lateTxt = () => mmss(st.dt) + (st.dt < 0 ? ' later' : ' earlier'),
+    noteTxt = () => (st.dt ? 'If only your flight moves, all times are ' + lateTxt() : '');
   function cardData() {
     const Z = P.shots.filter(z => !st.skip[z.id]),
       md = mode();
@@ -1163,7 +1218,8 @@ export function createSeadPage(deps) {
         .filter(r => !st.skip[r.id] && r.gaps.length)
         .map(r => r.sam.name + ' ' + r.gaps.map(g => hms(g.t0).slice(0, 5) + '–' + hms(g.t1).slice(0, 5)).join(', ')),
       sm: schemeModel(),
-      ev: events().map(e => ({ t: hms(e.t), c: e.c, s: e.s })),
+      ev: events().map(e => ({ t: hms(e.t), c: e.c, s: e.s, h: e.h || '' })),
+      note: noteTxt(),
       px: null,
     };
   }
@@ -1248,6 +1304,8 @@ export function createSeadPage(deps) {
       return {
         img: crop,
         coast: shotP.coast,
+        // the labels in the picture: the ones of the card keep off them
+        avoid: mapLabels(map).map(b => [(b[0] - ox) * k, (b[1] - oy) * k, (b[2] - ox) * k, (b[3] - oy) * k]),
         pal: pal(),
         prot: prot.map(f => fw[f.key].map(px)),
         me: mw.map(px),
@@ -1324,6 +1382,7 @@ export function createSeadPage(deps) {
       ],
       t0: Math.min(...T) - 30000,
       t1: Math.max(...T) + 30000,
+      note: noteTxt(),
       samW,
       rows: R.map(r => ({
         name: samShort(r.sam.name),
@@ -1588,7 +1647,7 @@ export function createSeadPage(deps) {
         }
       }
       compute();
-      if (!X && X.ok) return false;
+      if (!X || !X.ok) return false;
       if (!o.map._sdR) {
         o.map.createPane('sdP').style.zIndex = 470;
         o.map._sdR = o.L.canvas({ pane: 'sdP' });

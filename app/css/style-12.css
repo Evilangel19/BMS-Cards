@@ -804,8 +804,9 @@
   font-weight: 800;
 }
 .sdhit,
-.sdev .e-hit span:last-child {
+.sdev em {
   color: #a9b6c6;
+  font-style: normal;
 }
 .sdcov {
   color: #38bdf8;
@@ -931,8 +932,8 @@
 .sdscv .sdarrh {
   fill: #cbd5e1;
 }
-.sdevh {
-  margin-top: 12px;
+#sdsch .sdevh {
+  margin-top: 14px;
 }
 .sdev {
   columns: 2;
@@ -947,7 +948,8 @@
   padding: 2px 0;
   break-inside: avoid;
 }
-.sdev .e-in span:last-child {
+.sdev .e-in span:last-child,
+.sdev .e-k span:last-child {
   color: #ff9f1a;
 }
 .sdev .e-harm span:last-child {
@@ -977,6 +979,16 @@
   background: rgba(0, 0, 0, 0.62);
   padding: 1px 5px;
   border-radius: 4px;
+}
+/* the thin line from a point to its label, when the label is not beside it */
+.leaflet-marker-icon.sdtag .sdld {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 0;
+  border-top: 1px solid currentColor;
+  opacity: 0.75;
+  transform-origin: 0 0;
 }
 .leaflet-marker-icon.sdtag .sdme {
   color: #4cc38a;

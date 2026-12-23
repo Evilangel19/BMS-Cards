@@ -63,18 +63,28 @@ try:
         same = [[z['tl'] for z in R['shots'] if z['seat'] == s] for s in range(4)]
         check('...8 s at least between two launches of one aircraft', all(abs(a - b) >= 7999 for L in same for i, a in enumerate(L) for b in L[i + 1:]))
         check('POS: SA-6 aims at STPT 4 (0.5 nm from it, in the EOM area); SA-3 has no steerpoint close enough %s' % [(r['id'], r['ref'], r['inA']) for r in R['rows']], R['rows'][0]['ref'] == 4 and R['rows'][0]['inA'] and not R['rows'][1]['inA'])
-        check('...a problem card for SA-3 (POS) with its fix (PPT, PB or HAD)', 'Auto PPT' in pg.inner_text('#sdpr') and 'SA-3' in pg.inner_text('#sdpr'))
+        check('...a problem card for SA-3 (POS) with its fix (PPT, PB or HAD)', 'Auto PPT' in pg.inner_text('#sdpr') and 'SA-3' in pg.inner_text('#sdpr') and pg.locator('#sdpr .sdpb').count() == 1)
         near = lambda a, b: abs(a['x'] - b['x']) < 1e-6 and abs(a['y'] - b['y']) < 1e-6
         check('...the HARM drawn to its steerpoint (SA-6) or, with no steerpoint near it, to the SAM; no wrong steerpoint in the events', all(near(z['aim'], z['ref'] if z['ref']['inArea'] else z['sam']) for z in R['shots']) and any('SA-3 POS (NO STPT)' in e['s'] for e in pg.evaluate("()=>__app.seadPage.events()")) and [c['ref'] for c in pg.evaluate("()=>__app.seadPage.card()")['shots']][:2] == ['STPT 4', 'NO STPT'])
         check('...the first HARM of each SAM arrives when the first protected flight is at 85%', all(abs(z['imp'] - next(r['t85'] for r in R['rows'] if r['id'] == z['id'])) < 2 for z in R['shots'] if z['kind'] == 'pkg') and sum(z['kind'] == 'pkg' for z in R['shots']) == 3)
         check('the map: the launch points, the impacts, the task steerpoint', pg.locator('#sdmap .sdimp').count() == n and pg.locator('#sdmap .sdtri').count() >= 1 and pg.locator('#sdmap .sdl .sdme').count() >= 1)
         check('the shot chosen: yours first (#1 LEAD), with POS STPT 4, cover and margin', 'STPT 4' in pg.inner_text('#sdsh') and 'COVERS' in pg.inner_text('#sdsh').upper() and '#1 LEAD' in pg.inner_text('#sdsh'))
         check('the cover card of its SAM', 'SA-6' in pg.inner_text('#sdcv') and 'NOT COVERED' in pg.inner_text('#sdcv').upper())
+        # the labels of the map: none over another
+        lbl = lambda: pg.evaluate("()=>[...document.querySelectorAll('#sdmap .sdtag span')].map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom,e.textContent]}).filter(r=>r[2]>r[0])")
+        lap = lambda B: [(a[4], b[4]) for i, a in enumerate(B) for b in B[i + 1:] if a[0] < b[2] - 1 and a[2] > b[0] + 1 and a[1] < b[3] - 1 and a[3] > b[1] + 1]
+        B = lbl()
+        check('the map: %d labels (SAMs, tasks, launches), none over another %s' % (len(B), lap(B)), len(B) >= n + 4 and not lap(B))
         if shots: pg.locator('#wp').screenshot(path=shots + '/sead-page.png')
         # the scheme
         pg.click('#wp [data-sdview=sch]'); pg.wait_for_timeout(500)
         sv = pg.text_content('#sdsch svg')
         check('Scheme: one package lane (Viper 2 first in, Ford 4 ESCORT), the task of the first flight in only, the seats with their launches and TOF, the events', not pg.locator('#sdmap').is_visible() and pg.locator('#sdsch svg.sdscv').count() == 1 and 'first in: Viper 2' in sv and 'ESCORT' in sv and sv.count('STPT 2 ·') == 1 and 'TOF' in sv and pg.locator('#sdsch .sdev div').count() > 6)
+        # a row for each launch: the texts beside the bars, none over a bar or over another text
+        sb = pg.evaluate("()=>{const b=e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom,e.textContent||e.tagName]};const g=[...document.querySelectorAll('#sdsch svg .sdlb')];return {t:g.map(b),r:g.flatMap(e=>[...e.previousElementSibling.querySelectorAll('rect')].map(b))}}")
+        check('...a row for each launch (%d), its text over no bar and no other text %s' % (len(sb['t']), lap(sb['t'])), len(sb['t']) == n and not lap(sb['t']) and not any(a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1] for a in sb['t'] for b in sb['r'] if b[2] - b[0] > 0))
+        E2 = pg.evaluate("()=>__app.seadPage.events()"); hs = pg.locator('#sdsch .sdev em, .sdev em').all_inner_texts()
+        check('the events: an impact and its presumed hit in one line (%d), a flight that comes into a ring not covered in one line' % len(hs), hs and all('PRESUMED HIT' in t for t in hs) and len(hs) == sum(1 for e in E2 if e.get('h')) and not any(e['s'].endswith('PRESUMED HIT') for e in E2) and len({(e['t'], e['s']) for e in E2}) == len(E2))
         ev = pg.evaluate("()=>__app.seadPage.events().map(e=>e.c+':'+e.s)")
         check('...your launches are marked yours (green) in the events', any(e.startswith('me:#1 LAUNCH') for e in ev) and not any(e.startswith('me:#2') for e in ev))
         if shots: pg.locator('#wp').screenshot(path=shots + '/sead-scheme.png')
@@ -117,9 +127,11 @@ try:
         check('LEEROY -4:45: 4 min 45 s earlier (15 s steps)', abs(r0['tin'] - r2['tin'] - 285000) < 1500 and 'LEEROY −4:45' in pg.inner_text('#sdth'))
         pg.click('#wp [data-sdview=sch]'); pg.wait_for_timeout(400)
         check('LEEROY on the scheme', 'LEEROY −4:45' in pg.inner_text('#sdsch'))
+        check('...the line about the times on the page and on the cards', 'all the times are 4:45 later' in pg.inner_text('#sdth') and pg.evaluate("()=>__app.seadPage.card().note") == 'If only your flight moves, all times are 4:45 later')
         if shots: pg.locator('#sdsch').screenshot(path=shots + '/sead-leeroy-sch.png')
         pg.click('#wp [data-sdview=map]'); pg.wait_for_timeout(500)
         pg.locator('#sdth input[data-sddt]').evaluate("e=>{e.value=0;e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(400)
+        check('...on time: no line on the cards', pg.evaluate("()=>__app.seadPage.card().note") == '')
         check('on time: back to the plan, no label', abs(P()['rows'][0]['tin'] - r0['tin']) < 1000 and pg.locator('#sddtm').is_hidden())
         # one HARM for three SAMs: the SAMs without one are not covered (they counted as covered before 1.5.0-beta.22)
         tot = lambda: [int(v.split(':')[0]) * 60 + int(v.split(':')[1]) for v in pg.locator('#sdth .sd3 b').all_inner_texts()]  # covered, presumed hit, not covered

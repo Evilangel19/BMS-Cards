@@ -4,8 +4,9 @@
 // the scheme (kind 'sch': a lane for each protected flight, a lane for each seat) with the events; at the bottom the table of the flight.
 // The colours of the page: the HARM light blue, the impact red, what is not covered red, you green.
 // D: {title, pkg, seat, seatName, k, mode, prot[], shots[{seat, mine, seatNo, sam, code, tab, ref, tl, imp, at, brg, d, tof, ok, why}], gaps[],
-//     sm (the scheme model of seadpage.js), ev[{t, c, s}], px (the map picture and its points) | null}
+//     sm (the scheme model of seadpage.js), ev[{t, c, s, h}], note (the times when only your flight moves), px (the map picture and its points) | null}
 import { northMark } from './northmark.js';
+import { placeLabels } from './maptags.js';
 import { kbPx, inkCard } from './cardink.js';
 export const SDC_W = 1600,
   SDC_H = 2400;
@@ -28,11 +29,6 @@ const BG = '#f4f6f8',
 const hm = t => {
   const s = Math.round(t / 1000) % 86400;
   return String(Math.floor(s / 3600)).padStart(2, '0') + ':' + String(Math.floor((s % 3600) / 60)).padStart(2, '0');
-};
-const hms = t => {
-  const s = Math.round(t / 1000) % 86400,
-    q = n => String(n).padStart(2, '0');
-  return q(Math.floor(s / 3600)) + ':' + q(Math.floor((s % 3600) / 60)) + ':' + q(s % 60);
 };
 const ms = t => {
   const s = Math.round(t / 1000) % 86400;
@@ -86,6 +82,10 @@ export function drawSeadCard(x, D, kind = 'map') {
   let y = 210;
   font('700', 26);
   text(D.seatName ? 'YOUR SHOTS' : 'SHOTS', 40, y, AC);
+  if (D.note) {
+    font('600', 22);
+    text(D.note.toUpperCase(), W - 40, y, BAD, 'right');
+  }
   y += 14;
   const BH = 150;
   mine.slice(0, 3).forEach(r => {
@@ -211,6 +211,15 @@ export function drawSeadCard(x, D, kind = 'map') {
   font('600', 22);
   text('FOR SIMULATION USE ONLY · FALCON BMS', W / 2, H - 20, MU, 'center');
 }
+/** the events that fit in n lines, in time order: when they are too many the ones at k% of the ring go first (the scheme has their mark), then the flights that
+ * come into a ring, then the last ones; more: how many are left out
+ * @template {{c: string}} T @param {T[]} ev @param {number} n @returns {{list: T[], more: number}} */
+export function fitEvents(ev, n) {
+  let list = ev;
+  for (const c of ['k', 'in']) if (list.length > n) list = list.filter(e => e.c != c);
+  list = list.slice(0, n);
+  return { list, more: ev.length - list.length };
+}
 function diamond(x, cx, cy, r) {
   x.beginPath();
   x.moveTo(cx, cy - r);
@@ -232,15 +241,33 @@ function tri(x, cx, cy, r, fill, stroke) {
   x.fill();
   x.stroke();
 }
-/** a label on the map: dark box, coloured text */
-function tagDark(x, t, X, Y, c, bold = true) {
-  x.font = (bold ? '700' : '600') + ' 24px ' + F;
-  const w = x.measureText(t).width;
-  x.fillStyle = 'rgba(0,0,0,.65)';
-  x.fillRect(X - 6, Y - 24, w + 12, 32);
-  x.fillStyle = c;
-  x.textAlign = 'left';
-  x.fillText(t, X, Y);
+/** the labels on the map: dark box, coloured text; they do not cover each other nor the marks, a thin line goes to the ones not beside their point
+ * @param {{x: number, y: number, t: string, c: string, bold?: boolean, dx?: number}[]} L the most important first
+ * @param {[number, number, number, number][]} marks @param {[number, number, number, number]} view */
+function tagsDark(x, L, marks, view) {
+  const font = q => (x.font = (q.bold === false ? '600' : '700') + ' 24px ' + F),
+    B = L.map(q => {
+      font(q);
+      return { x: q.x, y: q.y, w: x.measureText(q.t).width + 12, h: 32, dx: q.dx || 16 };
+    }),
+    at = placeLabels(B, { marks, view });
+  at.forEach((p, i) => {
+    if (!p.lead) return;
+    x.strokeStyle = L[i].c;
+    x.lineWidth = 2;
+    x.beginPath();
+    x.moveTo(B[i].x, B[i].y);
+    x.lineTo(p.left ? p.x + B[i].w : p.x, p.y + 16);
+    x.stroke();
+  });
+  at.forEach((p, i) => {
+    font(L[i]);
+    x.fillStyle = 'rgba(0,0,0,.65)';
+    x.fillRect(p.x, p.y, B[i].w, 32);
+    x.fillStyle = L[i].c;
+    x.textAlign = 'left';
+    x.fillText(L[i].t, p.x + 6, p.y + 24);
+  });
 }
 // the plan on the map picture
 function map(x, D, PX, PY, PW, PH) {
@@ -293,6 +320,13 @@ function map(x, D, PX, PY, PW, PH) {
       x.stroke();
       x.setLineDash([]);
     });
+    const mine = [],
+      others = [],
+      names = [],
+      marks = /** @type {[number, number, number, number][]} */ ([]),
+      mark = (mx, my, r) => marks.push([mx - r, my - r, mx + r, my + r]);
+    // the labels in the picture (the flights, the distances): the ones of the card keep off them
+    (p.avoid || []).forEach(b => marks.push([...Q([b[0], b[1]]), ...Q([b[2], b[3]])]));
     p.prot.forEach(a => path(a, c.mate || '#fff', 5));
     (p.segs || []).forEach(z => path(z.p, z.c, 20));
     path(p.me, c.plan || '#ffd23f', 5);
@@ -308,9 +342,11 @@ function map(x, D, PX, PY, PW, PH) {
       x.fill();
       x.stroke();
       x.globalAlpha = 1;
-      tagDark(x, z.t, lx + 18, ly + 36, z.mine ? SD_COL.YOU : SD_COL.HARM, z.mine);
+      (z.mine ? mine : others).push({ x: lx, y: ly, t: z.t, c: z.mine ? SD_COL.YOU : SD_COL.HARM, bold: z.mine });
+      mark(lx, ly, 12);
       if (z.imp) {
         const [ix, iy] = Q(z.imp);
+        mark(ix, iy, 13);
         x.fillStyle = SD_COL.IMP;
         x.strokeStyle = '#fff';
         x.lineWidth = 2;
@@ -321,13 +357,16 @@ function map(x, D, PX, PY, PW, PH) {
     p.sams.forEach(z => {
       const [cx, cy] = Q(z.c);
       tri(x, cx, cy, 14, ring, '#000');
-      tagDark(x, z.name, cx + 18, cy + 8, ring);
+      names.push({ x: cx, y: cy, t: z.name, c: ring });
+      mark(cx, cy, 13);
     });
     p.tasks.forEach(t => {
       const [tx, ty] = Q(t.p);
       tri(x, tx, ty, 18, '#fff', '#000');
-      tagDark(x, t.name + ' · STPT ' + t.n, tx + 22, ty + 8, '#fff');
+      names.push({ x: tx, y: ty, t: t.name + ' · STPT ' + t.n, c: '#fff', dx: 20 });
+      mark(tx, ty, 16);
     });
+    tagsDark(x, [...mine, ...names, ...others], marks, [PX + 6, PY + 6, PX + PW - 6, PY + PH - 6]);
     northMark(x, PX + 20, PY + 20); // the north (user, beta.93)
     if (p.nm > 0) {
       const L = 10 * p.nm * s;
@@ -402,11 +441,20 @@ function scheme(x, D, PX, PY, PW, PH) {
     MATES = ['#7c3aed', '#db2777', '#a16207', '#57534e'], // darker for the light card
     col = i => (i ? MATES[(i - 1) % MATES.length] : '#111827'),
     n = m.prot.length;
-  // the events take the lower part: two columns
+  // the room the parts need: A + B k (the fixed parts, the seats among them with a row for each launch, and the scaled ones)
+  let rowH = 32;
+  const seatH = s => Math.max(1, s.shots.length) * rowH + 12,
+    A = 130 + 10 + 14 + 40 + 16 + 10 + 2 * n * 8 + m.rows.length * 6 + m.seats.reduce((a, s) => a + seatH(s), 0),
+    B = 2 * n * 22 + m.rows.length * 40;
+  // the events take the lower part, two columns: up to 12 rows, fewer (4 at least) when the scheme needs the room to be read (k 0.65)
   const ev = D.ev || [],
-    evRows = Math.min(Math.ceil(ev.length / 2), 12),
+    evRows = Math.min(Math.ceil(ev.length / 2), 12, Math.max(4, Math.floor((PH - 30 - 50 - A - B * 0.65) / 32))),
     evH = ev.length ? 50 + evRows * 32 : 0,
-    SH = PH - evH;
+    k = Math.max(0.3, Math.min(1.6, (PH - evH - 30 - A) / B)),
+    lanes = m.seats.reduce((a, s) => a + Math.max(1, s.shots.length), 0),
+    more = Math.max(0, Math.min(22, (PH - evH - 30 - A - B * k) / Math.max(1, lanes))), // the room left goes to the lanes of the seats
+    SH = Math.min(PH - evH, A + B * k + lanes * more + 50); // the frame as high as what is in it
+  rowH += more;
   x.fillStyle = '#fff';
   x.strokeStyle = LN;
   x.lineWidth = 2;
@@ -414,17 +462,14 @@ function scheme(x, D, PX, PY, PW, PH) {
   x.roundRect(PX, PY, PW, SH, 12);
   x.fill();
   x.stroke();
-  // the room the parts need, scaled into the box
-  const seatH = s => Math.max(Math.max(1, s.shots.length) * 58, 34 + s.shots.length * 24) + 16,
-    // the height is A + B k (the fixed parts and the scaled ones): k so that it fits
-    A = 130 + 10 + 14 + 40 + 16 + 2 * n * 8 + m.rows.length * 6,
-    B = 2 * n * 22 + m.rows.length * 40 + m.seats.reduce((a, s) => a + seatH(s), 0),
-    k = Math.max(0.3, Math.min(1.3, (SH - 30 - A) / B)),
-    span = m.t1 - m.t0,
+  const span = m.t1 - m.t0,
     step = span > 1800000 ? 300000 : span > 900000 ? 120000 : 60000;
   font('500', 20);
+  const lw = x.measureText('00:00').width;
+  let last = -1e9;
   for (let t = Math.ceil(m.t0 / step) * step; t <= m.t1; t += step) {
-    text(hm(t), Xt(t), PY + 28, MU, 'center');
+    const X = Math.min(Xt(t), PX + PW - 12 - lw / 2); // inside the frame, and only when it does not touch the one before
+    if (X - last > lw + 8) text(hm(t), (last = X), PY + 28, MU, 'center');
     line(Xt(t), PY + 36, Xt(t), PY + SH - 10, '#e5e9ef', 1);
   }
   let y = PY + 60 * k + 20;
@@ -453,7 +498,8 @@ function scheme(x, D, PX, PY, PW, PH) {
         hm(P0.task.t0) +
         (P0.task.loiter ? '–' + hm(P0.task.t1) : ''),
       right = tx + 24 + x.measureText(lab).width < XR;
-    text(lab, right ? tx + 24 : tx - 24, y + 4, TX, right ? 'left' : 'right');
+    // on station: the line runs beside the triangle, the text goes over it
+    text(lab, right ? tx + 24 : tx - 24, P0.task.loiter ? y - 22 : y + 4, TX, right ? 'left' : 'right');
     line(tx, y + 10, tx, yOut + 4, '#111', 2, [6, 6]);
     if (P0.task.loiter) {
       line(tx, y - 14, Xt(P0.task.t1), y - 14, '#111', 4);
@@ -549,23 +595,20 @@ function scheme(x, D, PX, PY, PW, PH) {
   y = yEnd + 40;
   line(PX + 10, y, PX + PW - 10, y, LN, 2);
   y += 16;
-  // the seats: the launches and times of flight under the name, a row for each launch
+  // the seats: a row for each launch (its time is in the table under the scheme); beside the bar the SAM, the impact and the aim, on the right, or on the
+  // left when there is no room, shorter when neither side has the room
   m.seats.forEach(s => {
-    const yy = y + 10;
     font(s.mine ? '800' : '700', 24);
-    text(s.label + (s.mine ? ' · YOU' : ''), PX + 16, yy + 22, s.mine ? AC : TX);
-    font('500', 18);
-    text(s.used + '/' + (s.harms == null ? '?' : s.harms), X0 - 12, yy + 22, MU, 'right');
+    text(s.label + (s.mine ? ' · YOU' : ''), PX + 16, y + 28, s.mine ? AC : TX);
+    font('500', 20);
+    text(s.used + '/' + (s.harms == null ? '?' : s.harms), X0 - 34, y + 28, MU, 'right');
+    if (!s.shots.length) line(X0, y + 20, XR, y + 20, '#e5e9ef', 2);
     s.shots.forEach((z, i) => {
-      font(s.mine ? '700' : '500', 19);
-      text('L ' + hms(z.tl) + ' · TOF ' + z.tof + ' S', PX + 16, yy + 48 + i * Math.min(24, 58 * k), s.mine ? AC : MU);
-    });
-    if (!s.shots.length) line(X0, yy + 20, XR, yy + 20, '#e5e9ef', 2);
-    s.shots.forEach((z, i) => {
-      const ry = yy + i * 58 * k,
+      const ry = y + i * rowH,
         xl = Xt(z.tl),
         xi = Xt(z.imp),
-        xc = Xt(z.cover);
+        xc = Xt(z.cover),
+        w = s.mine ? '700' : '500';
       line(X0, ry + 20, XR, ry + 20, '#e5e9ef', 2);
       x.globalAlpha = s.mine ? 1 : 0.65;
       x.fillStyle = HB;
@@ -574,24 +617,38 @@ function scheme(x, D, PX, PY, PW, PH) {
       x.fillRect(xi, ry + 12, Math.max(0, xc - xi), 16);
       x.globalAlpha = 1;
       font('800', 20);
-      text('L', xl - 6, ry + 27, s.mine ? AC : HB, 'right');
+      text('L', xl - 6, ry + 28, s.mine ? AC : HB, 'right');
       x.fillStyle = SD_COL.IMP;
       x.strokeStyle = '#fff';
       x.lineWidth = 2;
       diamond(x, xi, ry + 20, 13);
       x.stroke();
-      const tx = z.sam + ' · ◆ ' + ms(z.imp) + (z.aim ? ' · ' + z.aim : '') + (z.ok ? '' : ' · !'),
-        tr = xl + tw(tx, s.mine ? '700' : '500', 19) > XR;
-      font(s.mine ? '700' : '500', 19);
-      text(tx, tr ? xi : xl, ry + 50, s.mine ? AC : MU, tr ? 'right' : 'left');
+      const t1 = z.sam + ' · ◆ ' + ms(z.imp),
+        xr = Math.max(xi + 22, xc + 8), // the text on the right starts here, on the left it ends at xe
+        xe = xl - 32,
+        full = [t1 + (z.aim ? ' · ' + z.aim : '') + (z.ok ? '' : ' · !'), t1 + (z.ok ? '' : ' · !'), '◆ ' + ms(z.imp)],
+        fits = t => (xr + tw(t, w, 19) <= XR ? 1 : xe - tw(t, w, 19) >= X0 ? -1 : 0),
+        t = full.find(fits) || full[2],
+        right = fits(t) >= 0;
+      font(w, 19);
+      x.fillStyle = '#fff'; // the text stays readable over the grid
+      const tl = x.measureText(t).width;
+      x.fillRect(right ? xr - 4 : xe - tl - 4, ry + 8, tl + 8, 24);
+      text(t, right ? xr : xe, ry + 27, s.mine ? AC : MU, right ? 'left' : 'right');
     });
-    y += seatH(s) * k;
+    y += seatH(s);
   });
   // the events
   if (ev.length) {
     let ey = PY + SH + 40;
+    const { list, more: out } = fitEvents(ev, evRows * 2);
     font('700', 26);
     text('EVENTS', PX, ey, AC);
+    if (out) {
+      const w = x.measureText('EVENTS').width;
+      font('500', 20);
+      text('+ ' + out + ' more on the page', PX + w + 18, ey, MU);
+    }
     ey += 8;
     const colE = c =>
       c == 'me'
@@ -602,19 +659,19 @@ function scheme(x, D, PX, PY, PW, PH) {
             ? SD_COL.IMP
             : c == 'gap'
               ? SD_COL.GAP
-              : c == 'hit'
-                ? '#64748b'
-                : c == 'in'
-                  ? '#b45309'
-                  : TX;
-    ev.slice(0, evRows * 2).forEach((e, i) => {
+              : c == 'in' || c == 'k'
+                ? '#b45309'
+                : TX;
+    list.forEach((e, i) => {
       const cx = PX + (i < evRows ? 0 : PW / 2),
         cy = ey + 28 + (i % evRows) * 32;
       font('500', 21);
       text(e.t, cx, cy, MU);
       const tw = x.measureText(e.t).width; // the time as wide as it is drawn (heavier for the cockpit)
       font(e.c == 'me' || e.c == 'task' ? '800' : '600', 21);
-      text(e.s, cx + Math.max(104, tw + 14), cy, colE(e.c));
+      const X = cx + Math.max(104, tw + 14);
+      text(e.s, X, cy, colE(e.c));
+      if (e.h) text('· ' + e.h, X + x.measureText(e.s).width + 10, cy, '#64748b');
     });
   }
 }

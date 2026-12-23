@@ -1,0 +1,141 @@
+// The labels that do not cover each other (core/maptags.js: the SEAD map of the page and of the card), the events that fit on the SEAD card (core/seadcard.js)
+// and the rows of the timeline of the Smart SEAD cards (core/smartsead.js: your launches stay, the SAMs not covered are counted), on a made-up canvas.
+import { placeLabels } from '../app/js/core/maptags.js';
+import { fitEvents } from '../app/js/core/seadcard.js';
+import { seadTimeline } from '../app/js/core/smartsead.js';
+let ok = 0,
+  bad = 0;
+const ck = (l, c, extra) => {
+  c ? ok++ : (bad++, console.log('FAIL', l, extra === undefined ? '' : JSON.stringify(extra)));
+};
+const W = 90,
+  H = 18,
+  box = (p, w = W, h = H) => [p.x, p.y, p.x + w, p.y + h],
+  over = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1],
+  clear = B => B.every((a, i) => B.slice(i + 1).every(b => !over(a, b)));
+// one label: beside its point, on the right, centred on it
+const one = placeLabels([{ x: 100, y: 100, w: W, h: H }])[0];
+ck('one label: on the right of its point, no line', one.x == 110 && one.y == 91 && !one.left && !one.lead, one);
+ck('...its own distance from the point', placeLabels([{ x: 100, y: 100, w: W, h: H, dx: 14 }])[0].x == 114);
+// two points on each other: the second one goes to the left
+const two = placeLabels([
+  { x: 100, y: 100, w: W, h: H },
+  { x: 102, y: 100, w: W, h: H },
+]);
+ck(
+  'two labels on one place: the second one on the left, still beside its point',
+  two[1].left && !two[1].lead && clear(two.map(p => box(p))),
+  two
+);
+// eight launches along a route, close to each other
+const line = Array.from({ length: 8 }, (_, i) => ({ x: 200 + i, y: 200 + i * 6, w: W, h: H })),
+  L8 = placeLabels(line);
+ck('eight launches 6 px apart: no label over another', clear(L8.map(p => box(p))), L8);
+ck('...the first one beside its point, a line to the ones farther', !L8[0].lead && L8.some(p => p.lead));
+ck('...the same places each time', JSON.stringify(placeLabels(line)) == JSON.stringify(L8));
+// the marks stay clear
+const marks = [
+    [205, 180, 320, 260],
+    [120, 190, 195, 210],
+  ],
+  M = placeLabels([{ x: 200, y: 200, w: W, h: H }], { marks });
+ck('the marks stay clear, a line to the label', marks.every(m => !over(m, box(M[0]))) && M[0].lead, M);
+// inside the view for a point inside it, free for a point outside
+const V = placeLabels(
+  [
+    { x: 390, y: 5, w: W, h: H },
+    { x: 700, y: 50, w: W, h: H },
+  ],
+  { view: [0, 0, 400, 300] }
+);
+ck('at the edge: the label of a point in the view stays in it', V[0].x >= 0 && V[0].x + W <= 400 && V[0].y >= 0, V[0]);
+ck('...a point outside keeps its label beside it', V[1].x == 710 && !V[1].lead);
+ck(
+  'no free place: beside its point',
+  (p => p.x == 110 && p.y == 91)(placeLabels([{ x: 100, y: 100, w: W, h: H }], { marks: [[-9e3, -9e3, 9e3, 9e3]] })[0])
+);
+// the events of the card
+const ev = [
+  { t: 1, c: 'me' },
+  { t: 2, c: 'in' },
+  { t: 3, c: 'k' },
+  { t: 4, c: 'imp' },
+  { t: 5, c: 'gap' },
+  { t: 6, c: 'in' },
+  { t: 7, c: 'k' },
+  { t: 8, c: 'task' },
+];
+const f = n => fitEvents(ev, n);
+ck('events: all when there is room', f(8).list.length == 8 && f(8).more == 0);
+ck('...first the ones at 85% go', f(6).list.every(e => e.c != 'k') && f(6).list.length == 6 && f(6).more == 2);
+ck(
+  '...then the flights that come into a ring',
+  f(5)
+    .list.map(e => e.t)
+    .join() == '1,4,5,8' && f(5).more == 4
+);
+ck(
+  '...then the last ones, all counted',
+  f(3)
+    .list.map(e => e.t)
+    .join() == '1,4,5' && f(3).more == 5
+);
+// the rows of the Smart timeline
+const T0 = 36e5,
+  m = n => T0 + n * 60000,
+  row = (name, a, marks, gaps = []) => ({
+    name,
+    on: [[m(a), m(a + 5)]],
+    cover: marks.map(k => [k.t, k.t + 60000]),
+    gaps,
+    hit: marks.length ? [[m(a + 2), m(a + 5)]] : [],
+    marks,
+  }),
+  mk = (seat, t, mine) => ({ t: m(t), label: '#' + seat + ' ' + t, mine }),
+  D = {
+    t0: T0,
+    t1: m(30),
+    note: 'NOTE',
+    rows: [
+      row('OPEN1', 1, [], [[m(1), m(6)]]),
+      row('MATE1', 2, [mk(2, 2, false)]),
+      row('OPEN2', 3, [], [[m(3), m(8)]]),
+      row('MINE1', 4, [mk(1, 4, true)]),
+      row('MATE2', 5, [mk(2, 5, false)]),
+      row('MINE2', 6, [mk(1, 6, true)]),
+    ],
+  };
+const texts = rows => {
+  const T = [],
+    x = new Proxy(
+      { measureText: t => ({ width: String(t).length * 6 }) },
+      {
+        get: (o, k) => (k in o ? o[k] : k == 'fillText' ? t => T.push(String(t)) : () => ({ addColorStop() {} })),
+        set: () => true,
+      }
+    );
+  seadTimeline(x, D, 146, 'T', rows, 100);
+  return T;
+};
+const T4 = texts(4),
+  T5 = texts(5),
+  names = T => T.filter(t => /^(OPEN|MATE|MINE)\d$/.test(t)).join();
+ck(
+  'Smart timeline, 4 rows for 6 SAMs: your SAMs, then the other launches, in time order',
+  names(T4) == 'MATE1,MINE1,MATE2,MINE2',
+  T4
+);
+ck(
+  '...the others counted, the open ones with their time',
+  T4.some(t => t.startsWith('+2 more SAMs · 2 open 01:01–01:08')),
+  T4
+);
+ck(
+  '...5 rows: the first open one comes back in',
+  names(T5) == 'OPEN1,MATE1,MINE1,MATE2,MINE2' && T5.some(t => t.startsWith('+1 more SAM · 1 open 01:03')),
+  T5
+);
+ck('...6 rows: no line under them', names(texts(6)).split(',').length == 6 && !texts(6).some(t => t.startsWith('+')));
+ck('...the note about the times', T4.includes('NOTE'));
+console.log(ok + ' passed, ' + bad + ' failed');
+process.exit(bad ? 1 : 0);

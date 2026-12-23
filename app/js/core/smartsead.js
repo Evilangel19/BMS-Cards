@@ -87,14 +87,20 @@ const clip = (x, box) => {
 export function seadTimeline(x, D, top, label = 'HARM TIMELINE', maxRows = 6, room = 132) {
   // ---- the timeline: a row a SAM (grey: a protected flight in its ring; black: the cover of a HARM; red: open), the launches over it
   scSec(x, top, label);
-  // more SAMs than rows: the ones with a part not covered stay, the time order kept
-  const keep = new Set([...D.rows].sort((a, b) => !!b.gaps.length - !!a.gaps.length).slice(0, maxRows)),
+  // the package time is not the one of the plan: what to do with the times when your flight moves and the package does not (user, 2026-12-23)
+  if (D.note) scText(x, 448, top + 16, 10, D.note, { c: RED, al: 'right' });
+  // more SAMs than rows: the ones you shoot at stay, then the ones another seat shoots at, then the ones not covered; the time order kept. The line
+  // under the rows counts the others, in red when some are not covered
+  const rank = r => (r.marks.some(m => m.mine) ? 0 : r.marks.length ? 1 : r.gaps.length ? 2 : 3),
+    keep = new Set([...D.rows].sort((a, b) => rank(a) - rank(b)).slice(0, maxRows)),
     rows = D.rows.filter(r => keep.has(r)),
+    hid = D.rows.filter(r => !keep.has(r)),
+    open = hid.flatMap(r => r.gaps),
     rh = Math.min(34, room / Math.max(1, rows.length)),
     T0 = D.t0,
     T1 = D.t1 > D.t0 ? D.t1 : D.t0 + 60000,
     TX = t => 70 + ((t - T0) / (T1 - T0)) * 376,
-    y0 = top + 40;
+    y0 = top + 43;
   const span = (T1 - T0) / 60000,
     stepMin = [2, 5, 10, 15, 20, 30].find(s => span / s <= 9) || 60;
   for (let m = Math.ceil(T0 / 60000) * 60000; m < T1; m += 60000) {
@@ -207,9 +213,26 @@ export function seadTimeline(x, D, top, label = 'HARM TIMELINE', maxRows = 6, ro
       else end = e;
     });
   });
-  if (D.rows.length > rows.length)
-    scText(x, 12, y0 + rows.length * rh, 10, '+' + (D.rows.length - rows.length) + ' more SAMs', { c: '#777777' });
-  const ly = y0 + rows.length * rh + 2;
+  if (hid.length)
+    scText(
+      x,
+      12,
+      y0 + rows.length * rh,
+      10,
+      '+' +
+        hid.length +
+        (hid.length > 1 ? ' more SAMs' : ' more SAM') +
+        (open.length
+          ? ' \u00b7 ' +
+            hid.filter(r => r.gaps.length).length +
+            ' open ' +
+            hhmm(Math.min(...open.map(g => g[0]))) +
+            '\u2013' +
+            hhmm(Math.max(...open.map(g => g[1])))
+          : ''),
+      { c: open.length ? RED : '#777777', w: open.length ? 700 : 400 }
+    );
+  const ly = y0 + rows.length * rh + (hid.length ? 7 : 2);
   [
     ['#dddddd', 'in ring', 70],
     ['#222222', 'covered', 150],
