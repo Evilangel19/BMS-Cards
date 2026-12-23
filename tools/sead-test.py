@@ -1,6 +1,6 @@
 """Weapons > HARM > SEAD with a made-up package (a SEAD flight, a strike flight to protect, one that crosses no ring), three SAMs and a made-up missile:
 the switch SEAD / DEAD, the package, the threats with their HARM codes and tables, the sort (Priority, Azimuth, a seat by hand), a threat left
-out, the impact slider, the map, the timeline, the shot, an out of range shot and its fix, HARM tables (asks, writes the missing one), PPT (asks, adds the
+out, the impact slider, your flight first in a ring (its self-protect HARM), a SAM with no HARM left, the map, the timeline, the shot, an out of range shot and its fix, HARM tables (asks, writes the missing one), PPT (asks, adds the
 threats with the AUTO PPT), the SEAD card of the Kneeboard, the mission keeps the page. No BMS files. Usage: CSP=1 python3 tools/sead-test.py [screenshot_dir]"""
 import base64, json, subprocess, sys, time, os
 from playwright.sync_api import sync_playwright
@@ -40,7 +40,7 @@ try:
         check('SEAD without a SEAD flight: the page says why', 'SEAD' in pg.inner_text('#wp .sdnone') and pg.locator('#wp #wpharm').count() == 0)
         re = lambda: (pg.click('#wp [data-hsub=dead]'), pg.wait_for_timeout(300), pg.click('#wp [data-hsub=sead]'), pg.wait_for_timeout(1300))
         pg.evaluate(CTX); re()
-        P = lambda: pg.evaluate("()=>{const P=__app.seadPage.plan();return {rows:P.rows.map(r=>({id:r.id,tEnd:r.tEnd,n:r.shots.length,gaps:r.gaps.length,ref:r.ref&&r.ref.n,inA:r.ref&&r.ref.inArea,t85:r.t85,tin:r.tin,tout:r.tout})),shots:P.shots.map(z=>({key:z.key,id:z.id,k:z.k,seat:z.seat,imp:z.imp,from:z.from,cover:z.cover,tl:z.launch.t,ok:z.launch.ok})),seats:P.seats}}")
+        P = lambda: pg.evaluate("()=>{const P=__app.seadPage.plan();return {rows:P.rows.map(r=>({id:r.id,tEnd:r.tEnd,n:r.shots.length,gaps:r.gaps.length,ref:r.ref&&r.ref.n,inA:r.ref&&r.ref.inArea,t85:r.t85,tin:r.tin,tout:r.tout})),shots:P.shots.map(z=>({key:z.key,id:z.id,k:z.k,kind:z.kind,aim:z.aim,sam:z.sam,ref:z.ref,seat:z.seat,imp:z.imp,from:z.from,cover:z.cover,tl:z.launch.t,ok:z.launch.ok})),seats:P.seats}}")
         R = P()
         first = {z['id']: z['seat'] for z in R['shots'] if z['k'] == 1}
         check('the package: you in green, the strike flight with its task steerpoint, the one with no ring crossed', 'Weasel 1' in pg.inner_text('#sdpk') and pg.locator('#sdpk .sdme').count() == 1 and 'STPT 2' in pg.inner_text('#sdpk') and 'no ring crossed' in pg.inner_text('#sdpk'))
@@ -59,7 +59,10 @@ try:
         same = [[z['tl'] for z in R['shots'] if z['seat'] == s] for s in range(4)]
         check('...8 s at least between two launches of one aircraft', all(abs(a - b) >= 7999 for L in same for i, a in enumerate(L) for b in L[i + 1:]))
         check('POS: SA-6 aims at STPT 4 (0.5 nm from it, in the EOM area); SA-3 has no steerpoint close enough %s' % [(r['id'], r['ref'], r['inA']) for r in R['rows']], R['rows'][0]['ref'] == 4 and R['rows'][0]['inA'] and not R['rows'][1]['inA'])
-        check('...a problem card for SA-3 (POS) with its fix (PPT, PB or HAD)', 'PPT' in pg.inner_text('#sdpr') and 'SA-3' in pg.inner_text('#sdpr'))
+        check('...a problem card for SA-3 (POS) with its fix (PPT, PB or HAD)', 'Auto PPT' in pg.inner_text('#sdpr') and 'SA-3' in pg.inner_text('#sdpr'))
+        near = lambda a, b: abs(a['x'] - b['x']) < 1e-6 and abs(a['y'] - b['y']) < 1e-6
+        check('...the HARM drawn to its steerpoint (SA-6) or, with no steerpoint near it, to the SAM; no wrong steerpoint in the events', all(near(z['aim'], z['ref'] if z['ref']['inArea'] else z['sam']) for z in R['shots']) and any('SA-3 POS (NO STPT)' in e['s'] for e in pg.evaluate("()=>__app.seadPage.events()")) and [c['ref'] for c in pg.evaluate("()=>__app.seadPage.card()")['shots']][:2] == ['STPT 4', 'NO STPT'])
+        check('...the first HARM of each SAM arrives when the first protected flight is at 85%', all(abs(z['imp'] - next(r['t85'] for r in R['rows'] if r['id'] == z['id'])) < 2 for z in R['shots'] if z['kind'] == 'pkg') and sum(z['kind'] == 'pkg' for z in R['shots']) == 3)
         check('the map: the launch points, the impacts, the task steerpoint', pg.locator('#sdmap .sdimp').count() == n and pg.locator('#sdmap .sdtri').count() >= 1 and pg.locator('#sdmap .sdl .sdme').count() >= 1)
         check('the shot chosen: yours first (#1 LEAD), with POS STPT 4, cover and margin', 'STPT 4' in pg.inner_text('#sdsh') and 'COVERS' in pg.inner_text('#sdsh').upper() and '#1 LEAD' in pg.inner_text('#sdsh'))
         check('the cover card of its SAM', 'SA-6' in pg.inner_text('#sdcv') and 'NOT COVERED' in pg.inner_text('#sdcv').upper())
@@ -99,6 +102,11 @@ try:
         dt(300); r1 = P()['rows'][0]
         check('ROLEX +5: the times of the package 5 min later, live', abs(r1['tin'] - r0['tin'] - 300000) < 1500 and abs(r1['t85'] - r0['t85'] - 300000) < 1500)
         check('ROLEX +5: on the slider, the map and the scheme', 'ROLEX +5:00' in pg.inner_text('#sdth') and pg.inner_text('#sddtm') == 'ROLEX +5:00' and 'ROLEX +5:00' in pg.evaluate("()=>__app.seadPage.card().pkg"))
+        # the package 5 min late: your flight is in the SA-3 ring long before it: a self-protect HARM, the ones for the package stay
+        z5 = P()['shots']; ow = [z for z in z5 if z['kind'] == 'own']
+        check('your flight first in a ring: one self-protect HARM (SA-3), in the list and on the cards, a HARM for the package on each SAM %s' % [(z['id'], z['kind']) for z in z5], [z['id'] for z in ow] == ['s3'] and ow[0]['key'] == 's3#own' and pg.locator('#sdso .sdsn em', has_text='self-protect').count() == 1 and any(c['sam'] == 'SA-3 · SELF' for c in pg.evaluate("()=>__app.seadPage.card()")['shots']) and sum(z['kind'] == 'pkg' for z in z5) == 3)
+        pg.click('#sdso [data-sdrow="s3#own"] .sdsn'); pg.wait_for_timeout(300)
+        check('...the page says how far ahead you are, why that HARM arrives then and which HARM protects you', 'Your flight is the first at 85% in 1 of 3 rings, 5:2' in pg.inner_text('#sdth .sdown') and 'A HARM protects it' in pg.inner_text('#sdth .sdown') and 'your flight at 85% of the ring' in pg.inner_text('#sdsh') and 'HARM of #' in pg.inner_text('#sdcv'))
         if shots: pg.locator('#wp').screenshot(path=shots + '/sead-rolex.png')
         dt(-285); r2 = P()['rows'][0]
         check('LEEROY -4:45: 4 min 45 s earlier (15 s steps)', abs(r0['tin'] - r2['tin'] - 285000) < 1500 and 'LEEROY −4:45' in pg.inner_text('#sdth'))
@@ -108,6 +116,13 @@ try:
         pg.click('#wp [data-sdview=map]'); pg.wait_for_timeout(500)
         pg.locator('#sdth input[data-sddt]').evaluate("e=>{e.value=0;e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(400)
         check('on time: back to the plan, no label', abs(P()['rows'][0]['tin'] - r0['tin']) < 1000 and pg.locator('#sddtm').is_hidden())
+        # one HARM for three SAMs: the SAMs without one are not covered (they counted as covered before 1.5.0-beta.22)
+        tot = lambda: [int(m) * 60 + int(q) for m, q in __import__('re').findall(r'(\d+):(\d\d)', pg.inner_text('#sdth .sdtot >> nth=0'))]
+        hs = pg.evaluate("()=>__app.seadPage.state().seat") # the seat chosen by hand (SA-8 to #4) put back after it
+        pg.evaluate("()=>{__sc.harms=[1,0,0,0];__app.seadPage.setState({seat:{}})}"); re(); c1 = tot(); rd = pg.locator('#sdth .sdgap').count()
+        nh = pg.evaluate("()=>__app.seadPage.plan().rows.filter(r=>r.noHarm).length")
+        check('one HARM for three SAMs: only its time is covered (%s s of %s), all three marked not covered, %d without a HARM' % (*c1, nh), nh == 2 and c1[0] < 60 and c1[1] > 1000 and rd == 3)
+        pg.evaluate("s=>{__sc.harms=[2,2,1,1];__app.seadPage.setState({seat:s})}", hs); re()
         # out of range
         pg.evaluate("()=>{__sc.me.f.wps.forEach(p=>p.x=400);}"); re()
         check('far from the SAMs: out of range, a problem card with its fix', any(not z['ok'] for z in P()['shots']) and 'FIX' in pg.inner_text('#sdpr').upper())
