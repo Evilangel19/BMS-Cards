@@ -5,11 +5,14 @@
 // has to launch (impact time - time of flight, worked out again from where it is then). The times come from the flight plan; a steerpoint without a
 // time gets one at 9 nm/min (Mach 0.9) from the last timed one. The shots are shared among the aircraft of the SEAD flight: Priority (the first threat
 // reached to the lead, the next to #2 ...) or Azimuth (from left to right as seen from the SEAD flight), as many as each aircraft has HARMs.
-// What comes first (user, 2026-12-23), the same in POS and in HAD: the impact when a protected flight is at k of the ring, also when your flight launches
-// inside it (Dash-34 4.2.5.1.5.5: the impact planned for the time a friendly aircraft enters the envelope of the SAM; 4.2.5.1.8.2: in HAD the HARM is fired
-// in POS mode at the position the pod gives). Then your own flight, only for the SAMs where it is at k before the protected ones (in the campaigns of BMS
-// most of them: the SEAD flight flies 2 minutes ahead of its package, 4 with a DEAD package), with the HARMs left. Its HARM is not taken as a sure hit
-// (Training Manual 12.3: a radar that goes silent makes a HARM miss, some SAMs shoot it down; one HARM kills one TELAR): the one for the package stays.
+// What comes first (user, 2026-12-23), the same in POS and in HAD: one HARM for each SAM before the second ones, in time order. In each ring the first HARM is
+// for the flight that is the first at k: a protected one, or yours (in the campaigns of BMS most of them: the SEAD flight flies 2 minutes ahead of its package,
+// 4 with a DEAD package); then the HARM for the package comes after it, when one is left. The impact at that time comes first, also when your flight launches
+// inside the ring (Dash-34 4.2.5.1.5.5: the impact planned for the time a friendly aircraft enters the envelope of the SAM; 4.2.5.1.8.2: in HAD the HARM is
+// fired in POS mode at the position the pod gives). A launch is valid only in range and with the SAM ahead of the 3-9 line: else the nearest valid time.
+// The three states of the time inside a ring (user, 2026-12-23): covered from the launch to the impact (not the glide after it); presumed hit after an impact
+// with the radar on (not a sure hit, Training Manual 12.3: a radar that goes silent makes a HARM miss, some SAMs shoot it down), never for a SAM with a radar on
+// each launcher (a HARM stops one of them); not covered, the rest.
 import { legIn, joinIv } from './wez.js';
 
 const KM_NM = 1.852;
@@ -112,8 +115,6 @@ export const POS_AREA = {
   RUK: 30 * Math.tan((30 * Math.PI) / 180),
 };
 export const MIN_GAP_S = 8; // the least time between two launches of one aircraft
-export const SAM_NM_S = 0.5; // the mean speed of a SAM missile (about Mach 3), for its time of flight to the protected flight (an estimate)
-const MAX_FLIGHT_S = 300; // the HARM data file: Final Time 300 s
 const NON_ACT = new Set([0, 1, 2, 3, 4, 7, 8]); // nav, takeoff, push, split, refuel, land, holding: not the task of the flight
 /** the task of a flight: the first steerpoint with an action (strike, CAS, CAP, ...) and how long it stays (the steerpoints with an action that follow
  * it, the time on station): {n, x, y, t0, t1, loiter} or null */
@@ -166,7 +167,6 @@ function uncovered(t0, t1, iv) {
  * @param {'EOM'|'PB'|'RUK'} [o.sub]
  * @param {{n:number,x:number,y:number,ppt?:boolean}[]} [o.refs] the steerpoints for POS: the flight plan and the PPTs of the DTC
  * @param {Object<string,number>} [o.ref] a steerpoint chosen by hand for a SAM (POS)
- * @param {boolean} [o.glide] the HARM glides on to its max range (no: Target Isolate and Glide Inhibit both on)
  * @param {Object<string,number>} [o.seat] seats chosen by hand (shot key -> 0..3; a SAM's first shot: its id, the next ones id#2, id#3...)
  * @param {Object<string,boolean>} [o.skip] the SAMs not to shoot
  * @param {any[][]} [o.act] the waypoints of every flight of the package (yours too): the SAM radiates while any of them is inside its ring
@@ -214,19 +214,11 @@ export function seadPlan(o) {
       }
     });
     if (!best) return;
-    // the time to cover: each time a protected flight is inside the ring, from when the SAM could shoot (the first one: at k of the radius; the next
-    // ones, a re-entry on the way back or another flight: the same time after the entry); ingress until the task of that flight is done, egress after
+    // the time to cover: all the time a protected flight is inside the ring (from its entry); ingress until the task of that flight is done, egress after
     // own: when your flight is at k of the ring, if it gets there before the protected ones (the SAM shoots at you first)
     const w85 = inside(W, s.x, s.y, s.rng * k)[0],
       own = w85 && w85[0] < best.t85 - 1000 ? w85[0] : null,
-      lag = best.t85 - best.tin,
-      need = joinNeed(
-        all.map(([a, b, key]) => {
-          const t0 = a <= best.tin + 1 && key == best.key ? best.t85 : Math.min(b, a + lag),
-            tk = task[key];
-          return [t0, b, !tk || t0 <= tk.t1];
-        })
-      ),
+      need = joinNeed(all.map(([a, b, key]) => [a, b, !task[key] || a <= task[key].t1])),
       on = joinIv([...all.map(v => [v[0], v[1]]), ...actW.flatMap(w => inside(w, s.x, s.y, s.rng))]),
       tk = task[best.key];
     rows.push({ id: s.id, sam: s, by, own, ...best, iv: all, need, on, task: tk, tEnd: tk ? tk.t1 : null, shots: [] });
@@ -265,24 +257,17 @@ export function seadPlan(o) {
   const seatOk = (q, tl) =>
     left[q] > 0 && !shots.some(z => z.seat === q && z.launch && Math.abs(z.launch.t - tl) < MIN_GAP_S * 1000);
   let ptr = 0;
-  // the time a HARM covers [from, to]: from its launch (a HARM in the air keeps the SAM quiet), or earlier, the impact less the time of flight of a SAM
-  // missile (one already flying loses its guidance when the HARM hits the radar), never before the SAM is on; to the end of its glide (its max range,
-  // at most its 300 s of flight; none with no glide: its impact)
-  function win(r, L, imp) {
-    if (L.off) return [imp, imp];
-    const end = o.glide === false ? imp : Math.max(imp, L.t + Math.min(MAX_FLIGHT_S, L.rMax / L.vm) * 1000),
-      onAt = r.on.find(v => imp >= v[0] - 1 && imp <= v[1] + 1),
-      dS = samDist(r, imp);
-    return [Math.max(onAt ? onAt[0] : imp, Math.min(L.t, imp - (dS / SAM_NM_S) * 1000)), end];
-  }
   // the time (ms) a window adds to the cover of what the protected flights need of a SAM
-  function gain(r, [a, b]) {
+  function gain(r, a, b) {
     return r.need.reduce((g, [t0, t1]) => {
       const u0 = Math.max(a, t0),
         u1 = Math.min(b, t1);
       return u1 <= u0 ? g : g + uncovered(u0, u1, cov(r)).reduce((x, [p, q]) => x + q - p, 0);
     }, 0);
   }
+  // the radar of a SAM on at a time; a launch that can be flown: in range, the SAM ahead of the 3-9 line
+  const radarOn = (r, t) => r.on.some(v => t >= v[0] - 1 && t <= v[1] + 1),
+    valid = L => !L.off && L.ok && !L.behind;
   // kind: 'pkg' the first HARM of a SAM, 'next' a protected flight in its ring again (both: the impact at k of the ring comes first), 'own' for your
   // flight, 'gap' for a part not covered
   function addShot(r, imp0, kind) {
@@ -292,15 +277,30 @@ export function seadPlan(o) {
       aim = aimOf(r),
       m = o.seat && o.seat[key];
     let L = launchFor(W, { ...r, t85: imp, sam: { ...r.sam, x: aim.x, y: aim.y } }, o.shot, o.sams, r.sam);
+    // the SAM behind the 3-9 line or out of range at that time: the nearest time with a launch that is valid, the SAM on at the impact
+    const end = Math.max(...r.need.map(v => v[1])), // for the package: before the last protected flight leaves the ring
+      free = t => m != null || !left.some(q => q > 0) || left.some((_, q) => seatOk(q, t)), // an aircraft 8 s from its other launches
+      useful = t => radarOn(r, t) && (kind == 'own' || t < end - 1000);
+    if (!valid(L) || !useful(imp)) {
+      const N = nearValid(W, r, aim, L.t, o.shot, o.sams, useful, free);
+      if (!N) {
+        r.noShot = !r.shots.length;
+        return null;
+      }
+      // an extra HARM moved to a time already covered, or when no protected flight is in the ring: kept for another SAM
+      if ((kind == 'gap' || kind == 'next') && gain(r, N.t, N.imp) < 1000) return null;
+      L = { ...N, near: Math.round((N.imp - imp0) / 1000) };
+      imp = N.imp;
+    }
     // a launch inside the ring of its SAM: the other choice is the last launch before your flight enters it, the impact earlier (still while the SAM is
     // on, or the HARM finds it off). o.outside (Launch outside the rings): taken whenever there is one. Else only for a part not covered, when it covers
     // as much as the one inside; the impact for a protected flight at k of the ring does not move
-    if (!L.off && L.margin < 0) {
+    if (L.margin < 0) {
       const onAt = r.on.find(v => imp >= v[0] - 1 && imp <= v[1] + 1),
         E = earlierOut(W, aim, r.sam, L.t, onAt ? onAt[0] : imp, o.shot, o.sams);
-      if (E) {
-        const gE = gain(r, win(r, E, E.imp)),
-          gL = gain(r, win(r, L, imp));
+      if (E && !E.behind) {
+        const gE = gain(r, E.t, E.imp),
+          gL = gain(r, L.t, imp);
         if (o.outside || (kind == 'gap' && gE > 0 && gE >= gL)) {
           L = { ...E, moved: Math.round((L.t - E.t) / 1000), useless: kind != 'own' && gE <= 0 };
           imp = E.imp;
@@ -322,75 +322,68 @@ export function seadPlan(o) {
           break;
         }
     }
-    if (s < 0 || (kind != 'pkg' && (L.off || !L.ok))) return null; // an extra shot only when it can be flown
+    if (s < 0) return null;
     const hand = m != null && s === m;
     if (left[s] > 0) left[s]--;
     if (!hand) ptr = s + 1;
-    // its cover: from its launch (a HARM in the air keeps the SAM quiet), or earlier, the impact less the time of flight of a SAM missile (one
-    // already flying loses its guidance when the HARM hits the radar), never before the SAM is on; to the end of its glide (its max range, at most its
-    // 300 s of flight; none with no glide: its impact)
-    const [start, end] = win(r, L, imp),
-      z = {
-        key,
-        kind,
-        id: r.id,
-        sam: r.sam,
-        aim: { x: aim.x, y: aim.y }, // where the HARM flies to: the steerpoint, or the SAM
-        k: r.shots.length + 1,
-        seat: s,
-        hand,
-        imp,
-        cover: end,
-        from: start,
-        launch: L,
-        ref: r.ref,
-        mode,
-      };
+    const z = {
+      key,
+      kind,
+      id: r.id,
+      sam: r.sam,
+      aim: { x: aim.x, y: aim.y }, // where the HARM flies to: the steerpoint, or the SAM
+      k: r.shots.length + 1,
+      seat: s,
+      hand,
+      imp,
+      from: L.t, // it covers from its launch to its impact
+      cover: imp,
+      launch: L,
+      ref: r.ref,
+      mode,
+    };
     r.shots.push(z);
     shots.push(z);
     return z;
   }
-  // the distance (nm) from the SAM to the nearest protected flight inside its ring at a time (the flight of a SAM missile), else k of the radius
-  const protW = o.prot.map(f => timed(f.wps)),
-    samDist = (r, t) => {
-      let d = (r.sam.rng * k) / KM_NM;
-      protW.forEach(w => {
-        const p = posAt(w, t);
-        if (p) {
-          const q = Math.hypot(p.x - r.sam.x, p.y - r.sam.y) / KM_NM;
-          if (q < r.sam.rng / KM_NM) d = Math.min(d, q);
-        }
-      });
-      return d;
-    },
-    cov = r => r.shots.map(z => [z.from, z.cover]),
-    airAt = (r, t) => r.shots.find(z => z.launch.ok && z.from <= t && z.cover > t); // the HARM (in range) in the air for a SAM at a time
-  // 1) one HARM for each SAM, in the order of the sort, at k of its radius (the aircraft with a HARM left all launching then, 8 s: up to 16 s earlier or
-  // later, not a SAM without a HARM)
-  ord.forEach(r => {
-    if (addShot(r, r.t85, 'pkg')) return;
-    for (const i of [-1, 1, -2, 2])
-      if (left.some(q => q > 0) && addShot(r, r.t85 + i * MIN_GAP_S * 1000, 'pkg')) return;
-    r.noHarm = true;
+  const cov = r => r.shots.map(z => [z.from, z.cover]),
+    airAt = (r, t) => r.shots.find(z => z.from <= t && z.cover > t); // the HARM in the air for a SAM at a time
+  // the first impact on a SAM with its radar on: presumed hit from then (not a SAM with a radar on each launcher: a HARM stops one of them)
+  const hitOf = r => {
+    if (r.sam.telar >= 0) return null;
+    const v = r.shots.filter(z => radarOn(r, z.imp)).map(z => z.imp);
+    return v.length ? Math.min(...v) : null;
+  };
+  const tries = (r, t, kind) => {
+    if (addShot(r, t, kind)) return true;
+    for (const i of [-1, 1, -2, 2, -3, 3, -4, 4])
+      if (left.some(q => q > 0) && addShot(r, t + i * MIN_GAP_S * 1000, kind)) return true;
+    return false;
+  };
+  // 1) one HARM for each SAM, for the flight that is the first at k of its ring (yours or a protected one), the ring reached first gets it first
+  const first = r => (r.own != null ? r.own : r.t85),
+    seq = o.sort == 'az' ? ord : ord.slice().sort((a, b) => first(a) - first(b));
+  seq.forEach(r => {
+    if (!tries(r, first(r), r.own != null ? 'own' : 'pkg')) r.noHarm = !r.noShot;
   });
-  // 1b) your own flight, where it is at k of the ring before the protected ones and no HARM is in the air then: one that arrives at that time, the first
-  // SAM reached first
-  ord
+  // 1b) the second ones: for the package, where your flight was the first
+  seq
     .filter(r => r.shots.length && r.own != null)
-    .sort((a, b) => a.own - b.own)
+    .sort((a, b) => a.t85 - b.t85)
     .forEach(r => {
-      if (left.some(q => q > 0) && !airAt(r, r.own)) addShot(r, r.own, 'own');
+      if (left.some(q => q > 0) && !airAt(r, r.t85)) tries(r, r.t85, 'pkg');
     });
-  // 2) the next times a protected flight comes inside a ring (the way back, another flight): a HARM for the first of each, so the egress has one too
-  ord
-    .filter(r => r.shots.length)
-    .flatMap(r => r.need.slice(1).map(v => ({ r, v })))
-    .sort((a, b) => a.v[0] - b.v[0])
-    .forEach(({ r, v }) => {
-      if (!left.some(q => q > 0)) return;
-      if (airAt(r, v[0])) return;
-      addShot(r, v[0], 'next');
-    });
+  // 2) the next times a protected flight comes inside a ring (the way back, another flight): the SAMs that are open then first, then the presumed hit
+  const again = open =>
+    ord
+      .filter(r => r.shots.length && (hitOf(r) == null) == open)
+      .flatMap(r => r.need.slice(1).map(v => ({ r, v })))
+      .sort((a, b) => a.v[0] - b.v[0])
+      .forEach(({ r, v }) => {
+        if (left.some(q => q > 0) && !airAt(r, v[0])) addShot(r, v[0], 'next');
+      });
+  again(true);
+  again(false);
   // 3) the HARMs left: on the parts not covered, ingress first, the earliest first; the HARM launched when the part begins (its time of flight
   // after it) and arriving while the SAM is on
   const blocked = new Set();
@@ -398,15 +391,20 @@ export function seadPlan(o) {
     let pick = null;
     ord.forEach(r => {
       if (!r.shots.length) return;
+      const hit = hitOf(r) != null; // presumed hit: after the parts that are open
       const tof = (r.shots[r.shots.length - 1].launch.tof || 45) * 1000;
       r.need.forEach(([a, b, ing]) =>
-        uncovered(a, b, cov(r)).forEach(([u0, u1]) => {
+        uncovered(Math.max(a, Math.min(...r.shots.map(z => z.imp))), b, cov(r)).forEach(([u0, u1]) => {
           const onAt = r.on.find(v => u0 >= v[0] - 1 && u0 <= v[1]),
             t = Math.max(a, Math.min(u0 + tof, onAt ? onAt[1] : u1)),
             key = r.id + '@' + Math.round(u0 / 1000);
           if (blocked.has(key)) return;
-          if (!pick || (ing && !pick.ing) || (ing == pick.ing && u0 < pick.u0))
-            pick = { r, t, ing, key, u0, u1, a, onEnd: onAt ? onAt[1] : u1 };
+          if (
+            !pick ||
+            (!hit && pick.hit) ||
+            (hit == pick.hit && ((ing && !pick.ing) || (ing == pick.ing && u0 < pick.u0)))
+          )
+            pick = { r, t, ing, hit, key, u0, u1, a, onEnd: onAt ? onAt[1] : u1 };
         })
       );
     });
@@ -440,19 +438,23 @@ export function seadPlan(o) {
     r.ownBy = r.own != null ? r.shots.find(z => z.kind == 'own') || airAt(r, r.own) || null : null;
   });
   // what stays uncovered of each SAM, ingress and egress
-  // before the first impact: from when the first flight enters the ring to when the first HARM covers (the SAM is taken to need until k of the
-  // radius to shoot; shown, not planned)
-  rows.forEach(r => {
-    const f = r.shots.length ? Math.min(...r.shots.filter(z => z.kind != 'own').map(z => z.from)) : null,
-      a = Math.max(r.tin, r.on.length ? r.on[0][0] : r.tin);
-    r.pre = f != null && f - a > 1000 ? { t0: a, t1: f } : null;
-  });
   // a SAM with no HARM left for it: all of its time (it counted as covered before 1.5.0-beta.22); a SAM left out by the pilot: none
   rows.forEach(r => {
     r.gaps =
       o.skip && o.skip[r.id]
         ? []
         : r.need.flatMap(([a, b, ing]) => uncovered(a, b, cov(r)).map(([u0, u1]) => ({ t0: u0, t1: u1, ing })));
+    // presumed hit: what is not covered after the first impact
+    r.hitAt = hitOf(r);
+    r.hit = [];
+    if (r.hitAt != null) {
+      r.hit = r.gaps.filter(g => g.t1 > r.hitAt).map(g => [Math.max(g.t0, r.hitAt), g.t1]);
+      r.gaps = r.gaps.filter(g => g.t0 < r.hitAt).map(g => ({ ...g, t1: Math.min(g.t1, r.hitAt) }));
+    }
+    const T = r.need.reduce((x, v) => x + v[1] - v[0], 0);
+    r.hitMs = r.hit.reduce((x, v) => x + v[1] - v[0], 0);
+    r.openMs = r.gaps.reduce((x, g) => x + g.t1 - g.t0, 0);
+    r.covMs = o.skip && o.skip[r.id] ? 0 : Math.max(0, T - r.hitMs - r.openMs);
   });
   shots.sort((a, b) => a.launch.t - b.launch.t);
   const L = seatLabels(n);
@@ -498,7 +500,7 @@ function launchFor(W, r, shot, sams, sam0) {
   }
   const t = r.t85 - tof * 1000;
   q = at(t);
-  if (!q) return { t, off: true, rMax: 0, vm: 1, fix: fixFor(W, r, at, t) };
+  if (!q) return { t, off: true };
   const ok = q.d <= q.h.rTh,
     S0 = sam0 || s;
   return {
@@ -517,10 +519,27 @@ function launchFor(W, r, shot, sams, sam0) {
     rMax: q.h.rMax,
     vm: q.h.vm,
     ok,
+    behind: behind(q.p.hdg, brg(S0.x - q.p.x, S0.y - q.p.y)),
     margin: Math.hypot(q.p.x - S0.x, q.p.y - S0.y) / KM_NM - S0.rng / KM_NM, // nm outside the SAM's ring (negative: inside)
     rings: sams.filter(z => z.id !== S0.id && Math.hypot(z.x - q.p.x, z.y - q.p.y) < z.rng).map(z => z.name),
-    fix: ok ? null : fixFor(W, r, at, t),
   };
+}
+// the SAM behind the 3-9 line of your flight: more than 90 degrees from its heading
+const behind = (hdg, b) => Math.abs(rel(b - hdg)) > 90;
+// the launch nearest in time to t that is valid: in range, the SAM ahead of the 3-9 line, its radar on at the impact
+function nearValid(W, r, aim, t, shot, sams, onAt, free) {
+  for (let dt = 0; dt <= 1200000; dt += 2000)
+    for (const sg of dt ? [-1, 1] : [1]) {
+      const p = posAt(W, t + sg * dt);
+      if (!p) continue;
+      const d = Math.hypot(p.x - aim.x, p.y - aim.y) / KM_NM,
+        h = shot(p, aim, d),
+        imp = t + sg * dt + (d / h.vm) * 1000;
+      if (d > h.rTh || behind(p.hdg, brg(r.sam.x - p.x, r.sam.y - p.y)) || !onAt(imp)) continue;
+      const L = launchFor(W, { ...r, t85: imp, sam: { ...r.sam, x: aim.x, y: aim.y } }, shot, sams, r.sam);
+      if (!L.off && L.ok && !L.behind && free(L.t)) return { ...L, imp };
+    }
+  return null;
 }
 // a launch inside the ring of its SAM (sam0): back along your route, the last time you are still outside it (0.5 nm) and in HARM range of the aim,
 // the HARM arriving not before t0 (the SAM on). The launch as launchFor gives it, with its impact; null when there is none in 10 minutes
@@ -552,20 +571,10 @@ function earlierOut(W, aim, sam0, t, t0, shot, sams) {
       rMax: h.rMax,
       vm: h.vm,
       ok: true,
+      behind: behind(p.hdg, brg(sam0.x - p.x, sam0.y - p.y)),
       margin: Math.hypot(p.x - sam0.x, p.y - sam0.y) / KM_NM - sam0.rng / KM_NM,
       rings: sams.filter(z => z.id !== sam0.id && Math.hypot(z.x - p.x, z.y - p.y) < z.rng).map(z => z.name),
-      fix: null,
     };
   }
-  return null;
-}
-// out of range (or not flying then): the nearest launch time from which the HARM reaches, and its impact
-function fixFor(W, r, at, t) {
-  for (let dt = 2000; dt <= 600000; dt += 2000)
-    for (const sg of [1, -1]) {
-      const q = at(t + sg * dt);
-      if (q && q.d <= q.h.rTh)
-        return { dt: (sg * dt) / 1000, t: t + sg * dt, impact: t + sg * dt + (q.d / q.h.vm) * 1000 };
-    }
   return null;
 }

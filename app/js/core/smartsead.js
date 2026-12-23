@@ -87,14 +87,18 @@ const clip = (x, box) => {
 export function seadTimeline(x, D, top, label = 'HARM TIMELINE', maxRows = 6, room = 132) {
   // ---- the timeline: a row a SAM (grey: a protected flight in its ring; black: the cover of a HARM; red: open), the launches over it
   scSec(x, top, label);
-  const rows = D.rows.slice(0, maxRows),
+  // more SAMs than rows: the ones with a part not covered stay, the time order kept
+  const keep = new Set([...D.rows].sort((a, b) => !!b.gaps.length - !!a.gaps.length).slice(0, maxRows)),
+    rows = D.rows.filter(r => keep.has(r)),
     rh = Math.min(34, room / Math.max(1, rows.length)),
     T0 = D.t0,
     T1 = D.t1 > D.t0 ? D.t1 : D.t0 + 60000,
     TX = t => 70 + ((t - T0) / (T1 - T0)) * 376,
     y0 = top + 40;
-  const stepMin = (T1 - T0) / 60000 > 14 ? 4 : 2;
+  const span = (T1 - T0) / 60000,
+    stepMin = [2, 5, 10, 15, 20, 30].find(s => span / s <= 9) || 60;
   for (let m = Math.ceil(T0 / 60000) * 60000; m < T1; m += 60000) {
+    if (span > 20 && (m / 60000) % stepMin) continue;
     scLine(
       x,
       [
@@ -121,6 +125,18 @@ export function seadTimeline(x, D, top, label = 'HARM TIMELINE', maxRows = 6, ro
           [TX(a), y + bh],
         ],
         { close: true, fill: '#dddddd', w: 0 }
+      )
+    );
+    (r.hit || []).forEach(([a, b]) =>
+      scLine(
+        x,
+        [
+          [TX(a), y],
+          [TX(b), y],
+          [TX(b), y + bh],
+          [TX(a), y + bh],
+        ],
+        { close: true, fill: '#94a3b8', w: 0 }
       )
     );
     r.cover.forEach(([a, b]) =>
@@ -196,8 +212,9 @@ export function seadTimeline(x, D, top, label = 'HARM TIMELINE', maxRows = 6, ro
   const ly = y0 + rows.length * rh + 2;
   [
     ['#dddddd', 'in ring', 70],
-    ['#222222', 'HARM cover', 170],
-    [RED, 'open', 290],
+    ['#222222', 'covered', 150],
+    ['#94a3b8', 'presumed hit', 240],
+    [RED, 'open', 350],
   ].forEach(([c, t, a]) => {
     scLine(
       x,

@@ -51,34 +51,33 @@ ck(
   '...in range, the seat #1, outside the ring by the margin',
   L.ok && z.seat === 0 && Math.abs(L.margin - (L.d - 25 / 1.852)) < 0.01
 );
+ck('the cover of a HARM: from its launch to its impact, not the glide', z.from == L.t && z.cover == z.imp);
+ck('...then the SAM is presumed hit', r.hitAt == z.imp && r.hit.length > 0 && r.hit.every(v => v[0] >= z.imp), r.hit);
+ck('...no part of it is not covered after the first impact', !r.gaps.some(g => g.t1 > r.hitAt));
+const sum = v => v.reduce((a, [p, q]) => a + q - p, 0);
 ck(
-  'the cover of a HARM: to its max range (25 nm at 0.33 nm/s from the launch)',
-  Math.abs(z.cover - (L.t + (25 / 0.33) * 1000)) < 1000,
-  [z.cover - L.t]
+  'covered + presumed hit + not covered = the time of the protected flights inside the ring',
+  Math.abs(r.covMs + r.hitMs + r.openMs - sum(r.need)) < 2 && r.need[0][0] == r.tin
 );
-const z2 = r.shots[1];
-ck(
-  'the cover of a HARM starts at its launch (in the air), never before the SAM is on',
-  z.from <= Math.max(z.launch.t, r.on[0][0]) + 1 && z.from >= r.on[0][0] - 1,
-  [z.from - z.launch.t, z.from - r.on[0][0]]
-);
-ck(
-  'the second HARM: on the same SAM, launched when the cover of the first ends, from #2',
-  z2 && Math.abs(z2.from - z.cover) < 5000 && z2.seat === 1,
-  z2 && [z2.from - z.cover, z2.seat]
-);
-ck(
-  'two HARMs: what is not covered is listed (the rest of the time inside)',
-  r.gaps.length == 1 && Math.abs(r.gaps[0].t0 - z2.cover) < 1000 && Math.abs(r.gaps[0].t1 - r.tout) < 1000
-);
-const NG = base({ glide: false }).rows[0];
-ck(
-  'no glide (TI and GI on): a HARM covers while it flies, to its impact; the next one launched then',
-  NG.shots.length == 2 &&
-    Math.abs(NG.shots[0].cover - NG.shots[0].imp) < 1 &&
-    Math.abs(NG.shots[1].from - NG.shots[0].imp) < 2000,
-  NG.shots.map(z => [(z.from - NG.tin) / 1000, (z.imp - NG.tin) / 1000])
-);
+// a SAM with a radar on each launcher: never presumed hit, the HARMs left go on it
+{
+  const S = [
+      { ...SA6, id: 't', name: 'SA-11', telar: 4 },
+      { ...SA6, id: 'b', y: 60.5, telar: -1 },
+    ],
+    Q = base({ sams: S, sead: { wps: route(-20, 450, T0 + 20000), n: 2, harms: [2, 2] } }).rows,
+    t = Q.find(w => w.id == 't'),
+    b = Q.find(w => w.id == 'b');
+  ck(
+    'a radar on each launcher: not presumed hit, not covered after the impact',
+    t.hitAt == null && !t.hitMs && t.openMs > 0
+  );
+  ck('...telar -1 (one radar for the battery): presumed hit', b.hitAt != null && b.hitMs > 0);
+  ck('...the HARMs left go to the SAM still not covered', t.shots.length == 3 && b.shots.length == 1, [
+    t.shots.length,
+    b.shots.length,
+  ]);
+}
 // the SAM is on as soon as any flight of the package is inside (the SEAD flight here, ahead of the protected one): the cover may start before
 const ON = base({ act: [route(3, 450, T0 - 240000)] }).rows[0];
 ck('the SAM switched on by another flight of the package (earlier)', ON.on[0][0] < ON.tin - 60000);
@@ -90,39 +89,64 @@ const back = [
 ];
 const EG = seadPlan({
   prot: [{ key: 'v', name: 'Viper 2', wps: back }],
-  sead: { wps: route(-20, 450, T0 - 120000, 0, 300), n: 1, harms: [2] },
-  sams: [SA6],
-  glide: false,
+  sead: {
+    wps: [...route(-20, 450, T0 - 120000, 0, 90), { x: -18, y: 0, z: 2500, arr: T0 + 800000, act: 0 }],
+    n: 1,
+    harms: [2],
+  },
+  sams: [{ ...SA6, telar: 4 }],
   shot: shot(60),
 }).rows[0];
 ck(
   'egress too: the second HARM covers the way back through the ring, not the rest of the way in',
-  EG.shots.length == 2 && EG.shots[1].imp > EG.task.t1 && EG.gaps.some(g => g.ing),
+  EG.shots.length == 2 && EG.shots[1].imp > EG.task.t1,
   EG.shots.map(z => (z.imp - T0) / 1000)
 );
-const BIG = base({ shot: shot(25, 60), sead: { wps: route(-20, 450, T0 - 120000), n: 2, harms: [2, 2] } }).rows[0];
-ck(
-  'a long glide covers the whole time inside with fewer HARMs',
-  BIG.gaps.length == 0 && BIG.shots.length < 4,
-  BIG.shots.length
-);
 // one aircraft: 8 s between its launches
-const one = base({ glide: false, sead: { wps: route(-20, 450, T0 - 120000), n: 1, harms: [4] } }).rows[0],
+const one = base({ sead: { wps: route(-20, 450, T0 - 120000), n: 1, harms: [4] } }).rows[0],
   tl = one.shots.map(s => s.launch.t).sort((a, b) => a - b);
 ck(
   'one aircraft: at least 8 s between two launches',
   tl.every((t, i) => !i || t - tl[i - 1] >= MIN_GAP_S * 1000 - 1),
   tl.map(t => (t - tl[0]) / 1000)
 );
-// out of range: the fix
-const F = base({ shot: shot(14), sead: { wps: route(-20, 450, T0 + 120000), n: 2, harms: [1, 1] } }).rows[0].shots[0]
-  .launch;
-ck('out of range: flagged, with the nearest launch time that reaches (later)', !F.ok && F.fix && F.fix.dt > 0, F);
+// only launches that can be flown: in range, the SAM ahead of the 3-9 line; else the nearest time with one, the radar on at the impact
+const rel = a => Math.abs(((((a + 180) % 360) + 360) % 360) - 180),
+  ahead = z => rel(z.launch.brg - z.launch.hdg) <= 90;
+const F = base({ shot: shot(14), sead: { wps: route(-20, 450, T0 - 20000), n: 2, harms: [1, 1] } }).rows[0];
+ck(
+  'out of range at 85%: moved to the nearest time in range (later)',
+  F.shots[0].launch.ok && F.shots[0].launch.near > 0 && F.shots[0].imp > F.t85 && F.shots.every(ahead),
+  F.shots[0].launch
+);
+ck(
+  '...the time before that launch is not covered',
+  F.gaps.length == 1 && F.gaps[0].t0 == F.tin && F.gaps[0].t1 == F.shots[0].launch.t
+);
 const F2 = base({ shot: shot(8) }).rows[0];
 ck(
-  '...no fix when the route never comes within range; no extra shot then',
-  !F2.shots[0].launch.ok && F2.shots[0].launch.fix === null && F2.shots.length == 1
+  'never in range: no shot, all of its time not covered',
+  F2.noShot && !F2.noHarm && !F2.shots.length && F2.openMs > 0 && !F2.covMs && !F2.hitMs
 );
+{
+  const wp = route(-6, 480, T0 - 400000), // past the SAM when the package is at 85%
+    B = base({ sead: { wps: wp, n: 1, harms: [1] }, act: [wp, viper], shot: shot(40, 40) }).rows[0];
+  ck(
+    'your flight past the SAM: the launch before it, the SAM ahead',
+    B.shots.length == 1 && ahead(B.shots[0]) && B.shots[0].launch.ok
+  );
+  const gone = route(-6, 480, T0 - 400000, 70, 200), // it takes off past the SAM: always behind
+    N = base({ sead: { wps: gone, n: 1, harms: [1] }, act: [gone, viper], shot: shot(60, 60) }).rows[0];
+  // in range only after the package has left, the SAM still on for your own flight: a HARM then protects nobody
+  const slow = route(-6, 300, T0 + 100000),
+    U = base({ sead: { wps: slow, n: 1, harms: [1] }, act: [slow, viper], shot: shot(6, 6) }).rows[0];
+  ck(
+    'in range only when the package is out of the ring: no shot',
+    U.noShot && !U.shots.length,
+    U.shots.map(z => z.imp - U.tout)
+  );
+  ck('...always behind you: no shot', N.noShot && !N.shots.length && !N.covMs);
+}
 // the sort among the aircraft: the first HARM of each SAM
 const S2 = [
   { id: 'a', x: 5, y: 60, rng: 25, name: 'SA-6' },
@@ -131,13 +155,13 @@ const S2 = [
 ];
 const pkg = r => r.shots.find(z => z.kind == 'pkg'), // the first HARM for the protected flights
   first = p => Object.fromEntries(p.rows.map(r => [r.id, pkg(r) ? pkg(r).seat : null]));
-const pr = base({ sams: S2, sead: { wps: route(-20, 450, T0 - 120000), n: 2, harms: [2, 2] } });
+const pr = base({ sams: S2, sead: { wps: route(-20, 450, T0 + 20000), n: 2, harms: [2, 2] } });
 ck(
   'Priority: the first reached to the lead, the next to #2, then the lead again',
   JSON.stringify(first(pr)) == '{"a":0,"b":1,"c":0}',
   first(pr)
 );
-const az = first(base({ sams: S2, sort: 'az', sead: { wps: route(0, 450, T0 - 120000), n: 2, harms: [2, 2] } }));
+const az = first(base({ sams: S2, sort: 'az', sead: { wps: route(0, 450, T0 + 20000), n: 2, harms: [2, 2] } }));
 ck(
   'Azimuth: the SAMs left of your route to #1 (SA-3), right to #2 (SA-6, SA-8)',
   az.b === 0 && az.a === 1 && az.c === 1,
@@ -146,17 +170,17 @@ ck(
 const hd = base({
   sams: S2,
   seat: { c: 1 },
-  sead: { wps: route(-20, 450, T0 - 120000), n: 2, harms: [2, 2] },
+  sead: { wps: route(-20, 450, T0 + 20000), n: 2, harms: [2, 2] },
 }).rows.find(z => z.id == 'c');
 ck('a seat chosen by hand stays', hd.shots[0].seat === 1 && hd.shots[0].hand);
-const cap = base({ sams: S2, sead: { wps: route(-20, 450, T0 - 120000), n: 2, harms: [1, 1] } }).rows;
+const cap = base({ sams: S2, sead: { wps: route(-20, 450, T0 + 20000), n: 2, harms: [1, 1] } }).rows;
 ck('one HARM each: the third SAM has none', cap[2].shots.length == 0 && cap[2].noHarm);
 ck(
   '...and it is not covered: all the time of the protected flight inside its ring',
   cap[2].gaps.reduce((t, g) => t + g.t1 - g.t0, 0) == cap[2].need.reduce((t, v) => t + v[1] - v[0], 0) &&
     cap[2].gaps.length > 0
 );
-const sk = base({ sams: S2, skip: { a: true } }).rows;
+const sk = base({ sams: S2, skip: { a: true }, sead: { wps: route(-20, 450, T0 + 20000), n: 2, harms: [1, 1] } }).rows;
 ck('a SAM left out gets no shot; the others move up', !sk[0].shots.length && sk[1].shots[0].seat === 0);
 ck('...and no gap: the pilot left it out', sk[0].gaps.length == 0);
 // two SAMs side by side, one aircraft: two launches at the same time are not possible (8 s), the second HARM a little earlier or later, not left out
@@ -194,12 +218,15 @@ const io = seadPlan({
       ],
     },
   ],
-  sead: { wps: route(-20, 450, T0 - 120000, 0, 200), n: 1, harms: [3] },
+  sead: {
+    wps: [...route(-20, 450, T0 - 60000, 0, 90), { x: -18, y: 0, z: 2500, arr: T0 + 900000, act: 0 }],
+    n: 1,
+    harms: [3],
+  },
   sams: [
-    { id: 'in', x: 3, y: 50, rng: 25, name: 'IN' },
-    { id: 'out', x: 25, y: 45, rng: 25, name: 'OUT' },
+    { id: 'in', x: 3, y: 50, rng: 25, name: 'IN', telar: 4 },
+    { id: 'out', x: 25, y: 45, rng: 25, name: 'OUT', telar: 4 },
   ],
-  glide: false,
   shot: shot(60),
 });
 const inR = io.rows.find(r => r.id == 'in'),
@@ -256,78 +283,79 @@ ck(
   'a flight not crossing the ring is not a row',
   base({ sams: [{ id: 'z', x: 80, y: 60, rng: 10, name: 'X' }] }).rows.length == 0
 );
-// what comes first (user, 2026-12-23): the impact when the protected flight is at 85% of the ring, also when your flight launches inside it, in POS and
-// in HAD; then your own flight, where it is at 85% before the protected one, with the HARMs left
+// what comes first (user, 2026-12-23): in each ring the first HARM is for the flight that is the first at 85%, yours or a protected one, in POS and in HAD; the
+// one for the package comes after yours, when one is left; one HARM for each SAM before the second ones
 {
   const lead = route(2, 480, T0 - 120000), // 2 minutes ahead of the package, over the SAM: as BMS plans a SEAD flight
-    A = o => base({ sead: { wps: lead, n: 2, harms: [2, 2] }, act: [lead, viper], shot: shot(40, 40), ...o }),
-    lim = (-0.15 * SA6.rng) / 1.852;
+    A = o => base({ sead: { wps: lead, n: 2, harms: [2, 2] }, act: [lead, viper], shot: shot(40, 40), ...o });
   for (const [name, o] of [
     ['POS', { mode: 'pos', refs: [{ n: 57, x: 5, y: 60, ppt: true }] }],
     ['HAD', { mode: 'had' }],
   ]) {
     const r = A(o).rows[0],
-      z = pkg(r);
+      z = pkg(r),
+      w = r.shots[0];
     ck(
-      name + ': the impact at 85% of the protected flight comes first, launched deep inside the ring',
-      Math.abs(z.imp - r.t85) < 1 && z.launch.margin < lim && z.launch.inside,
-      [z.imp - r.t85, z.launch.margin]
-    );
-    const w = r.shots.find(q => q.kind == 'own');
-    ck(
-      name + ': your flight is the first at 85%: a HARM arrives then, launched outside the ring',
+      name + ': your flight is the first at 85%: the first HARM arrives then, launched outside the ring',
       r.own != null &&
         Math.abs(Math.hypot(posAt(timed(lead), r.own).x - 5, posAt(timed(lead), r.own).y - 60) - 21.25) < 0.1 &&
-        w &&
+        w.kind == 'own' &&
         Math.abs(w.imp - r.own) < 1 &&
         w.launch.margin > 0 &&
-        r.ownBy === w,
-      w && [w.imp - r.own, w.launch.margin]
+        r.ownBy === w &&
+        r.hitAt == w.imp,
+      [w.kind, w.imp - r.own, w.launch.margin]
     );
+    ck(name + ': it has no number and a key of its own', w.k === 0 && w.key == 'a#own' && z.k === 1 && z.key == 'a');
     ck(
-      name + ': it has no number and a key of its own',
-      w && w.k === 0 && w.key == 'a#own' && z.k === 1 && z.key == 'a'
+      name + ': the one for the package after it, every SAM ahead at the launch',
+      z.imp > w.imp && r.shots.every(ahead)
     );
   }
   const P1 = A({ sead: { wps: lead, n: 1, harms: [1] } }).rows[0];
   ck(
-    'one HARM: it goes to the protected flight; your flight has none in the air',
-    P1.shots.length == 1 && P1.shots[0].kind == 'pkg' && P1.own != null && P1.ownBy === null
+    'one HARM: it is for your flight, the first at 85%',
+    P1.shots.length == 1 && P1.shots[0].kind == 'own' && !P1.noHarm
   );
   const P2 = A({
     sams: [SA6, { id: 'b', x: -4, y: 100, rng: 18, name: 'SA-3' }],
     sead: { wps: lead, n: 2, harms: [1, 1] },
   });
   ck(
-    'two SAMs, two HARMs: one each for the protected flight before any for your flight',
-    P2.rows.every(r => r.own != null && r.shots.length == 1 && r.shots[0].kind == 'pkg')
-  );
-  const G = A({ glide: false }).rows[0];
-  ck(
-    'no glide: the HARM that arrives when your flight is at 85% is the one that protects it',
-    G.ownBy && G.ownBy.kind == 'own'
+    'two SAMs, two HARMs: one each',
+    P2.rows.every(r => r.shots.length == 1 && r.shots[0].kind == 'own')
   );
   const P3 = A({ seat: { 'a#own': 1 } }).rows[0].shots.find(z => z.kind == 'own');
   ck('a seat chosen by hand for the HARM of your flight stays', P3 && P3.hand && P3.seat === 1);
   const late = route(2, 480, T0 + 60000),
     P4 = A({ sead: { wps: late, n: 2, harms: [2, 2] }, act: [late, viper] }).rows[0];
   ck(
-    'your flight behind the protected one: no HARM for it',
-    P4.own === null && P4.ownBy === null && P4.shots.every(z => z.kind != 'own')
+    'your flight behind the protected one: the first HARM is for the package, at its 85%',
+    P4.own === null &&
+      P4.ownBy === null &&
+      P4.shots.every(z => z.kind != 'own') &&
+      Math.abs(P4.shots[0].imp - P4.t85) < 1
   );
   const near = route(2, 480, T0 - 10000),
-    P5 = A({ sead: { wps: near, n: 2, harms: [2, 2] }, act: [near, viper] }).rows[0];
+    P5 = A({ sead: { wps: near, n: 2, harms: [1, 1] }, act: [near, viper] }).rows[0];
   ck(
-    'your flight 10 s ahead: the HARM of the protected flight is in the air already, no other',
-    P5.own != null && P5.ownBy && P5.ownBy.kind == 'pkg' && P5.shots.every(z => z.kind != 'own')
+    'your flight 10 s ahead: yours first, then the one for the package at its 85%',
+    P5.shots.length == 2 &&
+      P5.shots[0].kind == 'own' &&
+      P5.shots[1].kind == 'pkg' &&
+      Math.abs(P5.shots[1].imp - P5.t85) < 1
   );
-  const P6 = A({ k: 0.5, shot: shot(40, 40) }).rows[0];
+  // the time order takes both: a SAM that the package reaches first and a farther one that you reach first; one HARM: the one reached first
+  const wide = [...route(2, 480, T0 + 30000, 0, 40), ...route(60, 900, T0 + 330000, 100, 160)],
+    T1 = A({
+      sams: [SA6, { id: 'b', x: 62, y: 150, rng: 18, name: 'SA-3' }],
+      prot: [{ key: 'v', name: 'Viper 2', wps: [...viper, { x: 60, y: 200, z: 2500, arr: T0 + 1200000, act: 0 }] }],
+      sead: { wps: wide, n: 1, harms: [1] },
+      act: [],
+    }).rows;
   ck(
-    'before the first impact: the HARM of your flight does not count for the protected ones',
-    P6.shots.some(z => z.kind == 'own') &&
-      P6.pre &&
-      P6.pre.t1 == Math.min(...P6.shots.filter(z => z.kind != 'own').map(z => z.from)),
-    P6.pre
+    'one HARM, two SAMs: the ring reached first gets it',
+    T1[0].id == 'a' && T1[0].shots.length == 1 && T1.slice(1).every(r => !r.shots.length)
   );
   // POS on a steerpoint that is not on the SAM: the plan is for the SAM (its PPT), not for the steerpoint that you fly over
   const R = base({ mode: 'pos', refs: [{ n: 3, x: 2, y: 30 }] }),
@@ -357,25 +385,12 @@ ck(
     q && q.launch.margin >= 0.4 && q.launch.moved > 0 && q.imp < Q.rows[0].t85,
     q && { m: q.launch.margin, moved: q.launch.moved }
   );
-  // without the switch: the impact stays at 85% of the protected flight, which covers more of the time it needs
-  const Q2 = base(o2),
-    q2 = pkg(Q2.rows[0]),
-    cv = X =>
-      X.rows[0].need.reduce((a, [t0, t1]) => a + t1 - t0, 0) - X.rows[0].gaps.reduce((a, g) => a + g.t1 - g.t0, 0);
+  // without the switch: the impact at 85% of the protected flight as long as the SAM is ahead at the launch
+  const q2 = pkg(base(o2).rows[0]);
   ck(
-    '...without it: the impact at 85% of the protected flight (inside, flagged), more covered',
-    q2 && q2.launch.inside && Math.abs(q2.imp - Q2.rows[0].t85) < 1 && cv(Q2) > cv(Q),
-    q2 && { inside: q2.launch.inside, a: cv(Q2), b: cv(Q) }
-  );
-}
-// before the first impact: from the ring entry to the first cover (shown, not planned)
-{
-  const Q = base({ k: 0.5 }),
-    w = Q.rows[0];
-  ck(
-    'before the first impact: the time from the entry to the first cover',
-    w.pre && w.pre.t0 >= w.tin - 1 && w.pre.t1 == Math.min(...w.shots.map(z => z.from)),
-    w.pre
+    '...without it: the impact not before 85% of the protected flight when it can, launched inside, flagged',
+    q2 && q2.launch.inside && q2.imp > q.imp && ahead(q2),
+    q2 && { inside: q2.launch.inside }
   );
 }
 console.log(bad ? `run-sead.mjs: ${bad} of ${n} FAILED` : `run-sead.mjs: OK - ${n} checks`);

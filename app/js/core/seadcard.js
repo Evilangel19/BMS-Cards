@@ -14,6 +14,7 @@ export const SD_COL = {
   IMP: '#ff3b3b',
   YOU: '#4cc38a',
   GAP: '#ff3b3b',
+  HIT: '#94a3b8', // presumed hit
   MATES: ['#c4b5fd', '#f9a8d4', '#fde68a', '#d6d3d1'], // the other protected flights on the scheme
 };
 const BG = '#f4f6f8',
@@ -43,7 +44,7 @@ export function cardBox(D) {
   const n = D.shots.filter(r => D.seat == null || r.mine).length,
     y = 224 + (n ? Math.min(3, n) * 162 : 70) + (n > 3 ? 30 : 0),
     nT = Math.min(10, D.shots.length),
-    tableH = 50 + 36 + nT * 40 + (D.gaps.length ? 44 : 0);
+    tableH = 50 + 36 + nT * 40 + 44 + (D.gaps.length ? 36 : 0);
   return { x: 40, y: y + 10, w: SDC_W - 80, h: SDC_H - 56 - 30 - tableH - (y + 10) - 20, tableH };
 }
 /** @param {CanvasRenderingContext2D} x @param {string} kind 'map' | 'sch' */
@@ -178,6 +179,25 @@ export function drawSeadCard(x, D, kind = 'map') {
     x.stroke();
     y += 40;
   });
+  // the three times of the protected flights inside the rings
+  {
+    let X = 40;
+    [
+      ['COVERED', D.t3.cov, HB],
+      ['PRESUMED HIT', D.t3.hit, '#64748b'],
+      ['NOT COVERED', D.t3.open, D.t3.bad ? SD_COL.GAP : MU],
+    ].forEach(([l, v, c]) => {
+      x.fillStyle = l == 'PRESUMED HIT' ? SD_COL.HIT : c;
+      x.fillRect(X, y + 14, 22, 22);
+      font('600', 22);
+      text(l, X + 32, y + 33, MU);
+      const w = x.measureText(l).width;
+      font('800', 26);
+      text(v, X + 44 + w, y + 34, c);
+      X += 44 + w + x.measureText(v).width + 50;
+    });
+    y += 36;
+  }
   if (D.gaps.length) {
     font('600', 22);
     let g = D.gaps.length;
@@ -274,6 +294,7 @@ function map(x, D, PX, PY, PW, PH) {
       x.setLineDash([]);
     });
     p.prot.forEach(a => path(a, c.mate || '#fff', 5));
+    (p.segs || []).forEach(z => path(z.p, z.c, 20));
     path(p.me, c.plan || '#ffd23f', 5);
     p.shots.forEach(z => {
       path([z.l, z.a], SD_COL.HARM, z.mine ? 5 : 3, z.ok ? [] : [4, 10]);
@@ -504,6 +525,14 @@ function scheme(x, D, PX, PY, PW, PH) {
       x.strokeRect(Xt(a), yy, Math.max(2, Xt(b) - Xt(a)), bh);
       x.setLineDash([]);
     });
+    (r.cov || []).forEach(([a, b]) => {
+      x.fillStyle = HB;
+      x.fillRect(Xt(a), yy, Math.max(2, Xt(b) - Xt(a)), bh);
+    });
+    (r.hit || []).forEach(([a, b]) => {
+      x.fillStyle = '#94a3b8';
+      x.fillRect(Xt(a), yy, Math.max(2, Xt(b) - Xt(a)), bh);
+    });
     r.gaps.forEach(([a, b]) => {
       x.fillStyle = 'rgba(255,59,59,.55)';
       x.fillRect(Xt(a), yy, Math.max(2, Xt(b) - Xt(a)), bh);
@@ -573,9 +602,11 @@ function scheme(x, D, PX, PY, PW, PH) {
             ? SD_COL.IMP
             : c == 'gap'
               ? SD_COL.GAP
-              : c == 'in'
-                ? '#b45309'
-                : TX;
+              : c == 'hit'
+                ? '#64748b'
+                : c == 'in'
+                  ? '#b45309'
+                  : TX;
     ev.slice(0, evRows * 2).forEach((e, i) => {
       const cx = PX + (i < evRows ? 0 : PW / 2),
         cy = ey + 28 + (i % evRows) * 32;
