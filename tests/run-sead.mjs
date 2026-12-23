@@ -3,7 +3,18 @@
 // one ends: its glide to the max range; none with no glide), ingress first, 8 s between two launches of one aircraft, the sort (Priority, Azimuth, by
 // hand), the task of the protected flight (strike, time on station), POS (a steerpoint: by hand, the PPT on the SAM, the flight plan) and HAD (the SAM),
 // the 9 nm/min rule for a steerpoint without a time; what comes first: the impact for the protected flights, then your own flight where it is the first in.
-import { seadPlan, timed, posAt, inside, taskOf, BACKUP_NM_MIN, POS_AREA, MIN_GAP_S } from '../app/js/core/sead.js';
+import {
+  seadPlan,
+  timed,
+  posAt,
+  inside,
+  taskOf,
+  BACKUP_NM_MIN,
+  POS_AREA,
+  MIN_GAP_S,
+  MIN_IMPACT_S,
+  MIN_LAUNCH_NM,
+} from '../app/js/core/sead.js';
 let n = 0,
   bad = 0;
 const ck = (name, ok, x) => {
@@ -73,7 +84,7 @@ ck(
     t.hitAt == null && !t.hitMs && t.openMs > 0
   );
   ck('...telar -1 (one radar for the battery): presumed hit', b.hitAt != null && b.hitMs > 0);
-  ck('...the HARMs left go to the SAM still not covered', t.shots.length == 3 && b.shots.length == 1, [
+  ck('...the HARMs left: two hits on each', t.shots.length == 2 && b.shots.length == 2, [
     t.shots.length,
     b.shots.length,
   ]);
@@ -110,6 +121,61 @@ ck(
   tl.every((t, i) => !i || t - tl[i - 1] >= MIN_GAP_S * 1000 - 1),
   tl.map(t => (t - tl[0]) / 1000)
 );
+// all the HARMs used (user, 2026-12-23): one on each SAM, a second hit on every SAM, then the third; 15 s between two impacts on one SAM
+{
+  const S3 = [
+      { ...SA6, id: 'p', name: 'SA-2' },
+      { ...SA6, id: 'q', y: 64, name: 'SA-3' },
+      { ...SA6, id: 'r', y: 68, name: 'SA-6' },
+    ],
+    hits = harms => {
+      const P = base({ sams: S3, sead: { wps: route(-20, 450, T0 + 60000), n: 4, harms }, shot: shot(40, 40) });
+      return { P, n: P.rows.map(w => w.shots.length) };
+    };
+  for (const [harms, want] of [
+    [
+      [1, 1, 1, 0],
+      [1, 1, 1],
+    ],
+    [
+      [1, 1, 1, 1],
+      [2, 1, 1],
+    ],
+    [
+      [2, 2, 1, 1],
+      [2, 2, 2],
+    ],
+    [
+      [2, 2, 2, 2],
+      [3, 3, 2],
+    ],
+  ]) {
+    const { P, n } = hits(harms);
+    ck(
+      `${harms.join('+')} HARMs on 3 SAMs: ${want.join(' ')} hits`,
+      n
+        .slice()
+        .sort((a, b) => b - a)
+        .join() == want.join(),
+      n
+    );
+    ck(
+      '...15 s or more between two impacts on a SAM',
+      P.rows.every(w => w.shots.every((z, i) => !i || z.imp - w.shots[i - 1].imp >= MIN_IMPACT_S * 1000 - 1))
+    );
+  }
+  // a launch over the SAM: your route crosses it, the package late (EvilIron Mudhen 7: 0.2 nm, 1 s before the impact)
+  const over = route(5, 480, T0 - 400000),
+    V = base({ sead: { wps: over, n: 1, harms: [2] }, act: [over, viper], shot: shot(40, 40) }).rows[0],
+    near = z => Math.hypot(z.launch.x - 5, z.launch.y - 60) / 1.852;
+  ck(
+    'no launch at less than 5 nm from the SAM',
+    V.shots.length > 0 && V.shots.every(z => near(z) >= MIN_LAUNCH_NM),
+    V.shots.map(near)
+  );
+  const low = base({ sead: { wps: route(-20, 450, T0 + 20000), n: 1, harms: [1] }, shot: shot(4.9, 9) }).rows[0];
+  ck('in range only at less than 5 nm: no shot', low.noShot && !low.shots.length);
+}
 // only launches that can be flown: in range, the SAM ahead of the 3-9 line; else the nearest time with one, the radar on at the impact
 const rel = a => Math.abs(((((a + 180) % 360) + 360) % 360) - 180),
   ahead = z => rel(z.launch.brg - z.launch.hdg) <= 90;
@@ -306,7 +372,7 @@ ck(
         r.hitAt == w.imp,
       [w.kind, w.imp - r.own, w.launch.margin]
     );
-    ck(name + ': it has no number and a key of its own', w.k === 0 && w.key == 'a#own' && z.k === 1 && z.key == 'a');
+    ck(name + ': it has no number and a key of its own', w.k === 0 && w.key == 'a#own' && z.k >= 1 && z.key == 'a');
     ck(
       name + ': the one for the package after it, every SAM ahead at the launch',
       z.imp > w.imp && r.shots.every(ahead)
@@ -339,11 +405,13 @@ ck(
   const near = route(2, 480, T0 - 10000),
     P5 = A({ sead: { wps: near, n: 2, harms: [1, 1] }, act: [near, viper] }).rows[0];
   ck(
-    'your flight 10 s ahead: yours first, then the one for the package at its 85%',
+    'your flight 10 s ahead: yours first, then the one for the package 15 s after it',
     P5.shots.length == 2 &&
       P5.shots[0].kind == 'own' &&
       P5.shots[1].kind == 'pkg' &&
-      Math.abs(P5.shots[1].imp - P5.t85) < 1
+      P5.shots[1].imp - P5.shots[0].imp >= 14999 &&
+      P5.shots[1].imp - P5.shots[0].imp < 20000,
+    P5.shots.map(z => z.imp - P5.t85)
   );
   // the time order takes both: a SAM that the package reaches first and a farther one that you reach first; one HARM: the one reached first
   const wide = [...route(2, 480, T0 + 30000, 0, 40), ...route(60, 900, T0 + 330000, 100, 160)],

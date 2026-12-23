@@ -14,7 +14,18 @@
 //   kbAdd(blob, name)}
 import { otherLook, cardDark } from './cardink.js';
 import { pickAll } from './tgdlg.js';
-import { seadPlan, timed, posAt, inside, seatLabels, BACKUP_NM_MIN, POS_AREA, MIN_GAP_S } from './sead.js';
+import {
+  MIN_IMPACT_S,
+  MIN_LAUNCH_NM,
+  seadPlan,
+  timed,
+  posAt,
+  inside,
+  seatLabels,
+  BACKUP_NM_MIN,
+  POS_AREA,
+  MIN_GAP_S,
+} from './sead.js';
 import { busyRun } from './busy.js';
 import { mapKeep } from './mapkeep.js';
 import { harmShot, NM } from './airmissile.js';
@@ -322,7 +333,7 @@ export function createSeadPage(deps) {
         : 'Every flight of the package but the SEAD ones moves by this time; your flight plan stays.';
     }
     q('#sdkn').textContent =
-      `The first HARM on each SAM is for the flight that is the first at ${st.k}% of the ring: yours or a protected flight. The HARM for the package comes next. A HARM covers from its launch to its impact. After an impact with the radar on, the SAM is presumed hit (grey). A SAM with a radar on each launcher is never presumed hit. Flight plan times${P.est ? '; ' + BACKUP_NM_MIN + ' nm/min where a steerpoint has no time' : ''}.`;
+      `The first HARM on each SAM is for the flight that is the first at ${st.k}% of the ring: yours or a protected flight. The HARM for the package comes next. The HARMs left hit every SAM a second time, then a third time. Two impacts on a SAM are ${MIN_IMPACT_S} s or more apart. A launch is ${MIN_LAUNCH_NM} nm or more from the SAM (estimated). A HARM covers from its launch to its impact. After an impact with the radar on, the SAM is presumed hit (grey). A SAM with a radar on each launcher is never presumed hit. Flight plan times${P.est ? '; ' + BACKUP_NM_MIN + ' nm/min where a steerpoint has no time' : ''}.`;
     const S = P.seats,
       Z = P.shots.filter(z => !st.skip[z.id]),
       refs = X.refs || [];
@@ -687,7 +698,7 @@ export function createSeadPage(deps) {
       tb = tabTxt(z.sam.code);
     return (
       h +
-      `<div class="kv">${kv('LAUNCH', hms(L.t) + ' · ' + L.from.toFixed(1) + ' nm after STPT ' + L.leg + (L.near ? ' <span class="hint">(moved: the SAM was behind you or out of range)</span>' : L.moved ? ' <span class="hint">(' + L.moved + ' s earlier: outside its ring)</span>' : ''), me ? 'sdme' : '')}${kv('TURN TO', h3(toMag(L.brg)) + '° (route ' + h3(toMag(L.hdg)) + '°)')}${kv(
+      `<div class="kv">${kv('LAUNCH', hms(L.t) + ' · ' + L.from.toFixed(1) + ' nm after STPT ' + L.leg + (L.near ? ' <span class="hint">(moved to the nearest valid launch)</span>' : L.moved ? ' <span class="hint">(' + L.moved + ' s earlier: outside its ring)</span>' : ''), me ? 'sdme' : '')}${kv('TURN TO', h3(toMag(L.brg)) + '° (route ' + h3(toMag(L.hdg)) + '°)')}${kv(
         'MODE',
         md == 'pos'
           ? 'POS ' +
@@ -705,7 +716,7 @@ export function createSeadPage(deps) {
   }
   // why the HARM arrives at that time
   function impWhy(z, r) {
-    if (z.kind == 'gap') return 'when the last one stops covering';
+    if (z.kind == 'gap') return 'one more hit, ' + MIN_IMPACT_S + ' s or more from the others';
     if (z.kind == 'next') return 'a protected flight in the ring again';
     const own = z.kind == 'own',
       who = own ? 'your flight' : esc(r.flight),
@@ -740,7 +751,7 @@ export function createSeadPage(deps) {
       ...R.filter(r => r.noShot).map(r =>
         card(
           r.sam.name,
-          'no launch in range with the SAM ahead of your 3-9 line',
+          'no launch in range, ' + MIN_LAUNCH_NM + ' nm or more away, with the SAM ahead of your 3-9 line',
           'change Package time, or move a steerpoint closer to the SAM'
         )
       ),
