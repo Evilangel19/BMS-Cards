@@ -276,7 +276,7 @@ export function seadPlan(o) {
   function addShot(r, imp0, first) {
     let imp = imp0;
     const key = r.shots.length ? r.id + '#' + (r.shots.length + 1) : r.id,
-      aim = mode == 'pos' && r.ref ? r.ref : r.sam,
+      aim = mode == 'pos' && r.ref && r.ref.inArea ? r.ref : r.sam,
       m = o.seat && o.seat[key];
     let L = launchFor(W, { ...r, t85: imp, sam: { ...r.sam, x: aim.x, y: aim.y } }, o.shot, o.sams, r.sam);
     // a launch inside the ring of its SAM: the last launch before your flight enters it, the impact earlier (still while the SAM is on, or the HARM
@@ -284,14 +284,26 @@ export function seadPlan(o) {
     // protected flights still need, the one outside when they cover the same (an earlier launch that covers none of it is never taken)
     if (!L.off && L.margin < 0) {
       const onAt = r.on.find(v => imp >= v[0] - 1 && imp <= v[1] + 1),
-        E = earlierOut(W, aim, r.sam, L.t, onAt ? onAt[0] : imp, o.shot, o.sams);
+        E = earlierOut(W, aim, r.sam, L.t, onAt ? r.on : [[imp, Infinity]], o.shot, o.sams);
       if (E) {
         const gE = gain(r, win(r, E, E.imp)),
           gL = gain(r, win(r, L, imp));
-        if (o.outside ? true : gE > 0 && gE >= gL) {
+        if (o.outside || (gE > 0 && gE >= gL)) {
           L = { ...E, moved: Math.round((L.t - E.t) / 1000), useless: gE <= 0 };
           imp = E.imp;
         } else L = { ...L, inside: true };
+      }
+      // your own flight in the ring as the protected ones: the SAM shoots at you from k of the radius, a launch is not deeper (user, 2026-12-23).
+      // Farther out there is a launch: taken, also when it covers less
+      if (!L.moved && L.margin < ((k - 1) * r.sam.rng) / KM_NM - 0.01) {
+        const K = earlierOut(W, aim, r.sam, L.t, onAt ? r.on : [[imp, Infinity]], o.shot, o.sams, k);
+        if (K) {
+          const gK = gain(r, win(r, K, K.imp));
+          if (!first && gK <= 0) return null;
+          L = { ...K, moved: Math.round((L.t - K.t) / 1000), useless: gK <= 0, inside: true };
+          imp = K.imp;
+        } else if (!first) return null;
+        else L = { ...L, deep: true };
       }
     }
     let s = -1;
@@ -387,7 +399,7 @@ export function seadPlan(o) {
     // the launch at the start of the part: the impact moved by the difference (its time of flight changes with the range), a few rounds; the
     // impact kept inside the part and while the SAM is on
     const r = pick.r,
-      aim = mode == 'pos' && r.ref ? r.ref : r.sam,
+      aim = mode == 'pos' && r.ref && r.ref.inArea ? r.ref : r.sam,
       lo = pick.a,
       hi = Math.max(lo, Math.min(pick.u1, pick.onEnd));
     let t = Math.min(hi, Math.max(lo, pick.t)),
@@ -491,18 +503,19 @@ function launchFor(W, r, shot, sams, sam0) {
   };
 }
 // a launch inside the ring of its SAM (sam0): back along your route, the last time you are still outside it (0.5 nm) and in HARM range of the aim,
-// the HARM arriving not before t0 (the SAM on). The launch as launchFor gives it, with its impact; null when there is none in 10 minutes
-function earlierOut(W, aim, sam0, t, t0, shot, sams) {
+// the HARM arriving while the SAM is on (on: its times [from, to]). kr: the part of the ring (1 = all of it). The launch as launchFor gives it, with its impact; null when there is none in 10 minutes
+function earlierOut(W, aim, sam0, t, on, shot, sams, kr = 1) {
   for (let dt = 2000; dt <= 600000; dt += 2000) {
     const p = posAt(W, t - dt);
     if (!p) return null;
-    if (Math.hypot(p.x - sam0.x, p.y - sam0.y) / KM_NM < sam0.rng / KM_NM + 0.5) continue;
+    if (Math.hypot(p.x - sam0.x, p.y - sam0.y) / KM_NM < (sam0.rng * kr) / KM_NM + (kr < 1 ? 0 : 0.5)) continue;
     const d = Math.hypot(p.x - aim.x, p.y - aim.y) / KM_NM,
       h = shot(p, aim, d);
     if (d > h.rTh) return null; // farther back is farther away
     const tl = t - dt,
       imp = tl + (d / h.vm) * 1000;
-    if (imp < t0) return null;
+    if (imp < on[0][0]) return null;
+    if (!on.some(v => imp >= v[0] && imp <= v[1])) continue;
     return {
       t: tl,
       imp,

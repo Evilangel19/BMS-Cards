@@ -31,7 +31,7 @@ export const qnhIn = text => {
     n = a ? +a[1] : q ? Math.floor(+q[1] * 2.953 + 1e-6) : NaN;
   return n > 0 ? (n / 100).toFixed(2) : '--';
 };
-/** the weather over the target of a Weather card's data, for the combined cards: {cloud, base, top, wind (at alt), z0, qnh, taf [lines]} */
+/** the weather over the target of a Weather card's data, for the combined cards (null: no weather map, never "no cloud"): {cloud, base, top, wind (at alt), z0, qnh, taf [lines]} */
 export function wxAtTarget(D, alt) {
   const tot = D.tot != null ? D.tot : D.dep,
     R = D.route || [],
@@ -39,16 +39,17 @@ export function wxAtTarget(D, alt) {
     T = R[D.tgt >= 0 ? D.tgt : 0] || R[0],
     sT = T && S.length ? S.reduce((b, q) => (Math.abs(q.d - T.d) < Math.abs(b.d - T.d) ? q : b)) : null,
     W = D.at ? D.at(tot) : null,
-    rep = k => (D.reports || []).find(r => r.lab.startsWith(k)),
-    o = {
-      cloud: cloudOf(sT) || 'NSC',
-      base: null,
-      top: null,
-      wind: '--',
-      z0: '--',
-      qnh: qnhIn((rep('DEP') || {}).text),
-      taf: '',
-    };
+    rep = k => (D.reports || []).find(r => r.lab.startsWith(k));
+  if (!W) return null;
+  const o = {
+    cloud: cloudOf(sT) || 'NSC',
+    base: null,
+    top: null,
+    wind: '--',
+    z0: '--',
+    qnh: qnhIn((rep('DEP') || {}).text),
+    taf: '',
+  };
   if (sT && cloudOf(sT)) {
     o.base = sT.cu;
     o.top = sT.cu + thick(sT);
@@ -93,7 +94,7 @@ export function drawSmartWeather(x, D) {
   scFrame(x, 'WEATHER · ' + hhmm(tot), D.tag || String(D.title || '').split(' · ')[0]);
   scKey(x, [
     ['DEP ' + (D.depId || ''), col(rep('DEP')), BAD.has(col(rep('DEP')))],
-    ['TGT CLOUD', cloudOf(sT) || 'NSC'],
+    ['TGT CLOUD', W ? cloudOf(sT) || 'NSC' : '--'],
     ['LDG ' + (D.ldgId || ''), col(rep('LDG')), BAD.has(col(rep('LDG')))],
     ['ALTN', col(rep('ALTN')), BAD.has(col(rep('ALTN')))],
     ['WIND FL' + String(Math.round((cruise || 20000) / 1000) * 10).padStart(3, '0'), wind],

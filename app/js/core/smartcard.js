@@ -217,13 +217,13 @@ export function scSec(x, y, label) {
 /** the footer: three columns (a grey head and up to three rows), and a last line */
 export function scFoot(x, y, cols, last, lastRed) {
   scSec(x, y);
-  cols
-    .slice(0, 3)
-    .forEach((col, c) =>
-      col
-        .slice(0, 4)
-        .forEach((s, i) => txt(x, 12 + c * 150, y + 16 + i * 16, i ? 13 : 11, String(s), i ? {} : { c: GREY, w: 700 }))
-    );
+  cols.slice(0, 3).forEach((col, c) =>
+    col.slice(0, 4).forEach((s, i) => {
+      let f = i ? 13 : 11;
+      while (f > 9 && tw(x, f, String(s)) > 142) f -= 0.5; // the width of a column
+      txt(x, 12 + c * 150, y + 16 + i * 16, f, String(s), i ? {} : { c: GREY, w: 700 });
+    })
+  );
   if (last) {
     // the last line fits the page: smaller, then cut
     let t = String(last),

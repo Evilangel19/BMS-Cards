@@ -238,6 +238,28 @@ ck(
   'a flight not crossing the ring is not a row',
   base({ sams: [{ id: 'z', x: 80, y: 60, rng: 10, name: 'X' }] }).rows.length == 0
 );
+// your flight ahead of the package, over the SAM at the time of the launch: launched farther out, at 85% of the ring at the deepest (user, 2026-12-23)
+{
+  const P = base({
+      sead: { wps: route(2, 480, T0 - 200000), n: 2, harms: [2, 2] },
+      act: [route(2, 480, T0 - 200000), viper],
+      shot: shot(40, 40),
+    }),
+    z = P.rows[0].shots,
+    lim = (-0.15 * SA6.rng) / 1.852 - 0.05;
+  ck(
+    'no launch deeper than 85% of the ring',
+    z.length > 0 && z.every(q => q.launch.margin >= lim),
+    z.map(q => q.launch.margin)
+  );
+  // POS on a steerpoint that is not on the SAM: the plan is for the SAM (its PPT), not for the steerpoint that you fly over
+  const R = base({ mode: 'pos', refs: [{ n: 3, x: 2, y: 30 }] }),
+    q = R.rows[0].shots[0];
+  ck(
+    'POS: a steerpoint away from the SAM is no aim',
+    q && !q.ref.inArea && Math.abs(q.launch.d - Math.hypot(q.launch.x - 5, q.launch.y - 60) / 1.852) < 0.01
+  );
+}
 // your SEAD flight with the package, ahead of it: a launch for the impact at 85% would be inside the ring
 {
   const o2 = {

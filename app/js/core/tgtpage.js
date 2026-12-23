@@ -1674,6 +1674,7 @@ export function createTargetPage(deps) {
     x.textAlign = 'left';
     x.textBaseline = 'alphabetic';
     const H = q => {
+        if (y > MAXY - 10) return; // no head under the footer
         if (PF.pst == 'prog') {
           x.fillStyle = p.ac;
           x.font = '700 ' + (FS - 1) + 'px ' + FONT;
@@ -1762,9 +1763,9 @@ export function createTargetPage(deps) {
           PF.pst == 'prog' ? COL.sam : '#a35a00'
         )
       );
-      D.units.forEach(q =>
-        L(`${q.name}: ${q.nm.toFixed(1)} NM ${brgM(q.brg)}`, PF.pst == 'prog' ? COL.unit : '#b00000')
-      );
+      D.units
+        .slice(0, 6)
+        .forEach(q => L(`${q.name}: ${q.nm.toFixed(1)} NM ${brgM(q.brg)}`, PF.pst == 'prog' ? COL.unit : '#b00000'));
       if (!D.sams.length && !D.units.length) L('No known enemy SAM or unit near the target.', p.mu);
     } else M();
     y += LH / 3;
@@ -1787,7 +1788,7 @@ export function createTargetPage(deps) {
     } else if (D) L('No attack: plan it on the Pop-up, HADB or TOSS tab.', p.mu);
     else M();
     y += LH / 3;
-    H('6. REMARKS');
+    if (s.rem) H('6. REMARKS'); // only when there are some
     if (PF.pen && s.rem) {
       // handwritten remarks, in the ink of the page
       const f0 = FS + 3;
@@ -1798,7 +1799,7 @@ export function createTargetPage(deps) {
         x.fillText(fit(q, TW - 4), X0 + 2, y + 2);
         y += LH + 6;
       });
-    } else (s.rem || '—').split('\n').forEach(q => L(q));
+    } else if (s.rem) s.rem.split('\n').forEach(q => L(q));
     if (DET) details(DET, DM);
   }
   // the detail pictures: around the aim points, on the plan of the objective (or on the screenshot); two, one under the other
@@ -3696,7 +3697,9 @@ export function createTargetPage(deps) {
     const rv = built && q('.tgrotv');
     if (rv) rv.textContent = r ? brg3(r) + ' up' : 'North up';
   }
+  let forFl = null; // the flight of the targets loaded
   async function loadTargets() {
+    forFl = deps.fkey ? deps.fkey() : null;
     let r = { points: [], objs: [] };
     try {
       r = (deps.points && (await deps.points())) || r;
@@ -3741,6 +3744,7 @@ export function createTargetPage(deps) {
     root,
     // the data of the Smart Target card (null before the page was built or without a target): the combined Smart cards take their target from it
     // (not built here: building the page takes the map of the page shown)
+    flight: () => forFl,
     smart: () => (built && tgt() && !tgt().pic ? smartData() : null),
     allCards() {
       return allCards(this);

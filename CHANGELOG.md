@@ -13,6 +13,9 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 - **A-G**: the Heading sliders and boxes are magnetic, as all the other headings.
 - Fixed: the map of the A-G attack pages stayed on the target of the flight before.
 - Fixed: the name of a kill box was cut in the ROE of the datacard; the ROE of a TASMO flight with an anti-ship missile gave the limits of a bomb attack.
+- **A-G > HARM > SEAD**: a launch is never deeper than 85% of the ring of its SAM from your own flight. A steerpoint that is not on the SAM is no longer the aim of the plan.
+- Fixed: the range of the HARM shots on the Smart SEAD card (30 NM was written 16 NM).
+- Fixed: attack cards for flights that have no bombs; the Smart mission card with the target of another flight; "NO CLOUD" on the cards without weather data; different ranges of a SAM on different pages.
 - Fixed: brigades in the target and friendly lists of Interdiction and CAS; the names of the SAMs in SEAD; names with "&amp;".
 
 ## 1.4.0 (2026-12-12)

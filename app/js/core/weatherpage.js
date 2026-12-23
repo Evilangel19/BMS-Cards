@@ -712,7 +712,7 @@ export function createWeatherPage(deps) {
     const fl = deps.flight();
     if (!fl) return [];
     const D = await cardData(fl);
-    if (!D) return [];
+    if (!D || !D.at || !D.at(D.tot != null ? D.tot : D.dep)) return []; // no weather map: no card with made-up lines
     const mk = k => {
       const c = document.createElement('canvas');
       c.width = WXC_W;

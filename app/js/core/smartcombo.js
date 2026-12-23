@@ -22,10 +22,10 @@ export function drawSmartCombined(x, C) {
   if (M.kind == 'attack') {
     scSec(x, 146, M.label || 'ATTACK');
     scSide(x, M.side, [24, 166, 416, 128]);
-    if (M.line) scText(x, 12, 324, 12, M.line);
+    if (M.line) scText(x, 12, 324, 12, fit(x, M.line, 440));
   } else if (M.kind == 'sead') {
     seadTimeline(x, M.sead, 146, 'HARM TIMELINE', 4, 100);
-    if (M.line) scText(x, 12, 326, 11, M.line);
+    if (M.line) scText(x, 12, 326, 11, fit(x, M.line, 440, 11));
   } else if (M.kind == 'aa') {
     scSec(x, 146, M.label || 'A-A');
     aaPlanView(x, M.plan, [12, 160, 250, 160]);
@@ -34,7 +34,7 @@ export function drawSmartCombined(x, C) {
       // kept in the column (a long keypad line, beta.94)
       scText(x, 272, 176 + i * 15, 11, fit(x, String(s), 180), { c: red ? RED : undefined, w: i ? 400 : 700 });
     });
-    if (M.line) scText(x, 12, 328, 11, M.line);
+    if (M.line) scText(x, 12, 328, 11, fit(x, M.line, 440, 11));
   } else {
     scSec(x, 146, 'TACTIC');
     deadPlanView(x, M.dead, [12, 166, 250, 150]);
@@ -44,7 +44,7 @@ export function drawSmartCombined(x, C) {
         .slice(0, 1)
         .forEach(l => scText(x, 272, 192 + i * 29, 11, l, { c: '#444444' }));
     });
-    if (M.line) scText(x, 12, 328, 11, M.line);
+    if (M.line) scText(x, 12, 328, 11, fit(x, M.line, 440, 11));
   }
   // ---- the target (or the SAM), then the weather over it at its right; without a target (the Target page not opened yet) the weather takes the width
   scSec(x, 334);
@@ -115,10 +115,20 @@ export function drawSmartCombined(x, C) {
     want.forEach((l, i) => {
       const it = [...R.key, ...(R.more || [])].find(z => z[0] == l) || [l, '--'];
       scText(x, 12 + i * 89, 536, 10, l, { c: it[2] ? RED : '#666666', w: 700 });
-      scText(x, 12 + i * 89, 554, 14, String(it[1]).slice(0, 10), { c: it[2] ? RED : undefined, w: 700 });
+      scText(
+        x,
+        12 + i * 89,
+        554,
+        14,
+        l == 'PRESET' && /^flight /i.test(String(it[1])) ? 'FLIGHT' : String(it[1]).slice(0, 10),
+        { c: it[2] ? RED : undefined, w: 700 }
+      );
     });
-    const rules = R.blocks.flatMap(b => b[1].map(r => (Array.isArray(r) ? r[0] : r))).slice(0, 3);
-    rules.forEach((t, i) => scText(x, 12, 578 + i * 15, 12, '• ' + (wrap(x, t, 12, 420)[0] || ''), {}));
+    const rules = R.blocks
+      .flatMap(b => b[1].map(r => (Array.isArray(r) ? r[0] : r)))
+      .map(t => String(t).replace(/^(\S+)\| /, '$1: ')) // the tag of the phase of an SOP topic
+      .slice(0, 3);
+    rules.forEach((t, i) => scText(x, 12, 578 + i * 15, 12, fit(x, '• ' + t), {}));
   } else scText(x, 12, 540, 12, 'no ROE / SOP chosen', { c: '#888888' });
   // ---- the last lines
   scSec(x, 626);
@@ -128,9 +138,9 @@ export function drawSmartCombined(x, C) {
   scText(x, 12, 684, 10, C.foot || '', { c: '#888888' });
   scEnd(x);
 }
-const fit = (x, t, w = 436) => {
+const fit = (x, t, w = 436, px = 12) => {
   let s = String(t);
-  x.font = '400 12px monospace';
+  x.font = '400 ' + px + 'px monospace';
   while (s.length > 4 && x.measureText(s).width > w) s = s.slice(0, -2) + '…';
   return s;
 };

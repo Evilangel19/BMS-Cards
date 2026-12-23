@@ -621,7 +621,13 @@ export function createFaorPage(deps) {
         ['BLOCK', altBlock(S.alt)],
         ['MSA FEZ', msa == null ? '--' : altTxt(msa), msa != null && S.alt[0] < msa],
         ['ANCHOR', be(G.anchor)],
-        ['HARDWALL', HW ? HW.name + ' · 5 NM buffer' : 'none', !!HW && HW.gap < 5],
+        [
+          'HARDWALL',
+          HW
+            ? HW.name + (HW.gap < 0 ? ' · over by ' + Math.round(-HW.gap) + ' NM' : ' · ' + Math.round(HW.gap) + ' NM')
+            : 'none',
+          !!HW && HW.gap < 5,
+        ],
         ['MAR / DOR', TL ? Math.round(TL.mar) + ' / ' + Math.round(TL.dor) + ' NM · ' + TL.cls : '--'],
         ['WPN', S.wpn.toUpperCase() + ' · NO FIRE OUTSIDE FEZ'],
         ['ID', id, id == 'none' && S.wpn == 'free'],
@@ -731,7 +737,12 @@ export function createFaorPage(deps) {
     if (pic) {
       const B = aaBox(CL);
       try {
-        CL.px = await busyRun('Preparing the DCA cards…', () => snapPlan(B.w / B.h));
+        CL.px = await busyRun('Preparing the DCA cards…', async () => {
+          const one = await snapPlan(B.w / B.h);
+          if (one) return one;
+          await new Promise(r => setTimeout(r, 900)); // the map not ready yet (a slow computer): once more
+          return snapPlan(B.w / B.h);
+        });
       } catch (e) {
         CL.px = null;
       }

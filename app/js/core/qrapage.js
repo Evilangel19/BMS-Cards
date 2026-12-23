@@ -713,7 +713,12 @@ export function createQraPage(deps) {
     if (pic) {
       const B = aaBox(CL);
       try {
-        CL.px = await busyRun('Preparing the QRA cards…', () => snapPlan(B.w / B.h));
+        CL.px = await busyRun('Preparing the QRA cards…', async () => {
+          const one = await snapPlan(B.w / B.h);
+          if (one) return one;
+          await new Promise(r => setTimeout(r, 900)); // the map not ready yet (a slow computer): once more
+          return snapPlan(B.w / B.h);
+        });
       } catch (e) {
         CL.px = null;
       }

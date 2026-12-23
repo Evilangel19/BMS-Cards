@@ -2301,6 +2301,7 @@ export function createWeaponsPage(deps) {
     }
   }
   function paint() {
+    if (!deps.root.querySelector('#wpp')) return; // another page of A-G is shown (a drawing that comes late)
     loadWarn();
     const root = deps.root,
       ok = res && !res.error,

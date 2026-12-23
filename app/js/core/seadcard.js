@@ -180,7 +180,11 @@ export function drawSeadCard(x, D, kind = 'map') {
   });
   if (D.gaps.length) {
     font('600', 22);
-    text('NOT COVERED: ' + D.gaps.join(' · '), 40, y + 32, SD_COL.GAP);
+    let g = D.gaps.length;
+    const line = () =>
+      'NOT COVERED: ' + D.gaps.slice(0, g).join(' · ') + (g < D.gaps.length ? ' · +' + (D.gaps.length - g) : '');
+    while (g > 1 && x.measureText(line()).width > W - 80) g--; // the width of the card
+    text(line(), 40, y + 32, SD_COL.GAP);
   }
   x.fillStyle = '#e3e8ee';
   x.fillRect(0, H - footer, W, footer);

@@ -406,9 +406,12 @@ const curFlight = () => {
 // the Add card buttons of the A-G and A-A tabs follow what the page shown can put on a card (dimmed otherwise)
 const wpCardSync = () => ST.wpPage && ST.wpPage.cardSync && ST.wpPage.cardSync(),
   aaCardSync = () => ST.bvrPage && ST.bvrPage.cardSync && ST.bvrPage.cardSync();
+// the ring of a unit as the Map page draws it: the range of Ppt.ini for a SAM that has one, else the unit table (one WEZ on every page and card)
+const ringOf = m => (m.sam && mapV.samRng ? mapV.samRng(m.name, m.rng) : m.rng);
 function tgtDeps() {
   const PLACES = [8, 28, 29]; // cities, towns, villages: a target is never put on them
   return {
+    fkey: () => ST.CURK,
     cardSync: wpCardSync,
     esc,
     anim: animOn,
@@ -556,7 +559,7 @@ function tgtDeps() {
             name: m.name,
             x: m.u.x,
             y: m.u.y,
-            r: m.rng,
+            r: ringOf(m),
           })),
           units: UL.filter(m => m.hostile && m.spotted && !m.sam && !m.carrier).map(m => ({
             name: m.bn,
@@ -740,7 +743,7 @@ function seadCtx() {
         id: m.u.id.n + ':' + m.u.id.c,
         x: m.u.x,
         y: m.u.y,
-        rng: mapV.samRng ? mapV.samRng(m.name, m.rng) : m.rng, // the ring of the Map page (the Ppt.ini range when it has one)
+        rng: ringOf(m), // the ring of the Map page (the Ppt.ini range when it has one)
         name: m.name,
         code: harmCode(m.name),
         telar: m.telar,
@@ -850,6 +853,24 @@ function flightArm(e) {
 }
 // the kind of the A-G block of a flight that carries an ARM: DEAD for a DEAD mission, else SEAD
 const armKind = e => (e.mission == 'DEAD' ? 'DEAD' : 'SEAD');
+// a flight for an attack card (Pop-up, HADB, TOSS): an A-G mission with a bomb, a rocket or a Maverick (not only HARMs or anti-ship missiles). No card
+// "POP-UP" with AIM-9 for a CAP (the audit of the cards, 2026-12-23)
+function agAttackFlight() {
+  const e = atoFlight();
+  if (!e) return true;
+  if (!agKindOf(e.mission)) return false;
+  try {
+    const D = ST.C.D;
+    return CAM.loadGroups(e.f).some(g =>
+      g.ids.some((id, k) => {
+        const n = D.wn[id] || '';
+        return (g.cn[k] || 0) > 0 && AG_RX.test(n) && !ARM_RX.test(n) && !(D.as || {})[id];
+      })
+    );
+  } catch (er) {
+    return true;
+  }
+}
 function agDeps() {
   return {
     // the A-G block of the ROE from an A-G page (1.4.0-beta.58): with an ARM in the loadout only the SEAD / DEAD pages write it (an attack page opened to
@@ -871,7 +892,7 @@ function agDeps() {
       if (e && b && flightArm(e)) {
         if (b.kind != 'SEAD' && b.kind != 'DEAD') return false;
         b = { ...b, kind: armKind(e) };
-      }
+      } else if (e && b && b.kind == 'DEAD') b = { ...b, noArm: true };
       return roeAgSet(b);
     },
     night: () => {
@@ -971,7 +992,7 @@ function deadCtx() {
         id: m.u.id.n + ':' + m.u.id.c,
         x: m.u.x,
         y: m.u.y,
-        rng: mapV.samRng ? mapV.samRng(m.name, m.rng) : m.rng, // the ring of the Map page (the Ppt.ini range when it has one)
+        rng: ringOf(m), // the ring of the Map page (the Ppt.ini range when it has one)
         det: m.detAir || m.det || m.rng,
         name: m.name,
         code: harmCode(m.name),
@@ -1156,7 +1177,7 @@ function intCtx() {
         threats.push({
           x: m.u.x,
           y: m.u.y,
-          rng: m.rng,
+          rng: ringOf(m),
           kind: m.rng <= SAM_KM || m.cat == 'AAA' || m.cat == 'SHORAD' ? 'aaa' : 'sam',
           name: m.name,
         });
@@ -1298,7 +1319,7 @@ function casCtx() {
           name: m.name,
           x: m.u.x,
           y: m.u.y,
-          rng: m.rng,
+          rng: ringOf(m),
           kind: m.rng <= SAM_KM || m.cat == 'AAA' || m.cat == 'SHORAD' ? 'aaa' : 'sam',
         });
     });
@@ -1907,7 +1928,7 @@ async function comboBase() {
     wx = null,
     roe = null;
   try {
-    tgt = ST.tgPage && ST.tgPage.smart ? await ST.tgPage.smart() : null;
+    tgt = ST.tgPage && ST.tgPage.smart && ST.tgPage.flight() === ST.CURK ? await ST.tgPage.smart() : null;
   } catch (e) {
     tgt = null;
   }
@@ -2113,7 +2134,8 @@ export async function init9() {
       else if (ocaKind(e.mission)) ocaPage.roeNow();
       else if (agKindOf(e.mission) && flightArm(e))
         roeAgSet({ kind: armKind(e) }); // an ARM in the loadout: the SEAD / DEAD block
-      else if (agKindOf(e.mission) == 'SEAD' || agKindOf(e.mission) == 'DEAD') roeAgSet({ kind: e.mission });
+      else if (agKindOf(e.mission) == 'SEAD' || agKindOf(e.mission) == 'DEAD')
+        roeAgSet({ kind: e.mission, noArm: e.mission == 'DEAD' });
       else if (intKind(e.mission) && intPage)
         intPage.roeNow(); // AI, BAI, SCAR: the kill box block
       else if (casKind(e.mission) && casPage)
@@ -2176,7 +2198,8 @@ export async function init9() {
     return deadPage.allCards();
   };
   KBX.src.atk = async () => {
-    if (!ST.wpPage) return [];
+    if (!ST.wpPage || !agAttackFlight()) return [];
+    await wpGo('tgt'); // the target of this flight for the Smart mission card (it was the one of the flight before)
     const m = ST.wpPage.amode ? ST.wpPage.amode() : 'popup';
     await wpGo(m);
     return ST.wpPage.allCards();

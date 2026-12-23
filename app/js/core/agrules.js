@@ -103,6 +103,7 @@ export function cleanAg(b) {
     abort: b.abort == null ? null : n(b.abort, 0, 1000),
     night: !!b.night,
     ceil: b.ceil == null ? null : n(b.ceil, 0, 10000),
+    ...(b.kind == 'DEAD' && b.noArm ? { noArm: true } : {}), // bombs and Mavericks only: no rule of the HARM
   };
 }
 const ft = v => Math.round(v).toLocaleString('en-US').replace(/,/g, ' ');
@@ -129,6 +130,10 @@ export function agLines(b, long) {
     return roeLines({ name: b.box, open: b.open, floor: b.floor, ceil: b.ceil, kind: b.bai ? 'BAI' : 'AI' }, long);
   if (b.kind == 'CAS') return casLines(b, long);
   if (b.kind == 'SEAD') return (long ? SEAD_LONG : SEAD_SHORT).slice();
+  if (b.kind == 'DEAD' && b.noArm)
+    return long
+      ? ['Positive ID of the SAM before the release', 'RIFLE call at every Maverick launch']
+      : ['PID BEF RLS', 'RIFLE CALL (MAVERICK)'];
   if (b.kind == 'DEAD')
     return long
       ? [
@@ -167,7 +172,8 @@ export function agBox(b) {
     return ['CLEARED HOT BEF RLS', 'FAH ' + h(b.lo) + '-' + h(b.hi) + ' · ABV ' + kft(b.floor)];
   }
   if (b.kind == 'SEAD') return ['EMITTER ID · HAD PGM 1-2', 'MAGNUM · SLAPSHOT · ARIZONA'];
-  if (b.kind == 'DEAD') return ['PID BEF RLS · HAD PGM 1-2', 'MAGNUM/RIFLE · ARIZONA'];
+  if (b.kind == 'DEAD')
+    return b.noArm ? ['PID BEF RLS', 'RIFLE (MAVERICK)'] : ['PID BEF RLS · HAD PGM 1-2', 'MAGNUM/RIFLE · ARIZONA'];
   return [
     [b.mra != null ? 'MIN RLS ' + ft(b.mra) : '', b.abort ? 'ABORT <' + b.abort + 'KCAS' : '']
       .filter(Boolean)
