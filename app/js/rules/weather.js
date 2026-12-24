@@ -134,19 +134,20 @@ const bigChange = (a, b) => {
     (!!a.gu !== !!b.gu && Math.max(a.sp, b.sp) >= 15)
   );
 };
-// site {id, x, y, arr, elev}: the forecast of an airbase (the landing one) instead of the target.
-// getW(ms): the weather map of a time (the hourly maps of the campaign, else the map moved by its air mass: wxAt). The forecast is the weather the game
+// site {id, x, y, arr, elev}: the forecast of an airbase (the landing one) instead of the target. elev: the ground under the target (ft MSL): a TAF gives the
+// clouds over the ground of its place (ICAO Annex 3), the map over the sea. Not known: counted from the sea (1.5.0-beta.28: it was always so).
+// getW(ms): the weather map of an hour (the hourly map of that hour, else the map moved by its air mass: wxHour of campaign.js). The forecast is the weather the game
 // will have, from 1 h before the arrival to 2 h after: the conditions at the start, then FM at each hour a change worth a group comes (ICAO Annex 3:
 // the wind turns 60 deg or more or changes 10 kt or more, the colour code of ceiling and visibility changes, a weather starts or ends), at most three.
 // No TEMPO and no PROB: the maps are the weather, not a chance. No map for the hours: the conditions only.
-function tafText(C, W, f, site, getW) {
+function tafText(C, W, f, site, getW, elev) {
   if (!W || !C || !f) return '';
   const B = [0, 1, 2, 3, 4, 7, 8],
     a = site || f.wps.find((p, i) => i > 0 && !B.includes(p.act));
   if (!a || !a.arr) return '';
   const H = 3600000,
     hh = ddhh,
-    el = (site && site.elev) || 0,
+    el = (site ? site.elev : elev) || 0,
     tm = stamp(a.arr - 3 * H),
     t0 = Math.floor((a.arr - H) / H) * H,
     t1 = Math.ceil((a.arr + 2 * H) / H) * H,

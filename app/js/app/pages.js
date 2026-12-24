@@ -2204,6 +2204,7 @@ export async function init9() {
   KBX.src.atk = async () => {
     if (!ST.wpPage || !agAttackFlight()) return [];
     await wpGo('tgt'); // the target of this flight for the Smart mission card (it was the one of the flight before)
+    await ST.tgPage.loaded();
     const m = ST.wpPage.amode ? ST.wpPage.amode() : 'popup';
     await wpGo(m);
     return ST.wpPage.allCards();

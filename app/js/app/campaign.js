@@ -22,6 +22,7 @@ import { coastKm } from './coast.js';
 import { ST } from './state.js';
 import { $, appToast, esc, jp, rememberLast } from './base.js';
 import { F, dEl, MIR, pushOne } from './datacard.js';
+import { draw } from './cardview.js';
 import { perfFill } from './perf.js';
 import { lines, openDtc, closeDtc } from './dtcfile.js';
 import { lend } from './pages.js';
@@ -68,6 +69,9 @@ export const wxAt = ms => {
   const now = ST.C && ST.C.now;
   return ST.WX && now != null ? fmapDrift(ST.WX, ms - now) : ST.WX;
 };
+// the weather of an hour of a forecast (TAF): the map of that hour after the 15 min of the change. At its first minute BMS still has the map before, so each
+// group of the forecast had the weather of the hour before (1.4.0-beta.51 to 1.5.0-beta.27)
+const wxHour = ms => wxAt(WXS.has(wxKey(ms)) ? ms + BLEND_MS : ms);
 // the weather of the fuel plan (core/fuelplan.js o.wx, 1.4.0-beta.83): the wind at the altitude between the two layers (on the vector, as the Vertical profile)
 // and the temperature of the cell as a deviation from ISA (the map temperature is taken at sea level, as the 0 °C line of the profile)
 export const wxAir = (x, y, t, a) => {
@@ -152,6 +156,32 @@ export const tafMode = () => (ST.CFG.ui && ST.CFG.ui.wxTaf === 'LDG' ? 'LDG' : '
 // a flight with no target steerpoint: the forecast of the landing airbase, whatever the choice
 const tgtOf = f => f.wps.find((p, i) => i > 0 && ![0, 1, 2, 3, 4, 7, 8].includes(p.act));
 export const tafModeOf = f => (tgtOf(f) ? tafMode() : 'LDG');
+// the ground under the target steerpoint (ft MSL), from the heights of the theater: the forecast of the target counts its clouds from there. Kept for each
+// place; null: asked, not known (no heights in the BMS folder, a point outside the theater), and asked again the next time
+const TGTEL = new Map();
+const tgtKey = p => [ST.CFG.paths.bmsInstall || '', ST.TH ? ST.TH.name : '', p.x, p.y].join('|');
+const noHeights = () => !isDesktop() || !ST.CFG.paths.bmsInstall;
+const tgtGround = f => {
+  const p = tgtOf(f);
+  return p ? TGTEL.get(tgtKey(p)) : null; // undefined: not read yet
+};
+/** reads it -> true when it says something new @returns {Promise<boolean>} */
+async function tgtGroundLoad(f) {
+  const p = f && f.wps && tgtOf(f);
+  if (!p || noHeights()) return false;
+  const k = tgtKey(p),
+    was = TGTEL.get(k);
+  if (was != null) return false;
+  let h = null;
+  try {
+    h = await tgtHeights([[p.x, p.y]]);
+  } catch (e) {
+    /* not known */
+  }
+  const v = h && h[0] != null ? Math.max(0, Math.round(h[0])) : null;
+  TGTEL.set(k, v);
+  return v !== was;
+}
 export function tafSite(f) {
   const o = (F.__ab || [])[1],
     arr = landMs(f);
@@ -162,7 +192,7 @@ export const tafFor = f => {
   const site = tafSite(f),
     ta = (f.wps.find(p => ![0, 1, 2, 3, 4, 7, 8].includes(p.act)) || {}).arr,
     W = wxAt(site ? site.arr : ta);
-  return W ? CAM.tafText(ST.C, W, f, site || undefined, wxAt) : '';
+  return W ? CAM.tafText(ST.C, W, f, site || undefined, wxHour, tgtGround(f)) : '';
 };
 export function setTafMode(m) {
   ST.CFG.ui = ST.CFG.ui || {};
@@ -192,25 +222,42 @@ export function wxApply(i, set) {
     }
   });
 }
-export async function wxPrep(i) {
+// the weather of the flight chosen: the hourly maps and the ground under its target are read after the first fill, then the datacard is filled again
+let WXP = Promise.resolve();
+export const wxPrep = i => (WXP = wxPrep0(i));
+async function wxPrep0(i) {
   const f = ST.CL[i] && ST.CL[i].f;
-  if (!f || !ST.C || ST.NOPERF) return;
-  const k = ST.CURK;
+  if (!f || !ST.C) return;
+  const k = ST.CURK,
+    opening = ST.NOPERF, // a mission being opened: its datacard stays as saved, only the pages use the ground
+    ground = tgtGroundLoad(f);
   let n = 0;
-  try {
-    n = await wxLoadKeys(wxKeys(f));
-  } catch (e) {}
-  if (!n || ST.CURK !== k || !ST.CL[i] || ST.CL[i].f !== f || !ST.AUTO) return;
-  wxApply(i, (key, v) => {
-    if (ST.MANK.has(key)) return;
-    F[key] = v;
-    ST.AUTO[key] = v;
-    const e = dEl(key);
-    if (e && e.el) e.el.value = v;
-    if (MIR[key] && ST.DCS[MIR[key].grp] && lines.length) pushOne(key);
-  });
-  perfFill(i);
+  if (!opening)
+    try {
+      n = await wxLoadKeys(wxKeys(f));
+    } catch (e) {}
+  const g = await ground;
+  if (!(n || g) || ST.CURK !== k || !ST.CL[i] || ST.CL[i].f !== f || !ST.AUTO) return;
+  // the ground alone changes the forecast only, and not on the card of a mission (it stays as its author saved it)
+  const card = n > 0 || !(opening || (ST.MSFCARD && ST.MSFCARD.C === ST.C));
+  if (card)
+    wxApply(i, (key, v) => {
+      if (ST.MANK.has(key) || !(n || key == 'atis' || key == '__taf')) return;
+      F[key] = v;
+      ST.AUTO[key] = v;
+      const e = dEl(key);
+      if (e && e.el) e.el.value = v;
+      if (MIR[key] && ST.DCS[MIR[key].grp] && lines.length) pushOne(key);
+    });
+  if (n) perfFill(i);
+  else if (card) draw();
   wxPage.render();
+}
+// the weather of the flight chosen is complete (the cards wait for it)
+async function wxReady() {
+  await WXP.catch(() => {});
+  const x = ST.C && ST.CL[+$('fsel').value || 0];
+  if (x && x.f) await tgtGroundLoad(x.f);
 }
 // Weather page: the selected flight (route, hours of the maps, airbases with ATIS, target forecast) and the buttons of the datacard
 export function wxFlight() {
@@ -259,12 +306,13 @@ export function wxFlight() {
     bases,
     taf: tafFor(f),
     // both forecasts for the Weather card: of the target and of the landing airbase
-    tafTgt: ta != null && wxAt(ta) ? CAM.tafText(ST.C, wxAt(ta), f, undefined, wxAt) : '',
+    tafTgt: ta != null && wxAt(ta) ? CAM.tafText(ST.C, wxAt(ta), f, undefined, wxHour, tgtGround(f)) : '',
+    tgtMsl: !!tgtOf(f) && (noHeights() || tgtGround(f) === null), // the ground of the target is not known: its clouds are over the sea
     tafLdg: (() => {
       const o = (F.__ab || [])[1];
       if (!o || land == null || !wxAt(land)) return '';
       const id = (o[1].match(/\((\w+)\)/) || [])[1] || o[1];
-      return CAM.tafText(ST.C, wxAt(land), f, { id, x: o[2], y: o[3], arr: land, elev: +F.ab1_4 || 0 }, wxAt);
+      return CAM.tafText(ST.C, wxAt(land), f, { id, x: o[2], y: o[3], arr: land, elev: +F.ab1_4 || 0 }, wxHour);
     })(),
     tafMode: tafModeOf(f),
     noTgt: !tgtOf(f), // no target steerpoint: TGT cannot be chosen
@@ -624,6 +672,7 @@ export async function init14() {
     },
     // the Weather card: terrain heights, coasts in km, the Kneeboard
     heights: pts => tgtHeights(pts),
+    ready: wxReady,
     coast: () => coastKm(),
     kbAdd: (blob, name, alt, dark) => kbAddPic(blob, name, alt, dark),
     toast: (m, bad) => appToast(m, bad),

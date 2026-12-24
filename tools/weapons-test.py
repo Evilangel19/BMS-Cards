@@ -319,7 +319,8 @@ try:
         pg.click('[data-mode=toss]'); pg.wait_for_timeout(900)
         check('TOSS: the circle is drawn and the escape line says the aircraft is far from the radius', pg.evaluate("()=>__app.wpPage.lethal().circles") == 1 and 'outside the 3 700 ft radius' in pg.inner_text('#wpr'))
         if shots:
-            pg.click('[data-mode=popup]'); pg.wait_for_timeout(700); setv('releaseAltitude', 2000); pg.wait_for_timeout(600); pg.screenshot(path=shots + '/lethal-popup.png', full_page=True)
+            pg.click('[data-mode=popup]'); pg.wait_for_timeout(700); ra = pg.evaluate("()=>__app.wpPage.state().inp.releaseAltitude"); setv('releaseAltitude', 2000); pg.wait_for_timeout(600); pg.screenshot(path=shots + '/lethal-popup.png', full_page=True)
+            setv('releaseAltitude', ra); pg.wait_for_timeout(300)  # as it was: a picture must not change the checks after it
         pg.click('[data-mode=popup]'); pg.wait_for_timeout(700)
         # bomb from the loadout of the selected flight (the flights chosen by their loadout: PSIKorea Mustang 5 GBU-31, Viper 2 Mk-82; Bear Trap
         # Jackal 2 a CBU-105 only, Warhawk 7 air-to-air)

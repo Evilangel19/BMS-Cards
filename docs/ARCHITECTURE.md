@@ -185,7 +185,12 @@ A card and its DTC are made for one pilot of the flight. `app/js/app/seat.js` ho
 - Weather cards (`core/wxcard.js`): every name goes where it is free (`placeBox` around a point, `placeOnLine` along a line, `axisLabels` on an axis), after the
   legend, the scales and the north; the route points that are at the same place have one label (`routeNumbers`). The dark look has its own colours of the radar
   (`NIGHT`) and lighter pens.
-- `smartcombo.js`: `C.sam.label` (the title of the target place), `C.sam.sketch === false` (lines of text in place of the SAM sketch); module lines fitted to their column. tasmopage and intpage have `comboLoad` / `comboData` and the `combo` kind (deps.combo = pages.js `comboBase`). `labeller(x).line(pts, close)`: soft boxes, a label takes a place off them first (`aaPlanView` gives its polys).
+- Cloud heights: the maps (`cu`) and the ATIS of BMS are MSL; the METAR, the TAF and `cloudCheck` are above the ground of their place (`rules/weather.js`: `elev` of the
+  airbase, or the ground under the target steerpoint). campaign.js: `tgtGroundLoad` reads that ground when the flight is chosen (`wxPrep`), `tgtGround` gives it to
+  `tafText`; the card of an opened mission is not written again. The Weather cards wait for `ready` (`wxReady`: the hourly maps and the ground). Not known (no BMS
+  folder): counted from the sea, and `tgtMsl` says it on the page and on the cards. The hours of a TAF come from `wxHour`, not from `wxAt`: at the first minute of an
+  hour `wxAt` still gives the map before (the blend of BMS, 15 min). `smartcombo.js` `checkLines`: the line of the clouds in one or two lines, never cut.
+- `smartcombo.js`: `C.sam.label` (the title of the target place), `C.sam.sketch === false` (lines of text in place of the SAM sketch); module lines fitted to their column. tasmopage and intpage have `comboLoad` / `comboData` and the `combo` kind (deps.combo = pages.js `comboBase`). The target of the attack comes from `tgPage.smart()` (it reads the elevation); `tgPage.loaded()`: its targets are read. `labeller(x).line(pts, close)`: soft boxes, a label takes a place off them first (`aaPlanView` gives its polys).
 
 ## A-A (DCA, OCA) and the names in the code
 

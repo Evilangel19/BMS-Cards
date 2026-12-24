@@ -2170,6 +2170,7 @@ export function createTargetPage(deps) {
           .split(/\s+(?=[EW]\s?\d)/)
           .map(q => q.replace(/\s+/g, '')),
       elAt = (gx, gy) => ELV.get(gx.toFixed(3) + ',' + gy.toFixed(3)),
+      e0 = elAt((d0 || t).x, (d0 || t).y), // the ground at the position the card gives: the first DMPI, else the middle of the target (a kill box)
       row = (id, name, gx, gy, alt, dmpi) => {
         const [la, lo] = pos(gx, gy),
           e = alt || elAt(gx, gy);
@@ -2225,7 +2226,7 @@ export function createTargetPage(deps) {
             .replace(/\s*\([A-Z]{4}\)$/, '')
             .slice(0, 12),
         ],
-        ['ELEV', elv ? elv.altFt : d0 && elAt(d0.x, d0.y) != null ? String(Math.round(elAt(d0.x, d0.y))) : '--'],
+        ['ELEV', elv ? elv.altFt : e0 != null ? String(Math.round(e0)) : '--'],
         ['DMPI', real ? String(t.dmpis.length) : '--'],
         ['ATK HDG', hdg],
         ['LAT', (ll[0] || '--').replace(/\s+/g, '')],
@@ -2278,19 +2279,22 @@ export function createTargetPage(deps) {
       const q = String(n).toUpperCase().replace(/\s+/g, ' ').trim();
       return q.length > 24 ? q.slice(0, 23) + '.' : q;
     };
-  async function terrLoad() {
-    const D = smartData();
-    if (!D || !deps.heights) return;
-    const pt = [...D.refs, ...D.dmpis]
+  async function elvLoad(D) {
+    const pt = [...D.refs, ...D.dmpis, { x: D.cx, y: D.cy }]
       .map(q => [q.x, q.y])
       .filter(q => !ELV.has(q[0].toFixed(3) + ',' + q[1].toFixed(3)));
-    if (pt.length)
+    if (pt.length && deps.heights)
       try {
         const h = await deps.heights(pt);
         (h || []).forEach(
           (v, i) => v != null && ELV.set(pt[i][0].toFixed(3) + ',' + pt[i][1].toFixed(3), Math.max(0, v))
         );
       } catch (e) {}
+  }
+  async function terrLoad() {
+    const D = smartData();
+    if (!D || !deps.heights) return;
+    await elvLoad(D);
     const A = tgtArea(D);
     if (TERR.key == A.key && TERR.h) return;
     let h = null;
@@ -3736,6 +3740,7 @@ export function createTargetPage(deps) {
   // the cards of the target chosen, in both looks, for Add all cards of the Kneeboard: [{name, label, c, alt, dark, off}] (Details off at first)
   async function allCards(self) {
     if (!built) await self.render();
+    await loaded();
     const t = tgt();
     if (!t) return [];
     await nearLoad();
@@ -3759,12 +3764,49 @@ export function createTargetPage(deps) {
       dark: cardDark(),
     }));
   }
+  // the page, then its targets: at the first opening the files of the objectives take a while, the cards wait for them (loaded)
+  let LOAD = Promise.resolve();
+  const loaded = () => LOAD.catch(() => {});
+  async function render() {
+    if (!built) {
+      build();
+      try {
+        const o = deps.prefs && (await deps.prefs.load());
+        if (o && typeof o == 'object') {
+          for (const k of ['filt', 'lsty', 'pst', 'banner', 'nscope']) if (typeof o[k] == 'string') PF[k] = o[k];
+          if (typeof o.names == 'boolean') PF.names = o.names;
+          if (typeof o.pen == 'boolean') PF.pen = o.pen;
+          q('.tgpen input').checked = PF.pen;
+          if (PF.pen) penFont();
+          q('.tgbant').value = PF.banner;
+          q('.tgnames').classList.toggle('on', PF.names);
+          q('.tgnsc').hidden = !PF.names;
+          segSet('nscope', PF.nscope);
+          banUI();
+          for (const k of ['con', 'grn', 'range']) if (isFinite(o[k])) PF[k] = +o[k];
+          if (o.show && typeof o.show == 'object')
+            for (const k of Object.keys(PF.show)) if (typeof o.show[k] == 'boolean') PF.show[k] = o.show[k];
+          ['filt', 'lsty', 'pst', 'range'].forEach(k => segSet(k, PF[k]));
+          qa('[data-pf]').forEach(i => (i.value = PF[i.dataset.pf]));
+        }
+      } catch (e) {}
+      document.addEventListener('paste', onPaste);
+      document.addEventListener('keydown', onKey);
+    }
+    await loadTargets();
+    selT(sel);
+  }
   return {
     root,
     // the data of the Smart Target card (null before the page was built or without a target): the combined Smart cards take their target from it
-    // (not built here: building the page takes the map of the page shown)
+    // (not built here: building the page takes the map of the page shown). The elevation is read first, as for the Smart Target card
     flight: () => forFl,
-    smart: () => (built && tgt() && !tgt().pic ? smartData() : null),
+    smart: async () => {
+      const D = built && tgt() && !tgt().pic ? smartData() : null;
+      if (!D) return null;
+      await elvLoad(D);
+      return tgt() && !tgt().pic ? smartData() : null;
+    },
     allCards() {
       return allCards(this);
     },
@@ -3773,35 +3815,8 @@ export function createTargetPage(deps) {
       return built ? addCards() : undefined;
     },
     canCard: () => built && !!tgt(),
-    async render() {
-      if (!built) {
-        build();
-        try {
-          const o = deps.prefs && (await deps.prefs.load());
-          if (o && typeof o == 'object') {
-            for (const k of ['filt', 'lsty', 'pst', 'banner', 'nscope']) if (typeof o[k] == 'string') PF[k] = o[k];
-            if (typeof o.names == 'boolean') PF.names = o.names;
-            if (typeof o.pen == 'boolean') PF.pen = o.pen;
-            q('.tgpen input').checked = PF.pen;
-            if (PF.pen) penFont();
-            q('.tgbant').value = PF.banner;
-            q('.tgnames').classList.toggle('on', PF.names);
-            q('.tgnsc').hidden = !PF.names;
-            segSet('nscope', PF.nscope);
-            banUI();
-            for (const k of ['con', 'grn', 'range']) if (isFinite(o[k])) PF[k] = +o[k];
-            if (o.show && typeof o.show == 'object')
-              for (const k of Object.keys(PF.show)) if (typeof o.show[k] == 'boolean') PF.show[k] = o.show[k];
-            ['filt', 'lsty', 'pst', 'range'].forEach(k => segSet(k, PF[k]));
-            qa('[data-pf]').forEach(i => (i.value = PF[i.dataset.pf]));
-          }
-        } catch (e) {}
-        document.addEventListener('paste', onPaste);
-        document.addEventListener('keydown', onKey);
-      }
-      await loadTargets();
-      selT(sel);
-    },
+    render: () => (LOAD = render()),
+    loaded,
     leave() {
       if (CROP) cropEnd(false);
       if (framing) unframe();

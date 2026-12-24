@@ -2,8 +2,10 @@
 // zoom and drag as usual), with the route of the selected flight and its airbases from the Map layers. The tabs above the map (Weather, Wind, Temperature, Pressure, Clouds, Visibility) choose
 // the filter drawn over it. The wind of the map is shown, as barbs, only in the Wind filter, at the layer chosen in the "Time & altitude" panel of the map (the 10 layers of the BMS manual,
 // 0-50,000 ft); by default the layer nearest to the altitude of the flight plan. Cards on the right: airbases with ATIS, weather along the route, winds aloft.
-// deps: {root, esc, flight() -> {title, wps, labels, alt, dep, tot, land, hours: [ms of each hourly map], bases: [{role, name, x, y, ms, elev, rwy, ils, atis}], taf} | null,
-//        at(ms) -> fmap | null (the map of that hour, or the campaign map), fill() (write ATIS, TAF and runways), fillState() -> {diff},
+// deps: {root, esc, flight() -> {title, wps, labels, alt, dep, tot, land, hours: [ms of each hourly map], bases: [{role, name, x, y, ms, elev, rwy, ils, atis}], taf, tafTgt, tafLdg,
+//        tgtMsl (the ground of the target is not known: the clouds of its forecast are over the sea)} | null,
+//        at(ms) -> fmap | null (the map of that hour, or the campaign map), ready() -> Promise (the hourly maps and the ground under the target of the flight are read; the cards wait
+//        for it), fill() (write ATIS, TAF and runways), fillState() -> {diff},
 //        attach(el) -> Promise<{L, map} | null>, detach(), toLL(xKm, yKm) -> [lat, lon], fromLL(lat, lon) -> [xKm, yKm], bounds: [[lat, lon], [lat, lon]]}
 import { otherLook, cardDark } from './cardink.js';
 import { pickAll } from './tgdlg.js';
@@ -228,7 +230,7 @@ export function createWeatherPage(deps) {
             )
             .join('') +
           (fl.taf
-            ? `<div class="wxb"><div class="hint">${fl.tafMode == 'LDG' ? 'LANDING FORECAST' + (fl.tafId ? ' · ' + esc(fl.tafId) : '') : 'TARGET FORECAST'}<span class="seg" style="float:right" title="Which forecast goes on the datacard"><button type="button" class="${fl.tafMode == 'LDG' ? '' : 'on'}" data-taf="TGT"${fl.noTgt ? ' disabled title="The flight has no target steerpoint."' : ''}>TGT</button><button type="button" class="${fl.tafMode == 'LDG' ? 'on' : ''}" data-taf="LDG">LDG</button></span></div><div class="wxa">${esc(fl.taf)}</div></div>`
+            ? `<div class="wxb"><div class="hint">${fl.tafMode == 'LDG' ? 'LANDING FORECAST' + (fl.tafId ? ' · ' + esc(fl.tafId) : '') : 'TARGET FORECAST' + (fl.tgtMsl ? ' · cloud heights MSL' : '')}<span class="seg" style="float:right" title="Which forecast goes on the datacard"><button type="button" class="${fl.tafMode == 'LDG' ? '' : 'on'}" data-taf="TGT"${fl.noTgt ? ' disabled title="The flight has no target steerpoint."' : ''}>TGT</button><button type="button" class="${fl.tafMode == 'LDG' ? 'on' : ''}" data-taf="LDG">LDG</button></span></div><div class="wxa">${esc(fl.taf)}</div></div>`
             : '')
         : '<p class="hint">Pick a flight in the Datacard to see its airbases.</p>';
     const rte =
@@ -540,7 +542,7 @@ export function createWeatherPage(deps) {
       contrail: Wt && Wt.hdr ? Wt.hdr.contrail : null,
       reports: [
         dep && { lab: 'DEP ' + ab(dep) + '  METAR', text: dep.atis, col: dep.col },
-        fl.tafTgt && { lab: 'TGT  TAF', text: fl.tafTgt },
+        fl.tafTgt && { lab: 'TGT  TAF' + (fl.tgtMsl ? '  ·  CLOUDS MSL' : ''), text: fl.tafTgt },
         arr && { lab: 'LDG ' + ab(arr) + '  METAR', text: arr.atis, col: arr.col },
         fl.tafLdg && { lab: 'LDG ' + ab(arr) + '  TAF', text: fl.tafLdg },
         alt && { lab: 'ALTN ' + ab(alt) + '  METAR', text: alt.atis, col: alt.col },
@@ -563,10 +565,19 @@ export function createWeatherPage(deps) {
     }
     return [cardStyle()];
   };
+  // the flight with its weather complete: the hourly maps and the ground under the target are read a moment after the choice of the flight
+  const flightReady = async () => {
+    if (deps.ready) await deps.ready();
+    return deps.flight();
+  };
   async function addCard(btn) {
-    const fl = deps.flight();
-    if (!fl || !deps.kbAdd) return;
+    if (!deps.kbAdd) return;
     btn.disabled = true;
+    const fl = await flightReady();
+    if (!fl) {
+      btn.disabled = false;
+      return;
+    }
     let D;
     try {
       D = await busyRun('Preparing the Weather cards…', () => cardData(fl)); // the loading bar of the map
@@ -709,7 +720,7 @@ export function createWeatherPage(deps) {
   }
   // every weather card (SIGWX, RADAR, WIND), in both looks, for Add all cards of the Kneeboard: [{name, label, c, alt, dark}]
   async function allCards() {
-    const fl = deps.flight();
+    const fl = await flightReady();
     if (!fl) return [];
     const D = await cardData(fl);
     if (!D || !D.at || !D.at(D.tot != null ? D.tot : D.dep)) return []; // no weather map: no card with made-up lines
@@ -732,7 +743,7 @@ export function createWeatherPage(deps) {
     allCards,
     // the data of the Weather card of the flight now (the combined Smart cards take the weather at the target from it)
     smartData: async () => {
-      const fl = deps.flight();
+      const fl = await flightReady();
       return fl ? cardData(fl) : null;
     },
     render: () => {
@@ -751,9 +762,9 @@ export function createWeatherPage(deps) {
     root: deps.root,
     draw,
     layer: () => M,
-    _cardData: () => {
-      const fl = deps.flight();
-      return fl ? cardData(fl) : Promise.resolve(null);
+    _cardData: async () => {
+      const fl = await flightReady();
+      return fl ? cardData(fl) : null;
     },
   };
 }

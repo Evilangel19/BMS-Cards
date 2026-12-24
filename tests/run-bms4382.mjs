@@ -222,6 +222,34 @@ ok(
   ok(/^TAF TGT \d\d2146Z \d\d23\/\d\d03 /.test(e1), 'a forecast issued before day 1: the time of the day before ' + e1);
 }
 
+// the clouds of the forecast of the target are over its ground (1.5.0-beta.28: they were over the sea, so a target in the mountains said CAVOK)
+{
+  const f = {
+      wps: [
+        { act: 0, arr: 0, x: 0, y: 0 },
+        { act: 9, arr: 3 * H, x: 0, y: 0 },
+      ],
+    },
+    W = map({ cond: 1, dens: 9, cu: 6414, size: 0, t: 8 }),
+    taf = (elev, site, w = W) =>
+      tafText({}, w, f, site, () => w, elev)
+        .split(' ')
+        .slice(5)
+        .join(' ');
+  ok(/^CAVOK$/.test(taf(0)), 'clouds at 6 414 ft over a target at sea level: CAVOK ' + taf(0));
+  ok(/^9999 BKN029$/.test(taf(3490)), '...over a target at 3 490 ft: 2 924 ft over it ' + taf(3490));
+  ok(taf(1414) == 'CAVOK' && taf(1415) == '9999 BKN049', '...5 000 ft over the ground is the limit ' + taf(1415));
+  ok(taf(7000) == '9999 BKN000', '...the target higher than the base: in the clouds ' + taf(7000));
+  ok(taf(undefined) == taf(0) && taf(null) == taf(0), '...the ground not known: over the sea, as before');
+  const site = { id: 'RKJK', x: 0, y: 0, arr: 3 * H, elev: 0 };
+  ok(taf(3490, site) == 'CAVOK', 'the forecast of an airbase uses its own elevation, not the one of the target');
+  const fog = map({ cond: 0, fogEnd: 3, fogZ: 2000 });
+  ok(
+    taf(500, undefined, fog) == '3000 BR NSC' && taf(3490, undefined, fog) == 'CAVOK',
+    'a target over the fog: its visibility is good ' + taf(3490, undefined, fog)
+  );
+}
+
 // a TAF too long for the ATIS cell of the datacard: shortened step by step, only as much as needed
 {
   const x = { font: '', measureText: t => ({ width: t.length * 7 }) },

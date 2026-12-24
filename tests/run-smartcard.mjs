@@ -17,7 +17,7 @@ import {
 } from '../app/js/core/smartcard.js';
 import { lettersApart } from '../app/js/core/smarttgt.js';
 import { fitSize, fitTwo } from '../app/js/core/cardink.js';
-import { tafLines, drawSmartCombined } from '../app/js/core/smartcombo.js';
+import { checkLines, tafLines, drawSmartCombined } from '../app/js/core/smartcombo.js';
 import { cloudCheck, windLevel } from '../app/js/core/smartwx.js';
 let n = 0,
   bad = 0;
@@ -368,6 +368,42 @@ ok(
     b
   );
   ok('...on a wide card: all of it', c.lines.join(' ') == long, c);
+}
+// the line of the clouds on the Smart mission: never cut, its end (the tick) says good (1.5.0-beta.28: "BOMB TOP 2 492 < BASE 2 924 ABV TGT..." in TOSS)
+{
+  const x = {
+      font: '',
+      measureText: t => ({
+        width:
+          [...String(t)].reduce((a, c) => a + (c == '\u2009' ? 0.2 : c == ' ' ? 0.28 : 0.66), 0) *
+          +/(\d+(?:\.\d+)?)px/.exec(x.font)[1],
+      }),
+      save() {},
+      restore() {},
+    },
+    all = [];
+  for (const what of ['APEX', 'BOMB TOP', 'ROLL-IN'])
+    for (const top of [900, 3410, 15155])
+      for (const base of [null, 1500, 6414, 9100, 22500])
+        for (const elev of [0, 3490, null]) all.push(cloudCheck(what, top, { base, top: 9000 }, elev, fmt).label);
+  const bad = [...new Set(all)].filter(l => {
+    const k = checkLines(x, l, 210);
+    return (
+      k.lines.join(' ').replace(/ /g, '') != l.replace(/ \u00b7 /, ' ').replace(/ /g, '') ||
+      k.lines.length > 2 ||
+      k.s < 10 ||
+      k.lines.some(q => ((x.font = '700 ' + k.s + 'px A'), x.measureText(q).width > 210))
+    );
+  });
+  ok('the clouds: every line whole, two lines at most, 10 at least', !bad.length, bad);
+  const k = checkLines(x, 'BOMB TOP 2\u2009492 < BASE 2\u2009924 ABV TGT \u2713', 210);
+  ok(
+    '...the clouds under the figure of the attack',
+    k.lines.length == 2 && k.lines[0] == 'BOMB TOP 2\u2009492' && k.lines[1] == '< BASE 2\u2009924 ABV TGT \u2713',
+    k
+  );
+  ok('...on a wide card: one line', checkLines(x, k.lines.join(' '), 432).lines.length == 1);
+  ok('...a short one: one line, in its place', checkLines(x, 'TARGET IN CLOUD', 210).y == 492);
 }
 // ---- a target in the mountains (1.5.0-beta.27): one reference in each drawing and in the check of the clouds. Made up: a target at 4,000 ft
 {

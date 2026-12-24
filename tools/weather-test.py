@@ -1,6 +1,9 @@
-import subprocess, sys, time, json, os, base64
+import subprocess, sys, time, json, os, base64, re, struct
 from playwright.sync_api import sync_playwright
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, R + '/tools')
+from fakedesk import FakeDesk
+import dialogs
 SH = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
 srv = subprocess.Popen([sys.executable, R + '/tools/serve.py', '8734', '--directory', R], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
 ok = True
@@ -131,7 +134,6 @@ try:
         tx = lambda: pg.evaluate("()=>[...document.querySelectorAll('#wx .wxb')].map(b=>b.textContent).join('|')")
         check('TAF switch: TGT is the default, "TAF TGT" on the page', pg.locator('#wx [data-taf=TGT].on').count() == 1 and 'TAF TGT' in tx() and 'TARGET FORECAST' in tx())
         pg.click('#wx [data-taf=LDG]'); pg.wait_for_timeout(500)
-        import re
         m = re.search(r'TAF (\w+) ', tx())
         check('LDG: landing forecast named with the ICAO of the airbase', pg.locator('#wx [data-taf=LDG].on').count() == 1 and 'LANDING FORECAST' in tx() and m and m.group(1) != 'TGT' and len(m.group(1)) >= 3)
         check('LDG is kept in the settings', pg.evaluate("()=>__app.ST.CFG.ui.wxTaf") == 'LDG')
@@ -160,6 +162,59 @@ try:
         pg.mouse.move(5, 5); pg.wait_for_timeout(200)
         check('leaving the profile: the readout comes back', 'Move over the profile' in pg.inner_text('#wxpread') and pg.evaluate("()=>document.querySelector('#wxprof .wxpcur').style.display=='none'"))
         check('no page errors', not errs); print(errs[:3])
+        check('no BMS folder: the page says that the clouds of the target are over the sea', 'cloud heights MSL' in tx())
+        pg.close()
+        # 1.5.0-beta.28: the clouds of the forecast of the target are over its ground (they were over the sea). A desktop in memory, a flat theater at 3 490 ft
+        desk = FakeDesk('C:\\app'); TD = 'C:\\BMS\\Data\\TerrData\\Korea\\NewTerrain\\'
+        desk.put('C:\\app\\config.json', json.dumps({'paths': {'bmsInstall': 'C:\\BMS'}}))
+        desk.put(TD + 'Theater.txt', 'Theater name=KTO\r\nTheater size in KM=1024\r\nMap size in pixels=65\r\nCenter latitude=38.5\r\nCenter longitude=127.5\r\n')
+        desk.put(TD + 'HeightMaps\\HeightMap.raw', struct.pack('<4225h', *[3490] * 4225))
+        pg = br.new_page(viewport={'width': 1600, 'height': 1100}, reduced_motion='reduce'); errs = []; dialogs.install(pg); desk.install(pg)
+        pg.on('pageerror', lambda e: errs.append(str(e))); pg.goto('http://localhost:8734/app/index.html'); pg.wait_for_timeout(1500)
+        pg.evaluate("async(b)=>{await __app.loadCam(new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],'x.cam'))}", b64('PSI_BEAR_TRAP_26.cam')); pg.wait_for_timeout(800)
+        pg.evaluate("async(b)=>{await __app.loadFmap(new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],'x.fmap'))}", b64('PSI_BEAR_TRAP_26.fmap')); pg.wait_for_timeout(700)
+        # the flights with a base over the target between 5 000 and 8 490 ft MSL: CAVOK from the sea, a cloud from the ground
+        FL = pg.evaluate("""()=>{const B=[0,1,2,3,4,7,8],H=3600000;return __app.CL.map((x,i)=>{const a=((x.f&&x.f.wps)||[]).find((p,j)=>j>0&&!B.includes(p.act));if(!a||!a.arr)return null;
+          const s=__app.wxAt(Math.floor((a.arr-H)/H)*H).at(a.x,a.y);return s.cond>0&&s.cond<3&&s.dens>0&&!s.tcu&&s.fogEnd>=10&&s.cu>5100&&s.cu<8400&&s.cu!==10000?[i,s.cu]:null}).filter(Boolean)}""")
+        print('  flights', len(FL)); i, cu = FL[0]; want = '%03d' % ((cu - 3490) // 100)
+        F = lambda k: pg.evaluate("k=>__app.F[k]||''", k)
+        def pick(n): pg.evaluate("i=>{const s=document.querySelector('#fsel');s.value=i;s.dispatchEvent(new Event('change',{bubbles:true}))}", n); pg.wait_for_timeout(1200)
+        ok1 = lambda t: re.search(r'TAF TGT \d{6}Z \d{4}/\d{4} \S+ 9999 (FEW|SCT|BKN|OVC)' + want + r'\b', t)
+        pick(i); a1 = F('atis')
+        check('the datacard: a base at %d ft MSL over a target at 3 490 ft is %s, not CAVOK (%s)' % (cu, want, a1.split('\n')[-1]), ok1(a1) and ok1(F('__taf')))
+        check('...it is no change by hand', not pg.evaluate("async()=>(await import('/app/js/app/selection.js')).hasMan()"))
+        D = pg.evaluate("async()=>{const D=await __app.wxPage._cardData();return D.reports.map(r=>r.lab+'|'+r.text)}")
+        check('the weather cards say the same', any(x.startswith('TGT  TAF|') and ok1(x) for x in D))
+        pg.click('[data-t=wx]'); pg.wait_for_timeout(1500); t = pg.evaluate("()=>[...document.querySelectorAll('#wx .wxb')].map(b=>b.textContent).join('|')")
+        check('the Weather page too, with no note on the sea; Fill datacard is dimmed', ok1(t) and 'cloud heights MSL' not in t and pg.locator('#wx [data-fill].nil').count() == 1)
+        # a card made at once after the choice of another flight waits for the ground of its target
+        if len(FL) > 1:
+            j, c2 = FL[-1]; D = pg.evaluate("async i=>{const s=document.querySelector('#fsel');s.value=i;s.dispatchEvent(new Event('change',{bubbles:true}));const D=await __app.wxPage._cardData();return D.reports.map(r=>r.lab+'|'+r.text).join('\\n')}", j)
+            check('a card made at once has it already', re.search(r'TGT  TAF\|TAF TGT \S+ \S+ \S+ 9999 (FEW|SCT|BKN|OVC)%03d' % ((c2 - 3490) // 100), D))
+        # the target of the Smart mission: its elevation is read there too (it was "--" until the Smart Target card was made)
+        pick(i); E = pg.evaluate("async()=>{const t=__app.ST.tgPage;await t.render();const D=await t.smart();return D&&D.key.find(z=>z[0]=='ELEV')[1]}")
+        check('the elevation of the target for the Smart mission: %s' % E, E == '3490')
+        # each hour of the forecast has the map of that hour, not the one before (BMS goes from one to the other in the 15 min after the hour)
+        pg.evaluate("""i=>{const B=[0,1,2,3,4,7,8],H=3600000,f=__app.CL[i].f,a=f.wps.find((p,j)=>j>0&&!B.includes(p.act)),t0=Math.floor((a.arr-H)/H)*H,old=Object.create(__app.WX);
+          old.at=(x,y,l)=>({...__app.WX.at(x,y,l),cond:3,dens:13,cu:3600,shower:1});__app.WXS.set(__app.wxKey(t0-H),old);for(let t=t0;t<t0+5*H;t+=H)__app.WXS.set(__app.wxKey(t),__app.WX)}""", i)
+        pick(i); check('the forecast starts with the map of its hour, not with the one before: %s' % F('__taf'), F('__taf').startswith('TAF TGT') and 'TS' not in F('__taf') and ' FM' not in F('__taf'))
+        pg.evaluate("()=>__app.WXS.clear()"); pick(i)
+        # what the pilot typed stays
+        pick(i); pg.evaluate("()=>__app.setField('atis','MY ATIS')"); pick(FL[-1][0]); pick(i)
+        check('an ATIS typed by hand stays', F('atis') == 'MY ATIS')
+        # a mission saved before: its card stays as saved, the page says the difference, Fill datacard writes it
+        pg.evaluate("()=>{const x=__app.ST;x.OVR.clear();x.MANK.clear();x.CURK=null}"); pick(i)
+        m = json.loads(pg.evaluate("async()=>JSON.stringify(await __app.msfBuild())")); old = a1.split('\n')[0] + '\nTAF TGT 010000Z 0100/0104 00000KT CAVOK'
+        for q in ('final', 'auto'): m['datacard'][q]['atis'] = old; m['datacard'][q]['__taf'] = old.split('\n')[1]
+        pg.evaluate("async t=>{await __app.msfLoad(t)}", json.dumps(m)); pg.wait_for_timeout(1500)
+        check('a mission saved before: the card stays as saved', F('atis') == old)
+        pick(0 if pg.evaluate("()=>__app.CL.length") == 1 else pg.evaluate("()=>+document.querySelector('#fsel').value"))
+        check('...also when its flight is chosen again', F('atis') == old)
+        pg.click('[data-t=wx]'); pg.wait_for_timeout(1200)
+        check('...Fill datacard is lit on the Weather page', pg.locator('#wx [data-fill].bl').count() == 1)
+        pg.click('#wx [data-fill]'); pg.wait_for_timeout(500)
+        check('...and writes the new forecast', ok1(F('atis')))
+        check('no page errors with the terrain %s' % errs[:2], not errs)
 finally:
     srv.terminate()
 print('ALL OK' if ok else 'SOME FAILED'); sys.exit(0 if ok else 1)

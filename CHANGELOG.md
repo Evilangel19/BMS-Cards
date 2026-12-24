@@ -25,6 +25,9 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 - Fixed: long texts of the cards were cut: they get smaller or take two lines.
 - Fixed: the Smart Attack card and the Smart mission card of an attack mixed altitudes above the target and altitudes above the sea. The side view, its ground and the check of the clouds are now above the target. The plan is above the sea. The heading of each drawing says which. The error was the elevation of the target: over a target in the mountains, the card could say that the attack stays under the clouds when it does not.
 - Fixed: when you opened an A-G attack page, the check of the cloud base did not count the elevation of the target until the next change.
+- Fixed: the TAF of the target (datacard, Weather page, cards) gave the clouds above the sea. A TAF gives them above the ground of its place. Over a target in the mountains, it could say CAVOK with a cloud base less than 5,000 ft above the target. In a saved mission, the datacard keeps its text: click **Fill datacard** on the Weather page to write the new one.
+- Fixed: with the hourly weather maps, each part of a TAF (target and landing field) had the weather of the hour before.
+- Fixed: the Smart mission card of an attack: the line of the clouds was cut in TOSS and HADB, and the target or its elevation could be missing. The cards say which cloud height is above the sea (CLOUD MSL).
 
 ## 1.4.0 (2026-12-12)
 

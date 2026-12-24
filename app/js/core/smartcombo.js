@@ -109,7 +109,7 @@ export function drawSmartCombined(x, C) {
   scText(x, WX, 350, 12, C.wxLabel || 'WEATHER AT TGT', { w: 700 });
   if (W) {
     const cells = [
-      ['CLOUD', W.cloud],
+      ['CLOUD MSL', W.cloud], // the forecast and the check under it count from the ground of the target
       [C.windLabel || 'WIND', W.wind],
       ['0 °C', W.z0],
       ['QNH', W.qnh],
@@ -120,9 +120,12 @@ export function drawSmartCombined(x, C) {
       scText(x, a, b, 10, String(l), { c: '#666666', w: 700 });
       scText(x, a, b + 18, 15, String(v), { w: 700 });
     });
-    const F = tafLines(x, W.taf || '', wide);
-    F.lines.forEach((l, i) => scText(x, WX, F.y + i * F.dy, F.s, l));
-    if (C.check) put(x, WX, 492, 12, C.check.label, wide ? 432 : 210, { c: C.check.bad ? RED : undefined, w: 700 });
+    const F = tafLines(x, W.taf || '', wide),
+      K = C.check ? checkLines(x, C.check.label, wide ? 432 : 210) : null,
+      up = K && K.lines.length > 1 && F.lines.length > 2 && !wide ? 4 : 0; // three lines over two: a little higher
+    F.lines.forEach((l, i) => scText(x, WX, F.y - up + i * F.dy, F.s, l));
+    if (K)
+      K.lines.forEach((l, i) => scText(x, WX, K.y + i * K.dy, K.s, l, { c: C.check.bad ? RED : undefined, w: 700 }));
   } else scText(x, WX, 370, 12, 'no weather data', { c: '#888888' });
   // ---- the ROE / SOP
   scSec(x, 500, 'ROE / SOP');
@@ -160,6 +163,16 @@ const put = (x, a, b, px, t, w = 436, o = {}) => {
   const [k, v] = fitSize(t, w, px, px * 0.8, (z, q) => scWidth(x, z, q, o.w || 400));
   scText(x, a, b, k, v, o);
 };
+/** the line of the clouds in its room: one line; else two, the clouds under the figure of the attack. Never cut: its end says good or bad
+ * @param {CanvasRenderingContext2D} x @param {string} label @param {number} w */
+export function checkLines(x, label, w) {
+  const fits = (s, L) => L.every(l => scWidth(x, s, l, 700) <= w),
+    one = [12, 11.5, 11].find(s => fits(s, [label]));
+  if (one) return { s: one, y: 492, dy: 0, lines: [label] };
+  const at = label.search(/ (?:< BASE|IN CLOUD|\u00b7) /),
+    lines = at > 0 ? [label.slice(0, at), label.slice(at).replace(/^ (?:\u00b7 )?/, '')] : [label];
+  return { s: [11, 10.5, 10, 9.5].find(s => fits(s, lines)) || 9, y: 484.5, dy: 11.5, lines };
+}
 /** the forecast of the target in its room: two lines (four on a wide card), else three smaller ones; a FM group that does not fit whole is left out, with "…"
  * (its time alone does not say what changes) */
 export function tafLines(x, taf, wide) {

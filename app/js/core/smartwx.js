@@ -117,7 +117,7 @@ export function drawSmartWeather(x, D) {
   scFrame(x, 'WEATHER · ' + hhmm(tot), D.tag || String(D.title || '').split(' · ')[0]);
   scKey(x, [
     ['DEP ' + (D.depId || ''), col(rep('DEP')), BAD.has(col(rep('DEP')))],
-    ['TGT CLOUD', W ? cloudOf(sT) || 'NSC' : '--'],
+    ['TGT CLOUD MSL', W ? cloudOf(sT) || 'NSC' : '--'], // the forecast on the card counts from the ground of the target
     ['LDG ' + (D.ldgId || ''), col(rep('LDG')), BAD.has(col(rep('LDG')))],
     ['ALTN', col(rep('ALTN')), BAD.has(col(rep('ALTN')))],
     ['WIND FL' + String(Math.round((cruise || 20000) / 1000) * 10).padStart(3, '0'), wind],
