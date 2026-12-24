@@ -304,6 +304,7 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - The engines (`computePopup`, `computeHadb`, `computeToss`) take `fallFn` (the fall of the bomb) in place of `bombFall`. In `weaponspage.js` `bombSel()` gives `kind`, `bomb`, `fallFn`; `engIn` adds it (`fallIn`, kept in `FFC` for one calculation); `guidedOf` gives the release conditions to `agChecks` (`guided`: the "JIZ / DLZ blanked" line of the Checks card); `iamText` the orange of the tabs and of the Weapon settings card.
 - The Weapon list: Auto is the first Maverick of the loadout (Pop-up and HADB), else the heaviest bomb; with more than one bomb in the loadout a group "Loadout" has a line "Auto · NAME" for each (`st.bomb` `ld:NAME`, `loadBombs`, `pickLoadBomb(..., want)`).
 - Tests: `tests/run-bombs.mjs`, `tools/agrules-test.py` (JDAM line, JSOW orange), `tools/weapons-test.py` (Auto with a CBU).
+- **WCMD kit** (`CBU-103/104/105`, kind `wcmd`): `wcmdFall(alt, tas)` of core/bombs.js = two power laws (`WCMD.rng`, `WCMD.tim`: range NM and time s from altitude above the target and TAS), continuous, no table; the constants and their error (`errRange` 14 %, `errTime` 4 %) are in `WCMD`, the label of the card shows the range error; `wcmdOutside` / `guidedBlank('wcmd')` give the Checks line when the release is outside 3 500-30 000 ft, 325-560 kt TAS, or is not level. The C2 fuze mode of the page and the other CBUs keep the old fall.
 
 ## A-G > Interdiction
 

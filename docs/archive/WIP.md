@@ -25,6 +25,8 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 - Auto: the Maverick when there is one (also with bombs), else the heaviest bomb; a line "Auto · NAME" for each bomb when there are two or more (user, 2026-12-24). `tools/agrules-test.py` 5 checks more.
 
+- WCMD class (user, 2026-12-24): the CBU-103 / 104 / 105 are kind `wcmd`, a smooth glide (`wcmdFall`: two power laws of altitude above the target and TAS, fitted to seven level releases of a CBU-105 measured by the user; largest error 14 % on the range, 4 % on the time; the label of the Weapon settings card says the range error). No table. The wind is not in it (user: the kit corrects it). Outside 3 500-30 000 ft or 325-560 kt TAS, or with a dive or a loft: a line in Checks ("The kit glide is an estimate and is not measured here"). The other CBUs and the C2 fuze mode of the page are as before. `tests/run-bombs.mjs` 34 checks; agrules-test 2 checks more.
+
 ## Next step
 
 - the full browser tests of the pages touched (terrclear, tour-test) before the merge; the user guide (A-G page) and the BETALOG / CHANGELOG at the publication; the user: 4 test releases (GBU-12, GBU-31, CBU-87, Mk-84) for the drag and the HUD upper range tick for the JDAM glide.

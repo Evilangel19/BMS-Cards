@@ -8,7 +8,7 @@ import { mapKeep } from './mapkeep.js';
 const PPTL = new Proxy([], { get: (_, k) => D0.ppt[k], has: (_, k) => k in D0.ppt }); // the threat list is read from the BMS installation (Ppt.ini)
 import { cbuFootprint } from '../bmsdata/bombdata.js';
 import { analyse, envelope, isGuided, maneuvers, bombClass, PULL_G, PULL_DELAY } from './lethal.js';
-import { pickLoadBomb, loadBombs, fallFnFor, machOf } from './bombs.js';
+import { pickLoadBomb, loadBombs, fallFnFor, machOf, WCMD } from './bombs.js';
 import {
   computePopup,
   popupSide,
@@ -907,13 +907,18 @@ export function createWeaponsPage(deps) {
           label:
             p.name +
             (p.lb ? ' (' + p.lb + ' lb)' : '') +
-            (p.kind == 'cbu' ? ': cluster bomb, lethality not calculated' : ''),
+            (p.kind == 'cbu' ? ': cluster bomb, lethality not calculated' : '') +
+            (p.kind == 'wcmd'
+              ? ': cluster bomb with a kit, lethality not calculated. The glide is an estimate (range ±' +
+                WCMD.errRange +
+                ' %)'
+              : ''),
           loadout: true,
           skipped: p.skipped,
           guided: p.kind == 'jdam' || p.kind == 'iam' || isGuided(p.name),
           kind: p.kind,
           bomb: p.bomb,
-          fallFn: p.kind == 'jdam' || p.kind == 'iam' ? fallFnFor(p.bomb) : null,
+          fallFn: p.kind == 'jdam' || p.kind == 'iam' || p.kind == 'wcmd' ? fallFnFor(p.bomb) : null,
         }
       : {
           env: null,
@@ -936,6 +941,8 @@ export function createWeaponsPage(deps) {
       s: {
         mach: machOf(spd, alt + elev),
         alt: alt + elev,
+        agl: alt,
+        tas: spd,
         pitch,
         bank: 0,
         bearing: 0,

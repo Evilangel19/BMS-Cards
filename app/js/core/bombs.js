@@ -2,7 +2,7 @@
 // The bombs of the A-G pages (Pop-up, HADB, TOSS): the kind of each bomb of the WCD (bmsdata.js parseBombTable), the fall of each kind and the limits of the
 // guided ones. Pure functions, no DOM.
 // Kinds: 'ff' free fall (general purpose, laser guided: they fall and can be lofted), 'cbu' cluster and dispenser bombs (a burst height: Bombdata),
-// 'jdam' GPS / INS guided bombs (they glide), 'iam' the glide weapons JSOW (AGM-154) and SDB (GBU-39, GBU-53): not ballistic, not for a loft, 'other'
+// 'wcmd' the CBU-103 / 104 / 105 with the wind corrected kit (they glide: a smooth law measured by the user), 'jdam' GPS / INS guided bombs (they glide), 'iam' the glide weapons JSOW (AGM-154) and SDB (GBU-39, GBU-53): not ballistic, not for a loft, 'other'
 // (napalm, practice and the rest: not calculated).
 // Sources: the glide limits are TO 1F-16CMAM-34-1-1 BMS 4.2.9.8.2 and Training Manual 15.1 (the blanking of the JIZ of the JSOW and of the DLZ of the JDAM).
 // The glide itself is ESTIMATED (no file of BMS has it): see GLIDE.
@@ -11,6 +11,7 @@ import { bombClass } from './lethal.js';
 
 export const IAM_RE = /AGM-?154|JSOW|GBU-?(39|53)(?!\d)|SDB/i,
   JDAM_RE = /JDAM|GBU-?(31|32|36|37|38|49|54|62)(?!\d)/i,
+  WCMD_RE = /CBU-?(103|104|105)(?!\d)/i,
   CBU_RE = /CBU|ROCKEYE|MK-?20\b|RBK|SUU|DISPENSER/i,
   FF_RE =
     /^(MK-?8[1-4]|GBU-?(10|12|16|22|24|27|28|43)(?!\d)|M-?117|BLU-?109|BDU-?33|FAB|ZAB|KAB|BL ?755|DURANDAL|BLU-?107)/i;
@@ -20,6 +21,7 @@ export const bombKind = name => {
   if (!n) return 'other';
   if (IAM_RE.test(n)) return 'iam';
   if (JDAM_RE.test(n)) return 'jdam';
+  if (WCMD_RE.test(n)) return 'wcmd';
   if (CBU_RE.test(n)) return 'cbu';
   if (FF_RE.test(n)) return 'ff';
   return 'other';
@@ -42,6 +44,39 @@ export const glideRatio = b => {
   return 0;
 };
 
+// ESTIMATED glide of the CBU-103 / 104 / 105 (WCMD kit): two smooth power laws fitted to the releases of the user (2026-12-24: seven level releases of a CBU-105,
+// 3 500-30 000 ft above the target, 325-560 kt TAS, in the game, the distance read on the HUD or from the TGP). Not a table: any altitude and speed gives an answer.
+// range (NM) = e^RNG[0] x alt^RNG[1] x tas^RNG[2], time (s) = e^TIM[0] x alt^TIM[1] x tas^TIM[2] (alt ft above the target, tas kt). The largest error against the
+// seven releases: 14 % on the range (the HUD gives whole NM in PRE), 4 % on the time. The wind is not in it (the kit corrects it). Level release only.
+export const WCMD = {
+  rng: [-12.998, 0.665, 1.33],
+  tim: [-3.478, 0.652, 0.181],
+  altMin: 3500,
+  altMax: 30000,
+  tasMin: 325,
+  tasMax: 560,
+  errRange: 14,
+  errTime: 4,
+};
+export function wcmdFall(alt, speedKt) {
+  if (!(alt > 0) || !(speedKt > 0)) return null;
+  const f = c => Math.exp(c[0]) * Math.pow(alt, c[1]) * Math.pow(speedKt, c[2]),
+    range = f(WCMD.rng) * FT_NM,
+    time = f(WCMD.tim),
+    track = [];
+  for (let i = 0; i <= 20; i++) track.push({ t: (time * i) / 20, x: (range * i) / 20, alt: alt * (1 - i / 20) });
+  return { range, time, angle: (Math.atan2(alt, range) * 180) / Math.PI, track, est: true };
+}
+// why a release is outside what was measured: [] when inside
+export function wcmdOutside(alt, speedKt) {
+  const r = [];
+  if (alt < WCMD.altMin || alt > WCMD.altMax)
+    r.push('altitude above the target outside ' + WCMD.altMin + '-' + WCMD.altMax + ' ft');
+  if (speedKt < WCMD.tasMin || speedKt > WCMD.tasMax)
+    r.push('speed outside ' + WCMD.tasMin + '-' + WCMD.tasMax + ' kt TAS');
+  return r;
+}
+
 // A glide from alt ft above the target at speedKt (TAS, held): {range ft, time s, angle deg (the path under the horizon), track [{t, x, alt}], est: true}.
 // Range from the point of the release, still air. null when the bomb has no glide ratio.
 export function glideFall(b, alt, speedKt) {
@@ -58,11 +93,12 @@ export function glideFall(b, alt, speedKt) {
 // The fall of a bomb of the table: the glide for a JDAM, JSOW and SDB, else the drag model of the pages (popup.js bombFall)
 export function fallOf(b, alt, speedKt, diveDeg, model, physical) {
   const k = bombKind(b && b.name);
+  if (k == 'wcmd') return wcmdFall(alt, speedKt);
   if (k == 'jdam' || k == 'iam') return glideFall(b, alt, speedKt);
   return bombFall(alt, speedKt, diveDeg, model, physical);
 }
 
-// The limits of the guided bombs. s = {mach, alt (ft MSL), pitch (deg, + climb), bank (deg), bearing (deg off the nose to the target), impactDeg, impactFps}.
+// The limits of the guided bombs. s = {mach, alt (ft MSL), agl (ft above the target), tas (kt), pitch (deg, + climb), bank (deg), bearing (deg off the nose to the target), impactDeg, impactFps}.
 // Returns the reasons the weapon cue is blanked (empty = the weapon reports in zone / in range). `loft` = the release is a toss.
 export function guidedBlank(kind, s, loft = false) {
   const r = [],
@@ -74,6 +110,9 @@ export function guidedBlank(kind, s, loft = false) {
     if (a(s.bank) > 30) r.push('bank above 30 deg');
     if (a(s.bearing) > 60) r.push('target more than 60 deg off the nose');
     if (loft) r.push('not made for a loft');
+  } else if (kind == 'wcmd') {
+    r.push(...wcmdOutside(s.agl, s.tas));
+    if (loft || a(s.pitch) > 5) r.push('measured in level flight only');
   } else if (kind == 'jdam') {
     if (s.mach < 0.5 || s.mach > 1.5) r.push('speed outside Mach 0.5-1.5');
     if (a(s.bearing) > 60) r.push('target more than 60 deg off the nose');

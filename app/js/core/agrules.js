@@ -75,7 +75,11 @@ export function agChecks(o) {
   if (o.guided) {
     const why = guidedBlank(o.guided.kind, o.guided.s, o.guided.loft);
     if (why.length)
-      list.push((o.guided.kind == 'iam' ? 'JIZ' : 'DLZ') + ' blanked in the cockpit: ' + why.join('; ') + '.');
+      list.push(
+        o.guided.kind == 'wcmd'
+          ? 'The kit glide is an estimate and is not measured here: ' + why.join('; ') + '.'
+          : (o.guided.kind == 'iam' ? 'JIZ' : 'DLZ') + ' blanked in the cockpit: ' + why.join('; ') + '.'
+      );
   }
   // the path under the ground, or less than TERR_MIN_FT over it (1.5.0-beta.29): the line of the cards, then what to change
   if (o.ground && o.ground.line) {

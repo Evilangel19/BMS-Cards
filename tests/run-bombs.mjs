@@ -7,12 +7,15 @@ import {
   guidedBlank,
   JDAM_LD,
   SDB_LD,
+  WCMD,
+  wcmdFall,
+  wcmdOutside,
   machOf,
   pickLoadBomb,
   loadBombs,
 } from '../app/js/core/bombs.js';
 import { parseBombTable } from '../app/js/bmsdata/bmsdata.js';
-import { bombFall, computePopup } from '../app/js/core/popup.js';
+import { bombFall, computePopup, FT_NM } from '../app/js/core/popup.js';
 import { computeHadb, computeToss } from '../app/js/core/strike.js';
 let n = 0,
   bad = 0;
@@ -49,7 +52,7 @@ ck(
     bombKind('GBU-12B/B /HE') === 'ff' &&
     bombKind('GBU-24A/B /AP') === 'ff' &&
     bombKind('CBU-87/B CEM') === 'cbu' &&
-    bombKind('CBU-103/B') === 'cbu' &&
+    bombKind('CBU-103/B') === 'wcmd' &&
     bombKind('GBU-31(v)3/B /AP') === 'jdam' &&
     bombKind('GBU-38/B /HE') === 'jdam' &&
     bombKind('GBU-49/B /HE') === 'jdam' &&
@@ -200,6 +203,54 @@ ck(
 ck(
   'Auto with a name: that bomb; a name that is not in the loadout: the heaviest',
   pickLoadBomb(L, T, 'Mk-82').name === 'Mk-82' && pickLoadBomb(L, T, 'Mk-84').name === 'AGM-154A JSOW-A'
+);
+
+// the kit of the CBU-103 / 104 / 105: a smooth law of the releases measured by the user (alt ft above the target, TAS kt, HUD NM, s)
+const WM = [
+  [29467, 496, 8, 78],
+  [14981, 551, 6, 49],
+  [8170, 558, 4, 34],
+  [19700, 325, 4, 55],
+  [25500, 343, 4, 66],
+  [3547, 495, 2, 20],
+  [29840, 511, 9.17, 82],
+];
+ck(
+  'wcmd: kind of the CBU-103 / 104 / 105, other CBUs stay cluster bombs',
+  ['CBU-103', 'CBU-104 WCMD', 'CBU-105'].every(x => bombKind(x) === 'wcmd') &&
+    ['CBU-87', 'CBU-97', 'CBU-52'].every(x => bombKind(x) === 'cbu')
+);
+ck(
+  'wcmd: the law stays inside its stated error on the seven releases (range ' +
+    WCMD.errRange +
+    ' %, time ' +
+    WCMD.errTime +
+    ' %)',
+  WM.every(([h, v, r, t]) => {
+    const g = wcmdFall(h, v);
+    return (
+      Math.abs(g.range / FT_NM / r - 1) * 100 <= WCMD.errRange + 0.5 &&
+      Math.abs(g.time / t - 1) * 100 <= WCMD.errTime + 0.5
+    );
+  })
+);
+ck(
+  'wcmd: continuous (a small step in the inputs gives a small step in the answer) and rising with altitude and speed',
+  (() => {
+    const a = wcmdFall(10000, 450),
+      b = wcmdFall(10010, 450),
+      c = wcmdFall(10000, 451);
+    return b.range > a.range && c.range > a.range && b.range / a.range < 1.001 && c.time > a.time && a.est === true;
+  })()
+);
+ck(
+  'wcmd: fallOf and the envelope check',
+  fallOf({ name: 'CBU-105' }, 15000, 450, 0, 'low_drag', true).range === wcmdFall(15000, 450).range &&
+    wcmdOutside(15000, 450).length === 0 &&
+    wcmdOutside(2000, 450).length === 1 &&
+    wcmdOutside(40000, 700).length === 2 &&
+    guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: 0 }, false).length === 0 &&
+    guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: -20 }, false).join().includes('level flight')
 );
 console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
 process.exit(bad ? 1 : 0);
