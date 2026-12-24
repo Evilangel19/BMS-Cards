@@ -34,6 +34,8 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 - **Faster A-G attack pages** (Pop-up, HADB, TOSS), with the BMS folder set. At each step of a slider, the program read the terrain under the full route again. Now it reads only the path of the attack, one time, when you stop the slider: the warning about the ground shows immediately. The terrain is read faster on all the pages, and the cards with the map are made faster.
 - Fixed: the elevations of the NAV OFFSETS, on the attack card and with **Apply to the DTC**. Just after you opened the page or moved a slider, they could be missing or be those of the points before. On a split flight, the two cards had the elevations of the part shown.
 - Fixed: the Smart mission card of an attack: the row below the drawing was cut. The time of fall, the fuze and the stick are now on a second row.
+- **Map > Filters > Display**: the drawings of the pages (Pop-up/HADB/TOSS, HARM, DCA, OCA, TASMO, Interdiction, CAS, Tanker and rendezvous) are easy to read on the light maps: the BMS pictures, the light coastlines and the topographic map. Each line has a dark edge, and each name has a full dark box. The maps of the pages change too. The dark maps do not change.
+- Fixed: on the light maps, the numbers and the names of the SIT lines of the F-15 were white on white.
 
 ## 1.4.0 (2026-12-12)
 

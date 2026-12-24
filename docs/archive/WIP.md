@@ -31,11 +31,17 @@ Before, 12 drawings of real flights on a light chart (`Amber 5` DCA, `Gator 4` O
 - the numbers of the keypad of the kill box
 - not a Display filter, same reason: the SIT lines of the F-15 in white: no outline, and their numbers are white on white
 
+After: `tools/lightmap-test.py` 27 of 27. On the dark maps the 12 drawings are the same as in beta.31, pixel by pixel.
+
+Seen and not changed (to propose to the user): the classic cards with the map have the same fault on a light map (the names on a half transparent box, `drawTags` in `core/maptags.js`, `aacard.js`, `seadcard.js`, `deadcard.js`).
+
 ## Done
 
 - the pictures before the change
 - `tools/lightmap-test.py` (nine cases, all fail on beta.31): every line readable on a light chart or with a dark edge, every name in a full box with 4.5:1, the dark maps without edges
+- `core/mapink.js` + `tests/run-mapink.mjs`; `drawLeaflet`, SEAD, DEAD, CAS, the attack, the single HARM shot, the attack pages, the SIT lines; the styles of the names; CHANGELOG, ARCHITECTURE
 
 ## Next step
 
-- `core/mapink.js` (pure: contrast, the colour in a box, the edge of a line) + `tests/run-mapink.mjs`; then `drawLeaflet`, SEAD, DEAD, CAS, the attack, the single HARM shot, the SIT lines; the styles of the names
+- the look approved by the user (pictures sent on 2026-12-25), then beta.32: version in 6 files, BETALOG, guide if needed
+- meanwhile the full suite, block 1

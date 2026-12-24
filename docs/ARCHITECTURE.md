@@ -99,6 +99,11 @@ docs/              this file, ROADMAP.md, the logo and the pictures of the READM
   flight, `tk:<callsign>` a tanker track) can be dragged along its route and stays there (`MSTY.lbl`: leg and fraction); double click forgets it.
 - **Colours** (`MSTY.col`: flight id `n:c` -> RRGGBB): a flight of the package from its popup (editing on), the selected flight from its label
   (`ownColour`); labels of the package drag too (`m:<id>`).
+- **The drawings of the pages on a light map** (`core/mapink.js`, 1.5.0-beta.32). On the light bases (`PAL.game`: the class `game` on the Map page, copied to
+  the page that borrows the map) the colours stay those of the legends. Each line gets a dark edge (`edgeOf`; a thin one is made wider, `coreOf`), each name a
+  full dark box (`.game .sdtag`, style-14.css) and a colour with 4.5:1 in it (`boxInk`); a fine grid has a dark colour of its own (`lt` of the shape) and no
+  edge. `drawLeaflet` does it for the pages of `aakit.js`; SEAD, DEAD, the single HARM shot and the attack pages call the same functions. A new drawing on the
+  map does the same: `tools/lightmap-test.py` measures every line and every name of the Display filters on a light chart.
 - **Copy** (`copyMap`) and the screenshots share `mapPicture` (html2canvas, the offline coastlines when the base map cannot be exported). **Fit**
   after an AUTO (`fitAfter`, `PREF.aufit`).
 - `MSTY` is kept in the preferences of the map and in the mission (`mapstyle`; `mapV.style()` / `setStyle()`).

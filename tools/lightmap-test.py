@@ -38,6 +38,14 @@ AUDIT = r"""()=>{
     const a=/rgba\(.*,\s*([\d.]+)\)/.exec(s.backgroundColor),al=a?+a[1]:1,k=con(rgb(s.color),rgb(s.backgroundColor));
     if(al<0.95||k<4.5)names.push(t+' '+k.toFixed(1)+(al<0.95?' see-through':''))});
   return{lines:P.length,edges:P.filter(p=>P.some(q=>q!==p&&q.k==p.k&&q.w<p.w)).length,bad:[...new Set(bad)],names,small,tags:document.querySelectorAll('#mpmap .sdtag span').length}}"""
+# the lines of the DTC with the colours of the SIT (an F-15): the numbers and the names in their white boxes, the edge of a pale line
+SIT = r"""()=>{
+  const lin=v=>(v/=255)<=0.03928?v/12.92:((v+0.055)/1.055)**2.4,lum=c=>0.2126*lin(c[0])+0.7152*lin(c[1])+0.0722*lin(c[2]),con=(a,b)=>{const x=lum(a),y=lum(b);return(Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)},
+    n=s=>(s.match(/[\d.]+/g)||[]).slice(0,3).map(Number),T=[];
+  document.querySelectorAll('#mpmap .dts.line b,#mpmap .dts.sit b,#mpmap .lnlab').forEach(e=>{const c=getComputedStyle(e);if(e.textContent.trim())T.push([e.textContent.trim(),con(n(c.color),n(c.backgroundColor))])});
+  let pale=0,edged=0;const P=[];__app.mapV.leaflet.eachLayer(l=>{if(l instanceof L.Polyline&&!(l instanceof L.Polygon))P.push(l)});
+  P.forEach(l=>{if(/^#(fff|ffff|ff[ef])/i.test(l.options.color)&&l.getTooltip&&l.getTooltip()){pale++;if(P.some(q=>q!==l&&q.options.weight>l.options.weight&&/^#0/.test(q.options.color)&&String(q.getLatLngs()[0])==String(l.getLatLngs()[0])))edged++}});
+  return{texts:T.length,bad:T.filter(t=>t[1]<4.5).map(t=>t[0]+' '+t[1].toFixed(1)),pale,edged}}"""
 def base(pg, light):
     if not pg.is_visible('#mpbase'): pg.click('#mpbaseb'); pg.wait_for_timeout(200)
     pg.check('#mpbase input[value=coast]'); pg.wait_for_timeout(200)
@@ -66,6 +74,10 @@ try:
             if OUT: os.makedirs(OUT, exist_ok=True); pg.locator('#mpmap').screenshot(path=os.path.join(OUT, 'light_%s_%s.png' % (k, fl.replace(' ', ''))))
             check('%s: every line can be read on a light map (%d lines)%s' % (name, A['lines'], ': ' + ', '.join(A['bad'][:6]) if A['bad'] else ''), A['lines'] > 1 and not A['bad'])
             check('%s: every name has a full box and a colour that can be read (%d)%s' % (name, A['tags'], ': ' + ', '.join(A['names'][:5]) if A['names'] else ''), not A['names'])
+            if k == 'da':
+                pg.evaluate("()=>{for(const k of ['dl','ds']){const i=document.querySelector('#mpfilw input[data-k='+k+']');if(i&&!i.checked)i.click()}}"); pg.wait_for_timeout(700); S = pg.evaluate(SIT)
+                check('the lines of the DTC with the SIT colours of the F-15: numbers and names can be read (%d), a pale line has its edge (%d of %d)%s' % (S['texts'], S['edged'], S['pale'], ': ' + ', '.join(S['bad'][:4]) if S['bad'] else ''),
+                      S['texts'] > 5 and not S['bad'] and S['pale'] > 0 and S['edged'] == S['pale'])
             if k in ('ib', 'cs'): check('%s: the small numbers can be read%s' % (name, ': ' + ', '.join(A['small'][:4]) if A['small'] else ''), not A['small'])
             if k in ('fa', 'oc', 'ts', 'ib', 'ar'): check('%s: the dark map as before, no edge (%d lines)' % (name, D['lines']), D['lines'] > 1 and D['edges'] == 0)
         check('no page errors %s' % errs[:2], not errs)
