@@ -297,7 +297,7 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - Tests: `tests/run-agrules.mjs`, `tests/run-terrclear.mjs`, `tools/agrules-test.py`, `tools/terrclear-test.py` (a made-up terrain; the flights of the user
   with `tests/fixtures/terrain/terrmax_Korea_KTO.bin` as the terrain when it is there).
 
-## A-G > the bombs of the loadout (1.5.0, work in progress on `wip-calcoli`)
+## A-G > the bombs of the loadout (1.5.0-beta.31)
 
 - `bmsdata.js` `parseBombTable(wcdXml)` -> table `bw` (`D.bw`): the bombs of the WCD, `{n, name, lb, drag, guid, range, blast}`; read from the BMS folder of the user, nothing in the repo.
 - `core/bombs.js` (pure): `bombKind(name)` = `ff` (free fall and laser guided: they fall and may be lofted), `cbu`, `jdam` (GBU-31 / 32 / 36 / 37 / 38 / 49 / 54 / 62: a glide), `iam` (JSOW AGM-154, SDB GBU-39 / 53: a glide, not for a dive or a loft), `other` (not calculated). `glideRatio` / `glideFall` / `fallOf`: ESTIMATED glide (ratio SDB 8, JSOW WCD range over 40 000 ft, JDAM 2.5); `guidedBlank` the limits of the JIZ and the DLZ (TO 1F-16CMAM-34-1-1 4.2.9.8.2, Training Manual 15.1); `pickLoadBomb` the bomb for Auto; `machOf`.
