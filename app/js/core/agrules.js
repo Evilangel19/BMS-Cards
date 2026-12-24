@@ -7,6 +7,7 @@
 import { roeLines, kft } from './interdiction.js';
 import { roeLines as casLines } from './cas.js';
 import { TERR_MIN_FT } from './terrclear.js';
+import { guidedBlank } from './bombs.js';
 export const POPUP_KCAS = 350,
   POPUP_KCAS_HIGH = 300,
   HIGH_AGL = 10000,
@@ -69,6 +70,16 @@ export function agChecks(o) {
         ' ft.';
       list.push(m);
     }
+  }
+  // a guided bomb (core/bombs.js): the reasons the JIZ of a JSOW or SDB, or the DLZ of a JDAM, is blanked in the conditions of the release
+  if (o.guided) {
+    const why = guidedBlank(o.guided.kind, o.guided.s, o.guided.loft);
+    if (why.length)
+      list.push(
+        o.guided.kind == 'wcmd'
+          ? 'The kit glide is an estimate and is not measured here: ' + why.join('; ') + '.'
+          : (o.guided.kind == 'iam' ? 'JIZ' : 'DLZ') + ' blanked in the cockpit: ' + why.join('; ') + '.'
+      );
   }
   // the path under the ground, or less than TERR_MIN_FT over it (1.5.0-beta.29): the line of the cards, then what to change
   if (o.ground && o.ground.line) {

@@ -132,7 +132,7 @@ export function computeHadb(target, ref, inp) {
   const pulses = Math.max(1, Math.round(v.ripplePulses)),
     fall = v.msl
       ? mavFall(v.releaseAltitude, v.diveAngle, v.mRange)
-      : bombFall(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
+      : (v.fallFn || bombFall)(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
   if (!fall || !(fall.range > 0)) return { error: 'Could not compute bomb range.' };
   const gs = v.releaseSpeed * Math.cos(A),
     gsFps = gs * FT_KT,
@@ -143,7 +143,11 @@ export function computeHadb(target, ref, inp) {
     trackV = vFps * Math.sin(A) * v.timeOnFinal;
   const aod = v.releaseAltitude / Math.tan(A) - relRange;
   if (aod <= 0 && !v.msl)
-    return { error: 'AOD is negative for this profile. Increase release altitude or reduce bomb range.' };
+    return {
+      error: v.fallFn
+        ? 'AOD is negative: the glide is longer than the dive line. Increase Release alt. or reduce the dive angle.'
+        : 'AOD is negative for this profile. Increase release altitude or reduce bomb range.',
+    };
   const attack = norm(v.heading),
     hin = norm(attack + (v.side === 'right' ? -v.angleOff : v.angleOff));
   const u0 = { n: unit(hin).n, e: unit(hin).e, v: 0 },
@@ -305,7 +309,7 @@ export function computeToss(target, ref, inp) {
     xs = v.releaseExtra / Math.tan(Ar),
     relAlt = v.ingressAltitude + ha + v.releaseExtra,
     relAltMin = v.ingressAltitude + ha;
-  const fall = bombFall(relAlt, v.releaseSpeed, -v.releaseAngle, v.rangeModel, true);
+  const fall = (v.fallFn || bombFall)(relAlt, v.releaseSpeed, -v.releaseAngle, v.rangeModel, true);
   if (!fall || !(fall.range > 0)) return { error: 'Could not compute bomb range.' };
   const gsFps = v.releaseSpeed * Math.cos(Ar) * FT_KT,
     relRange = fall.range + (v.stickMode === 'mid' ? stickLen / 2 : 0);

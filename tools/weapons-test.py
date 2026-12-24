@@ -340,7 +340,7 @@ try:
         check('a Mk-82 is the 500 lb class', '500 lb' in pick('Viper 2 ') and 'Mk-82' in pg.inner_text('#wpr'))
         check('a free-fall bomb (Mk-82) keeps the arming delay sliders', pg.locator('input[data-fz=c1ad1]:visible').count() == 1 and 'GUIDED' not in pg.inner_text('#wpr'))
         opencam('beartrap/PSI_BEAR_TRAP_26.cam')
-        check('a flight with a CBU only says it is not covered and draws no lethal zone', 'no covered bomb' in pick('Jackal 2') and pg.evaluate("()=>__app.wpPage.lethal().circles") == 0)
+        check('a flight with a CBU only (user, 2026-12-24: all the bombs of the loadout): Auto takes the CBU, says its lethality is not calculated and draws no lethal zone', 'CBU' in pick('Jackal 2') and 'lethality not calculated' in pg.inner_text('#wp select[data-pick=bomb]') and pg.evaluate("()=>{const l=__app.wpPage.lethal();return l?l.circles:0}") == 0)
         check('a flight without bombs says so too', 'no covered bomb' in pick('Warhawk 7'))
         # DTC / Manual entry, clearing the other offsets (0.9.9)
         pg.evaluate("t=>__app.parse(t)", ini); pg.wait_for_timeout(300)
