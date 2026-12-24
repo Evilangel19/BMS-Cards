@@ -8,15 +8,20 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-none
+1. Map > Filters > Display (all but MSA and Enemy radar coverage): the drawings must be easy to read on the light maps with the BMS colours (user, 2026-12-24: "some are not very readable"). Before / after pictures for the user before it goes to `dev`.
+2. Then the full browser suite (70 tests, on beta.31 with the correction of point 1), in four blocks; the result of each block is written here.
 
 ## Cause and decisions
 
-none
+- The blocks of the suite (`python3 tools/run-all.py -j 2 <names>`):
+  1. `map weapons squadron dtcpage kneeboard perf missiles`
+  2. `aar agrules animations ato briefing busy bvrpage card cardaudit cardlook cas config csp datacardpick dca dead docs edit folder import int`
+  3. `kneeboard-desktop l16 loadout mapcache mapoffs mapspeed mav mission missions motion msa notes objects oca okb pilotmenu qra remember roeag roesop satprovider`
+  4. `sead seat seatdtc settings sitlines skypic smartcard squadron-scale tacref tasmo te terrain terrclear terrmax tgtpage theater tour training weather wez wpgroups`
 
 ## Results
 
-- 2026-12-24: the full suite on beta.30 was stopped by the user after block 1 (`map weapons squadron dtcpage kneeboard perf missiles`: 1 040 checks, 0 failures), because another chat was doing the tests. No result of a full suite after beta.18 is saved in the repository. The logs of beta.31 name `run-bombs`, `agrules-test` and `weapons-test`.
+none
 
 ## Done
 
@@ -24,4 +29,4 @@ none
 
 ## Next step
 
-none (ask the user before a full suite; it must run on the last beta before the release)
+- pictures of each Display filter on the light maps (real flights, `tools/real/realdesk.py`), before any change
