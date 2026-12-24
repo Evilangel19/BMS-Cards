@@ -8,7 +8,7 @@ import { mapKeep } from './mapkeep.js';
 const PPTL = new Proxy([], { get: (_, k) => D0.ppt[k], has: (_, k) => k in D0.ppt }); // the threat list is read from the BMS installation (Ppt.ini)
 import { cbuFootprint } from '../bmsdata/bombdata.js';
 import { analyse, envelope, isGuided, maneuvers, bombClass, PULL_G, PULL_DELAY } from './lethal.js';
-import { pickLoadBomb, fallFnFor, machOf } from './bombs.js';
+import { pickLoadBomb, loadBombs, fallFnFor, machOf } from './bombs.js';
 import {
   computePopup,
   popupSide,
@@ -230,10 +230,10 @@ export function createWeaponsPage(deps) {
   // a bomb of the loadout of any kind (general purpose, guided, cluster, practice), for Auto; the classes of lethal.js and the usual names
   const BOMB_RE =
     /\b(MK-?\d{2}|BLU|BDU|GBU|CBU|JDAM|JSOW|AGM-?154|KAB|FAB|OFAB|RBK|BETAB|ZAB|BL ?755|SUU|Durandal|Rockeye|bomb)/i;
-  // Auto with a Maverick in the loadout and no bomb: the Maverick (the first of the load), else null (1.4.0-beta.71)
+  // Auto with a Maverick in the loadout: the Maverick (the first of the load), also when there are bombs (user, 2026-12-24); else null. A bomb of the
+  // loadout is chosen by its own "Auto" line of the list (st.bomb 'ld:NAME').
   const autoMav = () => {
     const L = (deps.loadout && deps.loadout(acOf())) || [];
-    if (L.some(w => BOMB_RE.test(w.name) || bombClass(w.name))) return null;
     const w = L.find(w => isMav(w.name));
     return w ? w.name : null;
   };
@@ -896,9 +896,10 @@ export function createWeaponsPage(deps) {
     if (st.fz.mode == 'c2') return { env: null, label: 'cluster bomb: lethality not calculated' };
     const b = String(st.bomb || 'auto').startsWith('msl:') ? 'auto' : st.bomb || 'auto'; // a Maverick chosen on Pop-up: TOSS takes a bomb
     if (b == 'off') return { env: null, label: 'not calculated' };
-    if (b != 'auto') return { env: envelope(+b), label: BOMBS.find(x => x[0] == b)[1], manual: true };
+    if (b != 'auto' && !b.startsWith('ld:'))
+      return { env: envelope(+b), label: BOMBS.find(x => x[0] == b)[1], manual: true };
     const L = deps.loadout ? deps.loadout(acOf()) : [],
-      p = pickLoadBomb(L, deps.bombTable && deps.bombTable()),
+      p = pickLoadBomb(L, deps.bombTable && deps.bombTable(), b.startsWith('ld:') ? b.slice(3) : null),
       names = [...new Set(L.map(w => w.name).filter(n => n && !/^(AIM|AA-|R-\d|ALQ|AN\/|TANK|.*tank)/i.test(n)))];
     return p
       ? {
@@ -960,15 +961,16 @@ export function createWeaponsPage(deps) {
       return n < want ? want + ' missiles set, ' + n + ' in the loadout' : null;
     }
     const b = String(st.bomb || 'auto'),
-      p = pickLoadBomb(L, deps.bombTable && deps.bombTable()),
+      ld = b == 'auto' || b.startsWith('ld:'),
+      p = pickLoadBomb(L, deps.bombTable && deps.bombTable(), b.startsWith('ld:') ? b.slice(3) : null),
       cls = /^\d+$/.test(b) ? +b : 0,
       n = cls
         ? cnt(x => (bombClass(x) || {}).lb == cls)
-        : b == 'auto' && p && st.fz.mode != 'c2'
+        : ld && p && st.fz.mode != 'c2'
           ? cnt(x => x == p.name)
           : cnt(isBomb);
     if (!n) return (cls ? 'No ' + cls + ' lb class bomb' : 'No bomb') + ' in the loadout: practice only';
-    if (b == 'auto' && p && p.kind == 'iam' && st.fz.mode != 'c2') return iamText(m);
+    if (ld && p && p.kind == 'iam' && st.fz.mode != 'c2') return iamText(m);
     const want = (+i.ripplePulses || 1) * (i.releaseMode == 'pair' ? 2 : 1);
     return want > n ? want + ' bombs set, ' + n + ' in the loadout' : null;
   }
@@ -1003,7 +1005,7 @@ export function createWeaponsPage(deps) {
   function tabWarnOf(k) {
     if (
       ATK.includes(k) &&
-      String(st.bomb || 'auto') == 'auto' &&
+      /^(auto|ld:)/.test(String(st.bomb || 'auto')) &&
       !mavOf(k) &&
       st.fz.mode != 'c2' &&
       bombSel().kind == 'iam'
@@ -1045,7 +1047,13 @@ export function createWeaponsPage(deps) {
     // Auto first, then the Mavericks of the load, then the bombs (1.4.0-beta.70: the Mavericks under Auto)
     const bombs = `<optgroup label="Bombs">${BOMBS.map(([v, l]) => `<option value="${v}"${st.bomb == v ? ' selected' : ''}>${l}</option>`).join('')}</optgroup>`;
     const auto = (st.bomb || 'auto') == 'auto';
-    return `<option value="auto"${auto || (String(st.bomb).startsWith('msl:') && !cur0) ? ' selected' : ''}>Auto · ${esc(auto && cur0 ? cur0 + ' (no bomb in the loadout)' : cur0 ? 'from the loadout' : bombSel().label)}</option>${
+    // more than one bomb in the loadout: one "Auto" line for each (user, 2026-12-24); Auto itself is the Maverick, else the heaviest
+    const LB = loadBombs((deps.loadout && deps.loadout(acOf())) || [], deps.bombTable && deps.bombTable()),
+      ldOpts =
+        LB.length > 1
+          ? `<optgroup label="Loadout">${LB.map(e => `<option value="ld:${esc(e.name)}"${st.bomb == 'ld:' + e.name ? ' selected' : ''}>Auto · ${esc(e.name)}${e.lb ? ' (' + e.lb + ' lb)' : ''} × ${e.n}</option>`).join('')}</optgroup>`
+          : '';
+    return `<option value="auto"${auto || (String(st.bomb).startsWith('msl:') && !cur0) ? ' selected' : ''}>Auto · ${esc(auto && cur0 ? cur0 : cur0 ? 'from the loadout' : bombSel().label)}</option>${
       M.length || cur0
         ? `<optgroup label="Maverick">${[...M.map(w => w.name), ...(cur0 && !M.some(w => w.name == cur0) ? [cur0] : [])]
             .map(
@@ -1054,7 +1062,7 @@ export function createWeaponsPage(deps) {
             )
             .join('')}</optgroup>`
         : ''
-    }${bombs}`;
+    }${ldOpts}${bombs}`;
   };
   // the shared egress (visual): the element goes out to the egress point of the lead (its OA2 Egress: the egress heading and range from the lead's
   // release), on the heading from its own release; the lead's egress altitude, or 1 000 ft above it

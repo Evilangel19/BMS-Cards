@@ -97,9 +97,10 @@ export function machOf(tasKt, altFt) {
 
 // The bomb of the loadout for Auto: of [{name, n}] the heaviest of the kinds the pages calculate (the class weight for the general purpose bombs, else the
 // weight of the WCD table when it is read). table = [{name, lb, range}] or null. skipped = the names of the other weapons.
-export function pickLoadBomb(list, table) {
+export function pickLoadBomb(list, table, want) {
   const T = new Map((table || []).map(b => [b.name, b]));
-  let best = null;
+  let best = null,
+    pick = null;
   const skipped = [];
   for (const w of list || []) {
     const kind = bombKind(w.name);
@@ -108,8 +109,26 @@ export function pickLoadBomb(list, table) {
       continue;
     }
     const t = T.get(w.name),
-      lb = (bombClass(w.name) || {}).lb || (t && t.lb) || 0;
-    if (!best || lb > best.lb) best = { name: w.name, lb, kind, bomb: { name: w.name, lb, range: t ? t.range : 0 } };
+      lb = (bombClass(w.name) || {}).lb || (t && t.lb) || 0,
+      e = { name: w.name, lb, kind, n: w.n || 1, bomb: { name: w.name, lb, range: t ? t.range : 0 } };
+    if (!best || lb > best.lb) best = e;
+    if (want && w.name == want && !pick) pick = e;
   }
-  return best ? { ...best, skipped } : null;
+  const r = pick || best;
+  return r ? { ...r, skipped } : null;
+}
+
+// the distinct bombs of the loadout (the kinds the pages calculate), the heaviest first: [{name, lb, kind, n}]
+export function loadBombs(list, table) {
+  const T = new Map((table || []).map(b => [b.name, b])),
+    M = new Map();
+  for (const w of list || []) {
+    const kind = bombKind(w.name);
+    if (kind == 'other') continue;
+    const t = T.get(w.name),
+      e = M.get(w.name) || { name: w.name, lb: (bombClass(w.name) || {}).lb || (t && t.lb) || 0, kind, n: 0 };
+    e.n += w.n || 1;
+    M.set(w.name, e);
+  }
+  return [...M.values()].sort((a, b) => b.lb - a.lb);
 }

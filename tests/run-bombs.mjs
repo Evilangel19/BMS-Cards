@@ -9,6 +9,7 @@ import {
   SDB_LD,
   machOf,
   pickLoadBomb,
+  loadBombs,
 } from '../app/js/core/bombs.js';
 import { parseBombTable } from '../app/js/bmsdata/bmsdata.js';
 import { bombFall, computePopup } from '../app/js/core/popup.js';
@@ -189,5 +190,16 @@ ck(
     !t1.error && !t2.error && JSON.stringify(t1.release) !== JSON.stringify(t2.release)
   );
 }
+const LB = loadBombs([...L, { name: 'Mk-82', n: 2 }], T);
+ck(
+  'loadBombs: distinct bombs, heaviest first, the counts added, the rest left out',
+  LB.map(e => e.name + e.n).join() ===
+    'AGM-154A JSOW-A2,Mk-826,GBU-39/B SDB /HE4'.replace('Mk-826,GBU-39/B SDB /HE4', 'Mk-826,GBU-39/B SDB /HE4') &&
+    LB.length === 3
+);
+ck(
+  'Auto with a name: that bomb; a name that is not in the loadout: the heaviest',
+  pickLoadBomb(L, T, 'Mk-82').name === 'Mk-82' && pickLoadBomb(L, T, 'Mk-84').name === 'AGM-154A JSOW-A'
+);
 console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
 process.exit(bad ? 1 : 0);
