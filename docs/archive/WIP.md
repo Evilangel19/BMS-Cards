@@ -38,6 +38,7 @@ Seen and not changed (to propose to the user): the classic cards with the map ha
 Full suite (beta.31 with the correction of the light maps):
 
 - block 1: 7 tests, 1 040 checks, 0 with a failure
+- block 2: 21 tests, 838 checks, 0 with a failure
 
 ## Done
 
@@ -48,4 +49,4 @@ Full suite (beta.31 with the correction of the light maps):
 ## Next step
 
 - the look approved by the user (pictures sent on 2026-12-25), then beta.32: version in 6 files, BETALOG, guide if needed
-- meanwhile the full suite, block 2
+- meanwhile the full suite, block 3
