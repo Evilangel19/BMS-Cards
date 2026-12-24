@@ -78,7 +78,7 @@ This file says what the program does today, how far each part has been checked, 
 Nothing here is promised.
 
 - An MGRS grid, if BMS adds it.
-- Attacks computed for all weapons (the gun, the GBUs).
+- Attacks computed for the gun.
 - Support for future versions of Falcon BMS, and changes for new aircraft when BMS adds them.
 
 ## Security
