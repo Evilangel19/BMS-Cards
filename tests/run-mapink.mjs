@@ -1,5 +1,5 @@
 // The colours of the drawings on the light maps (app/js/core/mapink.js): contrast, the colour of a name in its box, the edge of a line. Usage: node tests/run-mapink.mjs
-import { contrast, boxInk, paperInk, edgeOf, lightMap, BOX, EDGE } from '../app/js/core/mapink.js';
+import { contrast, boxInk, paperInk, coreOf, edgeOf, lightMap, BOX, EDGE } from '../app/js/core/mapink.js';
 let bad = 0;
 const ok = (n, c) => {
   if (!c) bad++;
@@ -71,9 +71,17 @@ ok(
     e.interactive === false &&
     e.opacity >= 0.7
 );
+const thin = { color: '#4cc38a', weight: 1, opacity: 0.4, dashArray: '3 5' };
 ok(
-  'the edge of a thin or pale line stays thin but can be seen',
-  edgeOf({ weight: 1, opacity: 0.4 }).weight < 3 && edgeOf({ weight: 1, opacity: 0.4 }).opacity >= 0.7
+  'a thin line gets wider, so its colour is seen between the edges; a wide one stays',
+  coreOf(thin).weight == 1.8 &&
+    coreOf(thin).color == '#4cc38a' &&
+    coreOf(thin).dashArray == '3 5' &&
+    coreOf(e).weight == e.weight
+);
+ok(
+  'its edge: 1 px on each side, dark enough also when the line is pale',
+  near(edgeOf(thin).weight, 3.8) && edgeOf(thin).opacity >= 0.7
 );
 const at = cl => ({ getContainer: () => ({ closest: s => (s == '.game' && cl ? {} : null) }) });
 ok('a light map is known from the class of its page', lightMap(at(true)) && !lightMap(at(false)) && !lightMap(null));

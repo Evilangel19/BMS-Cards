@@ -6,7 +6,7 @@ import { timeline, CLASSES, STD, mslName, toKt, toMach } from './bvrtimeline.js'
 import { bvrShot, harmShot, marShot, HARM_SUB, NM } from './airmissile.js';
 import { bearing, project } from './popup.js';
 import { toMag, toTrue } from './magvar.js';
-import { lightMap, edgeOf } from './mapink.js';
+import { lightMap, coreOf, edgeOf } from './mapink.js';
 
 const FT_KM = 3280.84;
 // surface-to-air missiles (they have a radar seeker too) and the inert training rounds are not air-to-air shots
@@ -771,7 +771,7 @@ export function createMissilesPage(deps) {
     if (!r || r.error) return;
     const ll = p => deps.ll(p.n, p.e),
       lt = lightMap(map), // a light map: a dark edge under each line (core/mapink.js)
-      put = (mk, o) => (lt && mk(edgeOf(o)).addTo(WL), mk(o).addTo(WL)),
+      put = (mk, o) => (lt && mk(edgeOf(o)).addTo(WL), mk(lt ? coreOf(o) : o).addTo(WL)),
       circ = (rf, col, dash) =>
         put(o => L.circle(ll(r.em), o), {
           renderer: RN,

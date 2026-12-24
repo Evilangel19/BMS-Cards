@@ -63,6 +63,7 @@ import {
   LASE_BASKET,
   LASE_NM,
 } from './maverick.js';
+import { lightMap, coreOf, edgeOf } from './mapink.js';
 import { rmax as misRmax } from '../bmsdata/missiledata.js';
 
 const KEY = 'wppopup3';
@@ -2411,11 +2412,19 @@ export function createWeaponsPage(deps) {
       );
     // the attack in red when the timing cannot clear the conflict with the other attack: its parameters have to change
     const redAll = dcLevel() == 'bad';
+    const lt = lightMap(map); // a light map: full dark edges (core/mapink.js); the look only
     const line = (pts, k, w = 4) => {
       const c = redAll && k != 'ref' ? '#ff4d4d' : PH[k][1],
         d = PH[k][2],
         q = pts.map(ll);
-      L.polyline(q, { renderer: RN, color: '#000', weight: w + 2, opacity: 0.4, interactive: false }).addTo(WL);
+      L.polyline(q, {
+        renderer: RN,
+        color: '#000',
+        weight: w + 2,
+        opacity: lt ? 0.85 : 0.4,
+        dashArray: (lt && d) || null,
+        interactive: false,
+      }).addTo(WL);
       L.polyline(q, { renderer: RN, color: c, weight: w, dashArray: d || null, opacity: 1, interactive: false }).addTo(
         WL
       );
@@ -2466,7 +2475,7 @@ export function createWeaponsPage(deps) {
       L.circle(ll(r.target), {
         renderer: RN,
         radius: k * ringStep * 1852,
-        color: '#cbd5e1',
+        color: lt ? '#3b4554' : '#cbd5e1',
         weight: 1,
         opacity: 0.7,
         dashArray: '3 5',
@@ -2481,13 +2490,19 @@ export function createWeaponsPage(deps) {
         .filter(z => z[0] != 'fall')
         .forEach(([, pts]) => {
           const q = pts.map(ll);
-          L.polyline(q, { renderer: RN, color: '#000', weight: 5, opacity: 0.45, interactive: false }).addTo(WL);
+          L.polyline(q, {
+            renderer: RN,
+            color: '#000',
+            weight: 5,
+            opacity: lt ? 0.85 : 0.45,
+            interactive: false,
+          }).addTo(WL);
           L.polyline(q, { renderer: RN, color: '#fff', weight: 3, opacity: 0.95, interactive: false }).addTo(WL);
         });
       const zn = fragZone(GHO.r, GHO.env);
       if (zn)
-        zn.pts.forEach(q =>
-          L.circle(ll(q), {
+        zn.pts.forEach(q => {
+          const o = {
             renderer: RN,
             radius: zn.out * 0.3048,
             color: '#fff',
@@ -2496,8 +2511,10 @@ export function createWeaponsPage(deps) {
             dashArray: '4 5',
             fill: false,
             interactive: false,
-          }).addTo(WL)
-        );
+          };
+          if (lt) L.circle(ll(q), edgeOf(o)).addTo(WL);
+          L.circle(ll(q), lt ? coreOf(o) : o).addTo(WL);
+        });
       const g0 = GHO.segs[0] && GHO.segs[0][1][0];
       if (g0) lab(g0, whoName(GHO.who), 'left', [-8, 0]);
     }

@@ -36,7 +36,7 @@ import { toMag } from './magvar.js';
 import { drawSmartSead } from './smartsead.js';
 import { drawSmartCombined } from './smartcombo.js';
 import { wxAtTarget } from './smartwx.js';
-import { lightMap, boxInk, edgeOf } from './mapink.js';
+import { lightMap, boxInk, coreOf, edgeOf } from './mapink.js';
 
 const FT_KM = 3280.84,
   KM_NM = 1.852;
@@ -899,7 +899,7 @@ export function createSeadPage(deps) {
         renderer: RN,
         radius: s.rng * 1000 * (st.k / 100),
         color: c.ring,
-        weight: 1.2,
+        weight: lt ? 1.6 : 1.2,
         opacity: off ? 0.3 : 0.8,
         dashArray: '2 5',
         fill: false,
@@ -925,7 +925,7 @@ export function createSeadPage(deps) {
           interactive: false,
         };
         if (lt) L.circle(ll(r.ref), edgeOf(o)).addTo(WL);
-        L.circle(ll(r.ref), o).addTo(WL);
+        L.circle(ll(r.ref), lt ? coreOf(o) : o).addTo(WL);
       }
     });
     // the parts of the protected routes inside a ring: the SAM presumed hit (grey), not covered (red)
@@ -951,7 +951,11 @@ export function createSeadPage(deps) {
         r.hit.forEach(v => seg(r, v[0], v[1], HIT));
         (r.gaps || []).forEach(g => seg(r, g.t0, g.t1, GAP));
       });
-    if (timed(X.me.f.wps).length > 1) line(timed(X.me.f.wps), { color: c.plan, weight: 3 }); // your route stays readable on the wide parts
+    // your route stays readable on the wide parts
+    if (mw.length > 1) {
+      if (lt) line(mw, edgeOf({ color: c.plan, weight: 3 }));
+      line(mw, { color: c.plan, weight: 3 });
+    }
     // the shots: yours bright, the others pale; the impact on the protected route
     const Z = P.shots.filter(z => !st.skip[z.id]),
       fw = Object.fromEntries(X.flights.map(f => [f.key, timed(f.f.wps)]));

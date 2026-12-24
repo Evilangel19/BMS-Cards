@@ -53,11 +53,14 @@ export function boxInk(col, box = BOX, min = 4.5) {
 /** the colour of a name in a white box (the lines of the DTC on a light map): the same when it can be read there, else black */
 export const paperInk = (col, min = 4.5) => (contrast(col, '#ffffff') >= min ? col : '#000000');
 
-/** the options of the edge of a Leaflet line, circle or polygon: the same shape and dash, dark and a little wider, no fill */
+const CORE = 1.8; // px: a thinner line loses its colour between its two edges
+/** the options of a line that gets an edge: a thin one a little wider, so its colour can still be seen */
+export const coreOf = o => ((o.weight || 1) < CORE ? { ...o, weight: CORE } : o);
+/** the options of the edge of a Leaflet line, circle or polygon: the same shape and dash, dark, 1 px wider on each side, no fill */
 export const edgeOf = o => ({
   ...o,
   color: EDGE,
-  weight: (o.weight || 1) + ((o.weight || 1) < 1.6 ? 1.8 : 2.4),
+  weight: Math.max(CORE, o.weight || 1) + 2,
   opacity: 0.85 * Math.max(0.85, o.opacity == null ? 1 : o.opacity),
   fill: false,
 });

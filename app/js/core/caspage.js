@@ -46,6 +46,7 @@ import { lightMap, boxInk } from './mapink.js';
 // the colours of the preview (user, 2026-12-20)
 const COL = {
   key: '#6b7480', // the keyhole: the rings and the cross (dim)
+  keyL: '#3b4554', // the keyhole on a light map (1.5.0-beta.32): a fine dark line, no edge
   letter: '#e5e7eb',
   echo: '#ffd23f', // E and the final attack heading
   hold: '#a3e635', // the IP, the hold, the run-in
@@ -316,12 +317,22 @@ export function createCasPage(deps) {
     );
     // the keyhole: rings every 10 NM, the cross, the letters, the distances
     for (let r = 10; r <= R; r += 10)
-      out.push({ t: 'ring', c: E, r: r * KM_NM, col: COL.key, w: 1, dash: [], ink: { grey: true, dash: [], w: 0.5 } });
+      out.push({
+        t: 'ring',
+        c: E,
+        r: r * KM_NM,
+        col: COL.key,
+        lt: COL.keyL,
+        w: 1,
+        dash: [],
+        ink: { grey: true, dash: [], w: 0.5 },
+      });
     for (const [L, b] of Object.entries(LETTERS)) {
       out.push({
         t: 'poly',
         pts: [at(E, b, 1.2), at(E, b, R + 1)],
         col: COL.key,
+        lt: COL.keyL,
         w: 1.2,
         ink: { w: 0.6, grey: true },
         fit: false,

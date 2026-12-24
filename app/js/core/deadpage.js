@@ -21,7 +21,7 @@ import { toMag } from './magvar.js';
 import { drawSmartDead } from './smartsead.js';
 import { drawSmartCombined } from './smartcombo.js';
 import { wxAtTarget } from './smartwx.js';
-import { lightMap, boxInk, edgeOf } from './mapink.js';
+import { lightMap, boxInk, coreOf, edgeOf } from './mapink.js';
 
 const FT_KM = 3280.84,
   KM_NM = 1.852;
@@ -958,7 +958,7 @@ export function createDeadPage(deps) {
       he = o => (lt ? 0.9 : o),
       ink = col => (lt ? boxInk(col) : col),
       line = (pts, o) => L.polyline(pts.map(ll), { renderer: RN, interactive: false, ...o }).addTo(WL),
-      edged = (pts, o) => (lt && line(pts, edgeOf(o)), line(pts, o));
+      edged = (pts, o) => (lt && line(pts, edgeOf(o)), line(pts, lt ? coreOf(o) : o));
     // a route of a role: its colour on a dark edge; yours thicker
     const path = (pts, col, me, dash, arrow) => {
       line(pts, { color: c.halo, weight: me ? 8 : 5, opacity: he(0.6), dashArray: dash ? '8 7' : '' });
@@ -989,7 +989,7 @@ export function createDeadPage(deps) {
         interactive: false,
       };
       if (lt && col != c.ring) L.circle(ll(s), edgeOf(o)).addTo(WL); // the red of the SAM rings can be read without
-      return L.circle(ll(s), o).addTo(WL);
+      return L.circle(ll(s), lt ? coreOf(o) : o).addTo(WL);
     };
     const dot = (p, col, r = 6, shape = 'c') =>
       shape == 'd'

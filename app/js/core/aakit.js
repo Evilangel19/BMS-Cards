@@ -12,7 +12,7 @@ import { chooseCards } from './tgdlg.js';
 import { symbolSvg } from './mapsymbols.js';
 import { otherLook, cardDark } from './cardink.js';
 import { pictureNames } from './maptags.js';
-import { boxInk, edgeOf } from './mapink.js';
+import { boxInk, coreOf, edgeOf } from './mapink.js';
 
 export const h3 = d => String(Math.round(((d % 360) + 360) % 360) || 360).padStart(3, '0');
 export const hm = t => {
@@ -43,6 +43,8 @@ export function drawLeaflet(L, RN, WL, toLL, S, esc, lt = false) {
         : s.t == 'arrow'
           ? { renderer: RN, interactive: false, color: s.col, weight: 1, dashArray: '2 4' }
           : { renderer: RN, interactive: false, color: s.col, weight: s.w || 2, dashArray: dash(s.dash) };
+  // the line that is seen: on a light map a fine one has its colour for light maps, the others are not too thin between their edges
+  const seen = s => (!lt ? line(s) : s.lt ? { ...line(s), color: s.lt } : coreOf(line(s)));
   if (lt)
     S.forEach(s => {
       if (s.map === false || s.lt || !['poly', 'ring', 'arrow'].includes(s.t)) return;
@@ -59,14 +61,13 @@ export function drawLeaflet(L, RN, WL, toLL, S, esc, lt = false) {
   S.forEach(s => {
     if (s.map === false) return; // the cards only
     if (s.t == 'poly') {
-      const o = line(s);
-      if (lt && s.lt) o.color = s.lt;
+      const o = seen(s);
       (s.close
         ? L.polygon(s.pts.map(ll), { ...o, fillColor: s.col, fillOpacity: s.fill ? 0.1 : 0, fill: !!s.fill })
         : L.polyline(s.pts.map(ll), o)
       ).addTo(WL);
       if (s.fit !== false) fit.push(...s.pts);
-    } else if (s.t == 'ring') L.circle(ll(s.c), { ...line(s), radius: s.r * 1000 }).addTo(WL);
+    } else if (s.t == 'ring') L.circle(ll(s.c), { ...seen(s), radius: s.r * 1000 }).addTo(WL);
     else if (s.t == 'dot')
       L.circleMarker(ll(s.p), {
         renderer: RN,
@@ -88,7 +89,7 @@ export function drawLeaflet(L, RN, WL, toLL, S, esc, lt = false) {
       }).addTo(WL);
       fit.push(s.p);
     } else if (s.t == 'arrow') {
-      L.polyline([ll(s.from), ll(s.to)], line(s)).addTo(WL);
+      L.polyline([ll(s.from), ll(s.to)], seen(s)).addTo(WL);
       tag(s.to, s.text, s.col);
       fit.push(s.to);
     }
