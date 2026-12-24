@@ -4,7 +4,7 @@
 // Kinds: 'ff' free fall (general purpose, laser guided: they fall and can be lofted), 'cbu' cluster and dispenser bombs (a burst height: Bombdata),
 // 'wcmd' the CBU-103 / 104 / 105 with the wind corrected kit (they glide: a smooth law measured by the user), 'jdam' GPS / INS guided bombs (they glide), 'iam' the glide weapons JSOW (AGM-154) and SDB (GBU-39, GBU-53): not ballistic, not for a loft, 'other'
 // (napalm, practice and the rest: not calculated).
-// Sources: the glide limits are TO 1F-16CMAM-34-1-1 BMS 4.2.9.8.2 and Training Manual 15.1 (the blanking of the JIZ of the JSOW and of the DLZ of the JDAM).
+// Sources: the Mach 0.5-1.5 blanking of the WCMD and the JDAM and the +-45 deg bearing of the WCMD are the same paragraph of the TO; the glide limits are TO 1F-16CMAM-34-1-1 BMS 4.2.9.8.2 and Training Manual 15.1 (the blanking of the JIZ of the JSOW and of the DLZ of the JDAM).
 // The glide itself is ESTIMATED (no file of BMS has it): see GLIDE.
 import { bombFall, FT_KT, FT_NM } from './popup.js';
 import { bombClass } from './lethal.js';
@@ -111,6 +111,7 @@ export function guidedBlank(kind, s, loft = false) {
     if (a(s.bearing) > 60) r.push('target more than 60 deg off the nose');
     if (loft) r.push('not made for a loft');
   } else if (kind == 'wcmd') {
+    if (s.mach < 0.5 || s.mach > 1.5) r.push('speed outside Mach 0.5-1.5');
     r.push(...wcmdOutside(s.agl, s.tas));
     if (loft || a(s.pitch) > 5) r.push('measured in level flight only');
   } else if (kind == 'jdam') {

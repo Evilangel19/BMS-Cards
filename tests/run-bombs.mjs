@@ -180,6 +180,10 @@ ck(
     'Pop-up: a JSOW glide from a 15 deg dive is longer than the dive: the AOD error',
     /AOD/.test(computePopup(tg, rf, { ...i, fallFn: fs }).error || '')
   );
+  ck(
+    'the AOD error of a glide weapon says the glide is longer than the dive line',
+    /glide is longer than the dive line/.test(computePopup(tg, rf, { ...i, fallFn: fs }).error || '')
+  );
   const h1 = computeHadb(tg, rf, i),
     h2 = computeHadb(tg, rf, { ...i, fallFn: fj });
   ck(
@@ -249,8 +253,9 @@ ck(
     wcmdOutside(15000, 450).length === 0 &&
     wcmdOutside(2000, 450).length === 1 &&
     wcmdOutside(40000, 700).length === 2 &&
-    guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: 0 }, false).length === 0 &&
-    guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: -20 }, false).join().includes('level flight')
+    guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: 0, mach: 0.7 }, false).length === 0 &&
+    guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: 0, mach: 0.4 }, false).join().includes('Mach 0.5-1.5') &&
+    guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: -20, mach: 0.7 }, false).join().includes('level flight')
 );
 console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
 process.exit(bad ? 1 : 0);

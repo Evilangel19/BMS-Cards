@@ -143,7 +143,11 @@ export function computeHadb(target, ref, inp) {
     trackV = vFps * Math.sin(A) * v.timeOnFinal;
   const aod = v.releaseAltitude / Math.tan(A) - relRange;
   if (aod <= 0 && !v.msl)
-    return { error: 'AOD is negative for this profile. Increase release altitude or reduce bomb range.' };
+    return {
+      error: v.fallFn
+        ? 'AOD is negative: the glide is longer than the dive line. Increase Release alt. or reduce the dive angle.'
+        : 'AOD is negative for this profile. Increase release altitude or reduce bomb range.',
+    };
   const attack = norm(v.heading),
     hin = norm(attack + (v.side === 'right' ? -v.angleOff : v.angleOff));
   const u0 = { n: unit(hin).n, e: unit(hin).e, v: 0 },

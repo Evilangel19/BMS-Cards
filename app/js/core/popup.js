@@ -289,7 +289,11 @@ export function computePopup(target, ref, inp) {
   const mapDist = relRange + trackH,
     aod = v.releaseAltitude / Math.tan(A) - relRange;
   if (aod <= 0 && !v.msl)
-    return { error: 'AOD is negative for this profile. Increase release altitude or reduce bomb range.' };
+    return {
+      error: v.fallFn
+        ? 'AOD is negative: the glide is longer than the dive line. Increase Release alt. or reduce the dive angle.'
+        : 'AOD is negative for this profile. Increase release altitude or reduce bomb range.',
+    };
   const climb = v.diveAngle <= 15 ? v.diveAngle + 5 : v.diveAngle + 10,
     C = rad(climb),
     angleOff = 2 * climb;
