@@ -15,14 +15,22 @@ Saves during the work, so that an interruption costs the last piece only (user, 
 
 ## Results
 
-- none yet
+From a clean clone (`git clone -b wip`), `npm ci` and `setup.py` on the files of the project: READY in 5 seconds, `npm run check` 83 passed, 1 skipped, 0 failed. Then:
+
+- cards.py + compare.py, two flights, beta.29 against beta.30: only the Smart mission changed, as known
+- ground.py, three flights, 9 cases: 9 as counted
+- taf.py EvilIron: 170 of 170
+- speed.py KoreaU2 Cowboy 6: 0 or 1 exchange for a slider, the page at rest at once
+- cards.py --modes and sheet.py: the three attacks of Lancer 2, looked at
 
 ## Done
 
 - the branch and this log
-- `tools/real/` written: setup.py, realdesk.py (`Session`), cards.py, compare.py, sheet.py, ground.py, taf.py, speed.py, program/run.sh. Not tried yet
+- `tools/real/`: setup.py, realdesk.py (`Session`), cards.py, compare.py, sheet.py, ground.py, taf.py, speed.py, tried
+- `tools/real/program/run.sh`: written, not tried yet
 
 ## Next step
 
-- try them from a clean clone with the files of the project (setup.py, then each script), against the results of beta.30: ground.py 69 of 69, taf.py EvilIron 170 of 170, speed.py about 1 exchange for a slider
-- then STATO, then everything on `dev`
+- try program/run.sh
+- STATO: the history of the betas to `docs/archive/STATO-1.5.md`, the document short
+- a pointer to `tools/real/README.md` in tests/FIXTURES.md and ARCHITECTURE, then everything on `dev` without a new beta
