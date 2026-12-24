@@ -35,6 +35,10 @@ After: `tools/lightmap-test.py` 27 of 27. On the dark maps the 12 drawings are t
 
 Seen and not changed (to propose to the user): the classic cards with the map have the same fault on a light map (the names on a half transparent box, `drawTags` in `core/maptags.js`, `aacard.js`, `seadcard.js`, `deadcard.js`).
 
+Full suite (beta.31 with the correction of the light maps):
+
+- block 1: 7 tests, 1 040 checks, 0 with a failure
+
 ## Done
 
 - the pictures before the change
@@ -44,4 +48,4 @@ Seen and not changed (to propose to the user): the classic cards with the map ha
 ## Next step
 
 - the look approved by the user (pictures sent on 2026-12-25), then beta.32: version in 6 files, BETALOG, guide if needed
-- meanwhile the full suite, block 1
+- meanwhile the full suite, block 2
