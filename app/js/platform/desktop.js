@@ -293,9 +293,39 @@ export async function readRange(path, offset, len) {
     await f.close();
   }
 }
-// Several pieces of a (possibly huge) file, [[offset, length], ...]: the file is opened once for each of the `conc` readers that work side by side, not once for
-// every piece (open, seek, read and close are four exchanges with the program each). The pieces come back in the order asked; one that has nothing to read is null.
+// Several pieces of a (possibly huge) file, [[offset, length], ...], in the order asked; one that has nothing to read is null. The height map of a theater (a
+// .raw file): all of them in one exchange with the program (src-tauri read_ranges; a long list in a few). Any other file, or a program without that command:
+// the file is opened once for each of the `conc` readers that work side by side, not once for every piece (open, seek, read and close are four exchanges each).
+const PIECES = 50000, // pieces and bytes of one exchange (less than the limits of src-tauri)
+  PIECES_BYTES = 8388608;
+let oneGo = true; // the program has the command
+async function rangesOneGo(path, spans) {
+  const out = [];
+  for (let i = 0; i < spans.length;) {
+    let j = i,
+      sum = 0;
+    while (j < spans.length && j - i < PIECES && (j === i || sum + spans[j][1] <= PIECES_BYTES)) sum += spans[j++][1];
+    const n = j - i,
+      r = await T().core.invoke('read_ranges', { path, spans: spans.slice(i, j) }),
+      b = r instanceof ArrayBuffer ? new Uint8Array(r) : r && r.length ? Uint8Array.from(r) : null;
+    if (!b || b.length < 4 * n) throw new Error('read_ranges: no answer');
+    const dv = new DataView(b.buffer, b.byteOffset, 4 * n);
+    for (let k = 0, at = 4 * n; k < n; k++) {
+      const len = dv.getUint32(4 * k, true);
+      out.push(len ? b.subarray(at, at + len) : null);
+      at += len;
+    }
+    i = j;
+  }
+  return out;
+}
 export async function readRanges(path, spans, conc = 4) {
+  if (oneGo && spans.length && /\.raw$/i.test(path))
+    try {
+      return await rangesOneGo(path, spans);
+    } catch (e) {
+      if (/not found|no answer/i.test(String((e && e.message) || e))) oneGo = false; // else an error of this reading: once more below
+    }
   const out = new Array(spans.length).fill(null);
   if (!spans.length) return out;
   const fs = T().fs,

@@ -6105,6 +6105,19 @@ export function createMap(host, deps) {
   async function mapPicture(box, scale, el, turn = 0, skip = e => false) {
     const h2c = await loadH2C(),
       mp = $('mpmap');
+    // what the picture cannot show is not copied: the pages that are hidden, the markers and the labels out of the view (with room for the names that stick
+    // out of their markers). The copy takes every style of every part of a symbol, and a campaign has thousands of them all over the theater
+    const vb = mp.getBoundingClientRect(),
+      ROOM = 400,
+      unseen = e => {
+        const c = e.classList;
+        if (c.contains('hide')) return !e.contains(mp);
+        if (!c.contains('leaflet-marker-icon') && !c.contains('leaflet-tooltip')) return false;
+        const r = e.getBoundingClientRect();
+        return (
+          r.right < vb.left - ROOM || r.left > vb.right + ROOM || r.bottom < vb.top - ROOM || r.top > vb.bottom + ROOM
+        );
+      };
     const run = () =>
       h2c(el || mp, {
         ...box,
@@ -6118,6 +6131,7 @@ export function createMap(host, deps) {
             e.classList.contains('brhdr') ||
             e.id == 'mpfr' ||
             e.id == 'mpleg' ||
+            unseen(e) ||
             skip(e)),
         onclone: doc => {
           // SVG symbols take their colours from the page style sheet: copy them into the SVG so they survive the conversion

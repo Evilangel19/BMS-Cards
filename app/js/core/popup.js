@@ -409,7 +409,8 @@ export function computePopup(target, ref, inp) {
 // THE SIDE VIEW of a pop-up (the A-G page, its cards, the ground check of core/terrclear.js): PUP, climb, the closed-form pull-down circle (it joins
 // the dive exactly), dive, bomb fall. x in ft from the target (negative before it) along the flown path, the pull-down arc unrolled; altitudes in ft above
 // the target. {segs: [[phase, [[x, alt]...]]...], marks: [[[x, alt], label, colour, dx, dy]...], tgt} (1.5.0-beta.29: moved from weaponspage.js)
-const fmtS = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }).replace(/,/g, ' ');
+const NF0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }),
+  fmtS = v => NF0.format(Number(v)).replace(/,/g, ' ');
 export function popupSide(r) {
   const v = r.v,
     A = (v.diveAngle * Math.PI) / 180,

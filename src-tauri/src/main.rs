@@ -37,6 +37,49 @@ fn read_exe_range(path: String, offset: u64, len: usize) -> Result<Vec<u8>, Stri
     Ok(buf)
 }
 
+/// Pieces of the height map of a theater (HeightMap.raw, about 2 GB), [[offset, length], ...], in one exchange with the page. Through the file plugin each
+/// piece takes two exchanges (a seek and a read), and an attack or a route has hundreds of pieces of 2 bytes. Only a .raw file, and not too much at a time.
+/// The answer: the length read of each piece (4 bytes, little-endian; short at the end of the file), then the pieces one after the other.
+#[tauri::command(async)]
+fn read_ranges(path: String, spans: Vec<(u64, u32)>) -> Result<tauri::ipc::Response, String> {
+    ranges(&path, &spans).map(tauri::ipc::Response::new)
+}
+
+const RANGES_MAX: usize = 100_000; // pieces in one call
+const RANGES_BYTES: u64 = 16_777_216; // bytes in one call (the page splits a longer list: platform/desktop.js)
+
+fn ranges(path: &str, spans: &[(u64, u32)]) -> Result<Vec<u8>, String> {
+    use std::io::{ErrorKind, Read, Seek, SeekFrom};
+    let p = PathBuf::from(path);
+    if !p.extension().map(|e| e.eq_ignore_ascii_case("raw")).unwrap_or(false) {
+        return Err("only a .raw file".to_string());
+    }
+    let total: u64 = spans.iter().map(|s| u64::from(s.1)).sum();
+    if spans.len() > RANGES_MAX || total > RANGES_BYTES {
+        return Err("too much in one go".to_string());
+    }
+    let mut f = std::fs::File::open(&p).map_err(|e| e.to_string())?;
+    let mut out = vec![0u8; spans.len() * 4];
+    out.reserve(total as usize);
+    for (i, &(off, len)) in spans.iter().enumerate() {
+        let at = out.len();
+        out.resize(at + len as usize, 0);
+        f.seek(SeekFrom::Start(off)).map_err(|e| e.to_string())?;
+        let mut n = 0;
+        while n < len as usize {
+            match f.read(&mut out[at + n..]) {
+                Ok(0) => break,
+                Ok(k) => n += k,
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        out.truncate(at + n);
+        out[i * 4..i * 4 + 4].copy_from_slice(&(n as u32).to_le_bytes());
+    }
+    Ok(out)
+}
+
 /// OpenKneeboard: only where it is, nothing else. `settings` is its settings folder when it is installed (the SettingsPath it writes in the
 /// registry at start, else Saved Games\OpenKneeboard), `saved` the Saved Games folder of the user (where the pages are written by default).
 /// Returned as [settings, saved].
@@ -141,7 +184,36 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![app_dir, detect_bms, find_okb, read_exe_range])
+        .invoke_handler(tauri::generate_handler![app_dir, detect_bms, find_okb, read_exe_range, read_ranges])
         .run(tauri::generate_context!())
         .expect("error while running BMS Cards");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pieces_of_a_raw_file() {
+        let dir = std::env::temp_dir().join(format!("bmscards-ranges-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("HeightMap.RAW");
+        let data: Vec<u8> = (0..1000u32).flat_map(|k| (k as u16).to_le_bytes()).collect();
+        std::fs::write(&p, &data).unwrap();
+        let path = p.to_string_lossy().to_string();
+        // two pieces in the file, one that ends after it, one past its end, an empty one
+        let r = ranges(&path, &[(10, 4), (0, 2), (1996, 100), (5000, 8), (6, 0)]).unwrap();
+        let n: Vec<u32> = (0..5).map(|i| u32::from_le_bytes(r[i * 4..i * 4 + 4].try_into().unwrap())).collect();
+        assert_eq!(n, [4, 2, 4, 0, 0]);
+        let mut want = data[10..14].to_vec();
+        want.extend_from_slice(&data[0..2]);
+        want.extend_from_slice(&data[1996..2000]);
+        assert_eq!(&r[20..], &want[..]);
+        assert!(ranges(&path, &[]).unwrap().is_empty());
+        // only a .raw file, not too much, a file that is not there
+        assert!(ranges(&path.replace("RAW", "ini"), &[(0, 2)]).is_err());
+        assert!(ranges(&path, &[(0, 16_777_216), (0, 1)]).is_err());
+        assert!(ranges(&dir.join("none.raw").to_string_lossy(), &[(0, 2)]).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

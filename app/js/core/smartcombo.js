@@ -37,7 +37,9 @@ export function drawSmartCombined(x, C) {
   if (M.kind == 'attack') {
     scSec(x, 146, (M.label || 'ATTACK') + aboveTgt(M.side.elev));
     scSide(x, M.side, [24, 166, 416, 128]);
-    if (M.line) put(x, 12, 324, 12, M.line, 440);
+    // the ingress and the roll-in, under them the weapon (one row cut the end: the time of fall, the fuze and the stick)
+    const R = (M.rows || [M.line]).filter(Boolean);
+    R.forEach((t, i) => put(x, 12, R.length > 1 ? 313 + i * 14 : 324, 12, t, 440));
   } else if (M.kind == 'sead') {
     seadTimeline(x, M.sead, 146, 'HARM TIMELINE', 4, 100);
     if (M.line) put(x, 12, 326, 11, M.line, 440);

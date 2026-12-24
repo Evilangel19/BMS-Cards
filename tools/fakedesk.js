@@ -19,7 +19,12 @@
   };
   const bytes = b => (b instanceof Uint8Array ? b : new Uint8Array(b.buffer ? b.buffer : b));
   window.__TAURI__ = {
-    core: { invoke: (cmd, args) => call('invoke', { cmd, args: args || {} }) },
+    core: {
+      invoke: async (cmd, args) => {
+        const r = await call('invoke', { cmd, args: args || {} });
+        return cmd == 'read_ranges' ? fromB64(r).buffer : r; // raw bytes (tauri::ipc::Response)
+      },
+    },
     dialog: {
       open: o => call('dialog.open', { opts: o || {} }),
       save: o => call('dialog.save', { opts: o || {} }),

@@ -109,7 +109,7 @@ import { applyDTC, dtcClear, dtcSet, sitOn, sitSetMeta } from './dtcapply.js';
 import { kbAddShot, kbAddTray, kbAddPic, KBX, dcPage, trPage } from './kneeboard.js';
 import { draw } from './cardview.js';
 import { SHOT } from '../core/cardlayout.js';
-import { dtcDir, wxWind, wxAir, wxAt, wxKey, wxLoadKeys, wxFlight, wxPage } from './campaign.js';
+import { dtcDir, wxWind, wxAir, wxAt, wxKey, wxLoadKeys, wxFlight, wxPage, WXS } from './campaign.js';
 import { openSettings } from './settings.js';
 import { APP_VERSION } from '../core/version.js';
 import {
@@ -792,6 +792,16 @@ function seadCtx() {
 const HARM_K = (t, n) => `THREAT ${t} ${n}`;
 // ---- what the A-G pages (attack, SEAD, DEAD) ask: the A-G block of the ROE of the flight (not for an air-to-air flight), the night over its task
 // (the date of the campaign on the Datacard), the cloud base over the target (the weather of the Weather page)
+// the flight and its weather maps: the same text as long as the weather over the target is the same (the A-G page asks for the cloud base once)
+let wxMap = null,
+  wxMapN = 0;
+function wxSig() {
+  if (ST.WX !== wxMap) {
+    wxMap = ST.WX;
+    wxMapN++;
+  }
+  return [ST.CURK, wxMapN, WXS ? WXS.size : 0].join('|');
+}
 const atoFlight = () => {
   const f = curFlight();
   return f ? ATOL.find(z => z.f === f) : null;
@@ -919,6 +929,7 @@ function agDeps() {
         return null;
       }
     },
+    wxSig,
   };
 }
 function seadDeps() {

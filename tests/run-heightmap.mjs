@@ -184,6 +184,94 @@ ck(
   );
 }
 {
+  // lone points (a path from north to south has one on each row): kept too, and a row that is kept gives its lone points (1.5.0-beta.30)
+  const log = [],
+    many = async sp => {
+      log.push(sp.map(x => x.slice()));
+      return Promise.all(sp.map(([o, l]) => readAt(o, l)));
+    },
+    samples = new Map(),
+    rows = createRowCache(),
+    line = Array.from({ length: 8 }, (_, j) => ({ n: (j / 7) * S, e: 0.5 * S })),
+    opt = { rows, samples, readMany: many };
+  const want = [];
+  for (const q of line) want.push(await heightAt(readAt, spec, q.n, q.e));
+  const alone = [{ n: S, e: 0 }, line[3], line[5]].map(q => ({ ...q })),
+    a = await heightsAt(readAt, spec, alone, opt);
+  ck(
+    'samples: the lone points are read in one go and kept',
+    log.length === 1 && log[0].length === 3 && samples.size === 3 && a[1] === want[3] && a[2] === want[5]
+  );
+  log.length = 0;
+  const b = await heightsAt(readAt, spec, alone, opt);
+  ck('samples: asked again, nothing is read', log.length === 0 && JSON.stringify(b) === JSON.stringify(a));
+  // two new points on the row of line[3]: the row is read whole; then a lone point of that row comes from it
+  const e2 = [
+    { n: line[3].n, e: 0.1 * S },
+    { n: line[3].n, e: 0.9 * S },
+  ];
+  await heightsAt(readAt, spec, e2, opt);
+  log.length = 0;
+  const lone = { n: line[3].n, e: 0.2 * S },
+    c = await heightsAt(readAt, spec, [lone], opt);
+  ck(
+    'a lone point of a row that is kept: nothing is read',
+    log.length === 0 && c[0] === (await heightAt(readAt, spec, lone.n, lone.e))
+  );
+  // few: a short list reads only its pieces of the rows, keeps every point and no row
+  {
+    const rows4 = createRowCache(),
+      smp = new Map(),
+      P = [];
+    for (let j = 0; j < 8; j++) for (const i of [2, 3, 5]) P.push({ n: (j / 7) * S, e: (i / 7) * S });
+    const w4 = [];
+    for (const q of P) w4.push(await heightAt(readAt, spec, q.n, q.e));
+    log.length = 0;
+    const r4 = await heightsAt(readAt, spec, P, { rows: rows4, samples: smp, readMany: many, few: true });
+    ck(
+      'few: the same heights, one reading of short pieces, no whole row',
+      JSON.stringify(r4) === JSON.stringify(w4) &&
+        log.length === 1 &&
+        log[0].every(([, l]) => l < 16) &&
+        rows4.size === 0
+    );
+    log.length = 0;
+    const r5 = await heightsAt(readAt, spec, P.slice(3).reverse(), {
+      rows: rows4,
+      samples: smp,
+      readMany: many,
+      few: true,
+    });
+    ck(
+      'few: the same points again, nothing is read',
+      log.length === 0 && JSON.stringify(r5) === JSON.stringify(w4.slice(3).reverse())
+    );
+    // a row that a long list kept gives the points of a short one
+    await heightsAt(readAt, spec, P, { rows: rows4, readMany: many });
+    log.length = 0;
+    const r6 = await heightsAt(readAt, spec, P, { rows: rows4, samples: new Map(), readMany: many, few: true });
+    ck('few: the rows kept are used', log.length === 0 && JSON.stringify(r6) === JSON.stringify(w4));
+  }
+  // a point outside the theater is not kept as a height
+  const d = await heightsAt(readAt, spec, [{ n: -1, e: 0 }], opt);
+  ck('a point outside: no height, nothing kept', d[0] === null && samples.size === 3);
+  // the pieces of one long answer (read_ranges): the row kept is a copy, not a window on the whole answer
+  const all = new Uint8Array(4096),
+    rows3 = createRowCache();
+  await heightsAt(readAt, spec, e2, {
+    rows: rows3,
+    readMany: async sp =>
+      sp.map(([o, l]) => {
+        all.set(buf.slice(o, o + l), 100);
+        return all.subarray(100, 100 + l);
+      }),
+  });
+  ck(
+    'a row kept holds its own bytes only',
+    rows3.get(Math.floor(heightOffset(spec, e2[0].n, e2[0].e) / 16)).buffer.byteLength === 16
+  );
+}
+{
   // limits of the cache: the least recently used row goes first, a single row is always kept
   const r = createRowCache(100);
   r.set(1, new Uint8Array(40));

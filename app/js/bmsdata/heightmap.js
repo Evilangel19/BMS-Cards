@@ -82,18 +82,23 @@ export function createRowCache(maxBytes = 64e6) {
   };
 }
 const SPAN_MAX = 262144; // the longest piece read in one call
+export const SAMPLES_MAX = 100000; // the lone samples kept (opt.samples): all forgotten over this
 
 /**
  * Several points. The samples of one row of the grid are read with one call (a span of at most 256 KB), not one call per sample: the radar coverage asks for
  * tens of thousands of points, and every call to the file of a 2 GB theater is an exchange with the desktop app.
  * opt.readMany(spans) reads a list of [offset, length] pieces in one go (several at a time, the file opened once) and gives the pieces in the same order;
  * opt.rows (createRowCache) makes a row with two or more points be read whole and kept.
+ * opt.samples (a Map) keeps the samples that are read one by one (a row with a single point: a path from north to south has one on each row).
+ * opt.few: a short list (a path, the points of a drawing): only the pieces of the rows that hold its points are read (opt.gap: 4 KB when not given) and every
+ * point is kept in opt.samples; the whole rows (64 KB each) are for the long lists that come back to the same ground.
  * @param {(offset:number, length:number) => Promise<Uint8Array|null>} readAt
  * @param {{side:number, sizeFt:number}|null} spec
  * @param {{n:number, e:number}[]} pts
  * opt.gap (bytes): without a row cache, the points of a row further apart than gap are read as separate pieces (the small squares of the fine pass of the MSA,
  * scattered over the row: a few short pieces instead of the span between the first and the last).
- * @param {{ readMany?: (spans:number[][]) => Promise<(Uint8Array|null)[]>, rows?: ReturnType<typeof createRowCache>, gap?: number }} [opt]
+ * @param {{ readMany?: (spans:number[][]) => Promise<(Uint8Array|null)[]>, rows?: ReturnType<typeof createRowCache>, gap?: number,
+ *   samples?: Map<number, number>, few?: boolean }} [opt]
  */
 export async function heightsAt(readAt, spec, pts, opt) {
   const offs = pts.map(p => heightOffset(spec, p.n, p.e)),
@@ -101,9 +106,17 @@ export async function heightsAt(readAt, spec, pts, opt) {
     rowB = spec ? spec.side * 2 : 1,
     rows = new Map(),
     cache = opt && opt.rows,
-    many = opt && opt.readMany;
+    many = opt && opt.readMany,
+    samples = opt && opt.samples,
+    few = !!(opt && opt.few),
+    gap = (opt && opt.gap) || (few ? 4096 : 0);
   offs.forEach((o, i) => {
     if (o === null) return;
+    const v = samples ? samples.get(o) : undefined;
+    if (v !== undefined) {
+      out[i] = v;
+      return;
+    }
     const r = Math.floor(o / rowB);
     if (!rows.has(r)) rows.set(r, []);
     rows.get(r).push(i);
@@ -118,6 +131,7 @@ export async function heightsAt(readAt, spec, pts, opt) {
   };
   // read the pieces (all at once through readMany, otherwise one after the other); a piece that was not read whole is null
   const readAll = async jobs => {
+    if (!jobs.length) return [];
     const spans = jobs.map(j => [j.lo, j.len]);
     if (many) {
       const r = await many(spans);
@@ -130,17 +144,19 @@ export async function heightsAt(readAt, spec, pts, opt) {
   const jobs = [], // pieces to read: {lo, len, idx, row} (row: a whole row, to be kept)
     alone = []; // the points that are read one by one (a row with a single point, a span that is too long)
   for (const [r, idx] of [...rows].sort((a, b) => a[0] - b[0])) {
+    const kept = cache && rowB <= SPAN_MAX ? cache.get(r) : null;
+    if (kept) {
+      put(idx, r * rowB, kept);
+      continue;
+    }
     if (idx.length < 2) {
-      alone.push(...idx);
+      alone.push(idx[0]);
       continue;
     }
-    if (cache && rowB <= SPAN_MAX) {
-      const b = cache.get(r);
-      if (b) put(idx, r * rowB, b);
-      else jobs.push({ lo: r * rowB, len: rowB, idx, row: r });
+    if (cache && !few && rowB <= SPAN_MAX) {
+      jobs.push({ lo: r * rowB, len: rowB, idx, row: r });
       continue;
     }
-    const gap = opt && opt.gap;
     if (gap) {
       // pieces of the row: the points sorted along it, a new piece where the next point is further than gap
       const s = idx.slice().sort((a, b) => offs[a] - offs[b]);
@@ -187,7 +203,8 @@ export async function heightsAt(readAt, spec, pts, opt) {
     const b = res[k];
     if (b && b.length >= j.len) {
       put(j.idx, j.lo, b);
-      if (j.row !== undefined) cache.set(j.row, b);
+      // a copy of a piece of a longer answer: the row kept would hold all of it
+      if (j.row !== undefined) cache.set(j.row, b.length < b.buffer.byteLength ? b.slice() : b);
     } else if (j.len > 2)
       retry.push(...j.idx); // a short answer: the samples are asked one by one
     else if (b && b.length >= 2) put(j.idx, j.lo, b);
@@ -198,6 +215,11 @@ export async function heightsAt(readAt, spec, pts, opt) {
     again.forEach((j, k) => {
       if (r2[k] && r2[k].length >= 2) put(j.idx, j.lo, r2[k]);
     });
+  }
+  if (samples) {
+    const L = few ? first.flatMap(j => j.idx) : alone;
+    if (samples.size + L.length > SAMPLES_MAX) samples.clear();
+    for (const i of L) if (out[i] !== null) samples.set(offs[i], out[i]);
   }
   return out;
 }

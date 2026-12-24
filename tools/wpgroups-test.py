@@ -6,6 +6,7 @@ import subprocess, sys, time, os
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fixtures import need
+import dialogs
 
 need('tests/fixtures/beartrap/Evil19_2_.ini')
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -18,7 +19,7 @@ try:
     ini = open(DTC, encoding='latin1').read()
     with sync_playwright() as p:
         br = p.chromium.launch(); errs = []
-        pg = br.new_page(viewport={'width': 1500, 'height': 1000}, reduced_motion='reduce')
+        pg = br.new_page(viewport={'width': 1500, 'height': 1000}, reduced_motion='reduce'); dialogs.install(pg)  # Apply asks before it writes
         pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept())
         pg.goto('http://localhost:8784/app/index.html'); pg.wait_for_timeout(800)
         pg.click('[data-t=wp]'); pg.evaluate("t=>__app.parse(t)", ini); pg.wait_for_timeout(1500)
@@ -121,6 +122,16 @@ try:
         pg.click('[data-split]'); pg.wait_for_timeout(400)
         pg.click('[data-mode=popup]'); pg.wait_for_timeout(500)
         check('the pop-up comes back on the element', who() == 'elem')
+        # the ground at the points of each attack (1.5.0-beta.30), with a terrain that answers late and has another height at each place: the card of the role not
+        # shown had the heights of the role shown, and an Apply just after a slider those of the points before
+        pg.evaluate("""()=>{window.__H=p=>Math.round(1500+900*Math.sin(p.n/2500)+500*Math.cos(p.e/1700));__app.wpPage.setElev(async P=>{await new Promise(r=>setTimeout(r,400));return P.map(window.__H)})}"""); pg.wait_for_timeout(1200)
+        C = pg.evaluate("""async()=>(await __app.wpPage.atkSnap()).map(D=>[D.role,+((D.offsets.find(o=>/PUP/.test(o[0]))||[])[3]||'').replace(/\\D/g,''),window.__H(D.gp.pup)])""")
+        check('the cards of the two roles: each has the ground at its own PUP %s' % C, len(C) == 2 and C[0][2] != C[1][2] and all(abs(c[1] - c[2]) <= 1 for c in C))
+        pg.click('.wshow [data-who=lead]'); pg.wait_for_timeout(1200)
+        A = pg.evaluate("""async()=>{const e=document.querySelector('#wp input[data-sl=heading]');e.value=(+e.value+40)%360;e.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
+          await __app.wpPage.apply();const D=__app.wpPage.atkCards()[0],k=__app.wpPage.state().ref=='vip'?'VIPPUP':'VRPPUP';return [(__app.lines.find(l=>l.s=='NAV OFFSETS'&&l.k==k)||{}).v||'',window.__H(D.gp.pup)]}""")
+        check('Apply just after a slider: the elevation of the PUP is the one of its place now %s' % A, abs(float((A[0].split(',') + ['0'] * 4)[3]) - A[1]) <= 1)
+        pg.click('.wshow [data-who=elem]'); pg.wait_for_timeout(600)
         pg.click('[data-split]'); pg.wait_for_timeout(500)
         check('Rejoin: one attack again, the lead\'s', sb() == 'Split' and who() is None and dive() == '30' and dc()['ghost'] is None and card().count() == 0)
         check('no page errors', not errs)

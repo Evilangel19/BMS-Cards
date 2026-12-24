@@ -30,6 +30,9 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 - Fixed: the Smart mission card of an attack: the line of the clouds was cut in TOSS and HADB, and the target or its elevation could be missing. The cards say which cloud height is above the sea (CLOUD MSL).
 - New: **A-G > Pop-up, HADB, TOSS** compare the path of the attack with the terrain (the BMS folder must be set). The altitudes of the attack are above the target: over a target lower than the ground on the way in, the path can go under the ground. If the path goes less than 100 ft above the ground, the slider to change is red, **Checks** tells where and by how much, and the classic, Smart Attack and Smart mission cards show the same line in red. The Vertical envelope shows the ground.
 - Fixed: on a split flight, the Checks of the A-G page showed the checks of the other part of the flight.
+- **Faster A-G attack pages** (Pop-up, HADB, TOSS), with the BMS folder set. At each step of a slider, the program read the terrain under the full route again. Now it reads only the path of the attack, one time, when you stop the slider: the warning about the ground shows immediately. The terrain is read faster on all the pages, and the cards with the map are made faster.
+- Fixed: the elevations of the NAV OFFSETS, on the attack card and with **Apply to the DTC**. Just after you opened the page or moved a slider, they could be missing or be those of the points before. On a split flight, the two cards had the elevations of the part shown.
+- Fixed: the Smart mission card of an attack: the row below the drawing was cut. The time of fall, the fuze and the stick are now on a second row.
 
 ## 1.4.0 (2026-12-12)
 

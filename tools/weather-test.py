@@ -167,8 +167,8 @@ try:
         # 1.5.0-beta.28: the clouds of the forecast of the target are over its ground (they were over the sea). A desktop in memory, a flat theater at 3 490 ft
         desk = FakeDesk('C:\\app'); TD = 'C:\\BMS\\Data\\TerrData\\Korea\\NewTerrain\\'
         desk.put('C:\\app\\config.json', json.dumps({'paths': {'bmsInstall': 'C:\\BMS'}}))
-        desk.put(TD + 'Theater.txt', 'Theater name=KTO\r\nTheater size in KM=1024\r\nMap size in pixels=65\r\nCenter latitude=38.5\r\nCenter longitude=127.5\r\n')
-        desk.put(TD + 'HeightMaps\\HeightMap.raw', struct.pack('<4225h', *[3490] * 4225))
+        desk.put(TD + 'Theater.txt', 'Theater name=KTO\r\nTheater size in KM=1024\r\nMap size in pixels=1025\r\nCenter latitude=38.5\r\nCenter longitude=127.5\r\n')
+        desk.put(TD + 'HeightMaps\\HeightMap.raw', struct.pack('<h', 3490) * 1025 * 1025)
         pg = br.new_page(viewport={'width': 1600, 'height': 1100}, reduced_motion='reduce'); errs = []; dialogs.install(pg); desk.install(pg)
         pg.on('pageerror', lambda e: errs.append(str(e))); pg.goto('http://localhost:8734/app/index.html'); pg.wait_for_timeout(1500)
         pg.evaluate("async(b)=>{await __app.loadCam(new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],'x.cam'))}", b64('PSI_BEAR_TRAP_26.cam')); pg.wait_for_timeout(800)
@@ -199,6 +199,14 @@ try:
           old.at=(x,y,l)=>({...__app.WX.at(x,y,l),cond:3,dens:13,cu:3600,shower:1});__app.WXS.set(__app.wxKey(t0-H),old);for(let t=t0;t<t0+5*H;t+=H)__app.WXS.set(__app.wxKey(t),__app.WX)}""", i)
         pick(i); check('the forecast starts with the map of its hour, not with the one before: %s' % F('__taf'), F('__taf').startswith('TAF TGT') and 'TS' not in F('__taf') and ' FM' not in F('__taf'))
         pg.evaluate("()=>__app.WXS.clear()"); pick(i)
+        # the attack page (1.5.0-beta.30): the weather of the route and the ground under it were read at each step of a slider (300 exchanges with the desktop a
+        # step). Now nothing while it moves, one exchange at most when it rests (none when the rows are kept already)
+        pick(i); pg.click('[data-t=wp]'); pg.wait_for_timeout(600); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(1500)
+        desk.ranges.clear(); n0 = len(desk.reads)
+        pg.evaluate("""async()=>{for(let k=0;k<20;k++){const e=document.querySelector('#wp input[data-sl=heading]');e.value=(+e.value+3)%360;e.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)))}window.__n=1}""")
+        moving = len(desk.ranges); pg.wait_for_timeout(900)
+        check('20 steps of a slider: %d exchanges for the ground while it moves, %d when it rests, %d through the file plugin' % (moving, len(desk.ranges) - moving, len(desk.reads) - n0), moving <= 1 and len(desk.ranges) <= 2 and len(desk.reads) == n0)
+        check('...the ground is known: the elevation of the points in NAV OFFSETS', '3 490' in pg.evaluate("()=>document.querySelector('#wpr').textContent").replace('\u2009', ' '))
         # what the pilot typed stays
         pick(i); pg.evaluate("()=>__app.setField('atis','MY ATIS')"); pick(FL[-1][0]); pick(i)
         check('an ATIS typed by hand stays', F('atis') == 'MY ATIS')

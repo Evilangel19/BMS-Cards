@@ -40,6 +40,9 @@ class FakeDesk:
         self.dialog_calls = []  # (kind, options)
         self.fail = []      # [(regex, message)]: a write to a path that matches fails with the message
         self.handles = {}
+        self.one_go = True  # the program has the command read_ranges (False: an older one, the pieces are read through the file plugin)
+        self.ranges = []    # the readings of a height map in one exchange: how many pieces each
+        self.reads = []     # the pieces read through the file plugin: the path of each
         self.cap = None
         if capabilities:
             self.cap = {}
@@ -114,7 +117,16 @@ class FakeDesk:
             if not self.is_file(p): self._missing(p, 'file')
             o, n = a['args']['offset'], a['args']['len']
             return list(self.read(p)[o:o + n])
+        if c == 'read_ranges':  # src-tauri read_ranges: the length of each piece, then the pieces (fakedesk.js gives them as an ArrayBuffer)
+            if not self.one_go: raise KeyError('Command read_ranges not found')
+            p, sp = a['args']['path'], a['args']['spans']
+            if not p.lower().endswith('.raw'): raise PermissionError('only a .raw file')
+            if len(sp) > 100000 or sum(n for _, n in sp) > 16777216: raise ValueError('too much in one go')
+            if not self.is_file(p): self._missing(p, 'file')
+            q = [self.piece(p, o, n) for o, n in sp]; self.ranges.append(len(sp))
+            return base64.b64encode(b''.join(len(x).to_bytes(4, 'little') for x in q) + b''.join(q)).decode()
         return None
+    def piece(self, p, o, n): return self.read(p)[o:o + n]
     def _op_dialog_open(self, a):
         self.dialog_calls.append(('open', a['opts']))
         return self.open_dialog.pop(0) if self.open_dialog else None
@@ -185,6 +197,7 @@ class FakeDesk:
     def _op_seek(self, a): self.handles[a['h']][1] = a['off']; return a['off']
     def _op_read(self, a):
         p, pos = self.handles[a['h']]
+        self.reads.append(p)
         data = self.read(p)[pos:pos + a['len']]
         self.handles[a['h']][1] = pos + len(data)
         return base64.b64encode(data).decode() if data else None

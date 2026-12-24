@@ -619,11 +619,15 @@ ok(
     T
   );
   T.length = 0;
+  const rows = [
+    'PULL 329\u00b0 520 KCAS 500 ft \u00b7 CLIMB 20\u00b0 AOD 2 697 TRACK 5 s',
+    'TOF 4.2 s AD1 4.00 AD2 6.00 6 \u00d7 110 ft MID',
+  ];
   drawSmartCombined(ctx(), {
     title: 'M',
     right: 'B',
     key,
-    mod: { kind: 'attack', label: 'ATTACK', side: sd, line: '' },
+    mod: { kind: 'attack', label: 'ATTACK', side: sd, rows },
     tgt: null,
     wx: null,
     check: null,
@@ -631,6 +635,7 @@ ok(
     last: [],
   });
   ok('Smart mission: the same', has('ATTACK \u00b7 FT ABOVE TGT (ELEV 4\u2009000)'), T);
+  ok('...under it the attack and the weapon, each on its row, not cut (1.5.0-beta.30)', rows.every(has), T);
 }
 if (process.env.DBG) console.log(T);
 console.log((bad ? 'FAIL' : 'OK') + ' - ' + n + ' checks' + (bad ? ', ' + bad + ' failed' : ''));

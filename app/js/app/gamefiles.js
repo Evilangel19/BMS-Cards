@@ -49,17 +49,22 @@ export async function terrain() {
       } catch (e) {}
     }
     const spec = heightSpec(vals, await fileSize(path), 1024);
-    if (spec) TERR = { path, spec, rows: createRowCache() };
+    if (spec) TERR = { path, spec, rows: createRowCache(), samples: new Map() };
   } catch (e) {
     TERR = null;
   }
   return TERR;
 }
-// Heights (feet) of points {n, e} (BMS feet) of the terrain t (what terrain() gives). A row of the file holding two or more of the points is read whole, several rows at a
-// time with the file opened once, and kept for the next question (the next flight, airbase or radar of the same ground); a lone point is a small read.
+// Heights (feet) of points {n, e} (BMS feet) of the terrain t (what terrain() gives), all the pieces of a question in one exchange. A long question (the MSA, a radar): a row
+// of the file holding two or more of the points is read whole and kept for the next one (the next flight, airbase or radar of the same ground). A short one (the path of an
+// attack, the route of the weather, the ground of a card): only the pieces with its points (40 whole rows take 40 times longer than 250 points), those of a path kept too.
+const SHORT = 10000,
+  PATH = 2500;
 export const heightsOf = (t, pts) =>
   heightsAt((o, l) => readRange(t.path, o, l), t.spec, pts, {
     rows: t.rows,
+    few: pts.length <= SHORT,
+    samples: pts.length <= PATH ? t.samples : undefined,
     readMany: sp => readRanges(t.path, sp),
   });
 export let misMemo = null;

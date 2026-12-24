@@ -95,8 +95,11 @@ const SL = [
   ['mRange', 'Launch range', ' nm', 1],
   ['mGap', 'Interval', ' s', 0],
 ];
+const NF = {}; // one formatter for each number of decimals (making one is slow, and a drawing writes about a hundred numbers)
 const fmt = (v, d = 0) =>
-  Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/,/g, ' ');
+  (NF[d] || (NF[d] = new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })))
+    .format(Number(v))
+    .replace(/,/g, ' ');
 const b3 = b => {
   let g = Math.round(b * 10) / 10;
   if (g === 0) g = 360;
@@ -751,6 +754,34 @@ export function createWeaponsPage(deps) {
     return t.sort((a, b) => a[0] - b[0]);
   }
 
+  // the points of an attack that become rows of the NAV OFFSETS, and the ground at each place read (1.5.0-beta.30)
+  const elPts = r => ({ tgt: r.target, oa: r.oa, vrp: r.vrp, pup: r.pup }),
+    plc = p => Math.round(p.n) + ',' + Math.round(p.e),
+    ELP = new Map();
+  const elKeep = (P, h) => {
+    if (ELP.size > 400) ELP.clear();
+    P.forEach((p, i) => ELP.set(plc(p), h[i]));
+  };
+  /** the ground at the points of the attack shown is read (both: of the two roles of a split flight): Apply and the cards write it. An Apply or a card just after
+   * a slider had the heights of the points before; the card of the role not shown, and an Apply that changed the role, those of the other one */
+  async function elevReady(both) {
+    if (!deps.elev || !res || res.error) return;
+    const P = Object.values(elPts(res)),
+      g = ATK.includes(st.mode) && st.inMode === st.mode ? grpOf(st.mode) : null;
+    if (both && g && g.split)
+      P.push(
+        ...(withGroup(g.who == 'lead' ? 'elem' : 'lead', () => (res && !res.error ? Object.values(elPts(res)) : [])) ||
+          [])
+      );
+    const q = P.filter(p => p && isFinite(p.n) && isFinite(p.e) && !ELP.has(plc(p)));
+    if (!q.length) return;
+    try {
+      const h = await deps.elev(q);
+      if (h) elKeep(q, h);
+    } catch (e) {
+      /* not known: as without the BMS folder */
+    }
+  }
   // terrain elevation of the target and of the points that become NAV OFFSETS rows; latest request wins, the results are redrawn when they arrive
   function loadElev() {
     if (!deps.elev || !res || res.error) {
@@ -758,7 +789,7 @@ export function createWeaponsPage(deps) {
       elKey = '';
       return;
     }
-    const P = { tgt: res.target, oa: res.oa, vrp: res.vrp, pup: res.pup },
+    const P = elPts(res),
       ks = Object.keys(P),
       g = GP,
       key = ks.map(k => Math.round(P[k].n) + ',' + Math.round(P[k].e)).join('|') + '|' + (g ? g.key : '');
@@ -781,6 +812,11 @@ export function createWeaponsPage(deps) {
     const gq = g && !GRH.has(g.key) ? [...g.P, ...groundAfter(g)] : [];
     Promise.resolve(deps.elev([...ks.map(k => P[k]), ...gq]))
       .then(h => {
+        if (h)
+          elKeep(
+            ks.map(k => P[k]),
+            h
+          );
         if (tok !== elTok) return;
         el = h ? Object.fromEntries(ks.map((k, i) => [k, h[i]])) : null;
         if (gq.length && h && h.length == ks.length + gq.length)
@@ -908,12 +944,23 @@ export function createWeaponsPage(deps) {
     }
     root.querySelectorAll('.wtabs [data-mode]').forEach(b => {
       const w = tabWarn(b.dataset.mode);
+      if (b.title === w && b.classList.contains('warn') === !!w) return;
       b.classList.toggle('warn', !!w);
       b.title = w;
     });
   }
+  // the warnings of Interdiction and CAS come from the plans of those pages (the units of the campaign): made once each time the panel of this page is built,
+  // not at each step of a slider
+  const TW = new Map();
   // a tab orange (still usable): TOSS with no bomb in the loadout; HARM and TASMO when the flight flies another mission (1.4.0-beta.73)
   function tabWarn(k) {
+    if (k == 'int' || k == 'cas') {
+      if (!TW.has(k)) TW.set(k, tabWarnOf(k));
+      return TW.get(k);
+    }
+    return tabWarnOf(k);
+  }
+  function tabWarnOf(k) {
     if (k == 'toss') {
       const tw = loadCheck('toss');
       return tw && /^No /.test(tw) ? 'No bomb in the loadout: practice only.' : '';
@@ -1987,7 +2034,7 @@ export function createWeaponsPage(deps) {
         kind: 'attack',
         label: 'ATTACK · ' + sm.title.replace(/^ATK · /, ''),
         side: A.side,
-        line: sm.foot.map(c => c.slice(1).join(' ')).join(' · '), // the card makes it fit
+        rows: [sm.foot.slice(0, 2), sm.foot.slice(2)].map(L => L.map(c => c.slice(1).join(' ')).join(' · ')), // the card makes them fit
       },
       tgt: B.tgt,
       wx: W,
@@ -2091,7 +2138,7 @@ export function createWeaponsPage(deps) {
     if (!deps.kbAdd) return;
     btn.disabled = true;
     try {
-      const L = await groundFill(atkCards());
+      const L = await cardsReady();
       if (!L.length) throw new Error('no attack to draw');
       // the classic card and the Smart card of each role, chosen on their pictures (the choice kept for the next time)
       let keep = { std: true, smart: true, combo: true };
@@ -2181,7 +2228,7 @@ export function createWeaponsPage(deps) {
       if (!ctx || !ctx.t || !(ctx.T.some(x => x.v === st.tgt) || (ctx.t.act != null && !BASIC.includes(ctx.t.act))))
         return [];
       const out = [],
-        L = await groundFill(atkCards());
+        L = await cardsReady();
       for (const D of L) {
         D.px = await snapPlan(D);
         const mk = () => {
@@ -2202,6 +2249,12 @@ export function createWeaponsPage(deps) {
     }
   }
   // the cards of the roles: the flight, or the lead and the element of a split flight
+  // the data of the cards with the ground: at the points of each role, then under its path
+  async function cardsReady() {
+    compute();
+    await elevReady(true);
+    return groundFill(atkCards());
+  }
   function atkCards() {
     const m = st.inMode;
     compute();
@@ -2230,6 +2283,26 @@ export function createWeaponsPage(deps) {
     GHO = ghost();
     DC = deconfNow();
     return out.filter(Boolean);
+  }
+  // a label of the map whose size is known (the same text with other figures) is not measured again: Leaflet measures each label when it is added, and each
+  // time the browser lays out the whole page again (a dozen times at each step of a slider)
+  const LSZ = new Map();
+  function labTip(L, t, o) {
+    const tip = L.tooltip(o).setContent(esc(t)),
+      k = String(t).replace(/\d/g, '0'),
+      make = tip._initLayout;
+    tip._initLayout = function () {
+      make.call(this);
+      const c = this._container,
+        z = LSZ.get(k);
+      if (z)
+        Object.defineProperties(c, {
+          offsetWidth: { value: z[0], configurable: true },
+          offsetHeight: { value: z[1], configurable: true },
+        });
+    };
+    tip.on('add', () => LSZ.has(k) || LSZ.set(k, [tip._container.offsetWidth, tip._container.offsetHeight]));
+    return tip;
   }
   function drawMap(r) {
     const { L, map, WL } = M,
@@ -2308,7 +2381,7 @@ export function createWeaponsPage(deps) {
     };
     const lab = (p, t, dir = 'right', off = [8, 0]) =>
       L.circleMarker(ll(p), { radius: 0, opacity: 0, fillOpacity: 0, interactive: false, renderer: RN })
-        .bindTooltip(esc(t), { permanent: true, direction: dir, className: 'wplab', offset: off })
+        .bindTooltip(labTip(L, t, { permanent: true, direction: dir, className: 'wplab', offset: off }))
         .addTo(WL);
     const arrow = (a, b, k) =>
       L.marker(ll(mid(a, b)), {
@@ -2715,7 +2788,14 @@ export function createWeaponsPage(deps) {
   }
 
   // ---------- NAV OFFSETS ----------
-  const elv = k => (el && has(el[k]) ? el[k] : undefined);
+  // the ground (ft MSL) at a point of the attack: by its place (the points of the other role of a split flight are others), else the height read last (on the
+  // page while a slider moves)
+  const elv = k => {
+    const p = res && !res.error && elPts(res)[k],
+      at = p ? plc(p) : '';
+    if (ELP.has(at)) return has(ELP.get(at)) ? ELP.get(at) : undefined;
+    return el && has(el[k]) ? el[k] : undefined;
+  };
   // the game loads the pull-up point and the OA rows only on the route steerpoints 1-24 (25 is the bullseye): the DTC entry writes the NAV OFFSETS, the Manual entry never does
   const routeOk = () => !!(ctx && ctx.t && ctx.t.group == 'Flight plan' && ctx.t.stpt >= 1 && ctx.t.stpt <= 24);
   const writable = () => st.src == 'dtc' && routeOk();
@@ -2986,6 +3066,7 @@ export function createWeaponsPage(deps) {
       draw(false);
     }
     if (!res || res.error || !ctx.sp) return;
+    await elevReady();
     // the Manual entry writes no offsets to the DTC, so it does not need the section: Apply then gives the datacard its values
     const nav = deps.lines().some(l => l.s == 'NAV OFFSETS');
     if (!nav && st.src == 'dtc') {
@@ -3607,20 +3688,32 @@ export function createWeaponsPage(deps) {
       if (p && p.addCard) return p.addCard(b);
     };
   }
+  // the cloud base over the target: asked once for a flight and its weather maps (deps.wxSig), not at each step of a slider (it makes the whole weather of
+  // the route, with the ground under it: 1.5.0-beta.30)
+  let wxFor = null;
   function wxAsk() {
     if (!deps.wxBase) return;
+    const k = deps.wxSig ? deps.wxSig() : '';
+    if (k === wxFor) return;
+    wxFor = k;
+    WXB = null; // not the one of the flight before
     Promise.resolve(deps.wxBase())
       .then(v => {
+        if (k !== wxFor) return; // another flight was chosen meanwhile
         const b = v == null ? null : v;
         if (b !== WXB) {
           WXB = b;
           draw(true);
         }
       })
-      .catch(() => {});
+      .catch(() => (wxFor = null));
   }
   function draw(keepLeft) {
-    wxAsk();
+    if (!keepLeft) {
+      TW.clear();
+      LSZ.clear();
+    }
+    if (ATK.includes(st.mode)) wxAsk();
     const sub = subOf(st.mode);
     if (sub) {
       // the HARM shot, the TASMO attack and the target picture live on their own page objects, shown under the same mode tabs
@@ -4561,6 +4654,7 @@ export function createWeaponsPage(deps) {
     return m ? m.v : key;
   };
   function refresh() {
+    TW.clear();
     if (st.mode == 'harm' || st.mode == 'tasmo' || st.mode == 'int' || st.mode == 'cas') {
       const p = subOf(st.mode);
       if (p && p.refresh) p.refresh();
@@ -4721,6 +4815,7 @@ export function createWeaponsPage(deps) {
       // the heights kept were read from the other terrain
       GRH.clear();
       GRL.clear();
+      ELP.clear();
       draw(true);
     },
     state: () => st,
@@ -4876,7 +4971,7 @@ export function createWeaponsPage(deps) {
         k => o[k] && (deps[k] = o[k])
       );
       if (o.mis) MIS = undefined;
-      WXB = null;
+      WXB = wxFor = null;
       refresh();
     },
     spec,
@@ -4886,7 +4981,7 @@ export function createWeaponsPage(deps) {
     // the data of the Attack cards of the Kneeboard (one per role)
     atkCards: () => atkCards(),
     atkSnap: async () => {
-      const L = await groundFill(atkCards());
+      const L = await cardsReady();
       for (const D of L) D.px = await snapPlan(D);
       return L;
     },
