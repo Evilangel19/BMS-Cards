@@ -188,6 +188,30 @@ export function parseWeaponData(wcdXml) {
   return wt;
 }
 
+// The bombs of the WCD (Pop-up / HADB / TOSS, core/bombs.js): the weapons with a name of a bomb and a weight. Each: {n: weapon number, name, lb: Weight,
+// drag: Drag (an index of the game, no scale known), guid: Guidance flags (8 laser, 2 inertial / GPS, 16 TV), range: Range (NM; for the glide weapons the
+// maximum range, for the others 0-2), blast: BlastRadius (ft)}
+const BOMB_NAME =
+  /^(Mk-?(8[1-4]|20|77)\b|GBU|CBU|AGM-?154|BLU|M-?117|BDU|RBK|ZAB|FAB|OFAB|KAB|ODAB|BL ?755|SUU|Durandal|Rockeye)/i;
+export function parseBombTable(wcdXml) {
+  const o = [];
+  for (const m of blocks(wcdXml, 'WCD')) {
+    const name = tag(m[2], 'Name').trim(),
+      lb = +tag(m[2], 'Weight');
+    if (!BOMB_NAME.test(name) || !(lb > 0)) continue;
+    o.push({
+      n: +m[1],
+      name,
+      lb,
+      drag: +tag(m[2], 'Drag') || 0,
+      guid: +tag(m[2], 'Guidance') || 0,
+      range: +tag(m[2], 'Range') || 0,
+      blast: +tag(m[2], 'BlastRadius') || 0,
+    });
+  }
+  return o;
+}
+
 // Ground unit classes the program reports (UCD Name) -> { unit class number: category }
 export function parseGroundUnits(ucdXml, cats = ['Mech', 'Infantry', 'HQ', 'Airmobile', 'Marine']) {
   const gu = {};
@@ -435,6 +459,7 @@ export async function buildTables(readText) {
   if (x.str) run('S', () => parseStrings(x.str));
   if (x.str) run('pn', () => parsePilotNames(x.str));
   if (x.wcd) run('wt', () => parseWeaponData(x.wcd));
+  if (x.wcd) run('bw', () => parseBombTable(x.wcd));
   if (x.wcd) run('as', () => parseAntiShip(x.wcd));
   if (x.vcd && x.rcd) run('rr', () => parseRadarRanges(x.vcd, x.rcd));
   if (x.ucd) run('gu', () => parseGroundUnits(x.ucd));
