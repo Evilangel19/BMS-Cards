@@ -2,6 +2,10 @@
 
 Some tests compare the program with files that Falcon BMS itself wrote. These files are **not** in the repository (BMS data is not ours to redistribute): `tests/fixtures/`, `tests/golden/` and `app/js/data/local/` are gitignored. When a file is missing the test prints a "skip" line and goes on (`tests/fixture.mjs`, `tools/fixtures.py`), so `npm test` works on a fresh clone.
 
+## From the files of the project (a new session)
+
+`python3 tools/real/setup.py <folder with the zip files of the project>` makes these folders, the DTC of the browser tests and the golden results (list of the files in `tools/real/README.md`).
+
 ## Setting them up from a BMS installation (BMS 4.38.2)
 
 1. The tables of the game and the built-in data of the tests (missiles, bombs, aircraft):
