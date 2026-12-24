@@ -21,6 +21,7 @@ import { toMag } from './magvar.js';
 import { drawSmartDead } from './smartsead.js';
 import { drawSmartCombined } from './smartcombo.js';
 import { wxAtTarget } from './smartwx.js';
+import { lightMap, boxInk, edgeOf } from './mapink.js';
 
 const FT_KM = 3280.84,
   KM_NM = 1.852;
@@ -952,14 +953,19 @@ export function createDeadPage(deps) {
       seatsOf = r => R.map((q, i) => (q == r ? i : -1)).filter(i => i >= 0 && inOnly(i)),
       nums = a => a.map(i => '#' + (i + 1) + (mine(i) ? ' (YOU)' : '')).join(' ');
     WL.clearLayers();
-    const line = (pts, o) => L.polyline(pts.map(ll), { renderer: RN, interactive: false, ...o }).addTo(WL);
+    // a light map (core/mapink.js): a dark edge under every line, the names in a colour that can be read in their box
+    const lt = lightMap(map),
+      he = o => (lt ? 0.9 : o),
+      ink = col => (lt ? boxInk(col) : col),
+      line = (pts, o) => L.polyline(pts.map(ll), { renderer: RN, interactive: false, ...o }).addTo(WL),
+      edged = (pts, o) => (lt && line(pts, edgeOf(o)), line(pts, o));
     // a route of a role: its colour on a dark edge; yours thicker
     const path = (pts, col, me, dash, arrow) => {
-      line(pts, { color: c.halo, weight: me ? 8 : 5, opacity: 0.6, dashArray: dash ? '8 7' : '' });
+      line(pts, { color: c.halo, weight: me ? 8 : 5, opacity: he(0.6), dashArray: dash ? '8 7' : '' });
       line(pts, { color: col, weight: me ? 4.4 : 2.6, dashArray: dash ? '8 7' : '' });
       // the way round: a thin arrow alongside the arc
       const v = arrow && flow(arrow);
-      if (v) v.forEach(q => line(q, { color: col, weight: 1.4, opacity: 0.9 }));
+      if (v) v.forEach(q => edged(q, { color: col, weight: 1.4, opacity: 0.9 }));
     };
     // a label: on the side of its point away from the SAM, so it does not cover the drawing (either orbit)
     const tag = (p, html, cls = '') =>
@@ -971,8 +977,8 @@ export function createDeadPage(deps) {
     // the texts: placed at the end, on the side away from the SAM, each moved down (or up) a line when it would cover one already placed
     const LB = [];
     const txt = (p, s2, col, cls = '') => LB.push({ p, s2, col, cls });
-    const ring = (r, col, dash, w, fill) =>
-      L.circle(ll(s), {
+    const ring = (r, col, dash, w, fill) => {
+      const o = {
         renderer: RN,
         radius: r * KM_NM * 1000,
         color: col,
@@ -981,7 +987,10 @@ export function createDeadPage(deps) {
         fill: !!fill,
         fillOpacity: fill || 0,
         interactive: false,
-      }).addTo(WL);
+      };
+      if (lt && col != c.ring) L.circle(ll(s), edgeOf(o)).addTo(WL); // the red of the SAM rings can be read without
+      return L.circle(ll(s), o).addTo(WL);
+    };
     const dot = (p, col, r = 6, shape = 'c') =>
       shape == 'd'
         ? tag(p, `<i class="ddanc" style="background:${col}"></i>`)
@@ -1005,12 +1014,12 @@ export function createDeadPage(deps) {
     txt(at(s, fb, P.Rdet), 'SEARCH RADAR ' + P.Rdet.toFixed(0) + ' NM', c.ring);
     tag(
       s,
-      `<b class="sdsamt" style="color:${c.ring}">▲</b><span style="color:${c.ring}">${esc(s.name)}${s.code != null ? ' · ALIC ' + s.code : ''}</span>`,
+      `<b class="sdsamt" style="color:${c.ring}">▲</b><span style="color:${ink(c.ring)}">${esc(s.name)}${s.code != null ? ' · ALIC ' + s.code : ''}</span>`,
       'sdsamm'
     );
     const mw = timed(X.me.f.wps);
     if (mw.length > 1 && !on('fp')) {
-      line(mw, { color: c.halo, weight: 5, opacity: 0.5 });
+      line(mw, { color: c.halo, weight: 5, opacity: he(0.5) });
       line(mw, { color: c.plan, weight: 2.4, opacity: 0.8 });
     }
     // the tactic: for each pair (a 4-ship whose element flies it too: #3 #4 round the other way)
@@ -1022,10 +1031,9 @@ export function createDeadPage(deps) {
         if (g) {
           ring(g.rMax / NM, HARM, '6 5', 1.8);
           if (g.seekerOn) ring(g.seekerOn.nm, SEEK, '2 6', 1.8);
-          if (g.foot)
-            L.polygon(
-              g.foot.map(p => ll(ftKm(p))),
-              {
+          if (g.foot) {
+            const q = g.foot.map(p => ll(ftKm(p))),
+              o = {
                 renderer: RN,
                 color: '#fff',
                 weight: 2,
@@ -1033,8 +1041,10 @@ export function createDeadPage(deps) {
                 fillColor: '#fff',
                 fillOpacity: 0.06,
                 interactive: false,
-              }
-            ).addTo(WL);
+              };
+            if (lt) L.polygon(q, edgeOf(o)).addTo(WL);
+            L.polygon(q, o).addTo(WL);
+          }
         } else if (P.rTh > 0) ring(P.rTh, HARM, '6 5', 1.8);
         const cv = seatsOf('cover');
         path(P.path, ROLE_COL.shooter, meRole == 'shooter', false, P.arc);
@@ -1052,7 +1062,7 @@ export function createDeadPage(deps) {
           .filter(z => z.role == 'shooter')
           .forEach((z, k) => {
             const me = mine(z.i);
-            line([P.L, s], { color: HARM, weight: me ? 2.6 : 1.8, opacity: me ? 1 : 0.6 });
+            edged([P.L, s], { color: HARM, weight: me ? 2.6 : 1.8, opacity: me ? 1 : 0.6 });
             if (!k) dot(P.L, HARM, me ? 7 : 6);
             if (!k || me)
               txt(
@@ -1113,7 +1123,7 @@ export function createDeadPage(deps) {
             d = Math.hypot(p.x - s.x, p.y - s.y) || 1,
             u = { x: (p.x - s.x) / d, y: (p.y - s.y) / d },
             k = Math.max(0.6, P.R * 0.06) * KM_NM;
-          line(
+          edged(
             [
               { x: p.x - u.x * k, y: p.y - u.y * k },
               { x: p.x + u.x * k, y: p.y + u.y * k },
@@ -1132,7 +1142,7 @@ export function createDeadPage(deps) {
           );
           if (t == 'hk') {
             // the HARM: the launch, its line to the SAM, the impact where the killer is then
-            line([P.Lk, s], { color: HARM, weight: meK ? 2.6 : 2 });
+            edged([P.Lk, s], { color: HARM, weight: meK ? 2.6 : 2 });
             dot(P.Lk, HARM, meK ? 7 : 6);
             txt(
               P.Lk,
@@ -1151,7 +1161,7 @@ export function createDeadPage(deps) {
             if (p0) path([P.A, p0], ROLE_COL.killer, meK);
             if (al && al.segs) {
               al.segs.forEach(z => {
-                line(z.pts, { color: c.halo, weight: 5, opacity: 0.5 });
+                line(z.pts, { color: c.halo, weight: 5, opacity: he(0.5), dashArray: lt ? z.dash || '' : '' });
                 line(z.pts, { color: z.col, weight: 2.4, dashArray: z.dash || '' });
               });
               al.marks.forEach(m => {
@@ -1206,7 +1216,7 @@ export function createDeadPage(deps) {
       L.marker(ll(p), {
         icon: L.divIcon({
           className: 'sdtag ' + cls + (left ? ' ddlf' : ''),
-          html: `<span class="ddtx" style="color:${col};top:${dy - 9}px">${s2}</span>`,
+          html: `<span class="ddtx" style="color:${ink(col)};top:${dy - 9}px">${s2}</span>`,
           iconSize: [0, 0],
         }),
         interactive: false,

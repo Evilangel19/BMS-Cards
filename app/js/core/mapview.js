@@ -57,6 +57,7 @@ import {
 import { warpImageAsync } from './mapwarp.js';
 import { ownLabel } from './maptags.js';
 import { createSkyLayer } from './skylayer.js';
+import { edgeOf, paperInk } from './mapink.js';
 import { unitSymbol, placeIcon, glyphOf } from './mapsymbols.js';
 import { legendSections, legendHtml, GLYPH_WORD, SIDE_WORD } from './maplegend.js';
 import { msaSymbol } from './msamap.js';
@@ -4960,6 +4961,8 @@ export function createMap(host, deps) {
       host.querySelectorAll(`[data-add=${g}]`).forEach(b => b.classList.toggle('lnr', has && freeSlot(P0(), g) < 0))
     ); // no room left: red
   }
+  // the names and numbers of the DTC lines are in a white box on the light maps: a pale SIT colour (white, yellow) cannot be read there
+  const onPaper = col => (pal === PAL.game ? paperInk(col) : col);
   const dtcIcon = it => {
     const L = window.L,
       col = it.group == 'prec' && it.wt ? '#ef4444' : dtcCol(it.group, it);
@@ -4972,7 +4975,7 @@ export function createMap(host, deps) {
     return L.divIcon({
       className: 'dts ' + it.group,
       html:
-        `<svg width="18" height="18" viewBox="0 0 18 18" style="--c:${col}">${sh}</svg><b style="color:${col}">${it.group == 'sit' ? it.slot - lineSpec(lineNo(it)).a + 1 : it.stpt}</b>` +
+        `<svg width="18" height="18" viewBox="0 0 18 18" style="--c:${col}">${sh}</svg><b style="color:${it.group == 'line' || it.group == 'sit' ? onPaper(col) : col}">${it.group == 'sit' ? it.slot - lineSpec(lineNo(it)).a + 1 : it.stpt}</b>` +
         (it.group == 'ppt' && it.name ? `<i class="dtn" style="color:${col}">${deps.esc(pptLabel(it.name))}</i>` : ''),
       iconSize: [18, 18],
     });
@@ -5117,15 +5120,25 @@ export function createMap(host, deps) {
   function attackDraw() {
     const A = !away && deps.attack && deps.attack();
     if (!A) return;
-    const L = window.L;
+    const L = window.L,
+      lt = pal === PAL.game; // a light map: full dark edges (core/mapink.js)
     // the other group of the flight (lead / element) in white, under the attack shown
     (A.ghost || []).forEach(q => {
-      L.polyline(q, { pane: 'atkP', color: '#000', weight: 5, opacity: 0.4, interactive: false }).addTo(G.da);
+      L.polyline(q, { pane: 'atkP', color: '#000', weight: 5, opacity: lt ? 0.85 : 0.4, interactive: false }).addTo(
+        G.da
+      );
       L.polyline(q, { pane: 'atkP', color: '#fff', weight: 2.5, opacity: 0.95, interactive: false }).addTo(G.da);
     });
     A.segs.forEach(z => {
       const q = z.pts;
-      L.polyline(q, { pane: 'atkP', color: '#000', weight: 6, opacity: 0.35, interactive: false }).addTo(G.da);
+      L.polyline(q, {
+        pane: 'atkP',
+        color: '#000',
+        weight: 6,
+        opacity: lt ? 0.85 : 0.35,
+        dashArray: lt ? z.dash || null : null,
+        interactive: false,
+      }).addTo(G.da);
       L.polyline(q, { pane: 'atkP', color: z.color, weight: 3.5, dashArray: z.dash || null, interactive: false }).addTo(
         G.da
       );
@@ -5262,16 +5275,18 @@ export function createMap(host, deps) {
         // an F-15: the colour, the dash and the name of the SIT line (dimmed when it is not shown on the SIT)
         const m = SM && SM[run.line],
           px = m && SIT_DASH_PX[m.dash];
-        const pl = L.polyline(
-          run.pts.map(p => toLL(p.x, p.y)),
-          {
+        const lo = {
             color: m ? '#' + m.hex : dtcCol('line'),
             weight: m ? 2.4 : 2,
             opacity: m && !m.on ? 0.4 : 0.9,
             dashArray: px ? px.join(' ') : null,
             interactive: false,
-          }
-        )
+          },
+          lp = run.pts.map(p => toLL(p.x, p.y));
+        // a SIT line of a pale colour on a light map: a dark edge (the lines without a colour of their own are black there)
+        if (m && pal === PAL.game && paperInk(lo.color) != lo.color)
+          LNP.push(L.polyline(lp, { ...edgeOf(lo), opacity: m.on ? 0.85 : 0.4 }).addTo(G[run.line > 4 ? 'ds' : 'dl']));
+        const pl = L.polyline(lp, lo)
           .bindTooltip(deps.esc(lnName(run.line)), { permanent: true, direction: 'center', className: 'lnlab' })
           .addTo(G[run.line > 4 ? 'ds' : 'dl']);
         LNP.push(pl);
@@ -5292,7 +5307,7 @@ export function createMap(host, deps) {
           });
         // the label in the colour of the line (its element is kept by the tooltip while the layer is hidden)
         const te = m && pl.getTooltip() ? pl.getTooltip().getElement() : null;
-        if (te) te.style.color = '#' + m.hex;
+        if (te) te.style.color = onPaper('#' + m.hex);
       }
     });
   }

@@ -46,6 +46,7 @@ import { wxAtTarget } from './smartwx.js';
 import { drawAACard, aaBox, AAC_W, AAC_H } from './aacard.js';
 import { busyRun } from './busy.js';
 import { drawLeaflet, toPx, toInk, snapMap, addCards, allOf } from './aakit.js';
+import { lightMap } from './mapink.js';
 
 const COL = {
   sam: '#e5484d',
@@ -412,7 +413,7 @@ export function createTasmoPage(deps) {
     }
     return O;
   }
-  const layers = (L, map, WL) => drawLeaflet(L, map._tsR, WL, deps.toLL, spec(), esc);
+  const layers = (L, map, WL) => drawLeaflet(L, map._tsR, WL, deps.toLL, spec(), esc, lightMap(map));
 
   // ---- the profile, in the look of the vertical envelope of the attack pages (core/weaponspage.js): one colour a phase, rounded turns, the points
   // marked, OA1 / OA2 as triangles, the target as a diamond. The altitude on a square-root scale (the low altitudes readable over 70 NM).

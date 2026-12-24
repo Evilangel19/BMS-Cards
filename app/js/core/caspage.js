@@ -41,6 +41,7 @@ import { wxAtTarget } from './smartwx.js';
 import { drawAACard, aaBox, AAC_W, AAC_H } from './aacard.js';
 import { busyRun } from './busy.js';
 import { drawLeaflet, toPx, toInk, snapMap, addCards, allOf, hm, h3 } from './aakit.js';
+import { lightMap, boxInk } from './mapink.js';
 
 // the colours of the preview (user, 2026-12-20)
 const COL = {
@@ -534,6 +535,7 @@ export function createCasPage(deps) {
   // the place of a tag from its point: E up and right of its cross, the IP right of its triangle (the handles of the page map)
   const TAG_OFF = { 0: [8, -16], 1: [6, 0] };
   function tagsOn(L, map, WL, T, clamp) {
+    const lt = lightMap(map); // on a light map a colour that can be read in the box (core/mapink.js)
     const mk = T.slice()
       .sort((a, b) => (a.pr ?? 9) - (b.pr ?? 9))
       .map(t => ({
@@ -541,7 +543,7 @@ export function createCasPage(deps) {
         m: L.marker(deps.toLL(t.p.x, t.p.y), {
           icon: L.divIcon({
             className: 'sdtag cstag' + (t.cls ? ' ' + t.cls : ''),
-            html: `<span style="color:${t.col}${t.border ? ';box-shadow:inset 0 0 0 1px ' + t.border : ''}">${esc(t.text)}</span>`,
+            html: `<span style="color:${lt && !t.cls ? boxInk(t.col) : t.col}${t.border ? ';box-shadow:inset 0 0 0 1px ' + t.border : ''}">${esc(t.text)}</span>`,
             iconSize: [0, 0],
           }),
           interactive: false,
@@ -633,7 +635,7 @@ export function createCasPage(deps) {
     const S0 = spec(S.zoom),
       shapes = S0.filter(s => s.t != 'label' && !(hd && s.h)),
       tags = S0.filter(s => s.t == 'label' && s.map !== false);
-    drawLeaflet(L, map._csR, WL, deps.toLL, shapes, esc);
+    drawLeaflet(L, map._csR, WL, deps.toLL, shapes, esc, lightMap(map));
     return tagsOn(L, map, WL, tags, hd);
   }
 

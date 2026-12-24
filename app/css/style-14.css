@@ -241,3 +241,24 @@
   display: block;
   filter: drop-shadow(0 0 1.5px #000);
 }
+/* the names of the drawings on the light maps (the BMS colours, core/mapink.js): a full dark box; the letters of the keyhole with a dark edge; the small numbers dark, with a white halo */
+:is(#mpbody, .mpx).game .leaflet-marker-icon.sdtag span,
+:is(#mpbody, .mpx).game .leaflet-marker-icon.sdtag .ddtx {
+  background: #10161d;
+}
+:is(#mpbody, .mpx).game .leaflet-marker-icon.sdtag.sdsm span,
+:is(#mpbody, .mpx).game .leaflet-marker-icon.cstag.cssm span {
+  background: none;
+  color: #1d2733 !important;
+  font-weight: 700;
+  opacity: 1;
+  text-shadow:
+    0 0 2px #fff,
+    0 0 3px #fff,
+    0 0 3px #fff;
+}
+:is(#mpbody, .mpx).game .leaflet-marker-icon.cstag.cslt span {
+  background: none;
+  -webkit-text-stroke: 3px #000;
+  paint-order: stroke fill;
+}

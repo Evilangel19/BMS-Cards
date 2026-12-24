@@ -29,6 +29,7 @@ import { toMag } from './magvar.js';
 import { drawAACard, aaBox, AAC_W, AAC_H } from './aacard.js';
 import { busyRun } from './busy.js';
 import { h3, hm, drawLeaflet, toPx, toInk, snapMap, addCards, allOf, armShort } from './aakit.js';
+import { lightMap } from './mapink.js';
 
 const COL = {
   ic: '#4aa3ff',
@@ -349,7 +350,7 @@ export function createQraPage(deps) {
       { t: 'label', p: I.p, text: 'INTERCEPT ' + hm(I.t) + ' · ' + I.d + ' NM', col: COL.ic, ink: false },
     ];
   }
-  const layers = (L, map, WL) => drawLeaflet(L, map._qrR, WL, deps.toLL, spec(), esc);
+  const layers = (L, map, WL) => drawLeaflet(L, map._qrR, WL, deps.toLL, spec(), esc, lightMap(map));
   function paint() {
     dtcSync();
     if (!X || !X.ok) return;

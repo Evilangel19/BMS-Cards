@@ -6,6 +6,7 @@ import { timeline, CLASSES, STD, mslName, toKt, toMach } from './bvrtimeline.js'
 import { bvrShot, harmShot, marShot, HARM_SUB, NM } from './airmissile.js';
 import { bearing, project } from './popup.js';
 import { toMag, toTrue } from './magvar.js';
+import { lightMap, edgeOf } from './mapink.js';
 
 const FT_KM = 3280.84;
 // surface-to-air missiles (they have a radar seeker too) and the inert training rounds are not air-to-air shots
@@ -769,8 +770,10 @@ export function createMissilesPage(deps) {
     WL.clearLayers();
     if (!r || r.error) return;
     const ll = p => deps.ll(p.n, p.e),
-      circ = (rf, col, dash, tip) =>
-        L.circle(ll(r.em), {
+      lt = lightMap(map), // a light map: a dark edge under each line (core/mapink.js)
+      put = (mk, o) => (lt && mk(edgeOf(o)).addTo(WL), mk(o).addTo(WL)),
+      circ = (rf, col, dash) =>
+        put(o => L.circle(ll(r.em), o), {
           renderer: RN,
           radius: rf * 0.3048,
           color: col,
@@ -779,12 +782,12 @@ export function createMissilesPage(deps) {
           dashArray: dash,
           fill: false,
           interactive: false,
-        }).addTo(WL);
-    if (r.ringFt) circ(r.ringFt, '#ff5d5d', '', 'SAM');
+        });
+    if (r.ringFt) circ(r.ringFt, '#ff5d5d', '');
     circ(r.rMax, '#38bdf8', '6 5');
     if (r.seekerOn) circ(r.seekerOn.ft, '#22d3ee', '2 6'); // where the seeker opens (light blue as the HAS)
     if (r.foot && r.shot)
-      L.polygon(r.foot.map(ll), {
+      put(o => L.polygon(r.foot.map(ll), o), {
         renderer: RN,
         color: '#fff',
         weight: 2,
@@ -792,13 +795,13 @@ export function createMissilesPage(deps) {
         fillColor: '#fff',
         fillOpacity: 0.06,
         interactive: false,
-      }).addTo(WL); // the HTS footprint (white outline of the HAD page)
+      }); // the HTS footprint (white outline of the HAD page)
     if (r.has && r.shot) {
       const w = [];
       w.push(r.launch);
       for (let t = -60; t <= 60; t += 10) w.push(project(r.launch, r.v.heading + t, r.rMax));
       w.push(r.launch);
-      L.polygon(w.map(ll), {
+      put(o => L.polygon(w.map(ll), o), {
         renderer: RN,
         color: '#22d3ee',
         weight: 1.5,
@@ -807,13 +810,13 @@ export function createMissilesPage(deps) {
         fillOpacity: 0.05,
         dashArray: '4 4',
         interactive: false,
-      }).addTo(WL);
+      });
     }
     L.polyline([ll(r.launch), ll(r.em)], {
       renderer: RN,
       color: '#000',
       weight: 6,
-      opacity: 0.4,
+      opacity: lt ? 0.85 : 0.4,
       interactive: false,
     }).addTo(WL);
     L.polyline([ll(r.launch), ll(r.em)], { renderer: RN, color: '#3b82f6', weight: 3.5, interactive: false }).addTo(WL); // the shot (blue)

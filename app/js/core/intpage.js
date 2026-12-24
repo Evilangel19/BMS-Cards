@@ -50,11 +50,14 @@ import { wxAtTarget } from './smartwx.js';
 import { drawAACard, aaBox, AAC_W, AAC_H } from './aacard.js';
 import { busyRun } from './busy.js';
 import { drawLeaflet, toPx, toInk, snapMap, addCards, allOf, hm, h3 } from './aakit.js';
+import { lightMap } from './mapink.js';
 
 const COL = {
   box: '#4f8cff',
   grid: '#7aa7ff',
   kp: '#9db8e8',
+  gridL: '#1d4ed8', // the grid on a light map (1.5.0-beta.32): dark blue, no edge
+  kpL: '#33527f',
   flot: '#3ddc84',
   sam: '#e5484d',
   aaa: '#f0b040',
@@ -452,6 +455,7 @@ export function createIntPage(deps) {
         t: 'poly',
         pts: g.pts,
         col: g.k == 'kp' ? COL.kp : COL.grid,
+        lt: g.k == 'kp' ? COL.kpL : COL.gridL,
         w: g.k == 'kp' ? 1 : 1.5,
         dash: g.k == 'kp' ? [2, 4] : g.k == 'quad' ? [6, 4] : [],
         ink: {
@@ -660,7 +664,7 @@ export function createIntPage(deps) {
       out.push({ t: 'poly', pts: X.route, col: '#888', w: 1, map: false, fit: false, ink: { w: 0.8, grey: true } });
     return out;
   }
-  const layers = (L, map, WL) => drawLeaflet(L, map._inR, WL, deps.toLL, spec(S.zoom), esc);
+  const layers = (L, map, WL) => drawLeaflet(L, map._inR, WL, deps.toLL, spec(S.zoom), esc, lightMap(map));
 
   // ---- the page
   const kv = (a, b, c) => `<span>${a}</span><b${c ? ` class="${c}"` : ''}>${b}</b>`;

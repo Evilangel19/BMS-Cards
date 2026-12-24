@@ -40,6 +40,7 @@ import { drawAACard, aaBox, AAC_W, AAC_H } from './aacard.js';
 import { busyRun } from './busy.js';
 import { fmtLL } from './mapdata.js';
 import { drawLeaflet, toPx, toInk, snapMap, addCards, allOf } from './aakit.js';
+import { lightMap } from './mapink.js';
 
 const COL = { trk: '#4aa3ff', me: '#3ddc84', anc: '#f0b040', ip: '#b07cff', stpt: '#8b98a8', tk: '#e6edf3' };
 const KINDS = [
@@ -458,7 +459,7 @@ export function createAarPage(deps) {
       lab(T.b, flOf(T.alt) + ' · ' + T.kcas + ' KCAS', COL.trk, { text: flOf(T.alt) }),
     ];
   }
-  const layers = (L, map, WL) => drawLeaflet(L, map._arR, WL, deps.toLL, spec(), esc);
+  const layers = (L, map, WL) => drawLeaflet(L, map._arR, WL, deps.toLL, spec(), esc, lightMap(map));
 
   // ---- the page
   const seg = (k, opts, c) =>
