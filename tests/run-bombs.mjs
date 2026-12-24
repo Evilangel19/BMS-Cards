@@ -1,7 +1,18 @@
 // The bombs of the A-G pages (core/bombs.js, bmsdata parseBombTable): kinds, the table of the WCD, the glide and the limits of the guided bombs.
-import { bombKind, glideRatio, glideFall, fallOf, guidedBlank, JDAM_LD } from '../app/js/core/bombs.js';
+import {
+  bombKind,
+  glideRatio,
+  glideFall,
+  fallOf,
+  guidedBlank,
+  JDAM_LD,
+  SDB_LD,
+  machOf,
+  pickLoadBomb,
+} from '../app/js/core/bombs.js';
 import { parseBombTable } from '../app/js/bmsdata/bmsdata.js';
-import { bombFall } from '../app/js/core/popup.js';
+import { bombFall, computePopup } from '../app/js/core/popup.js';
+import { computeHadb, computeToss } from '../app/js/core/strike.js';
 let n = 0,
   bad = 0;
 const ck = (name, ok) => {
@@ -75,6 +86,10 @@ ck(
     g.track.at(-1).x === g.range
 );
 ck(
+  'SDB: ratio 8 (user)',
+  glideRatio(sdb) === SDB_LD && SDB_LD === 8 && Math.abs(glideFall(sdb, 30000, 300).range - 240000) < 1e-6
+);
+ck(
   'SDB reaches farther than the JSOW from the same altitude',
   glideFall(sdb, 30000, 300).range > glideFall(js, 30000, 300).range
 );
@@ -116,5 +131,63 @@ ck(
   )
 );
 ck('free fall: no guided limits', guidedBlank('ff', { ...ok, mach: 3 }).length === 0);
+ck(
+  'Mach: 480 kt TAS at sea level 0.725, at 40 000 ft 0.83',
+  Math.abs(machOf(480, 0) - 0.7255) < 0.002 && Math.abs(machOf(480, 40000) - 0.8) < 0.04
+);
+const L = [
+  { name: 'AIM-120C', n: 2 },
+  { name: 'Mk-82', n: 4 },
+  { name: 'GBU-39/B SDB /HE', n: 4 },
+  { name: 'AGM-154A JSOW-A', n: 2 },
+  { name: 'ALQ-131', n: 1 },
+];
+const pk = pickLoadBomb(L, T);
+ck(
+  'Auto: the heaviest of every kind (JSOW 1 200 lb), the rest skipped',
+  pk.name === 'AGM-154A JSOW-A' && pk.kind === 'iam' && pk.lb === 1200 && pk.skipped.join() === 'AIM-120C' + ',ALQ-131'
+);
+ck(
+  'Auto: a class bomb keeps its class weight (Mk-84 2 000 lb over the JSOW)',
+  pickLoadBomb([...L, { name: 'Mk-84', n: 1 }], T).name === 'Mk-84' &&
+    pickLoadBomb([...L, { name: 'Mk-84', n: 1 }], T).lb === 2000
+);
+ck(
+  'Auto: no bomb, or none known: null',
+  pickLoadBomb([{ name: 'AIM-9M', n: 2 }], T) === null && pickLoadBomb([], null) === null
+);
+// the engines take the fall of the bomb (fallFn): a glide moves the release point, no fallFn = the drag model as before
+{
+  const tg = { n: 0, e: 0 },
+    rf = { n: -150000, e: 0 },
+    fj = (al, sp, dv, m, ph) => fallOf(jd, al, sp, dv, m, ph),
+    fs = (al, sp, dv, m, ph) => fallOf(js, al, sp, dv, m, ph),
+    i = { releaseAltitude: 8000, releaseSpeed: 450, diveAngle: 15, rangeModel: 'low_drag' };
+  const a = computePopup(tg, rf, i),
+    b = computePopup(tg, rf, { ...i, fallFn: fj });
+  ck(
+    'Pop-up: a JDAM glide moves the release point, no fallFn keeps the old fall',
+    !a.error &&
+      !b.error &&
+      JSON.stringify(a.release) !== JSON.stringify(b.release) &&
+      JSON.stringify(a.release) === JSON.stringify(computePopup(tg, rf, i).release)
+  );
+  ck(
+    'Pop-up: a JSOW glide from a 15 deg dive is longer than the dive: the AOD error',
+    /AOD/.test(computePopup(tg, rf, { ...i, fallFn: fs }).error || '')
+  );
+  const h1 = computeHadb(tg, rf, i),
+    h2 = computeHadb(tg, rf, { ...i, fallFn: fj });
+  ck(
+    'HADB: a JDAM glide moves the release point',
+    !h1.error && !h2.error && JSON.stringify(h1.release) !== JSON.stringify(h2.release)
+  );
+  const t1 = computeToss(tg, rf, {}),
+    t2 = computeToss(tg, rf, { fallFn: fs });
+  ck(
+    'TOSS: a glide moves the release point',
+    !t1.error && !t2.error && JSON.stringify(t1.release) !== JSON.stringify(t2.release)
+  );
+}
 console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
 process.exit(bad ? 1 : 0);

@@ -297,6 +297,13 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
 - Tests: `tests/run-agrules.mjs`, `tests/run-terrclear.mjs`, `tools/agrules-test.py`, `tools/terrclear-test.py` (a made-up terrain; the flights of the user
   with `tests/fixtures/terrain/terrmax_Korea_KTO.bin` as the terrain when it is there).
 
+## A-G > the bombs of the loadout (1.5.0, work in progress on `wip-calcoli`)
+
+- `bmsdata.js` `parseBombTable(wcdXml)` -> table `bw` (`D.bw`): the bombs of the WCD, `{n, name, lb, drag, guid, range, blast}`; read from the BMS folder of the user, nothing in the repo.
+- `core/bombs.js` (pure): `bombKind(name)` = `ff` (free fall and laser guided: they fall and may be lofted), `cbu`, `jdam` (GBU-31 / 32 / 36 / 37 / 38 / 49 / 54 / 62: a glide), `iam` (JSOW AGM-154, SDB GBU-39 / 53: a glide, not for a dive or a loft), `other` (not calculated). `glideRatio` / `glideFall` / `fallOf`: ESTIMATED glide (ratio SDB 8, JSOW WCD range over 40 000 ft, JDAM 2.5); `guidedBlank` the limits of the JIZ and the DLZ (TO 1F-16CMAM-34-1-1 4.2.9.8.2, Training Manual 15.1); `pickLoadBomb` the bomb for Auto; `machOf`.
+- The engines (`computePopup`, `computeHadb`, `computeToss`) take `fallFn` (the fall of the bomb) in place of `bombFall`. In `weaponspage.js` `bombSel()` gives `kind`, `bomb`, `fallFn`; `engIn` adds it (`fallIn`, kept in `FFC` for one calculation); `guidedOf` gives the release conditions to `agChecks` (`guided`: the "JIZ / DLZ blanked" line of the Checks card); `iamText` the orange of the tabs and of the Weapon settings card.
+- Tests: `tests/run-bombs.mjs`, `tools/agrules-test.py` (JDAM line, JSOW orange), `tools/weapons-test.py` (Auto with a CBU).
+
 ## A-G > Interdiction
 
 - `core/interdiction.js` (pure, `tests/run-interdiction.mjs`): GARS (`gars`, `garsBox`, `keypadOf`); the units (`unitAt(u, t)`, `estimate(u, t0, tot)` with `axis`, `ellipse`, `hash2`); the kill box (`killBox(sd, size, ll, xy, org)`: whole quadrants, 4 a degree, size `q` / `r` / `c` (1, 2 along the route, 2 × 2), the block with the most S&D steerpoints and room, `org` for a box moved; `quads`, `mid` for LINE 2, `name`; `autoBox` for the AUTO box, also used by `rules/support.js`); `boxAlts`; the patterns (`autoPattern`, `pattern(o)`: creeping with 3 legs or more, sector, square, parallel, parallel E-W; the variant whose start is nearest `o.route`; the echo point `ECHO_NM` out of the box; `patLines`, `patternMin`, `split`); `clipSeg`, `clipPath`, `clipArea` (Sutherland-Hodgman on the convex box); `dtcLines`, `checks`, `roeLines`, `kft`, `intKind`.

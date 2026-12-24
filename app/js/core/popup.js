@@ -276,7 +276,7 @@ export function computePopup(target, ref, inp) {
     ? mavFall(v.releaseAltitude, v.diveAngle, v.mRange)
     : v.rangeModel === 'manual'
       ? { range: v.bombRange, time: NaN }
-      : bombFall(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
+      : (v.fallFn || bombFall)(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
   if (!fall || !(fall.range > 0)) return { error: 'Could not compute bomb range.' };
   const gs = v.releaseSpeed * Math.cos(A),
     gsFps = gs * FT_KT,

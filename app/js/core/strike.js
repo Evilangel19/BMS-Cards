@@ -132,7 +132,7 @@ export function computeHadb(target, ref, inp) {
   const pulses = Math.max(1, Math.round(v.ripplePulses)),
     fall = v.msl
       ? mavFall(v.releaseAltitude, v.diveAngle, v.mRange)
-      : bombFall(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
+      : (v.fallFn || bombFall)(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
   if (!fall || !(fall.range > 0)) return { error: 'Could not compute bomb range.' };
   const gs = v.releaseSpeed * Math.cos(A),
     gsFps = gs * FT_KT,
@@ -305,7 +305,7 @@ export function computeToss(target, ref, inp) {
     xs = v.releaseExtra / Math.tan(Ar),
     relAlt = v.ingressAltitude + ha + v.releaseExtra,
     relAltMin = v.ingressAltitude + ha;
-  const fall = bombFall(relAlt, v.releaseSpeed, -v.releaseAngle, v.rangeModel, true);
+  const fall = (v.fallFn || bombFall)(relAlt, v.releaseSpeed, -v.releaseAngle, v.rangeModel, true);
   if (!fall || !(fall.range > 0)) return { error: 'Could not compute bomb range.' };
   const gsFps = v.releaseSpeed * Math.cos(Ar) * FT_KT,
     relRange = fall.range + (v.stickMode === 'mid' ? stickLen / 2 : 0);

@@ -7,6 +7,7 @@
 // Sources: the glide limits are TO 1F-16CMAM-34-1-1 BMS 4.2.9.8.2 and Training Manual 15.1 (the blanking of the JIZ of the JSOW and of the DLZ of the JDAM).
 // The glide itself is ESTIMATED (no file of BMS has it): see GLIDE.
 import { bombFall, FT_KT, FT_NM } from './popup.js';
+import { bombClass } from './lethal.js';
 
 export const IAM_RE = /AGM-?154|JSOW|GBU-?(39|53)(?!\d)|SDB/i,
   JDAM_RE = /JDAM|GBU-?(31|32|36|37|38|49|54|62)(?!\d)/i,
@@ -25,14 +26,19 @@ export const bombKind = name => {
 };
 
 // ESTIMATED glide (no file of BMS holds it). A constant lift / drag ratio: the ground range of a glide from `alt` ft is alt x ld.
-// IAM: ld = the range of the WCD (the maximum range of the weapon) over the highest altitude of the JIZ (40 000 ft, TO 4.2.9.8.2).
-// JDAM: the Range of the WCD (2 NM) is not a glide range; ld is a guess (JDAM_LD) until it is read on the upper range tick of the HUD in the game.
+// JSOW: ld = the range of the WCD (the maximum range of the weapon: 25 NM in 4.38.2) over the highest altitude of the JIZ (40 000 ft, TO 4.2.9.8.2).
+// SDB: ld = 8 (user, 2026-12-24: the range of the WCD, 90 NM, would give 13.7). JDAM: the Range of the WCD (2 NM) is not a glide range; ld is a guess
+// (JDAM_LD) until it is read on the upper range tick of the HUD in the game.
 export const JIZ_MAX_ALT = 40000,
-  JDAM_LD = 2.5;
+  JDAM_LD = 2.5,
+  SDB_LD = 8,
+  JSOW_RANGE_NM = 25;
 export const glideRatio = b => {
-  const k = bombKind(b && b.name);
+  const n = String((b && b.name) || ''),
+    k = bombKind(n);
   if (k == 'jdam') return JDAM_LD;
-  if (k == 'iam' && b.range > 0) return (b.range * FT_NM) / JIZ_MAX_ALT;
+  if (k == 'iam')
+    return /GBU-?(39|53)|SDB/i.test(n) ? SDB_LD : ((b.range > 0 ? b.range : JSOW_RANGE_NM) * FT_NM) / JIZ_MAX_ALT;
   return 0;
 };
 
@@ -76,4 +82,34 @@ export function guidedBlank(kind, s, loft = false) {
     if (s.impactFps > 1200) r.push('impact speed above 1 200 ft/s');
   }
   return r;
+}
+
+// The fall of the bomb for the engines of the pages (inputs `fallFn`): the same arguments as bombFall
+export const fallFnFor = b => (alt, speedKt, diveDeg, model, physical) =>
+  fallOf(b, alt, speedKt, diveDeg, model, physical);
+
+// Mach from the true airspeed (kt) at an altitude (ft MSL), standard atmosphere
+export function machOf(tasKt, altFt) {
+  const h = Math.max(0, Math.min(altFt, 65000)),
+    t = h <= 36089 ? 288.15 - 0.0019812 * h : 216.65;
+  return tasKt / (38.9679 * Math.sqrt(t));
+}
+
+// The bomb of the loadout for Auto: of [{name, n}] the heaviest of the kinds the pages calculate (the class weight for the general purpose bombs, else the
+// weight of the WCD table when it is read). table = [{name, lb, range}] or null. skipped = the names of the other weapons.
+export function pickLoadBomb(list, table) {
+  const T = new Map((table || []).map(b => [b.name, b]));
+  let best = null;
+  const skipped = [];
+  for (const w of list || []) {
+    const kind = bombKind(w.name);
+    if (kind == 'other') {
+      skipped.push(w.name);
+      continue;
+    }
+    const t = T.get(w.name),
+      lb = (bombClass(w.name) || {}).lb || (t && t.lb) || 0;
+    if (!best || lb > best.lb) best = { name: w.name, lb, kind, bomb: { name: w.name, lb, range: t ? t.range : 0 } };
+  }
+  return best ? { ...best, skipped } : null;
 }

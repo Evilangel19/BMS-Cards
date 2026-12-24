@@ -19,8 +19,10 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Done
 
-- `bmsdata.js` `parseBombTable` + table `bw`; `core/bombs.js` (kinds, glide, fallOf, guidedBlank); `tests/run-bombs.mjs` 19 checks; lint, typecheck pass.
+- `bmsdata.js` `parseBombTable` + table `bw`; `core/bombs.js`; `tests/run-bombs.mjs` 28 checks.
+- The pages: Auto takes the heaviest bomb of the loadout of every kind; `fallFn` in the three engines; the JDAM / JSOW / SDB glide; the limits of the cue in the Checks card; JSOW / SDB orange on the three tabs and the Weapon settings card; CBU in Auto (lethality not calculated). The selector stays: three classes and Auto (user). SDB glide ratio 8 (user).
+- Checks: `npm run check` parts: lint, typecheck, 84 node tests (0 failed); browser: weapons-test, agrules-test. Screenshots looked at: Pop-up with a JDAM, TOSS with a JSOW.
 
 ## Next step
 
-- the pages: choose any bomb of the table in `bombSel` (weaponspage.js), the glide in the side view and the results, the orange for JSOW / SDB, the CBU lethality and escape; then the browser tests of the three pages.
+- the full browser tests of the pages touched (terrclear, tour-test) before the merge; the user guide (A-G page) and the BETALOG / CHANGELOG at the publication; the user: 4 test releases (GBU-12, GBU-31, CBU-87, Mk-84) for the drag and the HUD upper range tick for the JDAM glide.

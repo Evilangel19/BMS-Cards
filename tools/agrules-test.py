@@ -1,6 +1,6 @@
 """A-G (1.3.0-beta.78) in the browser: the checks of the manuals (a pop-up under 350 KCAS, a ripple under the 60 ms of the racks, a cloud base under
 2 000 ft AGL over the target), the toss angle up to 45°, the A-G block sent to the ROE, Edit in A-G back to the page. Made-up steerpoints, no BMS file.
-Usage: python3 tools/agrules-test.py"""
+Usage: python3 tools/agrules-test.py [screenshot_dir]"""
 import os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(HERE)
 sys.path.insert(0, HERE); import dialogs
@@ -25,6 +25,18 @@ try:
         pg.click('[data-t=wp]'); pg.wait_for_timeout(600); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(700)
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',inp:{releaseSpeed:520}})"); pg.wait_for_timeout(500)
         check('pop-up at 520 kt: no Checks card', 'Checks' not in pg.inner_text('#wpr'))
+        # guided bombs (user, 2026-12-24): Auto takes the bomb of the loadout; JDAM glide and the limits of its cue, JSOW and SDB orange
+        pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'GBU-31(v)1/B /HE',n:2}],loadKnown:()=>true})")
+        pg.evaluate("()=>__app.wpPage.setState({mode:'popup',inp:{releaseSpeed:220}})"); pg.wait_for_timeout(600)
+        check('JDAM at 220 kt (under Mach 0.5): the DLZ blanked line of the Checks card', 'DLZ blanked' in pg.inner_text('#wpr') and 'Mach 0.5-1.5' in pg.inner_text('#wpr'))
+        pg.evaluate("()=>__app.wpPage.setState({mode:'popup',inp:{releaseSpeed:520}})"); pg.wait_for_timeout(600)
+        check('JDAM at 520 kt: no blanked line, no orange tab', 'blanked' not in pg.inner_text('#wpr') and not pg.evaluate("()=>document.querySelector('#wp .wtabs [data-mode=toss]').classList.contains('warn')"))
+        pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'AGM-154A JSOW-A',n:2}],loadKnown:()=>true})"); pg.wait_for_timeout(600)
+        pg.click('#wp [data-mode=hadb]'); pg.wait_for_timeout(400); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(600)
+        tt = lambda m: pg.evaluate("m=>{const b=document.querySelector('#wp .wtabs [data-mode='+m+']');return [b.classList.contains('warn'),b.title]}", m)
+        if len(sys.argv) > 1: pg.click('#wp [data-mode=toss]'); pg.wait_for_timeout(500); pg.screenshot(path=sys.argv[1] + '/jsow-toss.png'); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(300)
+        check('JSOW in the loadout: the three attack tabs are orange (loft for TOSS, dive for Pop-up and HADB)', all(tt(m)[0] and 'JSOW and SDB' in tt(m)[1] for m in ('popup', 'hadb', 'toss')) and 'loft' in tt('toss')[1] and 'dive' in tt('popup')[1])
+        pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'Mk-82',n:4}],loadKnown:()=>true})"); pg.wait_for_timeout(500)
         check('1.4.0: the page computes but sends no A-G block by itself (%d)' % pg.evaluate("()=>window.__AG.length"), pg.evaluate("()=>window.__AG.length") == 0)
         pg.click('#wp [data-roefill]'); pg.wait_for_timeout(300)
         last = pg.evaluate("()=>window.__AG[window.__AG.length-1]")

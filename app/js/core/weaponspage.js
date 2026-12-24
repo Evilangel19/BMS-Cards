@@ -7,7 +7,8 @@ import { busyRun } from './busy.js';
 import { mapKeep } from './mapkeep.js';
 const PPTL = new Proxy([], { get: (_, k) => D0.ppt[k], has: (_, k) => k in D0.ppt }); // the threat list is read from the BMS installation (Ppt.ini)
 import { cbuFootprint } from '../bmsdata/bombdata.js';
-import { analyse, envelope, pickBomb, isGuided, maneuvers, bombClass, PULL_G, PULL_DELAY } from './lethal.js';
+import { analyse, envelope, isGuided, maneuvers, bombClass, PULL_G, PULL_DELAY } from './lethal.js';
+import { pickLoadBomb, fallFnFor, machOf } from './bombs.js';
 import {
   computePopup,
   popupSide,
@@ -232,7 +233,7 @@ export function createWeaponsPage(deps) {
   // Auto with a Maverick in the loadout and no bomb: the Maverick (the first of the load), else null (1.4.0-beta.71)
   const autoMav = () => {
     const L = (deps.loadout && deps.loadout(acOf())) || [];
-    if (L.some(w => BOMB_RE.test(w.name) || pickBomb([w]))) return null;
+    if (L.some(w => BOMB_RE.test(w.name) || bombClass(w.name))) return null;
     const w = L.find(w => isMav(w.name));
     return w ? w.name : null;
   };
@@ -258,7 +259,14 @@ export function createWeaponsPage(deps) {
           releaseAltitude: b.mAlt,
           diveAngle: Math.round(diveFor(b.mAlt, b.mRange) * 10) / 10,
         }
-      : b;
+      : { ...b, ...fallIn() };
+  // the fall of the bomb chosen (core/bombs.js): a glide for a JDAM, JSOW or SDB; the bomb of Auto is looked for once for each calculation (FFC)
+  let FFC = null;
+  const fallIn = () => {
+    const k = String(st.bomb || 'auto') + '|' + st.fz.mode + '|' + st.mode;
+    if (!FFC || FFC.k !== k) FFC = { k, f: bombSel().fallFn };
+    return FFC.f ? { fallFn: FFC.f } : {};
+  };
 
   // ---------- the flight and its split: one attack for the whole flight (the lead's), or, after Split, a second one for the ELEMENT (3-4; 3 in a three-ship)
   // or the WINGMAN (2 in a two-ship). Each attack section (Pop-up, HADB, TOSS) has its own split. The element's attack starts as the mirror of the
@@ -890,15 +898,21 @@ export function createWeaponsPage(deps) {
     if (b == 'off') return { env: null, label: 'not calculated' };
     if (b != 'auto') return { env: envelope(+b), label: BOMBS.find(x => x[0] == b)[1], manual: true };
     const L = deps.loadout ? deps.loadout(acOf()) : [],
-      p = pickBomb(L),
+      p = pickLoadBomb(L, deps.bombTable && deps.bombTable()),
       names = [...new Set(L.map(w => w.name).filter(n => n && !/^(AIM|AA-|R-\d|ALQ|AN\/|TANK|.*tank)/i.test(n)))];
     return p
       ? {
-          env: envelope(p.lb),
-          label: p.name + ' (' + p.lb + ' lb)',
+          env: p.kind == 'ff' && bombClass(p.name) ? envelope(p.lb) : null,
+          label:
+            p.name +
+            (p.lb ? ' (' + p.lb + ' lb)' : '') +
+            (p.kind == 'cbu' ? ': cluster bomb, lethality not calculated' : ''),
           loadout: true,
           skipped: p.skipped,
-          guided: isGuided(p.name),
+          guided: p.kind == 'jdam' || p.kind == 'iam' || isGuided(p.name),
+          kind: p.kind,
+          bomb: p.bomb,
+          fallFn: p.kind == 'jdam' || p.kind == 'iam' ? fallFnFor(p.bomb) : null,
         }
       : {
           env: null,
@@ -907,7 +921,32 @@ export function createWeaponsPage(deps) {
   }
   // the loadout against the weapon of the page (1.4.0-beta.72): the page stays usable for practice, the Weapon settings card turns orange and says why.
   // null when the loadout is not known (no campaign, no flight) or when it is enough; else a short text. Mode m (the TOSS tab asks for 'toss').
+  // the release conditions of a JDAM, JSOW or SDB for the limits of its cue (core/bombs.js guidedBlank): level wings, the target on the nose
+  const guidedOf = (sel, v, elev) => {
+    if (!sel || !sel.fallFn || mav()) return null;
+    const alt = +v.releaseAltitude || 0,
+      spd = +v.releaseSpeed || 0,
+      toss = st.mode == 'toss',
+      pitch = toss ? +v.releaseAngle || 0 : -(+v.diveAngle || 0),
+      g = sel.fallFn(alt, spd, -pitch);
+    return {
+      kind: sel.kind,
+      loft: toss,
+      s: {
+        mach: machOf(spd, alt + elev),
+        alt: alt + elev,
+        pitch,
+        bank: 0,
+        bearing: 0,
+        impactDeg: g ? g.angle : 90,
+        impactFps: spd * 1.68781,
+      },
+    };
+  };
   const isBomb = n => !!bombClass(n) || BOMB_RE.test(n);
+  // JSOW and SDB are not made for a dive or a loft (TO 1F-16CMAM-34-1-1 4.2.9.8.3; user, 2026-12-24): the tabs are orange, the page stays usable
+  const iamText = m =>
+    'JSOW and SDB are not made for ' + (m == 'toss' ? 'a loft' : 'a dive release') + ': practice only';
   function loadCheck(m = st.mode) {
     const L = (deps.loadout && deps.loadout(acOf())) || [];
     if (!(deps.loadKnown ? deps.loadKnown() : L.length)) return null;
@@ -921,7 +960,7 @@ export function createWeaponsPage(deps) {
       return n < want ? want + ' missiles set, ' + n + ' in the loadout' : null;
     }
     const b = String(st.bomb || 'auto'),
-      p = pickBomb(L),
+      p = pickLoadBomb(L, deps.bombTable && deps.bombTable()),
       cls = /^\d+$/.test(b) ? +b : 0,
       n = cls
         ? cnt(x => (bombClass(x) || {}).lb == cls)
@@ -929,6 +968,7 @@ export function createWeaponsPage(deps) {
           ? cnt(x => x == p.name)
           : cnt(isBomb);
     if (!n) return (cls ? 'No ' + cls + ' lb class bomb' : 'No bomb') + ' in the loadout: practice only';
+    if (b == 'auto' && p && p.kind == 'iam' && st.fz.mode != 'c2') return iamText(m);
     const want = (+i.ripplePulses || 1) * (i.releaseMode == 'pair' ? 2 : 1);
     return want > n ? want + ' bombs set, ' + n + ' in the loadout' : null;
   }
@@ -961,6 +1001,14 @@ export function createWeaponsPage(deps) {
     return tabWarnOf(k);
   }
   function tabWarnOf(k) {
+    if (
+      ATK.includes(k) &&
+      String(st.bomb || 'auto') == 'auto' &&
+      !mavOf(k) &&
+      st.fz.mode != 'c2' &&
+      bombSel().kind == 'iam'
+    )
+      return iamText(k) + '.';
     if (k == 'toss') {
       const tw = loadCheck('toss');
       return tw && /^No /.test(tw) ? 'No bomb in the loadout: practice only.' : '';
@@ -984,7 +1032,7 @@ export function createWeaponsPage(deps) {
   }
   const guided = () => st.fz.mode == 'c1' && !!bombSel().guided; // a guided bomb of the loadout: the C1 arming delays are not set here
   const GUIDED_NOTE =
-    'Guided bomb (JDAM, JSOW, GBU-54): set its arming delay and impact azimuth by hand on the SMS CNTL page, PROF 1-4. The profiles here are ballistic and not accurate for guided bombs, which glide.';
+    'Guided bomb (JDAM, JSOW, SDB): set its arming delay and impact azimuth by hand on the SMS CNTL page, PROF 1-4. The fall here is an estimated glide.';
   const fzKeys = () => (st.fz.mode == 'c2' ? ['c2ad'] : ['c1ad1', 'c1ad2']);
   // the Mavericks of the load of the aircraft (Pop-up and HADB): [{name, n}]
   const mavsOf = () =>
@@ -1084,6 +1132,7 @@ export function createWeaponsPage(deps) {
       if (g.split && g.who == 'elem' && g.egr == 'shared') shareEgress(st.mode);
     }
     if (!st.fz.loaded) fzLoad();
+    FFC = null;
     ctx = gather();
     res = null;
     GP = null;
@@ -1133,6 +1182,7 @@ export function createWeaponsPage(deps) {
             elev: (elUsed = el && has(el.tgt) ? Math.max(0, el.tgt) : null),
             base: WXB,
             ground: gs ? { line: gr.line, slider: gs[0], label: gs[1] } : null,
+            guided: guidedOf(sel, { ...(res.v || {}), ...cur() }, el && has(el.tgt) ? Math.max(0, el.tgt) : 0),
           })
         : { flags: {}, list: [] };
       res.an.flags = { ...(res.an.flags || {}), ...AGC.flags };
