@@ -36,7 +36,10 @@ try:
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',src:'dtc',bomb:'auto'})"); pg.wait_for_timeout(600)
         opts = pg.evaluate("()=>[...document.querySelectorAll('select[data-pick=bomb] option')].map(o=>o.value)")
         check('the Weapon list: the bombs, then the Maverick of the load (%s)' % opts, 'msl:AGM-65D Maverick' in opts and 'auto' in opts)
-        check('Auto with a bomb in the loadout: the bomb, no Maverick panel', pg.locator('input[data-sl=mAlt]').count() == 0)
+        # Auto is the Maverick of the loadout, also with bombs on board (user, 1.5.0-beta.31; before it was the bomb); the bomb is chosen by hand
+        check('Auto with a Maverick and bombs in the loadout: the Maverick, its panel', pg.locator('input[data-sl=mAlt]').count() == 1 and 'AGM-65D' in pg.evaluate("()=>document.querySelector('select[data-pick=bomb]').selectedOptions[0].textContent"))
+        pg.select_option('select[data-pick=bomb]', '500'); pg.wait_for_timeout(600)
+        check('a bomb chosen by hand: no Maverick panel', pg.locator('input[data-sl=mAlt]').count() == 0)
         # the loadout against the weapon (1.4.0-beta.72): 6 MK-82 on board
         W = "()=>{const c=document.querySelector('#wp [data-wload]');return [c&&!c.hidden?c.textContent:'',!!(c&&c.closest('.wcard').classList.contains('wlow'))]}"
         check('6 MK-82, 1 pulse single: no warning', pg.evaluate(W) == ['', False])
@@ -173,7 +176,7 @@ try:
         check('...the cards: the lead MSL, the element LASE', 'LAUNCH' in feet and 'LASE' in feet)
         pg.click('[data-who=lead]'); pg.wait_for_timeout(500)
         pg.click('[data-split]'); pg.wait_for_timeout(500)
-        pg.evaluate("()=>__app.wpPage.setState({mode:'popup',bomb:'auto'})"); pg.wait_for_timeout(600)
+        pg.evaluate("()=>__app.wpPage.setState({mode:'popup',bomb:'500'})"); pg.wait_for_timeout(600)
         check('back to a bomb: the fuze controls on again', pg.locator('.woff').count() == 0 and pg.locator('input[data-sl=releaseAltitude]').count() == 1)
         check('no page errors %s' % errs[:3], not errs)
         b.close()

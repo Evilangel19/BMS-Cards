@@ -43,13 +43,16 @@ Full suite (beta.31 with the correction of the light maps):
   - `mav ok=3 fails=2 74s (2nd run) FAIL Auto with a bomb in the loadout: the bomb, no Maverick panel | Traceback (most recent call last):`
 - block 4: 21 tests, 728 checks, 0 with a failure (no checks: squadron-scale, theater)
 
+Total: 70 tests, one failure, corrected: `mav-test` still had the old rule of the Weapon list (Auto = the bomb when there is one on board). Since beta.31 Auto is the Maverick of the loadout, also with bombs (user, 2026-12-24): the program was right, the test now has the new rule. `theater` needs a Balkans file (skipped); `squadron-scale` gives measures, no checks: 24 pilots, the mission received by all.
+
 ## Done
 
 - the pictures before the change
 - `tools/lightmap-test.py` (nine cases, all fail on beta.31): every line readable on a light chart or with a dark edge, every name in a full box with 4.5:1, the dark maps without edges
 - `core/mapink.js` + `tests/run-mapink.mjs`; `drawLeaflet`, SEAD, DEAD, CAS, the attack, the single HARM shot, the attack pages, the SIT lines; the styles of the names; CHANGELOG, ARCHITECTURE
+- the full suite, `mav-test` corrected
 
 ## Next step
 
 - the look approved by the user (pictures sent on 2026-12-25), then beta.32: version in 6 files, BETALOG, guide if needed
-- the full suite is complete: correct what failed
+- the classic cards with the map on a light map, if the user wants
