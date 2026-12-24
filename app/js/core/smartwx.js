@@ -5,6 +5,7 @@
 // D: the data of the Weather card of the Weather page (cardData): {title, sub, dep, tot, route [{x, y, alt, t, n, d}], tgt, depId, ldgId, prof [samples],
 // at(t) -> weather {at(x, y) -> {t}, wind(x, y, alt) -> {hdg, spd}}, contrail, reports [{lab, text, col}]}
 import { scFrame, scKey, scSec, scEnd, scText, scLine, scTri, scWidth, wrap, fmt } from './smartcard.js';
+import { CEIL_AGL } from './agrules.js';
 import { rains } from '../rules/weather.js';
 
 const RED = '#cc0000',
@@ -65,6 +66,28 @@ export function wxAtTarget(D, alt) {
   const t = rep('TGT');
   o.taf = t ? String(t.text).replace(/^TAF\s+/, '') : '';
   return o;
+}
+/** the level (ft MSL, whole thousands, 3,000 at least) of the wind of an attack: at its ingress altitude (ft above the target), never under the target */
+export function windLevel(ingress, elev) {
+  const h = ingress + (elev || 0),
+    r = Math.round(h / 1000) * 1000;
+  return Math.max(3000, r < (elev || 0) ? r + 1000 : r);
+}
+/** the clouds over the target against the top of an attack (ft above the target): W (wxAtTarget, ft MSL), elev (ft MSL of the target; null: not known, then
+ * no answer), fmt (the numbers as in the key box). The clouds are taken above the target too; a base under CEIL_AGL is bad, as on the A-G page (agrules.js) -> {label, bad} */
+export function cloudCheck(what, top, W, elev, fmt) {
+  if (W.base == null) return { label: 'NO CLOUD OVER THE TARGET \u2713' };
+  if (elev == null) return { label: 'BASE ' + fmt(W.base) + ' MSL · TGT ELEV NOT KNOWN', bad: W.base < CEIL_AGL };
+  const b = Math.round(W.base - elev),
+    ref = elev ? ' ABV TGT' : '';
+  if (b <= 0) return { label: 'TARGET IN CLOUD', bad: true };
+  if (top >= b)
+    return {
+      label: what + ' ' + fmt(top) + ' IN CLOUD ' + fmt(b) + (elev ? ref : '-' + fmt(W.top)),
+      bad: true,
+    };
+  if (b < CEIL_AGL) return { label: 'BASE ' + fmt(b) + ' < ' + fmt(CEIL_AGL) + ref, bad: true };
+  return { label: what + ' ' + fmt(top) + ' < BASE ' + fmt(b) + ref + ' \u2713' };
 }
 /** @param {CanvasRenderingContext2D} x */
 export function drawSmartWeather(x, D) {

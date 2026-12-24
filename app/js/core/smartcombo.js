@@ -7,6 +7,7 @@
 //     sam {name, text} (SEAD / DEAD: the SAM in place of the target), wx (wxAtTarget) | null, windAlt, check {alt, label}, roe (the data of the Smart ROE /
 //     SOP card) | null, last [line, red line]}
 import {
+  aboveTgt,
   scFrame,
   scKey,
   scSec,
@@ -34,7 +35,7 @@ export function drawSmartCombined(x, C) {
   // ---- the module
   const M = C.mod;
   if (M.kind == 'attack') {
-    scSec(x, 146, M.label || 'ATTACK');
+    scSec(x, 146, (M.label || 'ATTACK') + aboveTgt(M.side.elev));
     scSide(x, M.side, [24, 166, 416, 128]);
     if (M.line) put(x, 12, 324, 12, M.line, 440);
   } else if (M.kind == 'sead') {

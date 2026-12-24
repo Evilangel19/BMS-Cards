@@ -554,7 +554,8 @@ export function refSymbol(x, k, a, b) {
 }
 
 // ---- the side profile: S {segs: [[phase, [[x, alt]...]]...], marks: [[x, alt]...], ter: [[x, h]...], line: {h, label}, cloud: {x0, x1, base, top, label},
-//      labels: [[x, alt, text]...], x0, x1}
+//      labels: [[x, alt, text]...], x0, x1, elev}. Every height is in ft above the target (0: the target), the ground too: under the target it is negative.
+//      elev (ft MSL of the target): not 0, the value of the ground gets its sign
 export function scSide(x, S, box) {
   const [bx, by, bw, bh] = box,
     all = S.segs.flatMap(z => z[1]),
@@ -562,29 +563,50 @@ export function scSide(x, S, box) {
     x1 = S.x1 != null ? S.x1 : Math.max(...all.map(p => p[0])),
     hs = [...all.map(p => p[1]), ...(S.ter || []).map(p => p[1]), S.cloud ? S.cloud.top : 0],
     amax = Math.max(1000, ...hs) * 1.15,
+    // the ground under the target: the drawing goes down to it, at most 0.6 of the height over it (a deeper valley leaves the
+    // drawing at its bottom, without a line there)
+    low = Math.max(-amax * 0.6, Math.min(0, ...(S.ter || []).map(p => p[1]))),
     SX = a => bx + ((a - x0) / (x1 - x0 || 1)) * bw,
-    SY = h => by + bh - (Math.max(0, h) / amax) * bh,
+    SY = h => by + bh - ((Math.max(low, h) - low) / (amax - low)) * bh,
     L = labeller(x);
+  let peak = () => {}; // the value of the ground, after the labels of the attack
   if (S.ter && S.ter.length > 1) {
     const T = S.ter.filter(p => p[0] >= x0 && p[0] <= x1);
     if (T.length > 1) {
-      line(x, [[SX(T[0][0]), SY(0)], ...T.map(p => [SX(p[0]), SY(p[1])]), [SX(T[T.length - 1][0]), SY(0)]], {
+      line(x, [[SX(T[0][0]), SY(low)], ...T.map(p => [SX(p[0]), SY(p[1])]), [SX(T[T.length - 1][0]), SY(low)]], {
         close: true,
         fill: '#dddddd',
-        c: '#999999',
-        w: 0.8,
+        ...(S.elev ? { w: 0 } : { c: '#999999', w: 0.8 }),
       });
+      if (S.elev) {
+        // the line of the ground only where it is in the drawing
+        let run = [];
+        T.concat([[0, -Infinity]]).forEach(p => {
+          if (p[1] > low) run.push([SX(p[0]), SY(p[1])]);
+          else {
+            if (run.length > 1) line(x, run, { c: '#999999', w: 0.8 });
+            run = [];
+          }
+        });
+      }
       const top = T.reduce((m, p) => (p[1] > m[1] ? p : m));
       if (top[1] > 50) {
         dot(x, SX(top[0]), SY(top[1]), 2.5, INK);
-        L.put(SX(top[0]), SY(top[1]) - 4, fmt(top[1]), {
-          s: 11,
-          c: '#555555',
-          at: [
-            [5, -2],
-            [-5 - tw(x, 11, fmt(top[1])), -2],
-          ],
-        });
+        const t = (S.elev ? '+' : '') + fmt(top[1]);
+        peak = () =>
+          L.put(SX(top[0]), SY(top[1]) - 4, t, {
+            s: 11,
+            c: '#555555',
+            box: [bx - 18, by - 14, bx + bw + 18, by + bh + 16],
+            at: [
+              [5, -2],
+              [-5 - tw(x, 11, t), -2],
+              [5, 18],
+              [5, 24],
+              [36, 24],
+              [-5 - tw(x, 11, t), 24],
+            ],
+          });
       }
     }
   }
@@ -645,13 +667,16 @@ export function scSide(x, S, box) {
   (S.labels || []).forEach(([a, h, t]) =>
     L.put(SX(a), SY(h), t, { s: 11, box: [bx - 18, by - 14, bx + bw + 18, by + bh + 16] })
   );
+  S.segs.forEach(z => L.line(z[1].map(p => [SX(p[0]), SY(p[1])]))); // it keeps off the attack
+  peak();
   return { SX, SY };
 }
 
 // ---- the terrain of a plan box (Smart PopUp and Smart Target): G {nx, ny, h (ft, row by row from the top; the cells fill the box)}; the sea filled, the
-//      coast, contour lines over the range of the view (dashed; darker at or above `ingress`), up to three spot elevations. Returns the contour labels
+//      coast, contour lines over the range of the view (dashed; darker at or above `ingress`), up to three spot elevations. `ingress` in ft MSL as
+//      the ground; `mark`: the peaks above it in red. Returns the contour labels
 //      [[point, level, hi, length]], put last by the caller. L: the labeller of the box, lbox its bounds. Taken out of scPlan in beta.57 (Smart Target)
-export function scTerrain(x, G, box, L, lbox, ingress) {
+export function scTerrain(x, G, box, L, lbox, ingress, mark = false) {
   const [bx, by, bw, bh] = box;
   const { nx, ny, h } = G,
     gx = i => bx + ((i + 0.5) / nx) * bw,
@@ -709,7 +734,7 @@ export function scTerrain(x, G, box, L, lbox, ingress) {
   pk.forEach(([i, j, v], k) => {
     const a = gx(i),
       b = gy(j),
-      red = ingress != null && v >= ingress && ingress < 3000;
+      red = mark && ingress != null && v >= ingress;
     dot(x, a, b, 3, red ? RED : INK);
     L.block(a, b, 4);
     L.put(a, b, fmt(v), {
@@ -757,7 +782,8 @@ export function scPlan(x, P, box) {
   x.clip();
   x.fillStyle = LAND;
   x.fillRect(bx, by, bw, bh);
-  if (G) G.labs = scTerrain(x, G, box, L, lbox, P.ingress);
+  // the ground is in ft MSL: the ingress altitude (above the target) is compared at the elevation of the target
+  if (G) G.labs = scTerrain(x, G, box, L, lbox, (P.ingress || 0) + (P.elev || 0), P.ingress < 3000);
   // the references
   (P.refs || []).forEach(r => {
     const a = PX(r),
@@ -864,13 +890,15 @@ export function planBox(pts, ar, margin = 0.18) {
 export const fmt = v => (v == null || !isFinite(v) ? '--' : Math.round(v).toLocaleString('en-US').replace(/,/g, ' '));
 
 // ---- the cards
+/** the reference of the altitudes of a side view, for its heading: none when the target is at sea level (the two are the same) or has no elevation */
+export const aboveTgt = elev => (elev ? ' · FT ABOVE TGT (ELEV ' + fmt(elev) + ')' : '');
 /** an attack card (Pop-up, HADB, TOSS): A {title, right, key, side, plan, foot, last, lastRed} */
 export function drawSmartAttack(x, A) {
   scFrame(x, A.title, A.right);
   scKey(x, A.key);
-  scSec(x, 146, 'SIDE');
+  scSec(x, 146, 'SIDE' + aboveTgt(A.side.elev));
   scSide(x, A.side, [24, 166, 416, 134]);
-  scSec(x, 326, 'PLAN');
+  scSec(x, 326, 'PLAN' + (A.plan.elev ? ' · GROUND FT MSL' : ''));
   scPlan(x, A.plan, [12, 350, 436, 246]);
   scFoot(x, 602, A.foot, A.last, A.lastRed);
   scEnd(x);

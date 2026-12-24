@@ -434,6 +434,29 @@ try:
         pg.set_viewport_size({'width': 1500, 'height': 1000}); pg.evaluate("()=>window.scrollTo(0,0)")
         x = pg.evaluate("()=>[document.getElementById('wpnote').getBoundingClientRect().right, document.getElementById('wpapply').getBoundingClientRect().left]")
         check('beta.78: the Written note is left of Apply %s' % x, x[0] <= x[1] + 1)
+        # 1.5.0-beta.27: the Smart cards of an attack: one reference in each drawing; the terrain comes from a stub
+        TX = """async()=>{const o=CanvasRenderingContext2D.prototype.fillText,T=[];CanvasRenderingContext2D.prototype.fillText=function(t,...a){T.push(String(t));return o.call(this,t,...a)};
+          try{await __app.wpPage.allCards()}finally{CanvasRenderingContext2D.prototype.fillText=o}return T}"""
+        for md in ('popup', 'hadb', 'toss'):
+            pg.click('#wp [data-mode=%s]' % md); pg.wait_for_timeout(500)
+            pg.evaluate("()=>__app.wpPage.setElev(async p=>p.map((q,i)=>3000))"); pg.wait_for_timeout(400); t1 = pg.evaluate(TX)
+            pg.evaluate("()=>__app.wpPage.setElev(async p=>p.map(()=>null))"); pg.wait_for_timeout(400); t2 = pg.evaluate(TX)
+            pg.evaluate("()=>__app.wpPage.setElev(async p=>p.map(()=>0))"); pg.wait_for_timeout(400); t3 = pg.evaluate(TX)
+            u = lambda t: [x.replace('\u2009', ' ') for x in t]
+            check('%s: Smart Attack, a target at 3 000 ft: the side above the target, the plan MSL' % md, 'SIDE · FT ABOVE TGT (ELEV 3 000)' in u(t1) and 'PLAN · GROUND FT MSL' in t1)
+            check('%s: ...the elevation not known, or a target at sea level: the plain headings' % md, all('SIDE' in t and 'PLAN' in t and not any('ABOVE' in x for x in t) for t in (t2, t3)))
+        # the page and the Smart mission give one answer on the clouds, also when the terrain answers late: Gamble 1 (cloud base 3 486 ft MSL), stubs of the elevation
+        if os.path.exists(FX + 'PSI_BEAR_TRAP_26.fmap') and os.path.exists(R + '/app/js/data/local/index.js'):
+            import base64
+            for f, k in (('PSI_BEAR_TRAP_26.cam', 'loadCam'), ('PSI_BEAR_TRAP_26.fmap', 'loadFmap')):
+                pg.evaluate("async([b,n,k])=>{await __app[k](new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],n))}", [base64.b64encode(open(FX + f, 'rb').read()).decode(), f, k]); pg.wait_for_timeout(1500)
+            i = pg.evaluate("()=>__app.CL.findIndex(x=>x.label.startsWith('Gamble 1 '))")
+            pg.evaluate("i=>{document.getElementById('fsel').value=i;__app.apply(i)}", i); pg.wait_for_timeout(1200)
+            pg.click('[data-t=dtc]'); pg.click('[data-t=wp]'); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(1200)
+            for e, want, card in ((2000, 'Cloud base 1500 ft AGL', 'IN CLOUD 1 486 ABV TGT'), (3400, 'Cloud base 100 ft AGL', 'IN CLOUD 86 ABV TGT'), (4000, 'Cloud base 0 ft AGL', 'TARGET IN CLOUD'), (0, None, 'IN CLOUD 3 486-')):
+                pg.evaluate("e=>__app.wpPage.setElev(p=>new Promise(r=>setTimeout(()=>r(p.map(()=>e)),500)))", e); pg.wait_for_timeout(1300)
+                q = pg.inner_text('#wp'); t = u(pg.evaluate(TX)); hit = [x for x in t if 'BASE' in x or 'IN CLOUD' in x]
+                check('clouds, target at %d ft: the page %s, the card %s' % (e, want or 'no line', hit), ((want in q) if want else 'Cloud base' not in q) and any(card in x for x in hit))
         check('no page errors', not errs); print(errs)
 finally:
     srv.terminate()

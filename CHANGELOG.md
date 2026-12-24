@@ -23,6 +23,8 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 - Fixed: on the Interdiction and CAS cards, a wide plan was drawn on the map at the wrong scale.
 - Fixed: the map of the QRA page was missing when you came from A-G. The A-G attack pages opened the map on a different place the first time. A map that you moved comes back as you left it when you change tab.
 - Fixed: long texts of the cards were cut: they get smaller or take two lines.
+- Fixed: the Smart Attack card and the Smart mission card of an attack mixed altitudes above the target and altitudes above the sea. The side view, its ground and the check of the clouds are now above the target. The plan is above the sea. The heading of each drawing says which. The error was the elevation of the target: over a target in the mountains, the card could say that the attack stays under the clouds when it does not.
+- Fixed: when you opened an A-G attack page, the check of the cloud base did not count the elevation of the target until the next change.
 
 ## 1.4.0 (2026-12-12)
 

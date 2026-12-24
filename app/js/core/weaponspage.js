@@ -14,7 +14,7 @@ import { fragOutline } from './frag.js';
 import { drawAtkCard, ATC_W, ATC_H } from './atkcard.js';
 import { drawSmartAttack, SC_W, SC_H, planBox } from './smartcard.js';
 import { drawSmartCombined } from './smartcombo.js';
-import { wxAtTarget } from './smartwx.js';
+import { cloudCheck, windLevel, wxAtTarget } from './smartwx.js';
 import { chooseCards } from './tgdlg.js';
 import {
   computeHadb,
@@ -638,12 +638,15 @@ export function createWeaponsPage(deps) {
   }
   const ELEV_WAIT = 150;
   let updRaf = 0;
+  let elUsed = null; // the elevation of the target the checks were made with
   let elT = 0;
   function askElev(tok, ks, P) {
     Promise.resolve(deps.elev(ks.map(k => P[k])))
       .then(h => {
         if (tok !== elTok) return;
         el = h ? Object.fromEntries(ks.map((k, i) => [k, h[i]])) : null;
+        // the checks (the cloud base over the target, the airspeed) count this elevation: made again when it is new (1.5.0-beta.27: they stayed at 0 ft)
+        if (el && has(el.tgt) && Math.max(0, el.tgt) !== elUsed && ATK.includes(st.mode)) return draw(true);
         const rv = deps.root.querySelector('#wpr');
         if (rv && res && !res.error) {
           rv.innerHTML = dcCard() + results();
@@ -926,7 +929,7 @@ export function createWeaponsPage(deps) {
         ? agChecks({
             mode: st.mode,
             v: { ...(res.v || {}), ...cur() },
-            elev: el && has(el.tgt) ? el.tgt : null,
+            elev: (elUsed = el && has(el.tgt) ? Math.max(0, el.tgt) : null),
             base: WXB,
           })
         : { flags: {}, list: [] };
@@ -1769,8 +1772,11 @@ export function createWeaponsPage(deps) {
     } catch (e) {
       H = null;
     }
+    // the ground of the side view in ft above the target, as the attack: none when the elevation of the target or of a point of the path is not known
     let ter = null;
-    if (H && H.length == q.length + dense.length + after.length) {
+    const tH = H ? H[q.length + dense.length - 1] : null,
+      elev = tH == null ? null : Math.max(0, tH);
+    if (elev != null && H.length == q.length + dense.length + after.length) {
       G.h = H.slice(0, q.length).map(h => (h == null ? null : Math.max(0, h)));
       // x of each point: from the target backwards (the flown distance for the pop-up, the distance along the attack line for HADB / TOSS)
       const xs = [];
@@ -1779,10 +1785,11 @@ export function createWeaponsPage(deps) {
         if (i < dense.length - 1) acc += dist(dense[i], dense[i + 1]);
         xs[i] = sm.unrolled ? -acc : (dense[i].n - T.n) * ua.n + (dense[i].e - T.e) * ua.e;
       }
-      ter = dense
-        .map((p, i) => [xs[i], H[q.length + i] || 0])
-        .concat(after.map((p, k) => [500 * (k + 1), H[q.length + dense.length + k] || 0]));
-      ter.sort((a, b) => a[0] - b[0]);
+      const g = H.slice(q.length);
+      if (g.every(h => h != null)) {
+        ter = g.map((h, i) => [i < dense.length ? xs[i] : 500 * (i - dense.length + 1), Math.max(0, h) - elev]);
+        ter.sort((a, b) => a[0] - b[0]);
+      }
     }
     // the references near the path (1.5 NM), the most useful first, at most 7
     let refs = [];
@@ -1803,8 +1810,16 @@ export function createWeaponsPage(deps) {
       title: sm.title,
       right: sm.right,
       key: sm.key,
-      side: { ...sm.side, ter, x0: xMin, x1: 2500 },
-      plan: { segs: sm.segs, marks: sm.marks, target: T, grid: G.h.length ? G : null, ingress: sm.ingress, refs },
+      side: { ...sm.side, ter, elev, x0: xMin, x1: 2500 },
+      plan: {
+        segs: sm.segs,
+        marks: sm.marks,
+        target: T,
+        grid: elev != null && G.h.length ? G : null,
+        ingress: sm.ingress,
+        elev,
+        refs,
+      },
       foot: sm.foot,
       last: sm.last,
     };
@@ -1813,20 +1828,15 @@ export function createWeaponsPage(deps) {
   function comboOf(sm, A, B) {
     const tops = sm.side.segs.filter(z => z[0] != 'fall').flatMap(z => z[1].map(p => p[1])),
       top = tops.length ? Math.max(...tops) : 0,
-      wAlt = Math.max(3000, Math.round((sm.ingress || 0) / 1000) * 1000),
+      elev = A.side.elev,
+      wAlt = windLevel(sm.ingress || 0, elev),
       W = B.wx ? wxAtTarget(B.wx, wAlt) : null,
       what = sm.kind == 'toss' ? 'BOMB TOP' : sm.kind == 'hadb' ? 'ROLL-IN' : 'APEX',
       ftop =
         sm.kind == 'toss'
           ? (sm.side.segs.find(z => z[0] == 'fall') || [0, [[0, 0]]])[1].reduce((m, p) => Math.max(m, p[1]), 0)
           : top,
-      check = !W
-        ? null
-        : W.base == null
-          ? { label: 'NO CLOUD OVER THE TARGET \u2713' }
-          : ftop < W.base
-            ? { label: what + ' ' + fmt(ftop) + ' < BASE ' + fmt(W.base) + ' \u2713' }
-            : { label: what + ' ' + fmt(ftop) + ' IN CLOUD ' + fmt(W.base) + '-' + fmt(W.top), bad: true };
+      check = W ? cloudCheck(what, ftop, W, elev, fmt) : null;
     return {
       title: 'MISSION · ' + sm.title.replace(/^ATK · /, ''),
       right: sm.right,

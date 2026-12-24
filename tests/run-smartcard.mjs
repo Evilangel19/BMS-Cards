@@ -10,11 +10,15 @@ import {
   labeller,
   drawSmartAttack,
   drawSmartText,
+  scSide,
+  scTerrain,
+  aboveTgt,
   fmt,
 } from '../app/js/core/smartcard.js';
 import { lettersApart } from '../app/js/core/smarttgt.js';
 import { fitSize, fitTwo } from '../app/js/core/cardink.js';
-import { tafLines } from '../app/js/core/smartcombo.js';
+import { tafLines, drawSmartCombined } from '../app/js/core/smartcombo.js';
+import { cloudCheck, windLevel } from '../app/js/core/smartwx.js';
 let n = 0,
   bad = 0;
 const ok = (name, c, x) => {
@@ -364,6 +368,233 @@ ok(
     b
   );
   ok('...on a wide card: all of it', c.lines.join(' ') == long, c);
+}
+// ---- a target in the mountains (1.5.0-beta.27): one reference in each drawing and in the check of the clouds. Made up: a target at 4,000 ft
+{
+  const E = 4000,
+    W = (base, top) => ({ base, top }),
+    chk = (top, w, elev) => cloudCheck('APEX', top, w, elev, fmt),
+    tick = '\u2713';
+  let c = chk(3400, W(6500, 9000), E);
+  ok(
+    'clouds: under the base on the sea, in the clouds over the target: bad',
+    c.bad && c.label == 'APEX 3\u2009400 IN CLOUD 2\u2009500 ABV TGT',
+    c
+  );
+  c = chk(3400, W(7401, 9000), E);
+  ok(
+    '...1 ft under the base: good, the base above the target',
+    !c.bad && c.label == 'APEX 3\u2009400 < BASE 3\u2009401 ABV TGT ' + tick,
+    c
+  );
+  c = chk(3400, W(7400, 9000), E);
+  ok('...at the base: bad', c.bad && !c.label.includes(tick), c);
+  c = chk(3400, W(3900, 9000), E);
+  ok('...the base under the target', c.bad && c.label == 'TARGET IN CLOUD', c);
+  c = chk(1200, W(5900, 9000), E);
+  ok(
+    '...a base under 2 000 ft above the target: bad, as on the A-G page',
+    c.bad && c.label == 'BASE 1\u2009900 < 2\u2009000 ABV TGT',
+    c
+  );
+  c = chk(3400, W(6500, 9000), null);
+  ok('...the elevation of the target not known: no tick', !c.label.includes(tick) && c.label.includes('NOT KNOWN'), c);
+  c = chk(3400, W(1500, 9000), null);
+  ok('......a base under 2 000 ft MSL is bad whatever the elevation', c.bad, c);
+  ok(
+    '...no cloud: the tick, with or without the elevation',
+    [E, null, 0].every(e => chk(3400, W(null, null), e).label.endsWith(tick))
+  );
+  c = chk(3400, W(3486, 9000), 0);
+  ok('...a target at sea level: as before', c.label == 'APEX 3\u2009400 < BASE 3\u2009486 ' + tick, c);
+  ok(
+    'the level of the wind: at the ingress over the target, 3 000 ft at least, never under the target',
+    windLevel(500, 0) == 3000 &&
+      windLevel(500, 3490) == 4000 &&
+      windLevel(500, 4422) == 5000 &&
+      windLevel(15000, 0) == 15000 &&
+      windLevel(500, null) == 3000 &&
+      [...Array(90)].every((_, i) => windLevel(300, i * 100) >= i * 100)
+  );
+  // the side view: the points of every line, from a context that records
+  const rec = () => {
+    const P = [];
+    let cur = [];
+    const x = new Proxy(
+      {},
+      {
+        get(o, k) {
+          if (k in o) return o[k];
+          if (k == 'measureText') return s => ({ width: String(s).length * 7 });
+          if (k == 'fillText') return (s, a, b) => P.push({ t: String(s), a, b });
+          if (k == 'beginPath') return () => (cur = []);
+          if (k == 'moveTo' || k == 'lineTo') return (a, b) => cur.push([a, b]);
+          if (k == 'fill') return () => P.push({ fill: o.fillStyle, p: cur });
+          if (k == 'stroke') return () => P.push({ c: o.strokeStyle, p: cur });
+          return () => {};
+        },
+        set(o, k, v) {
+          o[k] = v;
+          return true;
+        },
+      }
+    );
+    return [x, P];
+  };
+  const box = [24, 166, 416, 134],
+    S = (ter, elev) => ({
+      segs: [
+        [
+          'climb',
+          [
+            [-20000, 500],
+            [-12000, 3400],
+            [-6000, 2000],
+          ],
+        ],
+        [
+          'fall',
+          [
+            [-6000, 2000],
+            [0, 0],
+          ],
+        ],
+      ],
+      ter: ter && ter.map(([a, h]) => [a, h - (elev || 0)]),
+      elev,
+      x0: -20000,
+      x1: 2500,
+    }),
+    side = (ter, elev) => {
+      const [x, P] = rec(),
+        r = scSide(x, S(ter, elev), box);
+      return { ...r, P, ground: P.find(z => z.fill == '#dddddd') };
+    },
+    M = side(
+      [
+        [-20000, 1500],
+        [-10000, 2000],
+        [0, 4000],
+        [2500, 4150],
+      ],
+      E
+    );
+  const at0 = M.ground.p.find(p => Math.abs(p[0] - M.SX(0)) < 0.01);
+  ok('the side: the ground at the target is at the target', Math.abs(at0[1] - M.SY(0)) < 0.01, at0);
+  ok(
+    '...the valley is under it, inside the box',
+    M.ground.p[1][1] > M.SY(0) + 5 && M.ground.p.every(p => p[1] <= box[1] + box[3] + 0.01)
+  );
+  ok(
+    '...the ground stays under the attack',
+    M.ground.p.every(p => p[1] > M.SY(500))
+  );
+  const lab = M.P.find(z => z.t && z.t.startsWith('+'));
+  ok(
+    '...the peak above the target, with its sign, inside the card',
+    lab && lab.t == '+150' && lab.a > 0 && lab.a + 4 * 7 <= 460,
+    lab
+  );
+  const D = side(
+    [
+      [-20000, 0],
+      [-10000, 0],
+      [0, 9000],
+      [2500, 9000],
+    ],
+    9000
+  );
+  ok(
+    '...a valley too deep: no line drawn at the bottom of the box',
+    !D.P.some(z => z.c == '#999999' && z.p.filter(p => Math.abs(p[1] - box[1] - box[3]) < 0.01).length > 1) &&
+      D.SY(0) < box[1] + box[3]
+  );
+  ok('...no elevation: no ground', !side(null, null).ground);
+  const Z = side(
+    [
+      [-20000, 100],
+      [2500, 300],
+    ],
+    0
+  );
+  ok(
+    '...a target at sea level: the ground as before, no sign',
+    Z.P.some(z => z.t == '300') && Math.abs(Z.SY(0) - box[1] - box[3]) < 0.01
+  );
+  ok(
+    'the heading says the reference',
+    aboveTgt(4000) == ' \u00b7 FT ABOVE TGT (ELEV 4\u2009000)' && aboveTgt(0) == '' && aboveTgt(null) == ''
+  );
+  // the plan: a hill of 4,300 ft and one of 4,900 ft, the ingress 500 ft above a target at 4,000 ft
+  const nx = 60,
+    ny = 34,
+    h = [];
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++)
+      h.push(
+        3000 +
+          1300 * Math.exp(-((i - 14) ** 2 + (j - 17) ** 2) / 30) +
+          1900 * Math.exp(-((i - 45) ** 2 + (j - 17) ** 2) / 90)
+      );
+  const plan = (ingress, mark) => {
+      const [x, P] = rec(),
+        col = {},
+        ft = x.fillText;
+      void ft;
+      const y = new Proxy(x, {
+        get: (o, k) => (k == 'fillText' ? s => (col[String(s)] = o.fillStyle) : o[k]),
+        set: (o, k, v) => ((o[k] = v), true),
+      });
+      scTerrain(y, { nx, ny, h }, [12, 350, 436, 246], labeller(y), [12, 350, 448, 596], ingress, mark);
+      return { col, dark: P.filter(z => z.c == '#333333').length };
+    },
+    A = plan(4500, true),
+    hi = Object.entries(A.col)
+      .filter(([, c]) => c == '#cc0000')
+      .map(([t]) => t);
+  ok(
+    'the plan: only the peak above the ingress altitude is red',
+    hi.length == 1 && /^4\u2009[89]/.test(hi[0]) && Object.keys(A.col).length > 1,
+    A.col
+  );
+  ok('...dark lines above it only', A.dark >= 1 && plan(500, true).dark > A.dark && plan(6000, true).dark == 0, A.dark);
+  // the two cards
+  T.length = 0;
+  const key = Array(8).fill(['K', 'V']),
+    sd = S(
+      [
+        [-20000, 1500],
+        [2500, 4150],
+      ],
+      E
+    );
+  drawSmartAttack(ctx(), {
+    title: 'A',
+    right: 'B',
+    key,
+    side: sd,
+    plan: { segs: [], marks: [], target: tgt, grid: null, ingress: 500, elev: E, refs: [] },
+    foot: [],
+    last: '',
+  });
+  ok(
+    'Smart Attack: the reference of each drawing',
+    has('SIDE \u00b7 FT ABOVE TGT (ELEV 4\u2009000)') && has('PLAN \u00b7 GROUND FT MSL'),
+    T
+  );
+  T.length = 0;
+  drawSmartCombined(ctx(), {
+    title: 'M',
+    right: 'B',
+    key,
+    mod: { kind: 'attack', label: 'ATTACK', side: sd, line: '' },
+    tgt: null,
+    wx: null,
+    check: null,
+    roe: null,
+    last: [],
+  });
+  ok('Smart mission: the same', has('ATTACK \u00b7 FT ABOVE TGT (ELEV 4\u2009000)'), T);
 }
 if (process.env.DBG) console.log(T);
 console.log((bad ? 'FAIL' : 'OK') + ' - ' + n + ' checks' + (bad ? ', ' + bad + ' failed' : ''));
