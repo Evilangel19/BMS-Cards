@@ -592,6 +592,10 @@ body.onharm #msfsave {
 .wpvs .wpv:not([data-wide]) {
   width: 100%;
 }
+/* the ground of the side view and the point of the path too near it fade in when they come (1.5.0-beta.29) */
+.wpvs .wpv .new {
+  animation: appear 0.3s ease-out;
+}
 .wtip {
   margin-left: 8px;
   color: var(--mu, #8b98a8);

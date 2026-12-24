@@ -6,6 +6,7 @@
 // identified before the release, at night one more cue than the eyes.
 import { roeLines, kft } from './interdiction.js';
 import { roeLines as casLines } from './cas.js';
+import { TERR_MIN_FT } from './terrclear.js';
 export const POPUP_KCAS = 350,
   POPUP_KCAS_HIGH = 300,
   HIGH_AGL = 10000,
@@ -20,7 +21,8 @@ export function casOf(tas, altFt) {
 }
 
 // THE CHECKS of an attack: o {mode: 'popup' | 'hadb' | 'toss', v (the inputs and values of the attack: releaseSpeed (TAS), releaseAltitude (ft AGL),
-// stickSpacing (ft), ripplePulses), elev (ft MSL of the target) | null, base (the cloud base over the target, ft MSL) | null}
+// stickSpacing (ft), ripplePulses), elev (ft MSL of the target) | null, base (the cloud base over the target, ft MSL) | null, ground {line, slider,
+// label} | null (the path under the least clearance over the terrain: the line of core/terrclear.js, the slider that raises the path and its name)}
 // -> {flags {slider: text} (the sliders turn red), list [text] (the red lines of the page)}
 export function agChecks(o) {
   const flags = {},
@@ -67,6 +69,18 @@ export function agChecks(o) {
         ' ft.';
       list.push(m);
     }
+  }
+  // the path under the ground, or less than TERR_MIN_FT over it (1.5.0-beta.29): the line of the cards, then what to change
+  if (o.ground && o.ground.line) {
+    flags[o.ground.slider || 'ingressAltitude'] = o.ground.line;
+    list.push(
+      o.ground.line +
+        '. Keep ' +
+        TERR_MIN_FT +
+        ' ft or more above the ground: raise ' +
+        (o.ground.label || 'Ingress alt.') +
+        ' or change the Heading.'
+    );
   }
   return { flags, list };
 }

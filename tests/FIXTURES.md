@@ -20,6 +20,7 @@ Some tests compare the program with files that Falcon BMS itself wrote. These fi
 | `te/TE_BMS_06_F-18C_QRA.*`, `te/TE_BMS_04_F-16_DCA.*`, `TE_BMS_06_F-18C_QRA.ini`      | run-te, te-test, campaign ini (byte for byte)                            | `Data\Campaign`                                    |
 | `misdata/` (`*.dat`, `MisTypes.lst`, `Lofttables/`)                                   | run-missiledata                                                          | `Data\Sim\Misdata`                                 |
 | `squadron/Evil19.lbk`, `squadron/PhoneBkn.ini`                                        | run-squadron                                                             | `User\Config`                                      |
+| `terrain/terrmax_Korea_KTO.bin`                                                       | terrclear-test (the flights of the user, the terrain of the A-G check)   | `cache\terrmax_Korea_KTO.bin` of the program (MSA) |
 | `expect.json` (`lbk`, `beartrapSqd`: the values of that logbook and squadron)         | run-squadron (the numbers; without it only their shape)                  | written by hand, checked in the logbook editor     |
 
 Still without a file: `evilkorea/EvilKorea.cam` (the checks of a campaign that is not in the fixtures any more) and `tests/golden/parsers.json` (the results of the first prototype); `fixtures/balkans` (another theater).

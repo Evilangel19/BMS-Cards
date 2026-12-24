@@ -423,6 +423,11 @@ textarea {
   font-style: normal;
   color: var(--tx);
 }
+/* a slider turns red, and back, with a short change of colour (1.5.0-beta.29) */
+.wpg .slr > label,
+.wpg .slr em {
+  transition: color 0.2s ease-out;
+}
 .wpg .slr.bad > label,
 .wpg .slr.bad em {
   color: #ff6b6b;

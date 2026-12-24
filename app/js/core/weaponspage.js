@@ -8,7 +8,19 @@ import { mapKeep } from './mapkeep.js';
 const PPTL = new Proxy([], { get: (_, k) => D0.ppt[k], has: (_, k) => k in D0.ppt }); // the threat list is read from the BMS installation (Ppt.ini)
 import { cbuFootprint } from '../bmsdata/bombdata.js';
 import { analyse, envelope, pickBomb, isGuided, maneuvers, bombClass, PULL_G, PULL_DELAY } from './lethal.js';
-import { computePopup, DEFAULTS, LIMITS, FT_NM, FT_KT, bearing, dist, project, offsetRow, norm } from './popup.js';
+import {
+  computePopup,
+  popupSide,
+  DEFAULTS,
+  LIMITS,
+  FT_NM,
+  FT_KT,
+  bearing,
+  dist,
+  project,
+  offsetRow,
+  norm,
+} from './popup.js';
 import { attackTrack, fragZone, deconflict, fromSplit } from './deconf.js';
 import { fragOutline } from './frag.js';
 import { drawAtkCard, ATC_W, ATC_H } from './atkcard.js';
@@ -27,6 +39,7 @@ import {
 } from './strike.js';
 import { toMag, toTrue } from './magvar.js';
 import { agChecks, agAttack, TOSS_MAX } from './agrules.js';
+import { groundPoints, groundClear, groundLine, groundKey } from './terrclear.js';
 import { BASIC } from './fuelplan.js';
 import {
   isMav,
@@ -203,6 +216,9 @@ export function createWeaponsPage(deps) {
     elKey = '',
     elTok = 0,
     AGC = { flags: {}, list: [] }, // the checks of the manuals (core/agrules.js)
+    GP = null, // the ground under the attack shown (core/terrclear.js): its points, their key
+    gSeen = { g: '', l: false }, // the side view: the attack whose ground is drawn, the circle of the point too low drawn
+    GRU = '', // the line of the ground the checks were made with
     WXB = null; // el: terrain elevations (ft MSL) of the points of the drawing, from HeightMap.raw when the BMS folder is known
 
   const cur = () => (st.mode == 'hadb' ? st.hadb : st.mode == 'toss' ? st.toss : st.inp);
@@ -395,7 +411,9 @@ export function createWeaponsPage(deps) {
     const g = grpOf(m),
       was = g.who,
       R0 = res,
-      C0 = ctx;
+      C0 = ctx,
+      // the checks of the role shown and the ground under its path come back with it (1.5.0-beta.29: else the Checks of the page are the other role's)
+      K0 = [AGC, GP, GRU];
     leave();
     g.who = w;
     enter(m);
@@ -410,6 +428,7 @@ export function createWeaponsPage(deps) {
       enter(m);
       res = R0;
       ctx = C0;
+      [AGC, GP, GRU] = K0;
     }
   }
   // the attack Apply writes: the element's for the seats of the element (3-4; 2 in a two-ship) when the flight is split, else the lead's
@@ -616,6 +635,122 @@ export function createWeaponsPage(deps) {
     return tell;
   }
 
+  // ---- THE GROUND UNDER THE ATTACK (core/terrclear.js, 1.5.0-beta.29): the path drawn (the approach, the attack, the escape where it is drawn) against
+  // the terrain. The heights are read when the sliders rest, with the other points of the page (loadElev); the cards read them for each role (groundFill)
+  const GRH = new Map(), // the key of a path -> {H, tH, A}: the heights of its points, of the target, of the ground past the target (the last few paths)
+    GRL = new Map(); // the attack (mode, role, target) -> its last answer: kept on the page while the heights of a new path are read
+  /** the points of the path of an attack, in the order flown, and what the line of the checks needs */
+  function groundOf(r) {
+    if (!r || r.error || !ATK.includes(st.mode) || !r.target || !r.v || !isFinite(r.v.attackHeading)) return null;
+    const kind = st.mode,
+      g = grpOf(kind),
+      an = r.an,
+      env = an && an.env,
+      I = r.impacts || [];
+    const plan =
+      kind == 'popup'
+        ? [
+            ['ingress', [r.vrp, r.pup]],
+            ...(r.firstArc ? [['ingress', r.firstArc]] : []), // the turn of a Type 1, after the PUP, at the ingress altitude
+            ['climb', [r.climbStart, r.pdp]],
+            ['pull', r.arc],
+            ['dive', [r.map, r.release]],
+          ]
+        : ((r.draw && r.draw.segs) || []).filter(z => !['fall', 'egress', 'ref'].includes(z[0]));
+    // the escape after the release, as the side view draws it (a bomb of the data)
+    const escape =
+      env && an.path && I.length
+        ? an.path.filter(q => q.t <= an.window.to && q.x <= I[I.length - 1].d + env.out + 600).map(q => [q.x, q.alt])
+        : null;
+    const P = groundPoints({
+      kind,
+      T: r.target,
+      attack: r.v.attackHeading,
+      plan,
+      side: (r.vert || popupSide(r)).segs,
+      escape,
+    });
+    if (!P.length) return null;
+    const T = r.target;
+    return {
+      P,
+      key: groundKey(P) + '|' + Math.round(T.n / 10) + ',' + Math.round(T.e / 10),
+      ctx: kind + '|' + (g.split ? g.who : 'flight') + '|' + Math.round(T.n) + ',' + Math.round(T.e),
+      kind,
+      T,
+      pup: r.pup,
+      attack: r.v.attackHeading,
+    };
+  }
+  // the ground past the target, for the drawings: 6 points, 500 ft apart, on the attack line
+  const groundAfter = g => {
+    const A = (g.attack * Math.PI) / 180;
+    return [1, 2, 3, 4, 5, 6].map(k => ({ n: g.T.n + Math.cos(A) * 500 * k, e: g.T.e + Math.sin(A) * 500 * k }));
+  };
+  function keepGround(key, h) {
+    GRH.delete(key);
+    GRH.set(key, h);
+    if (GRH.size > 8) GRH.delete(GRH.keys().next().value);
+    return h;
+  }
+  const groundRes = (g, h) => {
+    const c = groundClear(g.P, h.H, h.tH);
+    return { c, line: groundLine(c, g), P: g.P, H: h.H, A: h.A };
+  };
+  /** the answer for a path: from its heights when read, else the last answer of the same attack (null: none yet, or the terrain not known) */
+  function groundNow(g) {
+    if (!g) return null;
+    const h = GRH.get(g.key);
+    if (!h) return GRL.get(g.ctx) || null;
+    const r = groundRes(g, h);
+    GRL.delete(g.ctx);
+    GRL.set(g.ctx, r);
+    if (GRL.size > 12) GRL.delete(GRL.keys().next().value);
+    return r;
+  }
+  // the slider that lifts the part of the path that is too low: the ingress and the climb go up with Ingress alt. (all of a TOSS); the pull-down, the
+  // dive and the escape of a pop-up, and all of a HADB, with the release (the launch of a Maverick)
+  const groundSl = k =>
+    st.mode == 'toss' || (st.mode == 'popup' && (k == 'ingress' || k == 'climb'))
+      ? ['ingressAltitude', 'Ingress alt.']
+      : mav()
+        ? ['mAlt', 'Launch alt.']
+        : ['releaseAltitude', 'Release alt.'];
+  /** the ground for the cards of the roles (each D.gp from atkData): the line on the three cards, the ground of the Smart side views */
+  async function groundFill(L) {
+    for (const D of L) {
+      const g = D && D.gp;
+      if (!g) continue;
+      let h = GRH.get(g.key) || null;
+      if (!h && deps.elev)
+        try {
+          const A = groundAfter(g),
+            H = await deps.elev([g.T, ...g.P, ...A]);
+          if (H && H.length == 1 + g.P.length + A.length)
+            h = keepGround(g.key, { tH: H[0], H: H.slice(1, 1 + g.P.length), A: H.slice(1 + g.P.length) });
+        } catch (e) {
+          h = null;
+        }
+      const r = h ? groundRes(g, h) : null;
+      if (D.sm) D.sm.gr = r && r.c ? r : null;
+      if (r && r.line) {
+        D.safety.unshift([r.line, '#d03030']);
+        if (D.sm) D.sm.warn = r.line;
+      }
+    }
+    return L;
+  }
+  /** the ground of a side view in ft above the target, from the points of the check: [[x, h]...] in the order of x (null: not known) */
+  function groundSide(r) {
+    if (!r || !r.c) return null;
+    const e = r.c.elev,
+      t = r.P.map((p, i) => [p.x, Math.max(0, /** @type {number} */ (r.H[i])) - e]);
+    (r.A || []).forEach((h, i) => {
+      if (has(h)) t.push([500 * (i + 1), Math.max(0, h) - e]);
+    });
+    return t.sort((a, b) => a[0] - b[0]);
+  }
+
   // terrain elevation of the target and of the points that become NAV OFFSETS rows; latest request wins, the results are redrawn when they arrive
   function loadElev() {
     if (!deps.elev || !res || res.error) {
@@ -625,7 +760,8 @@ export function createWeaponsPage(deps) {
     }
     const P = { tgt: res.target, oa: res.oa, vrp: res.vrp, pup: res.pup },
       ks = Object.keys(P),
-      key = ks.map(k => Math.round(P[k].n) + ',' + Math.round(P[k].e)).join('|');
+      g = GP,
+      key = ks.map(k => Math.round(P[k].n) + ',' + Math.round(P[k].e)).join('|') + '|' + (g ? g.key : '');
     if (key === elKey) return;
     if (key.split('|')[0] !== elKey.split('|')[0]) el = null;
     elKey = key;
@@ -633,20 +769,31 @@ export function createWeaponsPage(deps) {
     // asked when the points stop moving (a slider drawn at each frame asked the terrain, and drew the results again, at each step)
     clearTimeout(elT);
     elT = setTimeout(() => {
-      if (tok === elTok) askElev(tok, ks, P);
+      if (tok === elTok) askElev(tok, ks, P, g);
     }, ELEV_WAIT);
   }
   const ELEV_WAIT = 150;
   let updRaf = 0;
   let elUsed = null; // the elevation of the target the checks were made with
   let elT = 0;
-  function askElev(tok, ks, P) {
-    Promise.resolve(deps.elev(ks.map(k => P[k])))
+  function askElev(tok, ks, P, g) {
+    // the points of the path in the same request, when their heights are not kept yet
+    const gq = g && !GRH.has(g.key) ? [...g.P, ...groundAfter(g)] : [];
+    Promise.resolve(deps.elev([...ks.map(k => P[k]), ...gq]))
       .then(h => {
         if (tok !== elTok) return;
         el = h ? Object.fromEntries(ks.map((k, i) => [k, h[i]])) : null;
+        if (gq.length && h && h.length == ks.length + gq.length)
+          keepGround(g.key, {
+            tH: h[0],
+            H: h.slice(ks.length, ks.length + g.P.length),
+            A: h.slice(ks.length + g.P.length),
+          });
         // the checks (the cloud base over the target, the airspeed) count this elevation: made again when it is new (1.5.0-beta.27: they stayed at 0 ft)
         if (el && has(el.tgt) && Math.max(0, el.tgt) !== elUsed && ATK.includes(st.mode)) return draw(true);
+        // the ground under the path: made again when its line changes (the slider red or not, the line of the checks)
+        const gn = g && GP && g.key === GP.key ? groundNow(g) : null;
+        if (gn && gn.line !== GRU && ATK.includes(st.mode)) return draw(true);
         const rv = deps.root.querySelector('#wpr');
         if (rv && res && !res.error) {
           rv.innerHTML = dcCard() + results();
@@ -892,6 +1039,8 @@ export function createWeaponsPage(deps) {
     if (!st.fz.loaded) fzLoad();
     ctx = gather();
     res = null;
+    GP = null;
+    GRU = '';
     if (!ctx.t || !ctx.ref) return;
     const eng = ENG(st.mode);
     res = eng(ctx.tPos, ctx.ref, engIn(st.mode, { ...cur(), ...fuzeInputs() }));
@@ -924,13 +1073,19 @@ export function createWeaponsPage(deps) {
         keys = fzKeys();
       res.an = analyse(res, sel.env, (sel.guided && st.fz.mode == 'c1') || sel.msl ? [] : keys.map(k => st.fz[k]));
       res.an.sel = sel;
-      // the rules of the manuals (pop-up speed, rack interval, ceiling): their sliders red with the others, their lines over the results
+      // the ground under the path (1.5.0-beta.29): its heights when read, else the last answer of this attack while the new path is read
+      GP = groundOf(res);
+      const gr = groundNow(GP),
+        gs = gr && gr.line ? groundSl(gr.c.low.k) : null;
+      GRU = gs ? gr.line : '';
+      // the rules of the manuals (pop-up speed, rack interval, ceiling, the ground): their sliders red with the others, their lines over the results
       AGC = ATK.includes(st.mode)
         ? agChecks({
             mode: st.mode,
             v: { ...(res.v || {}), ...cur() },
             elev: (elUsed = el && has(el.tgt) ? Math.max(0, el.tgt) : null),
             base: WXB,
+            ground: gs ? { line: gr.line, slider: gs[0], label: gs[1] } : null,
           })
         : { flags: {}, list: [] };
       res.an.flags = { ...(res.an.flags || {}), ...AGC.flags };
@@ -1377,7 +1532,7 @@ export function createWeaponsPage(deps) {
       c = cardInfo(),
       nm = d => (d / FT_NM).toFixed(1) + ' nm';
     // the side profile, as on the page
-    const spec = r.vert ? { ...r.vert } : popVert(r);
+    const spec = r.vert ? { ...r.vert } : popupSide(r);
     if (r.kind == 'toss') {
       const ig = spec.segs.find(z => z[0] == 'ingress'),
         pupX = ig ? ig[1][ig[1].length - 1][0] : 0,
@@ -1497,6 +1652,7 @@ export function createWeaponsPage(deps) {
     const sm = smartBase(r, PD0, spec, mra, offs, c, who);
     return {
       sm,
+      gp: GP, // the points of the ground under this path (the line is added by groundFill, once their heights are read)
       role: who == 'flight' ? 'FLIGHT' : whoName(who),
       roleCol: who == 'lead' ? '#1d4ed8' : who == 'elem' ? '#b45309' : '#1f8a4c',
       title: (deps.title && deps.title()) || '',
@@ -1719,7 +1875,6 @@ export function createWeaponsPage(deps) {
       last: (oa ? oa + ' · ' : '') + 'EGR ' + eg + ' · GS ' + Math.round(v.groundSpeed || 0) + ' kt',
       T,
       ingress: v.ingressAltitude,
-      unrolled: kind == 'popup', // the x of the pop-up profile runs along the flown path; HADB / TOSS along the attack line
       attack: v.attackHeading,
       segs,
       marks,
@@ -1763,34 +1918,19 @@ export function createWeaponsPage(deps) {
         dense.push({ n: a.n + (b.n - a.n) * f, e: a.e + (b.e - a.e) * f });
       }
     dense.push(T);
-    const A = ((sm.attack || 0) * Math.PI) / 180,
-      ua = { n: Math.cos(A), e: Math.sin(A) },
-      after = [1, 2, 3, 4, 5, 6].map(k => ({ n: T.n + ua.n * 500 * k, e: T.e + ua.e * 500 * k }));
     let H = null;
     try {
-      H = deps.elev ? await deps.elev([...q, ...dense, ...after]) : null;
+      H = deps.elev ? await deps.elev([...q, T]) : null;
     } catch (e) {
       H = null;
     }
-    // the ground of the side view in ft above the target, as the attack: none when the elevation of the target or of a point of the path is not known
-    let ter = null;
-    const tH = H ? H[q.length + dense.length - 1] : null,
-      elev = tH == null ? null : Math.max(0, tH);
-    if (elev != null && H.length == q.length + dense.length + after.length) {
+    // the ground of the side view in ft above the target, as the attack: the points of the ground check (groundFill, 1.5.0-beta.29), so that the
+    // drawing shows the ground that the line of the card counts; none when the elevation of the target or of a point of the path is not known
+    const tH = H ? H[q.length] : null,
+      elev = tH == null ? null : Math.max(0, tH),
+      ter = elev != null ? groundSide(sm.gr) : null;
+    if (elev != null && H.length == q.length + 1)
       G.h = H.slice(0, q.length).map(h => (h == null ? null : Math.max(0, h)));
-      // x of each point: from the target backwards (the flown distance for the pop-up, the distance along the attack line for HADB / TOSS)
-      const xs = [];
-      let acc = 0;
-      for (let i = dense.length - 1; i >= 0; i--) {
-        if (i < dense.length - 1) acc += dist(dense[i], dense[i + 1]);
-        xs[i] = sm.unrolled ? -acc : (dense[i].n - T.n) * ua.n + (dense[i].e - T.e) * ua.e;
-      }
-      const g = H.slice(q.length);
-      if (g.every(h => h != null)) {
-        ter = g.map((h, i) => [i < dense.length ? xs[i] : 500 * (i - dense.length + 1), Math.max(0, h) - elev]);
-        ter.sort((a, b) => a[0] - b[0]);
-      }
-    }
     // the references near the path (1.5 NM), the most useful first, at most 7
     let refs = [];
     try {
@@ -1821,7 +1961,9 @@ export function createWeaponsPage(deps) {
         refs,
       },
       foot: sm.foot,
-      last: sm.last,
+      // the path under the ground (groundFill): its line in red in place of the last line
+      last: sm.warn || sm.last,
+      lastRed: !!sm.warn,
     };
   }
   // the combined Smart card of a role: the attack (its key numbers, its side profile) over the target, the weather over it and the ROE / SOP
@@ -1852,7 +1994,7 @@ export function createWeaponsPage(deps) {
       windLabel: 'WIND ' + wAlt / 1000 + 'k',
       check,
       roe: B.roe,
-      last: [sm.last, ''],
+      last: [sm.last, sm.warn || ''], // the second line, red: the path under the ground
     };
   }
   // the Smart cards of the roles, in both looks: [{name, c, alt, dark, kind}] (the attack card, and the combined card when the base can be read)
@@ -1949,7 +2091,7 @@ export function createWeaponsPage(deps) {
     if (!deps.kbAdd) return;
     btn.disabled = true;
     try {
-      const L = atkCards();
+      const L = await groundFill(atkCards());
       if (!L.length) throw new Error('no attack to draw');
       // the classic card and the Smart card of each role, chosen on their pictures (the choice kept for the next time)
       let keep = { std: true, smart: true, combo: true };
@@ -2038,8 +2180,9 @@ export function createWeaponsPage(deps) {
       // a target chosen, or the first action steerpoint the page starts on (1.4.0-beta.41); not the first steerpoint of the route
       if (!ctx || !ctx.t || !(ctx.T.some(x => x.v === st.tgt) || (ctx.t.act != null && !BASIC.includes(ctx.t.act))))
         return [];
-      const out = [];
-      for (const D of atkCards()) {
+      const out = [],
+        L = await groundFill(atkCards());
+      for (const D of L) {
         D.px = await snapPlan(D);
         const mk = () => {
           const c = document.createElement('canvas');
@@ -2051,7 +2194,7 @@ export function createWeaponsPage(deps) {
         const nm = 'Attack · ' + D.role + (D.target ? ' · ' + D.target : '');
         out.push({ name: nm, label: nm, c: mk(), alt: otherLook(mk), dark: cardDark() });
       }
-      return out.concat(await smartCards(atkCards()));
+      return out.concat(await smartCards(L));
     } catch (e) {
       return [];
     } finally {
@@ -2385,57 +2528,9 @@ export function createWeaponsPage(deps) {
   }
 
   // ---------- side profile ----------
-  // the pop-up side view: PUP, climb, the closed-form pull-down circle (joins the dive exactly), dive, bomb fall
-  function popVert(r) {
-    const v = r.v,
-      A = (v.diveAngle * Math.PI) / 180,
-      C = (v.climbAngle * Math.PI) / 180,
-      R = v.turnRadius;
-    const xMap = -v.mapDistance,
-      xRel = -v.releaseRange,
-      xPdp = xMap - R * (Math.sin(C) + Math.sin(A)),
-      xPup = xPdp - v.pupToPdp;
-    const arc = [];
-    for (let i = 0; i <= 40; i++) {
-      const th = C - ((C + A) * i) / 40;
-      arc.push([xPdp + R * (Math.sin(C) - Math.sin(th)), v.pulldownAltitude + R * (Math.cos(th) - Math.cos(C))]);
-    }
-    const dive = [
-        [xMap, v.trackAltitude],
-        [xRel, v.releaseAltitude],
-      ],
-      apex = arc.reduce((m, p) => (p[1] > m[1] ? p : m), arc[0]);
-    return {
-      segs: [
-        [
-          'ingress',
-          [
-            [xPup - 600, v.ingressAltitude],
-            [xPup, v.ingressAltitude],
-          ],
-        ],
-        [
-          'climb',
-          [
-            [xPup, v.ingressAltitude],
-            [xPdp, v.pulldownAltitude],
-          ],
-        ],
-        ['pull', arc],
-        ['dive', dive],
-        ['fall', [dive[1], [0, 0]]],
-      ],
-      marks: [
-        [[xPup, v.ingressAltitude], 'PUP · CA ' + v.climbAngle + '°', '#f0b040', 4, 14],
-        [[xPdp, v.pulldownAltitude], 'PDWN ' + fmt(v.pulldownAltitude), '#ffe680', -48, -8],
-        [apex, 'Apex ' + fmt(v.apexAltitude), '#4aa3ff', -26, -8],
-        [dive[1], 'RALT ' + fmt(v.releaseAltitude), '#4aa3ff', -70, -6],
-      ],
-      tgt: 'TGT · DA ' + v.diveAngle + '°',
-    };
-  }
+  // the side view of the page (Vertical envelope): the pop-up's from popupSide (popup.js), HADB and TOSS from their engines
   function profile(r) {
-    const spec = r.vert ? { ...r.vert, tgt: 'TGT' } : popVert(r);
+    const spec = r.vert ? { ...r.vert, tgt: 'TGT' } : popupSide(r);
     // the second Maverick: its launch point L2 on the dive line and its missile to the target
     const m2 = mav2(r);
     if (m2) {
@@ -2452,6 +2547,14 @@ export function createWeaponsPage(deps) {
       spec.segs = spec.segs.map(z =>
         z[0] == 'ingress' ? [z[0], z[1].map(p => [Math.max(p[0], pupX - stub), p[1]])] : z
       );
+    }
+    // the ground under the path (1.5.0-beta.29): the point too near the ground is in the drawing, the ingress drawn back to it when it is before it
+    const gr = ATK.includes(st.mode) ? groundNow(GP) : null,
+      low = gr && gr.c && gr.c.bad ? gr.c.low : null,
+      gIn = spec.segs.findIndex(z => z[0] == 'ingress');
+    if (low && low.k == 'ingress' && gIn >= 0 && low.x - 600 < spec.segs[gIn][1][0][0]) {
+      const a = spec.segs[gIn][1];
+      spec.segs = spec.segs.map((z, i) => (i == gIn ? [z[0], [[low.x - 600, a[0][1]], ...a]] : z));
     }
     // OA1 in the side view (small isosceles triangle): top of climb = the pull-down point; PUP; the aim-off point on the ground past the target; the line-up point on the ingress
     const ig0 = spec.segs.find(z => z[0] == 'ingress'),
@@ -2486,7 +2589,8 @@ export function createWeaponsPage(deps) {
     ];
     const x0 = Math.min(...pts.map(p => p[0])) - 300,
       x1 = Math.max(400, ...pts.map(p => p[0])),
-      top = Math.max(...pts.map(p => p[1])),
+      ter = (groundSide(gr) || []).filter(p => p[0] >= x0 && p[0] <= x1),
+      top = Math.max(...pts.map(p => p[1]), ...ter.map(p => p[1])),
       ymax = Math.max(top, r.mat && !r.mat.missing ? Math.min(r.mat.samMax, top * 1.25) : 0) * 1.15;
     let W = 360,
       H,
@@ -2591,9 +2695,22 @@ export function createWeaponsPage(deps) {
     }
     const seg4 = (d, k) =>
       `<path d="${d}" fill="none" stroke="${PH[k][1]}" stroke-width="2.6"${PH[k][2] ? ` stroke-dasharray="${PH[k][2]}"` : ''}/>`;
+    // the ground over the level of the target, under the path; the point of the path too near it circled in red. They fade in when they come, not at
+    // each drawing of the page
+    const gq = ter.map(p => [p[0], Math.max(0, p[1])]),
+      gOn = gq.length > 1 && gq.some(p => p[1] > 0),
+      gNew = gOn && gSeen.g !== GP.ctx,
+      lNew = !!low && !gSeen.l,
+      ground = gOn
+        ? `<g class="wpgnd${gNew ? ' new' : ''}"><path d="${path([[gq[0][0], 0], ...gq, [gq[gq.length - 1][0], 0]])} Z" fill="#3a4350"/><path d="${path(gq)}" fill="none" stroke="#7a8696" stroke-width="1"/></g>`
+        : '',
+      lowC = low
+        ? `<circle class="wpgl${lNew ? ' new' : ''}" cx="${px(low.x).toFixed(1)}" cy="${py(low.alt).toFixed(1)}" r="7" fill="none" stroke="#ff5d5d" stroke-width="2.2"><title>${esc(gr.line)}</title></circle>`
+        : '';
+    gSeen = { g: gOn ? GP.ctx : '', l: !!low };
     return `<div class="wpvs"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="wpv"${r.kind == 'toss' && W > 360 ? ' data-wide' : ''} role="img" aria-label="Side profile of the attack">
-      <rect width="${W}" height="${H}" rx="6" fill="#0f1419"/><path d="M0 ${py(0)} H${W}" stroke="#2a3441"/><g stroke="#2a3441" stroke-dasharray="2 4" fill="#8b98a8" font-size="9" font-family="system-ui,sans-serif">${grid}</g>
-      ${bubble}${gdome}${dome}${spec.segs.map(([k, a]) => seg4(path(a), k)).join('')}${epath.length > 1 ? seg4(path(epath.map(q => [q.x, q.alt])), 'escape') : ''}${an && an.viol && !an.viol.ground ? `<circle cx="${px(an.viol.x).toFixed(1)}" cy="${py(an.viol.alt).toFixed(1)}" r="7" fill="none" stroke="#ff5d5d" stroke-width="2.2"><title>Inside the lethal zone ${an.viol.t.toFixed(1)} s after the release</title></circle>` : ''}${gin}${spec.marks.map(m => dot(m[0], m[2])).join('')}${oa1 ? `<path d="M${px(oa1[0]).toFixed(1)} ${(py(oa1[1]) - 7).toFixed(1)} l5.5 12 h-11z" fill="#a78bfa" stroke="#111" stroke-width="1.5"><title>OA1</title></path>` : ''}<path d="M${px(0)} ${py(0) - 6} l6 6 l-6 6 l-6 -6z" fill="#fff" stroke="#111" stroke-width="1.5"/>
+      <rect width="${W}" height="${H}" rx="6" fill="#0f1419"/>${ground}<path d="M0 ${py(0)} H${W}" stroke="#2a3441"/><g stroke="#2a3441" stroke-dasharray="2 4" fill="#8b98a8" font-size="9" font-family="system-ui,sans-serif">${grid}</g>
+      ${bubble}${gdome}${dome}${spec.segs.map(([k, a]) => seg4(path(a), k)).join('')}${epath.length > 1 ? seg4(path(epath.map(q => [q.x, q.alt])), 'escape') : ''}${lowC}${an && an.viol && !an.viol.ground ? `<circle cx="${px(an.viol.x).toFixed(1)}" cy="${py(an.viol.alt).toFixed(1)}" r="7" fill="none" stroke="#ff5d5d" stroke-width="2.2"><title>Inside the lethal zone ${an.viol.t.toFixed(1)} s after the release</title></circle>` : ''}${gin}${spec.marks.map(m => dot(m[0], m[2])).join('')}${oa1 ? `<path d="M${px(oa1[0]).toFixed(1)} ${(py(oa1[1]) - 7).toFixed(1)} l5.5 12 h-11z" fill="#a78bfa" stroke="#111" stroke-width="1.5"><title>OA1</title></path>` : ''}<path d="M${px(0)} ${py(0) - 6} l6 6 l-6 6 l-6 -6z" fill="#fff" stroke="#111" stroke-width="1.5"/>
       <g fill="#9aa8b8" font-size="10" font-family="system-ui,sans-serif" stroke="#10151c" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${spec.marks.map(m => tx(m[0], m[1], m[3] === undefined ? 6 : m[3], m[4] === undefined ? -6 : m[4])).join('')}${oa1 ? tx(oa1, 'OA1', 8, 14) : ''}${tx([0, 0], spec.tgt, -70, -8)}</g></svg></div>${legend(legendKeys(false))}`;
   }
 
@@ -3381,7 +3498,7 @@ export function createWeaponsPage(deps) {
     }
     const fzc = r.lase ? laseCard(v, r.lase, turn, kv) : MV ? mavCard(v, MV, turn, kv) : fuzeCard(v, r.fuze, turn, kv);
     return `${AGC.list.length ? `<div class="wcard"><h3>Checks</h3>${AGC.list.map(t => `<div class="wbad">${esc(t)}</div>`).join('')}</div>` : ''}<div class="wpt">${tiles}</div>${matResult(r)}
-    <div class="wcard"><div class="wh"><h3>Vertical envelope</h3><span class="hint">altitudes AGL · distances to scale</span></div>${profile(r)}</div>
+    <div class="wcard"><div class="wh"><h3>Vertical envelope</h3><span class="hint">${el && has(el.tgt) && el.tgt > 0 ? `altitudes above the target (${fmt(el.tgt)} ft MSL)` : 'altitudes AGL'} · distances to scale</span></div>${profile(r)}</div>
     <div class="wcard"><h3>NAV OFFSETS</h3><table class="dt"><tr><th></th><th>Bearing</th><th>Range ft</th><th>Elev.</th></tr>${rowsH}</table>
     <p class="hint wnote">${doneText() || (st.src == 'man' ? 'Manual entry: Apply writes the weapon settings only and clears the offsets of the DTC. Type these rows in the DED.' : 'Apply to the DTC (top right) writes these rows and the weapon settings, and clears the other offsets. Missing rows are created.')}</p></div>
     ${st.src == 'man' ? dedCard(O) : ''}${fzc}
@@ -4601,6 +4718,9 @@ export function createWeaponsPage(deps) {
     setElev: f => {
       deps.elev = f;
       elKey = '';
+      // the heights kept were read from the other terrain
+      GRH.clear();
+      GRL.clear();
       draw(true);
     },
     state: () => st,
@@ -4766,7 +4886,7 @@ export function createWeaponsPage(deps) {
     // the data of the Attack cards of the Kneeboard (one per role)
     atkCards: () => atkCards(),
     atkSnap: async () => {
-      const L = atkCards();
+      const L = await groundFill(atkCards());
       for (const D of L) D.px = await snapPlan(D);
       return L;
     },

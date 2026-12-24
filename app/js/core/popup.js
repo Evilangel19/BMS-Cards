@@ -406,3 +406,55 @@ export function computePopup(target, ref, inp) {
     },
   };
 }
+// THE SIDE VIEW of a pop-up (the A-G page, its cards, the ground check of core/terrclear.js): PUP, climb, the closed-form pull-down circle (it joins
+// the dive exactly), dive, bomb fall. x in ft from the target (negative before it) along the flown path, the pull-down arc unrolled; altitudes in ft above
+// the target. {segs: [[phase, [[x, alt]...]]...], marks: [[[x, alt], label, colour, dx, dy]...], tgt} (1.5.0-beta.29: moved from weaponspage.js)
+const fmtS = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }).replace(/,/g, ' ');
+export function popupSide(r) {
+  const v = r.v,
+    A = (v.diveAngle * Math.PI) / 180,
+    C = (v.climbAngle * Math.PI) / 180,
+    R = v.turnRadius;
+  const xMap = -v.mapDistance,
+    xRel = -v.releaseRange,
+    xPdp = xMap - R * (Math.sin(C) + Math.sin(A)),
+    xPup = xPdp - v.pupToPdp;
+  const arc = [];
+  for (let i = 0; i <= 40; i++) {
+    const th = C - ((C + A) * i) / 40;
+    arc.push([xPdp + R * (Math.sin(C) - Math.sin(th)), v.pulldownAltitude + R * (Math.cos(th) - Math.cos(C))]);
+  }
+  const dive = [
+      [xMap, v.trackAltitude],
+      [xRel, v.releaseAltitude],
+    ],
+    apex = arc.reduce((m, p) => (p[1] > m[1] ? p : m), arc[0]);
+  return {
+    segs: [
+      [
+        'ingress',
+        [
+          [xPup - 600, v.ingressAltitude],
+          [xPup, v.ingressAltitude],
+        ],
+      ],
+      [
+        'climb',
+        [
+          [xPup, v.ingressAltitude],
+          [xPdp, v.pulldownAltitude],
+        ],
+      ],
+      ['pull', arc],
+      ['dive', dive],
+      ['fall', [dive[1], [0, 0]]],
+    ],
+    marks: [
+      [[xPup, v.ingressAltitude], 'PUP · CA ' + v.climbAngle + '°', '#f0b040', 4, 14],
+      [[xPdp, v.pulldownAltitude], 'PDWN ' + fmtS(v.pulldownAltitude), '#ffe680', -48, -8],
+      [apex, 'Apex ' + fmtS(v.apexAltitude), '#4aa3ff', -26, -8],
+      [dive[1], 'RALT ' + fmtS(v.releaseAltitude), '#4aa3ff', -70, -6],
+    ],
+    tgt: 'TGT · DA ' + v.diveAngle + '°',
+  };
+}

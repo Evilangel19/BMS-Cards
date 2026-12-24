@@ -279,7 +279,21 @@ The method of the pages of A-G (Pop-up, HADB, TOSS, SEAD, DEAD) and A-A (DCA, QR
   `wxAtTarget`) is a red line of the Checks card of the page. The Smart cards of an attack: the attack, the ground of the side view (`smartCard`: `side.ter`, `side.elev`) and the clouds (`cloudCheck` in
   smartwx.js) are in ft above the target, the plan (`scTerrain`) and the wind (`windLevel`) in ft MSL; without the elevation of the target there is no ground and no tick. The release angle of the toss ends at 45° (`TOSS_LIMITS`; a page saved with more is cut).
 - **The A-G block** (`sel.ag`): written at once when a flight is chosen (`ST.roeBlocks` in `app/pages.js`: the page of its mission, `roeNow()`, `deps.roeAg(b, 'mission')`; the A-A pages the same). After that, the page of the mission keeps it up to date by itself: Interdiction for an AI, BAI or SCAR flight (`deps.roeSet`), CAS for a CAS flight (1.5.0-beta.3: the cone of the final attack heading and the floor), SEAD / DEAD for a SEAD / DEAD flight or a flight with an ARM. Pop-up, HADB and TOSS never write it by themselves (they compute also when they are not shown): **Fill datacard** writes the block of the attack shown (`roeFill`, `deps.roeAg(b, 'fill')`, dimmed by `deps.roeAgSame` → `roeAgIs`), and `st.roeFill[ST.CURK]` gives it back when the flight is chosen again. No block for a CAP or OCA flight (its block is the A-A one). The night comes from the date of the campaign (`deps.night`, the Sun under -6° over the task steerpoint). Like the A-A block it is kept out of the presets (`key()` in `app/roepage.js`); while it is there, the choices PID and MIN RLS of the lists step aside on the card and in the datacard box.
-- Tests: `tests/run-agrules.mjs`, `tools/agrules-test.py`.
+- **The ground under the attack** (1.5.0-beta.29, `core/terrclear.js`, pure): the attack altitudes are above the target, so a target lower than the ground
+  on the way in can put the plan under the ground. `groundPoints` cuts the path drawn (Pop-up: VRP - PUP, the turn of a Type 1, the climb, the pull-down, the
+  dive; HADB / TOSS: OA1 or OA2 to the release; the escape where `profile` draws it) into points 330 ft apart, each with its x of the side view (the
+  pop-up side view is `popupSide` in popup.js: unrolled along the path) and its altitude; `groundClear` gives the point nearest the ground (the sea counts as
+  0 ft; null when the target or any point has no height: no warning, nothing that says clear); under `TERR_MIN_FT` (100 ft, AFMAN 11-2F-16 Vol 1 Table
+  6.1) `groundLine` gives the one line of the page and of the cards. In weaponspage.js: `groundOf(res)` in `compute()` (`GP`), the heights read with the
+  points of `loadElev` (one request when the sliders rest, `ELEV_WAIT`), kept by path in `GRH` (8) and by attack in `GRL` (the last answer while a new
+  path is read); the line goes to `agChecks` (`ground`: the slider of the phase red, Ingress alt. for the ingress and the climb and for all of a TOSS,
+  Release alt. or Launch alt. for the rest) and a draw follows when it changes. The cards: `groundFill(L)` before they are drawn (`D.gp` of `atkData`,
+  per role): the line red on the classic card (`D.safety`), in place of the last line of the Smart Attack (`sm.warn`, `lastRed`), as the second last
+  line of the Smart mission; the ground of the Smart side views is `groundSide` of the same points. The Vertical envelope draws that ground over the
+  target level, circles the point too low (the ingress drawn back to it) and gives the target elevation in its header. `withGroup` keeps `AGC`, `GP` and
+  `GRU` of the role shown (before, the Checks card showed the other role's).
+- Tests: `tests/run-agrules.mjs`, `tests/run-terrclear.mjs`, `tools/agrules-test.py`, `tools/terrclear-test.py` (a made-up terrain; the flights of the user
+  with `tests/fixtures/terrain/terrmax_Korea_KTO.bin` as the terrain when it is there).
 
 ## A-G > Interdiction
 
