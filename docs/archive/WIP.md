@@ -20,8 +20,9 @@ Saves during the work, so that an interruption costs the last piece only (user, 
 ## Done
 
 - the branch and this log
+- `tools/real/` written: setup.py, realdesk.py (`Session`), cards.py, compare.py, sheet.py, ground.py, taf.py, speed.py, program/run.sh. Not tried yet
 
 ## Next step
 
-- `tools/real/`: the scripts of the session (fake desktop with a whole BMS install, cards of real flights, compare two versions, the warning of the ground, the TAF, the speed), with one setup from the files of the project
-- then STATO
+- try them from a clean clone with the files of the project (setup.py, then each script), against the results of beta.30: ground.py 69 of 69, taf.py EvilIron 170 of 170, speed.py about 1 exchange for a slider
+- then STATO, then everything on `dev`
