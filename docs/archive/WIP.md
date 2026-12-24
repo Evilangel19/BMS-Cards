@@ -16,7 +16,7 @@ none
 
 ## Results
 
-none
+- 2026-12-24: the full suite on beta.30 was stopped by the user after block 1 (`map weapons squadron dtcpage kneeboard perf missiles`: 1 040 checks, 0 failures), because another chat was doing the tests. No result of a full suite after beta.18 is saved in the repository. The logs of beta.31 name `run-bombs`, `agrules-test` and `weapons-test`.
 
 ## Done
 
@@ -24,4 +24,4 @@ none
 
 ## Next step
 
-none
+none (ask the user before a full suite; it must run on the last beta before the release)
