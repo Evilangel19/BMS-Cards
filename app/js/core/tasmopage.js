@@ -998,6 +998,7 @@ export function createTasmoPage(deps) {
       try {
         map.invalidateSize();
         map.fitBounds(L.latLngBounds(b), { padding: [30, 30], animate: false });
+        VK.fitted(map);
       } catch (e) {
         /* none */
       }
@@ -1069,8 +1070,9 @@ export function createTasmoPage(deps) {
 
   // ---- the cards
   function smartData() {
-    const w = W ? W.name : '--',
-      red = checks().filter(c => c[1] === true);
+    const w = W ? W.name : 'no weapon',
+      red = checks().filter(c => c[1] === true),
+      O = oas();
     return {
       title: 'TASMO · ' + (P ? misKey(w) + (hpn() ? ' · ' + S.mode.toUpperCase() : '') : w.toUpperCase()),
       right: X.me.tag,
@@ -1081,7 +1083,7 @@ export function createTasmoPage(deps) {
         ['ALT', P ? fmt(S.alt) + ' FT' : '--'],
         ['TOT', hm(G.tot)],
         ['TOF', P ? (P.tof / 60000).toFixed(1) + ' MIN' : '--'],
-        ['SAM', ship.rng > 0 ? (ship.rng / KM_NM).toFixed(0) + ' NM' : '--', true],
+        ['SAM', ship.rng > 0 ? (ship.rng / KM_NM).toFixed(0) + ' NM' : 'NONE', ship.rng > 0],
         ['POSITION', '±' + (ship.spotted ? 3 : 40) + ' NM', !ship.spotted],
       ],
       plan: toInk(spec(), { coast: true }), // the coast: user, beta.93
@@ -1106,17 +1108,23 @@ export function createTasmoPage(deps) {
         ...(P && hpn()
           ? [['WPN', [wpnTxt(), (S.mode == 'los' ? '' : S.fly + ' · ' + S.term + ' · ') + S.n + ' MSL']]]
           : []),
-        [
-          'PROFILE',
-          P
-            ? [
-                (P.desc ? 'DESCEND ' + P.desc.nm.toFixed(0) + 'NM · ' : '') + fmt(S.alt) + 'FT',
-                P.hidden ? 'UNDER THE HORIZON ' + P.seen.toFixed(0) + 'NM' : 'SEEN FROM ' + P.seen.toFixed(0) + 'NM',
-              ]
-            : ['ATTACK: A-G > POP-UP'],
-        ],
+        ...(P
+          ? [
+              [
+                'PROFILE',
+                [
+                  (P.desc ? 'DESCEND ' + P.desc.nm.toFixed(0) + 'NM · ' : '') + fmt(S.alt) + 'FT',
+                  P.hidden ? 'UNDER THE HORIZON ' + P.seen.toFixed(0) + 'NM' : 'SEEN FROM ' + P.seen.toFixed(0) + 'NM',
+                ],
+              ],
+            ]
+          : W
+            ? [['PROFILE', ['ATTACK: A-G > POP-UP']]]
+            : []),
         ...(P && P.acq ? [['RADAR', ['SEA ≈' + P.acq.nm.toFixed(0) + 'NM · AREA ±' + P.U + 'NM']]] : []),
-        ['OA', oas().map(o => o.k + ' ' + o.l.toUpperCase() + ' ' + h3(o.brg) + '/' + o.nm.toFixed(0))],
+        ...(O.length
+          ? [['OA', O.map(o => o.k + ' ' + o.l.toUpperCase() + ' ' + h3(o.brg) + '/' + o.nm.toFixed(0))]]
+          : []),
       ],
       planTitle: 'PLAN',
       boxTitle: 'THREATS',
@@ -1146,13 +1154,21 @@ export function createTasmoPage(deps) {
   function classicData() {
     const O = oas();
     return {
-      head: 'TASMO · ' + (W ? W.name : '--') + (P && hpn() ? ' · ' + S.mode.toUpperCase() : ''),
+      head: 'TASMO · ' + (W ? W.name : 'NO WEAPON') + (P && hpn() ? ' · ' + S.mode.toUpperCase() : ''),
       rowsHead: 'SHIP · SHOT · OFFSETS',
       title: X.me.name + ' · ' + X.me.n + '× ' + X.me.ac,
       sub: 'TARGET ' + ship.name + (ship.spotted ? ' · spotted' : ' · NOT SPOTTED') + ' · STPT ' + X.task.n,
       box: [
-        ['LAUNCH', P ? hm(P.tLaunch) : '--', P ? S.dist + ' NM · ' + fmt(S.alt) + ' ft' : 'A-G > Pop-up'],
-        ['IMPACT', P ? hm(P.tLaunch + P.tof) : hm(G.tot), P ? '≈ ' + (P.tof / 60000).toFixed(1) + ' min' : ''],
+        [
+          'LAUNCH',
+          P ? hm(P.tLaunch) : '--',
+          P ? S.dist + ' NM · ' + fmt(S.alt) + ' ft' : W ? 'A-G > Pop-up' : 'no weapon for a ship',
+        ],
+        [
+          P ? 'IMPACT' : 'TOT',
+          P ? hm(P.tLaunch + P.tof) : hm(G.tot),
+          P ? '≈ ' + (P.tof / 60000).toFixed(1) + ' min' : '',
+        ],
         [
           'HORIZON',
           horizonNm(P ? S.alt : G.cruise).toFixed(0) + ' NM',
@@ -1160,9 +1176,9 @@ export function createTasmoPage(deps) {
         ],
         [
           'SAM',
-          ship.rng > 0 ? (ship.rng / KM_NM).toFixed(0) + ' NM' : '--',
+          ship.rng > 0 ? (ship.rng / KM_NM).toFixed(0) + ' NM' : 'none',
           P ? 'margin ' + P.margin.toFixed(0) + ' NM' : '',
-          true,
+          ship.rng > 0,
         ],
       ],
       warn: checks()
@@ -1187,13 +1203,16 @@ export function createTasmoPage(deps) {
       ],
       calls: P
         ? tasmoSteps(W.name, stepOpt(), P, launchTxt()).map(r => r[0] + ': ' + r[1])
-        : ['The attack: A-G > Pop-up or HADB, the ship as the target'],
+        : W
+          ? ['The attack: A-G > Pop-up or HADB, the ship as the target']
+          : ['No attack: the flight has no weapon for a ship'],
       px: null,
     };
   }
   let CL = null;
   async function snapPlan(AR) {
     if (!deps.snap) return null;
+    if (pend) await pend; // the map is being opened for the page
     let keep = !!M;
     if (!M) {
       failed = false;
@@ -1203,6 +1222,7 @@ export function createTasmoPage(deps) {
     }
     M.map.invalidateSize();
     paint();
+    if (keep) keep = VK.moved(M.map); // the view of the pilot; not the one of the page, which is wide: the sides would be cut off the card
     const S0 = spec(),
       R = Math.max(ship.rng / KM_NM, 10),
       pts = [
@@ -1212,7 +1232,7 @@ export function createTasmoPage(deps) {
         { x: ship.x - R * KM_NM, y: ship.y },
       ],
       p = await snapMap(M, deps, pts, AR, keep, [ship, { x: ship.x + 10 * KM_NM, y: ship.y }]);
-    return p ? { img: p.img, coast: p.coast, nm: p.nm, ...toPx(S0, p.px, p.nm) } : null;
+    return p ? { img: p.img, coast: p.coast, nm: p.nm, ...p.names, ...toPx(S0, p.px, p.nm) } : null;
   }
   // ---- the Smart mission (beta.94): the plan and the times as the module, the ship as the target, the weather at the attack altitude, the ROE / SOP
   let COMBO = null;
@@ -1248,14 +1268,14 @@ export function createTasmoPage(deps) {
         kind: 'aa',
         label: D.title.replace(/^TASMO · /, ''),
         plan: D.plan,
-        lines: ['TOT ' + hm(G.tot), ...bl('TIMES'), ...bl('PROFILE'), ...bl('OA')],
+        lines: ['TOT ' + hm(G.tot), ...bl('TIMES').filter(t => t != 'TOT ' + hm(G.tot)), ...bl('PROFILE'), ...bl('OA')],
         line: D.legend,
       },
       tgt: null,
       sam: {
         label: 'TARGET SHIP',
         name: ship.name.toUpperCase(),
-        text: D.sop,
+        text: D.sop.map(t => t.replace(ship.name.toUpperCase() + ' SAM ', 'SAM ')), // the ship is the title of the box
         sketch: false,
       },
       wx: W0,

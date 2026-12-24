@@ -6,7 +6,21 @@
 // C: {title, right, key, mod: {kind: 'attack', side, line} | {kind: 'sead', sead} | {kind: 'dead', dead} | {kind: 'aa', plan, lines}, tgt (the data of the Smart Target card) | null,
 //     sam {name, text} (SEAD / DEAD: the SAM in place of the target), wx (wxAtTarget) | null, windAlt, check {alt, label}, roe (the data of the Smart ROE /
 //     SOP card) | null, last [line, red line]}
-import { scFrame, scKey, scSec, scEnd, scText, scLine, scSide, scTri, scArrow, scRing, wrap } from './smartcard.js';
+import {
+  scFrame,
+  scKey,
+  scSec,
+  scEnd,
+  scText,
+  scLine,
+  scSide,
+  scTri,
+  scArrow,
+  scRing,
+  scWidth,
+  wrap,
+} from './smartcard.js';
+import { fitSize } from './cardink.js';
 import { seadTimeline, deadPlanView, scHhmm } from './smartsead.js';
 import { KSIZE } from './tgtdraw.js';
 import { aaPlanView } from './smartaa.js';
@@ -22,29 +36,34 @@ export function drawSmartCombined(x, C) {
   if (M.kind == 'attack') {
     scSec(x, 146, M.label || 'ATTACK');
     scSide(x, M.side, [24, 166, 416, 128]);
-    if (M.line) scText(x, 12, 324, 12, fit(x, M.line, 440));
+    if (M.line) put(x, 12, 324, 12, M.line, 440);
   } else if (M.kind == 'sead') {
     seadTimeline(x, M.sead, 146, 'HARM TIMELINE', 4, 100);
-    if (M.line) scText(x, 12, 326, 11, fit(x, M.line, 440, 11));
+    if (M.line) put(x, 12, 326, 11, M.line, 440);
   } else if (M.kind == 'aa') {
     scSec(x, 146, M.label || 'A-A');
     aaPlanView(x, M.plan, [12, 160, 250, 160]);
     (M.lines || []).slice(0, 10).forEach((t, i) => {
       const [s, red] = Array.isArray(t) ? t : [t, false];
       // kept in the column (a long keypad line, beta.94)
-      scText(x, 272, 176 + i * 15, 11, fit(x, String(s), 180), { c: red ? RED : undefined, w: i ? 400 : 700 });
+      put(x, 272, 176 + i * 15, 11, String(s), 180, { c: red ? RED : undefined, w: i ? 400 : 700 });
     });
-    if (M.line) scText(x, 12, 328, 11, fit(x, M.line, 440, 11));
+    if (M.line) put(x, 12, 328, 11, M.line, 440);
   } else {
     scSec(x, 146, 'TACTIC');
     deadPlanView(x, M.dead, [12, 166, 250, 150]);
     M.dead.events.slice(0, 5).forEach(([t, s], i) => {
-      scText(x, 272, 178 + i * 29, 13, scHhmm(t), { w: 700 });
-      wrap(x, s, 11, 176)
-        .slice(0, 1)
-        .forEach(l => scText(x, 272, 192 + i * 29, 11, l, { c: '#444444' }));
+      // the time, then the text beside it and on one more line
+      scText(x, 272, 178 + i * 29, 12, scHhmm(t), { w: 700 });
+      const l = wrap(x, s, 9.5, 132),
+        rest = l
+          .slice(1)
+          .map(q => q.trim())
+          .join(' ');
+      scText(x, 316, 178 + i * 29, 9.5, l[0], { c: '#444444' });
+      if (rest) put(x, 272, 190 + i * 29, 9.5, rest, 178, { c: '#444444' });
     });
-    if (M.line) scText(x, 12, 328, 11, fit(x, M.line, 440, 11));
+    if (M.line) put(x, 12, 328, 11, M.line, 440);
   }
   // ---- the target (or the SAM), then the weather over it at its right; without a target (the Target page not opened yet) the weather takes the width
   scSec(x, 334);
@@ -66,9 +85,7 @@ export function drawSmartCombined(x, C) {
     scText(x, 12, 368, 12, C.sam.name);
     // sam.lines: more lines of text in place of the sketch (the ship of TASMO, the datum of Interdiction, beta.94)
     const n = C.sam.sketch === false ? 6 : 2;
-    (C.sam.text || [])
-      .slice(0, n)
-      .forEach((t, i) => scText(x, 12, 384 + i * 16, 11, fit(x, String(t), 212), { c: '#444444' }));
+    (C.sam.text || []).slice(0, n).forEach((t, i) => put(x, 12, 384 + i * 16, 11, String(t), 212, { c: '#444444' }));
     if (C.sam.sketch !== false) {
       scRing(x, 120, 452, 38, { c: RED, w: 1, dash: [5, 3] });
       scTri(x, 120, 452, 7);
@@ -102,10 +119,9 @@ export function drawSmartCombined(x, C) {
       scText(x, a, b, 10, String(l), { c: '#666666', w: 700 });
       scText(x, a, b + 18, 15, String(v), { w: 700 });
     });
-    wrap(x, W.taf || '', wide ? 13 : 11, wide ? 432 : 204)
-      .slice(0, wide ? 4 : 2)
-      .forEach((l, i) => scText(x, WX, (wide ? 414 : 452) + i * (wide ? 16 : 14), wide ? 13 : 11, l.trim()));
-    if (C.check) scText(x, WX, 492, 12, C.check.label, { c: C.check.bad ? RED : undefined, w: 700 });
+    const F = tafLines(x, W.taf || '', wide);
+    F.lines.forEach((l, i) => scText(x, WX, F.y + i * F.dy, F.s, l));
+    if (C.check) put(x, WX, 492, 12, C.check.label, wide ? 432 : 210, { c: C.check.bad ? RED : undefined, w: 700 });
   } else scText(x, WX, 370, 12, 'no weather data', { c: '#888888' });
   // ---- the ROE / SOP
   scSec(x, 500, 'ROE / SOP');
@@ -128,22 +144,43 @@ export function drawSmartCombined(x, C) {
       .flatMap(b => b[1].map(r => (Array.isArray(r) ? r[0] : r)))
       .map(t => String(t).replace(/^(\S+)\| /, '$1: ')) // the tag of the phase of an SOP topic
       .slice(0, 3);
-    rules.forEach((t, i) => scText(x, 12, 578 + i * 15, 12, fit(x, '• ' + t), {}));
+    rules.forEach((t, i) => put(x, 12, 578 + i * 15, 12, '• ' + t));
   } else scText(x, 12, 540, 12, 'no ROE / SOP chosen', { c: '#888888' });
   // ---- the last lines
   scSec(x, 626);
   const L = C.last || [];
-  if (L[0]) scText(x, 12, 646, 12, fit(x, L[0]));
-  if (L[1]) scText(x, 12, 664, 12, fit(x, L[1]), { c: RED });
+  if (L[0]) put(x, 12, 646, 12, L[0]);
+  if (L[1]) put(x, 12, 664, 12, L[1], 436, { c: RED });
   scText(x, 12, 684, 10, C.foot || '', { c: '#888888' });
   scEnd(x);
 }
-const fit = (x, t, w = 436, px = 12) => {
-  let s = String(t);
-  x.font = '400 ' + px + 'px monospace';
-  while (s.length > 4 && x.measureText(s).width > w) s = s.slice(0, -2) + '…';
-  return s;
+// a text in its room: smaller, down to 80 %, then cut
+const put = (x, a, b, px, t, w = 436, o = {}) => {
+  const [k, v] = fitSize(t, w, px, px * 0.8, (z, q) => scWidth(x, z, q, o.w || 400));
+  scText(x, a, b, k, v, o);
 };
+/** the forecast of the target in its room: two lines (four on a wide card), else three smaller ones; a FM group that does not fit whole is left out, with "…"
+ * (its time alone does not say what changes) */
+export function tafLines(x, taf, wide) {
+  const T = wide
+      ? [{ s: 13, w: 432, n: 4, y: 414, dy: 16 }]
+      : [
+          { s: 11, w: 204, n: 2, y: 452, dy: 14 },
+          { s: 10, w: 206, n: 3, y: 450, dy: 12 },
+        ],
+    cut = (t, f) =>
+      wrap(x, t, f.s, f.w)
+        .map(l => l.trim())
+        .filter(Boolean);
+  for (const f of T) {
+    const l = cut(taf, f);
+    if (l.length <= f.n) return { ...f, lines: l };
+  }
+  const f = T[T.length - 1],
+    G = String(taf).split(/ (?=FM\d|TEMPO |BECMG )/);
+  while (G.length > 1 && cut(G.join(' ') + ' …', f).length > f.n) G.pop();
+  return { ...f, lines: cut(G.join(' ') + ' …', f).slice(0, f.n) };
+}
 // a small sketch of the target: the buildings and the DMPIs, the attack arrow
 function sketch(x, T, box) {
   const [bx, by, bw, bh] = box,

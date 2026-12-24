@@ -18,6 +18,11 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 - Fixed: the range of the HARM shots on the Smart SEAD card (30 NM was written 16 NM).
 - Fixed: attack cards for flights that have no bombs; the Smart mission card with the target of another flight; "NO CLOUD" on the cards without weather data; different ranges of a SAM on different pages.
 - Fixed: brigades in the target and friendly lists of Interdiction and CAS; the names of the SAMs in SEAD; names with "&amp;".
+- **Weather cards** (SIGWX, RADAR, WIND, Smart): the names, the values and the legends do not cover each other. The dark look is easy to read. A TAF issued on the day before day 1 of the campaign has the correct day.
+- **Classic cards with the map**: the map shows all the plan in the shape of the card, without the label of your flight. If you move or zoom the map of the page, the card keeps your view. The names do not cover each other.
+- Fixed: on the Interdiction and CAS cards, a wide plan was drawn on the map at the wrong scale.
+- Fixed: the map of the QRA page was missing when you came from A-G. The A-G attack pages opened the map on a different place the first time. A map that you moved comes back as you left it when you change tab.
+- Fixed: long texts of the cards were cut: they get smaller or take two lines.
 
 ## 1.4.0 (2026-12-12)
 

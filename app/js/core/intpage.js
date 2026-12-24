@@ -1459,6 +1459,19 @@ export function createIntPage(deps) {
     const k = patKps();
     return k.slice(0, 8).join(' · ') + (k.length > 8 ? ' …' : '');
   };
+  // ... on the classic card: four in a row, two rows at most; a row starts with its kill box
+  const kpRows = () => {
+    const k = patKps(),
+      out = [];
+    let box = '';
+    k.forEach((t, i) => {
+      if (t.includes(' ')) box = t.split(' ')[0];
+      if (i < 8 && i % 4 == 0) out.push([i ? '' : 'KEYPADS', t.includes(' ') ? t : box + ' ' + t]);
+      else if (i < 8) out[out.length - 1][1] += ' · ' + t;
+    });
+    if (k.length > 8) out[1][1] += ' …';
+    return out.length ? out : [['KEYPADS', '--']];
+  };
   // the headings of the pattern on the Smart card: two legs a line, "1 243° 0:31 · 2 333° 0:17", four lines at most
   const legLines = () => {
     const r = legRows().map(x => x[0] + ' ' + x[3] + '° ' + x[4]),
@@ -1559,7 +1572,7 @@ export function createIntPage(deps) {
         ['TARGET', T ? uName(T) + ' · ' + T.cat : 'none'],
         ['AREA', T ? ((2 * DT.a) / KM_NM).toFixed(0) + ' × ' + ((2 * DT.b) / KM_NM).toFixed(0) + ' NM' : '--'],
         ['SPACING', S.sp.toFixed(1) + ' NM · legs ' + S.leg.toFixed(1) + ' NM'],
-        ['KEYPADS', kpLine()],
+        ...kpRows(),
         ['LENGTH', (PAT.km / KM_NM).toFixed(0) + ' NM · ' + Math.round(PAT.legs) + ' legs'],
         ...(SPL
           ? [
@@ -1584,6 +1597,7 @@ export function createIntPage(deps) {
   let CL = null;
   async function snapPlan(AR) {
     if (!deps.snap) return null;
+    if (pend) await pend; // the map is being opened for the page
     // the card is fitted to its zoom (the box or the pattern), not to the view of the page
     if (!M) {
       failed = false;
@@ -1598,7 +1612,7 @@ export function createIntPage(deps) {
         K.poly[0],
         { x: K.poly[0].x + 10 * KM_NM, y: K.poly[0].y },
       ]);
-    return p ? { img: p.img, coast: p.coast, nm: p.nm, ...toPx(S0, p.px, p.nm) } : null;
+    return p ? { img: p.img, coast: p.coast, nm: p.nm, ...p.names, ...toPx(S0, p.px, p.nm) } : null;
   }
   function drawCard(k) {
     const c = document.createElement('canvas');

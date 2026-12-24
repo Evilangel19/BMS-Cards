@@ -20,6 +20,7 @@ import {
   labeller,
 } from './smartcard.js';
 import { drawCoast } from './smartcoast.js';
+import { cardDark } from './cardink.js';
 
 const RED = '#cc0000',
   hhmm = t => {
@@ -311,7 +312,10 @@ export function drawSmartSead(x, D) {
   x.restore();
   frameBox(x, box);
   scale(x, box, V.sc);
-  scText(x, 14, tTop - 5, 10, P.legend || '', { c: '#555555' });
+  // the flight in black is white in the dark look
+  scText(x, 14, tTop - 5, 10, cardDark() ? (P.legend || '').replace(/^black:/, 'white:') : P.legend || '', {
+    c: '#555555',
+  });
   // ---- the launches
   scSec(x, tTop);
   scText(x, 12, tTop + 14, 11, 'SEAT  L TIME    ' + 'SAM'.padEnd((D.samW || 6) + 1) + 'BRG   RNG  IMPACT', {

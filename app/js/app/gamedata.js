@@ -395,6 +395,8 @@ async function readGameData(reloadTheaters, stage = () => {}) {
       bmsVerNote = 'The game version could not be read (' + ((e && e.message) || e) + ').';
     }
     const used = Object.keys(r.tables).join(', ') || 'none';
+    // the files asked for: an optional one counts only when it is there (it was "11 of 10 files")
+    const nFiles = Object.entries(FILES).filter(([k, f]) => !OPTIONAL.has(k) || r.found.includes(f)).length;
     if (r.changed && r.changed.length)
       warn.push(
         'These files do not have the layout this program was checked with (Falcon BMS ' +
@@ -415,7 +417,7 @@ async function readGameData(reloadTheaters, stage = () => {}) {
         bms: { version: bmsVer, level: bmsLevel, note: bmsVerNote, tested: BMS_TESTED },
         files: {
           found: r.found.length,
-          total: Object.keys(FILES).length - OPTIONAL.size,
+          total: nFiles,
           missing: r.missing,
           errors: r.errors,
           changed: r.changed || [],
@@ -431,7 +433,7 @@ async function readGameData(reloadTheaters, stage = () => {}) {
         'Game data: ' +
         r.found.length +
         '/' +
-        (Object.keys(FILES).length - OPTIONAL.size) +
+        nFiles +
         ' files found; tables read: ' +
         used +
         (r.missing.length ? '; not found: ' + r.missing.join(', ') : '') +

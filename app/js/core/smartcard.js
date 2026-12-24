@@ -5,7 +5,7 @@
 // The terrain of the plan view: dashed contour lines from the BMS height map (marching squares on a grid of the view), the spot elevations of the peaks
 // (ICAO), the references near the attack (ICAO symbols for places, bridges, airfields and obstacles; NATO for the enemy units).
 // Pure drawing on a 2D context; the data come ready from the pages (Weapons, Weather, Target, ROE / SOP).
-import { inkCard } from './cardink.js';
+import { inkCard, fitSize } from './cardink.js';
 
 export const SC_W = 1600,
   SC_H = 2400,
@@ -226,10 +226,7 @@ export function scFoot(x, y, cols, last, lastRed) {
   );
   if (last) {
     // the last line fits the page: smaller, then cut
-    let t = String(last),
-      fs = 12;
-    while (fs > 10 && tw(x, fs, t) > 436) fs--;
-    while (t.length > 4 && tw(x, fs, t) > 436) t = t.slice(0, -2).replace(/[\s·]+$/, '') + '…';
+    const [fs, t] = fitSize(String(last), 436, 12, 9.5, (z, q) => tw(x, z, q));
     txt(x, 12, y + 82, fs, t, { c: lastRed ? RED : INK });
   }
 }

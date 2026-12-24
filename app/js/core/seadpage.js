@@ -29,7 +29,7 @@ import {
 import { busyRun } from './busy.js';
 import { mapKeep } from './mapkeep.js';
 import { harmShot, NM } from './airmissile.js';
-import { keepApart, mapLabels } from './maptags.js';
+import { keepApart, pictureNames } from './maptags.js';
 import { threatOf } from './harmcodes.js';
 import { drawSeadCard, cardBox, SDC_W, SDC_H, SD_COL } from './seadcard.js';
 import { toMag } from './magvar.js';
@@ -1234,6 +1234,7 @@ export function createSeadPage(deps) {
       w.classList.add('ddoff');
     }
     try {
+      if (pend) await pend; // the map is being opened for the page
       let keep = !!M; // the map open: the card takes the view of the preview (its centre and zoom)
       if (!M) {
         failed = false;
@@ -1304,8 +1305,7 @@ export function createSeadPage(deps) {
       return {
         img: crop,
         coast: shotP.coast,
-        // the labels in the picture: the ones of the card keep off them
-        avoid: mapLabels(map).map(b => [(b[0] - ox) * k, (b[1] - oy) * k, (b[2] - ox) * k, (b[3] - oy) * k]),
+        ...pictureNames(map, k, ox, oy), // the labels of the card keep off the ones in the picture
         pal: pal(),
         prot: prot.map(f => fw[f.key].map(px)),
         me: mw.map(px),

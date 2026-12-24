@@ -7,13 +7,13 @@
 // The weather maps of BMS are cells of about 17 km: here they are read between the centres of the cells (bilinear), so the areas and the lines are smooth.
 // D: {title, sub, dep, tot, land, route: [{x, y, alt, t, n}] (km, ft, ms; to the landing), tgt (index), altn: {x, y, id} | null, at(ms) -> map,
 //     prof: [{d, x, y, t, alt, elev, cond, cu, dens, size, tcu, fogEnd, tt, contrail}], coast: [[[x, y]...]] (km), reports: [{lab, text, col}], contrail: [4]}
-import { kbPx, inkCard, cardDark, darkRGB } from './cardink.js';
+import { kbPx, inkCard, cardDark, themeAlpha } from './cardink.js';
 import { barbPath } from './wxlayer.js';
 import { rains, storm } from '../rules/weather.js';
 
 export const WXC_W = 1600,
   WXC_H = 2400;
-const INK = '#1a1f2b',
+const INK = '#1c1f26', // grey enough for the dark look to make it near white, as the text of the other cards (cardink.js darkRGB)
   ROUTE = '#b0127c',
   FONT = 'Segoe UI, Arial, sans-serif',
   MONO = 'Consolas, "Courier New", monospace';
@@ -184,6 +184,64 @@ function along(l, share) {
   const p = l[l.length - 1];
   return { x: p[0], y: p[1], a: 0 };
 }
+// ---- the labels of a chart kept apart: the boxes taken, [x0, y0, x1, y1] in px of the chart
+const around = (u, v, w, h) => [u - w / 2, v - h / 2, u + w / 2, v + h / 2],
+  hits = (T, b) => T.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
+/** the place of a box w x h near the point (u, v): the first offset of its centre where it covers nothing taken (T) nor the route (soft), else nothing
+ * taken, else the first one; moved into the view. The place is taken. Returns the centre */
+export function placeBox(T, u, v, w, h, offs, view, soft = []) {
+  const at = ([dx, dy]) => [
+      Math.max(view[0] + w / 2, Math.min(view[2] - w / 2, u + dx)),
+      Math.max(view[1] + h / 2, Math.min(view[3] - h / 2, v + dy)),
+    ],
+    P = offs.map(at),
+    free = P.filter(p => !hits(T, around(p[0], p[1], w, h))),
+    c = free.find(p => !hits(soft, around(p[0], p[1], w, h))) || free[0] || P[0];
+  T.push(around(c[0], c[1], w, h));
+  return c;
+}
+/** the place of the value of a line: the first of the shares of its length where the box covers nothing; null: the line has no free place */
+export function placeOnLine(T, l, w, h, shares, view) {
+  for (const s of shares) {
+    const m = along(l, s),
+      b = around(m.x, m.y, w, h);
+    if (b[0] < view[0] || b[1] < view[1] || b[2] > view[2] || b[3] > view[3] || hits(T, b)) continue;
+    T.push(b);
+    return m;
+  }
+  return null;
+}
+const SHARES = [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9],
+  CENTRE = [
+    [0, 0],
+    ...[70, 110].flatMap(r =>
+      [0, 1, 2, 3, 4, 5, 6, 7].map(k => [Math.sin((k * Math.PI) / 4) * r, -Math.cos((k * Math.PI) / 4) * r])
+    ),
+  ];
+/** the points of a route at the same place share one label: [[u, v, 'n / n'], ...] */
+export function routeNumbers(rp, n) {
+  const G = [];
+  rp.forEach(([u, v], i) => {
+    const g = G.find(q => Math.hypot(q[0] - u, q[1] - v) < 16);
+    if (g) g[2].push(n[i]);
+    else G.push([u, v, [n[i]]]);
+  });
+  return G.map(([u, v, l]) => [u, v, l.join(' / ')]);
+}
+/** which points of the profile get their number and time below it: the first, the last and the target always, the others where they do not touch a kept one.
+ * L: [{x: the centre, w: the width, keep}], in order @returns {boolean[]} */
+export function axisLabels(L, gap = 12) {
+  const on = L.map(() => false),
+    free = i => L.every((q, k) => !on[k] || Math.abs(q.x - L[i].x) >= (q.w + L[i].w) / 2 + gap);
+  [0, L.length - 1, ...L.keys()].forEach((i, k) => {
+    if (i < 0 || on[i]) return;
+    if (k < 2 || L[i].keep) on[i] = free(i);
+  });
+  L.forEach((q, i) => {
+    if (!on[i]) on[i] = free(i);
+  });
+  return on;
+}
 // the edge of a SIGWX cloud area: small arcs along the line
 function scallops(x, l, r) {
   const L = lenOf(l);
@@ -209,9 +267,12 @@ const poly = (x, l) => {
 function barb(x, cx, cy, hdg, spd, L = 26) {
   x.stroke(new Path2D(barbPath(cx, cy, hdg, spd, L, L * 0.42)));
 }
-function tagBox(x, t, cx, cy, fs = 17) {
+const tagW = (x, t, fs) => {
   x.font = `bold ${kbPx(fs)}px ${FONT}`;
-  const w = x.measureText(t).width + 14;
+  return x.measureText(t).width + 14;
+};
+function tagBox(x, t, cx, cy, fs = 17) {
+  const w = tagW(x, t, fs);
   x.fillStyle = INK;
   x.beginPath();
   if (x.roundRect) x.roundRect(cx - w / 2, cy - fs * 0.85, w, fs * 1.7, 5);
@@ -326,18 +387,33 @@ const RAIN = [
     [100, 236, 100, 150, 0.55],
     [130, 236, 80, 90, 0.6],
   ];
+// the colour of a wind: thinner in the dark look, so its chart stays dark under the light texts
+const isot = v => {
+  const c = ramp(ISOT, v);
+  return c && cardDark() ? [c[0], c[1], c[2], c[3] * 0.6] : c;
+};
+// the texts over a chart, [light look, dark look]: in the dark look lighter than the turned colours, because the clouds and the winds make its ground grey
+const HI = ['#1f4fbf', '#a9c1ff'],
+  LO = ['#d0312d', '#ffaaa3'],
+  STORM = ['#c0392b', '#ff9d92'],
+  COLD = ['#1f5fa8', '#bcd7ff'],
+  WARM = ['#a52a1f', '#ffb9b0'],
+  ZERO = ['#1f6fd1', '#9cc4ff'];
+const pen = (x, c) => {
+  x.__raw = cardDark();
+  x.fillStyle = c[cardDark() ? 1 : 0];
+  x.__raw = false;
+};
 // a picture of the panel (gw x gh) from a colour function, stretched smooth onto the chart
 function paint(x, gw, gh, PW, PH, col) {
   const img = document.createElement('canvas');
   img.width = gw;
   img.height = gh;
   const ix = /** @type {CanvasRenderingContext2D} */ (img.getContext('2d')),
-    id = ix.createImageData(gw, gh),
-    dk = cardDark();
+    id = ix.createImageData(gw, gh);
+  // the clouds, the rain and the wind keep their colours in the dark look: they are seen over the dark ground
   for (let k = 0; k < gw * gh; k++) {
-    let c = col(k);
-    // the dark look: the opaque colours of the panel turned (see-through ones, the clouds and the rain over the map, stay)
-    if (c && dk && c[3] >= 0.9) c = [...darkRGB(c[0], c[1], c[2]), c[3]];
+    const c = col(k);
     if (c) id.data.set([c[0], c[1], c[2], Math.round(c[3] * 255)], k * 4);
   }
   ix.putImageData(id, 0, 0);
@@ -352,42 +428,34 @@ const LOOK = {
   radar: { sea: '#a9bccb', land: '#d6d2c6', coast: '#86909a', tag: '#1f8a4c', name: 'RADAR' },
   wind: { sea: '#eef3f7', land: '#f8f7f2', coast: '#a3adb7', tag: '#5b3fb0', name: 'WIND' },
 };
+// the RADAR chart in the dark look: a satellite picture at night, the clouds light grey over a dark ground (the grey-blue of its sea would stay light)
+const NIGHT = { sea: '#0f1c28', land: '#25282b', coast: '#5f6b78' };
+const LEGEND = {
+  sigwx:
+    'Cloud cover grey · BKN/OVC scalloped · rain area green: • rain  * snow · ≡ fog · CB storm · isobars hPa (h high, l low side) · wind at cruise level',
+  radar:
+    'Satellite clouds white · radar echoes by intensity (scale below right) · ⚡ storm cell · isobars hPa (h high, l low side)',
+  wind: 'Wind speed in colour, lines every 20 kt · isotherms every 5 °C (0 °C blue) · barbs with the temperature (°C, standard lapse rate)',
+};
 
-// the isobars every 2 hPa with their value, a small h and l on the high and the low side; a big H or L on the centres of pressure
-function pressure(x, W, V, GW, GH, lineCol, labCol) {
+// the isobars every 2 hPa with their value, a small h and l on the high and the low side; a big H or L on the centres of pressure. T: the boxes taken
+function pressure(x, W, V, GW, GH, lineCol, labCol, T, view) {
   const pr = field(W, c => c.p),
     gP = raster(pr, V, GW, GH, 3);
   let lo = 1e9,
     hi = -1e9;
   gP.forEach(v => ((lo = Math.min(lo, v)), (hi = Math.max(hi, v))));
-  for (let lev = Math.ceil(lo / 2) * 2; lev <= hi; lev += 2) {
-    x.strokeStyle = lineCol;
-    x.lineWidth = 2;
-    isolines(gP, GW, GH, lev, V).forEach(l => {
-      if (lenOf(l) < 90) return;
-      poly(x, l);
-      x.stroke();
-      const m = along(l, 0.5),
-        nx = -Math.sin(m.a),
-        ny = Math.cos(m.a),
-        [e1, n1] = V.inv(m.x + nx * 14, m.y + ny * 14),
-        up = bil(pr, e1, n1) > lev; // the side of the normal is the high side
-      x.fillStyle = '#fff';
-      x.fillRect(m.x - 27, m.y - 13, 54, 26);
-      x.fillStyle = labCol;
-      x.font = `${kbPx(18)}px ${FONT}`;
-      x.textAlign = 'center';
-      x.textBaseline = 'middle';
-      x.fillText(String(lev), m.x, m.y);
-      // a serif letter: a sans-serif l looks like a bar
-      x.font = `bold italic ${kbPx(22)}px Georgia, 'Times New Roman', serif`;
-      const s = up ? 1 : -1;
-      x.fillStyle = '#1f4fbf';
-      x.fillText('h', m.x + nx * 26 * s, m.y + ny * 26 * s);
-      x.fillStyle = '#d0312d';
-      x.fillText('l', m.x - nx * 26 * s, m.y - ny * 26 * s);
-    });
-  }
+  const LN = [];
+  for (let lev = Math.ceil(lo / 2) * 2; lev <= hi; lev += 2)
+    isolines(gP, GW, GH, lev, V).forEach(l => lenOf(l) >= 90 && LN.push([lev, l]));
+  x.strokeStyle = lineCol;
+  x.lineWidth = 2;
+  LN.forEach(([, l]) => {
+    poly(x, l);
+    x.stroke();
+  });
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
   const sm = (i, j) => {
     let s = 0,
       n = 0;
@@ -416,20 +484,50 @@ function pressure(x, W, V, GW, GH, lineCol, labCol) {
       if (!mx && !mn) continue;
       const [u, vv] = V.px((i + 0.5) * W.cs, (j + 0.5) * W.cs);
       if (u < 50 || vv < 50 || u > V.w - 50 || vv > V.h - 70) continue;
-      x.fillStyle = mx ? '#1f4fbf' : '#d0312d';
+      // beside a name, a number or a storm that is on the centre
+      const [a, b] = placeBox(T, u, vv + 13, 56, 88, CENTRE, view);
+      pen(x, mx ? HI : LO);
       x.font = `bold ${kbPx(62)}px ${FONT}`;
-      x.textAlign = 'center';
-      x.textBaseline = 'middle';
-      x.fillText(mx ? 'H' : 'L', u, vv);
+      x.fillText(mx ? 'H' : 'L', a, b - 13);
       x.font = `bold ${kbPx(21)}px ${FONT}`;
-      x.fillText(String(Math.round(pr.a[j * W.X + i])), u, vv + 44);
+      x.fillText(String(Math.round(pr.a[j * W.X + i])), a, b + 31);
     }
+  LN.forEach(([lev, l]) => {
+    x.font = `${kbPx(18)}px ${FONT}`;
+    const w = x.measureText(String(lev)).width + 10,
+      m = placeOnLine(T, l, w, 26, SHARES, view);
+    if (!m) return;
+    const nx = -Math.sin(m.a),
+      ny = Math.cos(m.a),
+      [e1, n1] = V.inv(m.x + nx * 14, m.y + ny * 14),
+      s = bil(pr, e1, n1) > lev ? 1 : -1, // the side of the normal is the high side
+      r = Math.min(w / 2 / Math.max(1e-3, Math.abs(nx)), 13 / Math.max(1e-3, Math.abs(ny))) + 13; // out of the box of the value
+    x.fillStyle = '#fff';
+    x.fillRect(m.x - w / 2, m.y - 13, w, 26);
+    x.fillStyle = labCol;
+    x.fillText(String(lev), m.x, m.y);
+    // a serif letter: a sans-serif l looks like a bar
+    x.font = `bold italic ${kbPx(22)}px Georgia, 'Times New Roman', serif`;
+    [
+      ['h', s, HI],
+      ['l', -s, LO],
+    ].forEach(([t, k, c]) => {
+      const u = m.x + nx * r * k,
+        v = m.y + ny * r * k,
+        b = around(u, v, 16, 22);
+      if (hits(T, b)) return;
+      T.push(b);
+      pen(x, c);
+      x.fillText(t, u, v);
+    });
+  });
 }
 
 // ---- one chart around the route: B the box on the card; mode sigwx, radar or wind (alt: the level of the wind chart)
 function chart(x, D, B, W, mode, alt = 0) {
   const { X: PX, Y: PY, W: PW, H: PH } = B,
     L = LOOK[mode],
+    night = mode == 'radar' && cardDark(),
     pts = D.route.concat(D.altn ? [D.altn] : []),
     xs = pts.map(p => p.x),
     ys = pts.map(p => p.y),
@@ -443,16 +541,20 @@ function chart(x, D, B, W, mode, alt = 0) {
       px: (e, n) => [((e - (cx - wk / 2)) / wk) * PW, ((cy + hk / 2 - n) / hk) * PH],
       inv: (u, v) => [cx - wk / 2 + (u / PW) * wk, cy + hk / 2 - (v / PH) * hk],
     },
-    kmPx = PW / wk;
+    kmPx = PW / wk,
+    thin = mode == 'wind',
+    rp = D.route.map(p => V.px(p.x, p.y)),
+    legend = W ? LEGEND[mode] : '';
   x.save();
   x.translate(PX, PY);
   x.beginPath();
   x.rect(0, 0, PW, PH);
   x.clip();
-  x.fillStyle = L.sea;
+  x.__raw = night;
+  x.fillStyle = night ? NIGHT.sea : L.sea;
   x.fillRect(0, 0, PW, PH);
-  x.fillStyle = L.land;
-  x.strokeStyle = L.coast;
+  x.fillStyle = night ? NIGHT.land : L.land;
+  x.strokeStyle = night ? NIGHT.coast : L.coast;
   x.lineWidth = 2;
   for (const r of D.coast || []) {
     x.beginPath();
@@ -464,8 +566,9 @@ function chart(x, D, B, W, mode, alt = 0) {
     x.fill();
     x.stroke();
   }
+  x.__raw = false;
   const coasts = col => {
-    x.strokeStyle = col;
+    x.strokeStyle = themeAlpha(col);
     x.lineWidth = 2;
     for (const r of D.coast || []) {
       x.beginPath();
@@ -477,7 +580,123 @@ function chart(x, D, B, W, mode, alt = 0) {
       x.stroke();
     }
   };
-  let legend = '';
+  // ---- the places of the texts, the most important first: the legend, the scales and the north, the names of the airbases and of the target, the numbers of the
+  // steerpoints; then the values of the lines and the lattice take what is left
+  const T = [[16, 44, 64, 114]],
+    sx = PW - 20,
+    NM = [5, 10, 20, 50, 100].find(n => n * 1.852 * kmPx >= 110) || 100,
+    bar = NM * 1.852 * kmPx;
+  x.font = `${kbPx(17)}px ${FONT}`;
+  const scaleBox = [sx - Math.max(bar, x.measureText(NM + ' NM').width) - 10, PH - 52, PW - 8, PH - 8];
+  T.push(scaleBox);
+  // the legend in one line, left of the scale: smaller when it would reach it
+  let lfs = kbPx(17);
+  const room = scaleBox[0] - 12 - 26;
+  while (lfs > 13 && x.measureText(legend).width > room) x.font = `${--lfs}px ${FONT}`;
+  const legBox = legend ? [8, PH - 36, 26 + x.measureText(legend).width, PH - 8] : null;
+  if (legBox) T.push(legBox);
+  // the colour scales of the radar and of the wind, over the scale of the chart
+  const RW = 80,
+    colBox =
+      W && mode == 'radar'
+        ? [sx - 7 * RW - 10, PH - 112, PW - 10, PH - 58]
+        : W && mode == 'wind'
+          ? [sx - 8 * 46 - 40, PH - 112, PW - 8, PH - 58]
+          : null;
+  if (colBox) T.push(colBox);
+  const view = [6, 6, PW - 6, PH - (legend ? 42 : 8)],
+    tags = [],
+    fs = thin ? 18 : 21,
+    th = fs * 1.7,
+    // the route and the way to the alternate, as a chain of small boxes: the names and the numbers go beside them when they can
+    way = [],
+    chain = ([a, b], [c, d]) => {
+      const n = Math.ceil(Math.hypot(c - a, d - b) / 8);
+      for (let k = 0; k <= n; k++) way.push(around(a + ((c - a) * k) / (n || 1), b + ((d - b) * k) / (n || 1), 6, 6));
+    },
+    tag = (t, [u, v], up) => {
+      const w = tagW(x, t, fs),
+        q = up ? -1 : 1,
+        d = 22 + th / 2,
+        sd = w / 2 + 18;
+      tags.push([
+        t,
+        placeBox(
+          T,
+          u,
+          v,
+          w,
+          th,
+          [
+            [0, q * d],
+            [0, -q * d],
+            [-sd, 0],
+            [sd, 0],
+            [-sd, q * d],
+            [sd, q * d],
+            [-sd, -q * d],
+            [sd, -q * d],
+            [0, q * (d + th + 4)],
+            [0, -q * (d + th + 4)],
+            [-sd - 24, 0],
+            [sd + 24, 0],
+          ],
+          view,
+          way
+        ),
+      ]);
+    };
+  if (rp.length) {
+    rp.forEach(([u, v], i) => {
+      T.push(around(u, v, 16, 16));
+      if (i) chain(rp[i - 1], [u, v]);
+    });
+    if (D.altn) chain(rp[rp.length - 1], V.px(D.altn.x, D.altn.y));
+    const a = rp[0],
+      b = rp[rp.length - 1],
+      same = Math.hypot(a[0] - b[0], a[1] - b[1]) < 30;
+    if (D.tgt >= 0 && rp[D.tgt]) tag('TGT', rp[D.tgt], true);
+    tag((same ? 'DEP / LDG ' : 'DEP ') + (D.depId || ''), a);
+    if (!same) tag('LDG ' + (D.ldgId || ''), b);
+    if (D.altn) tag('ALTN ' + (D.altn.id || ''), V.px(D.altn.x, D.altn.y));
+  }
+  const nfs = kbPx(thin ? 18 : 21);
+  x.font = `bold ${nfs}px ${FONT}`;
+  const nums = routeNumbers(
+    rp,
+    D.route.map(p => p.n)
+  ).map(([u, v, t]) => {
+    const w = x.measureText(t).width,
+      dx = w / 2 + 11,
+      dy = nfs / 2 + 4;
+    return [
+      t,
+      placeBox(
+        T,
+        u,
+        v,
+        w,
+        nfs,
+        [
+          [dx, -dy],
+          [-dx, -dy],
+          [dx, dy],
+          [-dx, dy],
+          [dx + 4, 0],
+          [-dx - 4, 0],
+          [0, dy + 8],
+          [0, -dy - 8],
+          // many points together: one row farther
+          [dx, -dy - nfs],
+          [-dx, -dy - nfs],
+          [dx, dy + nfs],
+          [-dx, dy + nfs],
+        ],
+        view,
+        way
+      ),
+    ];
+  });
   if (W && mode == 'sigwx') {
     const GW = 190,
       GH = Math.round((GW * PH) / PW),
@@ -489,7 +708,8 @@ function chart(x, D, B, W, mode, alt = 0) {
     // cloud cover: soft greys; BKN/OVC: scalloped edge; rain areas: green line; symbols on a lattice
     paint(x, GW, GH, PW, PH, k => {
       const c = Math.max(0, Math.min(1, (gC[k] - 2) / 11));
-      return c > 0.08 ? [150, 150, 150, 0.12 + c * 0.38] : null;
+      if (c <= 0.08) return null;
+      return cardDark() ? [128, 134, 142, 0.1 + c * 0.3] : [150, 150, 150, 0.12 + c * 0.38];
     });
     x.strokeStyle = '#5a6472';
     x.lineWidth = 2;
@@ -509,24 +729,26 @@ function chart(x, D, B, W, mode, alt = 0) {
           x.font = `bold ${kbPx(snow ? 27 : 19)}px ${FONT}`;
           x.fillText(snow ? '*' : '•', u, v);
         } else if (bil(fogF, e, n) > 0.5) {
-          x.fillStyle = '#c9971a';
+          x.fillStyle = '#8a6400';
           x.font = `bold ${kbPx(25)}px ${FONT}`;
           x.fillText('≡', u, v);
         }
       }
-    x.fillStyle = '#c0392b';
+    // the storm cells: a CB on each one that has the room (a line of storms is a few CB, not one over the other)
+    pen(x, STORM);
     x.font = `bold ${kbPx(21)}px ${FONT}`;
+    const cb = [];
     for (let j = 0; j < W.Y; j++)
       for (let i = 0; i < W.X; i++) {
-        const c = W.cell(i, j);
-        if (storm(c)) {
-          const [u, v] = V.px((i + 0.5) * W.cs, (j + 0.5) * W.cs);
-          if (u > 0 && v > 0 && u < PW && v < PH) x.fillText('CB', u, v);
-        }
+        if (!storm(W.cell(i, j))) continue;
+        const [u, v] = V.px((i + 0.5) * W.cs, (j + 0.5) * W.cs),
+          b = around(u, v, 38, 28);
+        if (u < 18 || v < 14 || u > PW - 18 || v > PH - 14 || hits(cb, b)) continue;
+        cb.push(b);
+        x.fillText('CB', u, v);
       }
-    pressure(x, W, V, GW, GH, '#7b8794', '#4b5563');
-    legend =
-      'Cloud cover grey · BKN/OVC scalloped · rain area green: • rain  * snow · ≡ fog · CB storm · isobars hPa (h high, l low side) · wind at cruise level';
+    T.push(...cb);
+    pressure(x, W, V, GW, GH, '#7b8794', '#4b5563', T, view);
   } else if (W && mode == 'radar') {
     // a satellite picture of the clouds, and over it the echoes of the radar by intensity
     const GW = 300,
@@ -548,7 +770,10 @@ function chart(x, D, B, W, mode, alt = 0) {
       }
     paint(x, GW, GH, PW, PH, k => {
       const c = Math.max(0, Math.min(1, (gC[k] - 1.5) / 11)) * (0.65 + 0.7 * tex[k]);
-      return c > 0.05 ? [255, 255, 255, Math.min(0.92, Math.pow(c, 0.8) * 0.9)] : null;
+      if (c <= 0.05) return null;
+      return night
+        ? [206, 216, 226, Math.min(0.38, Math.pow(c, 0.8) * 0.38)]
+        : [255, 255, 255, Math.min(0.92, Math.pow(c, 0.8) * 0.9)];
     });
     // the texture breaks the light rain into cells, as on a radar picture
     paint(x, GW, GH, PW, PH, k => ramp(gT[k] <= 0 ? SNOW : RAIN, gE[k] * (0.4 + 1.05 * tex[k])));
@@ -560,7 +785,8 @@ function chart(x, D, B, W, mode, alt = 0) {
         if (storm(c)) {
           const [u, v] = V.px((i + 0.5) * W.cs, (j + 0.5) * W.cs);
           if (u > 0 && v > 0 && u < PW && v < PH) {
-            // a storm cell: a lightning mark
+            // a storm cell: a lightning mark (white in both looks)
+            x.__raw = true;
             x.fillStyle = '#fff';
             x.strokeStyle = '#7a1060';
             x.lineWidth = 2;
@@ -574,12 +800,11 @@ function chart(x, D, B, W, mode, alt = 0) {
             x.closePath();
             x.fill();
             x.stroke();
+            x.__raw = false;
           }
         }
       }
-    pressure(x, W, V, GW, GH, 'rgba(38,46,58,.7)', INK);
-    legend =
-      'Satellite clouds white · radar echoes by intensity (scale below right) · ⚡ storm cell · isobars hPa (h high, l low side)';
+    pressure(x, W, V, GW, GH, themeAlpha('rgba(38,46,58,.7)'), INK, T, view);
   } else if (W && mode == 'wind') {
     // the speed in colour, lines every 20 kt, the isotherms every 5 °C (0 °C blue), a lattice of barbs with the temperature
     const GW = 190,
@@ -600,28 +825,22 @@ function chart(x, D, B, W, mode, alt = 0) {
       gV = raster(fV, V, GW, GH, 2),
       gS = gU.map((u, k) => Math.hypot(u, gV[k])),
       gT = raster(tF, V, GW, GH, 2);
-    paint(x, GW, GH, PW, PH, k => ramp(ISOT, gS[k]));
+    paint(x, GW, GH, PW, PH, k => isot(gS[k]));
     coasts('rgba(70,80,92,.8)');
+    const LV = []; // the values of the lines: [text, colour, line, the share to try first]
     x.strokeStyle = '#5b6b8c';
     x.lineWidth = 2;
-    x.font = `bold ${kbPx(17)}px ${FONT}`;
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
     for (let lev = 20; lev <= 140; lev += 20)
       isolines(gS, GW, GH, lev, V).forEach(l => {
         if (lenOf(l) < 80) return;
         poly(x, l);
         x.stroke();
-        const m = along(l, 0.3);
-        x.fillStyle = 'rgba(255,255,255,.85)';
-        x.fillRect(m.x - 25, m.y - 11, 50, 22);
-        x.fillStyle = '#3d4a66';
-        x.fillText(lev + ' kt', m.x, m.y);
+        LV.push([lev + ' kt', '#3d4a66', l, 0.3]);
       });
     let tl = 1e9,
-      th = -1e9;
-    gT.forEach(v => ((tl = Math.min(tl, v)), (th = Math.max(th, v))));
-    for (let lev = Math.ceil(tl / 5) * 5; lev <= th; lev += 5) {
+      th2 = -1e9;
+    gT.forEach(v => ((tl = Math.min(tl, v)), (th2 = Math.max(th2, v))));
+    for (let lev = Math.ceil(tl / 5) * 5; lev <= th2; lev += 5) {
       const z = lev == 0;
       x.strokeStyle = z ? '#1f6fd1' : '#c0392b';
       x.lineWidth = z ? 2.6 : 1.5;
@@ -630,14 +849,22 @@ function chart(x, D, B, W, mode, alt = 0) {
         if (lenOf(l) < 80) return;
         poly(x, l);
         x.stroke();
-        const m = along(l, 0.7);
-        x.fillStyle = 'rgba(255,255,255,.85)';
-        x.fillRect(m.x - 25, m.y - 11, 50, 22);
-        x.fillStyle = z ? '#1f6fd1' : '#a52a1f';
-        x.fillText(lev + '°', m.x, m.y);
+        LV.push([lev + '°', z ? '#1f6fd1' : '#a52a1f', l, 0.7]);
       });
     }
     x.setLineDash([]);
+    x.font = `bold ${kbPx(17)}px ${FONT}`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    LV.forEach(([t, c, l, s0]) => {
+      const w = x.measureText(t).width + 10,
+        m = placeOnLine(T, l, w, 24, [s0, ...SHARES], view);
+      if (!m) return;
+      x.fillStyle = themeAlpha('rgba(255,255,255,.85)');
+      x.fillRect(m.x - w / 2, m.y - 12, w, 24);
+      x.fillStyle = c;
+      x.fillText(t, m.x, m.y);
+    });
     const fS = { a: U.map((u, k) => Math.hypot(u, Vv[k])), X: W.X, Y: W.Y, cs: W.cs };
     x.strokeStyle = INK;
     x.fillStyle = INK;
@@ -648,6 +875,8 @@ function chart(x, D, B, W, mode, alt = 0) {
           vv = bil(fV, e, n),
           s = Math.max(bil(fS, e, n), Math.hypot(uu, vv)),
           h = ((Math.atan2(-uu, -vv) * 180) / Math.PI + 360) % 360;
+        // not under a name or a value
+        if (hits(T, around(u, v, 40, 32))) continue;
         x.lineWidth = 2;
         if (s < 3) {
           x.beginPath();
@@ -657,17 +886,15 @@ function chart(x, D, B, W, mode, alt = 0) {
         x.font = `bold ${kbPx(18)}px ${FONT}`;
         x.textAlign = 'left';
         x.textBaseline = 'top';
-        const t = Math.round(bil(tF, e, n));
-        x.fillStyle = t <= 0 ? '#1f5fa8' : '#a52a1f';
-        x.fillText((t > 0 ? '+' : '') + t, u + 8, v + 8);
+        const t = Math.round(bil(tF, e, n)),
+          tx = (t > 0 ? '+' : '') + t;
+        if (hits(T, [u + 6, v + 6, u + 10 + x.measureText(tx).width, v + 30])) continue;
+        pen(x, t <= 0 ? COLD : WARM);
+        x.fillText(tx, u + 8, v + 8);
         x.fillStyle = INK;
       }
-    legend =
-      'Wind speed in colour, lines every 20 kt · isotherms every 5 °C (0 °C blue) · barbs with the temperature (°C, standard lapse rate)';
   }
   // the route, the waypoints, the airbases
-  const thin = mode == 'wind',
-    rp = D.route.map(p => V.px(p.x, p.y));
   x.strokeStyle = ROUTE;
   x.lineWidth = thin ? 3 : 4;
   x.lineJoin = 'round';
@@ -681,7 +908,7 @@ function chart(x, D, B, W, mode, alt = 0) {
     x.stroke();
     x.setLineDash([]);
   }
-  rp.forEach(([u, v], i) => {
+  rp.forEach(([u, v]) => {
     x.fillStyle = '#fff';
     x.strokeStyle = ROUTE;
     x.lineWidth = 2.6;
@@ -689,25 +916,7 @@ function chart(x, D, B, W, mode, alt = 0) {
     x.arc(u, v, thin ? 7 : 9, 0, 7);
     x.fill();
     x.stroke();
-    x.fillStyle = '#7a0d57';
-    x.font = `bold ${kbPx(thin ? 18 : 21)}px ${FONT}`;
-    x.textAlign = 'left';
-    x.textBaseline = 'bottom';
-    x.fillText(String(D.route[i].n), u + 11, v - 6);
   });
-  if (rp.length) {
-    const a = rp[0],
-      b = rp[rp.length - 1],
-      same = Math.hypot(a[0] - b[0], a[1] - b[1]) < 30,
-      fs = thin ? 18 : 21;
-    tagBox(x, same ? 'DEP / LDG ' + (D.depId || '') : 'DEP ' + (D.depId || ''), a[0], a[1] + 40, fs);
-    if (!same) tagBox(x, 'LDG ' + (D.ldgId || ''), b[0], b[1] + 40, fs);
-    if (D.tgt >= 0 && rp[D.tgt]) tagBox(x, 'TGT', rp[D.tgt][0], rp[D.tgt][1] - 40, fs);
-    if (D.altn) {
-      const q = V.px(D.altn.x, D.altn.y);
-      tagBox(x, 'ALTN ' + (D.altn.id || ''), q[0], q[1] + 36, fs);
-    }
-  }
   // winds at the cruise level on a few waypoints (the wind chart has its own)
   if (W && !thin && D.route.length > 2) {
     x.strokeStyle = INK;
@@ -719,76 +928,92 @@ function chart(x, D, B, W, mode, alt = 0) {
         Wi = D.at(p.t) || W,
         w = Wi.wind(p.x, p.y, cr),
         [u, v] = V.px(p.x, p.y);
-      barb(x, u - 30, v + 30, w.hdg, w.spd, 30);
+      if (!hits(T, around(u - 30, v + 30, 30, 30))) barb(x, u - 30, v + 30, w.hdg, w.spd, 30);
     }
   }
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.font = `bold ${nfs}px ${FONT}`;
+  x.strokeStyle = themeAlpha('rgba(255,255,255,.75)'); // an edge: they read over the coasts and the isobars
+  x.lineWidth = 5;
+  nums.forEach(([t, [u, v]]) => x.strokeText(t, u, v));
+  x.fillStyle = '#7a0d57';
+  nums.forEach(([t, [u, v]]) => x.fillText(t, u, v));
+  tags.forEach(([t, [u, v]]) => tagBox(x, t, u, v, fs));
   // legend, scale, north
-  // the legend in one line, left of the scale: smaller when it would reach it
-  const room = PW - 150;
-  let fs = kbPx(17);
-  x.font = `${fs}px ${FONT}`;
-  while (fs > 13 && x.measureText(legend).width > room) x.font = `${--fs}px ${FONT}`;
-  const lw = x.measureText(legend).width;
-  if (legend) {
+  if (legBox) {
     x.fillStyle = 'rgba(255,255,255,.9)';
-    x.fillRect(8, PH - 36, lw + 18, 28);
+    x.fillRect(legBox[0], legBox[1], legBox[2] - legBox[0], 28);
     x.fillStyle = INK;
+    x.font = `${lfs}px ${FONT}`;
     x.textAlign = 'left';
     x.textBaseline = 'middle';
     x.fillText(legend, 17, PH - 22);
   }
-  // the colour scales of the radar and of the wind
+  if (colBox) {
+    x.fillStyle = 'rgba(255,255,255,.92)';
+    x.fillRect(colBox[0], colBox[1], colBox[2] - colBox[0], colBox[3] - colBox[1]);
+  }
+  // the colours as they show on the ground of the chart: light, or dark in the dark look
   const scale = (S, labs, x0, y0, w) => {
+    const g = cardDark() ? 24 : 255;
+    x.__raw = true;
     labs.forEach((l, k) => {
-      // the colour as it shows on a light ground
-      const c = ramp(S, l[0]) || [255, 255, 255, 1],
-        m = q => (c[q] * c[3] + 255 * (1 - c[3])) | 0;
+      const c = (S == ISOT ? isot(l[0]) : ramp(S, l[0])) || [g, g, g, 1],
+        m = q => (c[q] * c[3] + g * (1 - c[3])) | 0;
       x.fillStyle = `rgb(${m(0)},${m(1)},${m(2)})`;
       x.fillRect(x0 + k * w, y0, w, 18);
     });
+    x.__raw = false;
     x.fillStyle = INK;
     x.font = `${kbPx(15)}px ${FONT}`;
     x.textAlign = 'center';
     x.textBaseline = 'top';
-    labs.forEach((l, k) => x.fillText(l[1], x0 + k * w + w / 2, y0 + 21));
+    labs.forEach((l, k) => x.fillText(l[1], x0 + k * w + w / 2, y0 + 22));
   };
-  const sx = PW - 20;
-  if (mode == 'radar') {
-    const labs = [
-      [0.8, 'light'],
-      [1.5, 'mod'],
-      [2.3, 'heavy'],
-      [2.9, 'v.heavy'],
-      [3.7, 'storm'],
-    ];
-    x.fillStyle = 'rgba(255,255,255,.9)';
-    x.fillRect(PW - 20 - 5 * 66 - 10 - 2 * 66, PH - 102, 7 * 66 + 20, 52);
-    scale(RAIN, labs, PW - 20 - 7 * 66, PH - 96, 66);
+  if (colBox && mode == 'radar') {
+    scale(
+      RAIN,
+      [
+        [0.8, 'light'],
+        [1.5, 'mod'],
+        [2.3, 'heavy'],
+        [2.9, 'v.heavy'],
+        [3.7, 'storm'],
+      ],
+      sx - 7 * RW,
+      PH - 106,
+      RW
+    );
     scale(
       SNOW,
       [
         [1, 'snow'],
         [2.4, 'hvy sn'],
       ],
-      PW - 20 - 2 * 66,
-      PH - 96,
-      66
+      sx - 2 * RW,
+      PH - 106,
+      RW
     );
-  } else if (mode == 'wind') {
-    const labs = [12, 20, 30, 45, 60, 80, 100, 130].map(v => [v, String(v)]);
-    x.fillStyle = 'rgba(255,255,255,.92)';
-    x.fillRect(PW - 20 - 8 * 46 - 10 - 30, PH - 102, 8 * 46 + 50, 52);
-    scale(ISOT, labs, PW - 20 - 8 * 46 - 30, PH - 96, 46);
+  } else if (colBox) {
+    scale(
+      ISOT,
+      [12, 20, 30, 45, 60, 80, 100, 130].map(v => [v, String(v)]),
+      sx - 8 * 46 - 30,
+      PH - 106,
+      46
+    );
     x.textAlign = 'left';
-    x.fillText('kt', PW - 46, PH - 92);
+    x.fillText('kt', PW - 46, PH - 102);
   }
-  const nm50 = 92.6 * kmPx;
+  x.fillStyle = 'rgba(255,255,255,.9)';
+  x.fillRect(scaleBox[0], scaleBox[1], scaleBox[2] - scaleBox[0], scaleBox[3] - scaleBox[1]);
   x.fillStyle = INK;
-  x.fillRect(sx - nm50, PH - 42, nm50, 4);
+  x.fillRect(sx - bar, PH - 44, bar, 4);
   x.font = `${kbPx(17)}px ${FONT}`;
   x.textAlign = 'right';
   x.textBaseline = 'middle';
-  x.fillText('50 NM', sx, PH - 22);
+  x.fillText(NM + ' NM', sx, PH - 24);
   x.beginPath();
   x.moveTo(40, 54);
   x.lineTo(31, 80);
@@ -978,6 +1203,7 @@ export function drawWxCard(x, D, style = 'sigwx') {
         );
       }
     // 0 °C and contrails
+    const zero = p => p.elev + (Math.max(0, p.tt) / 2) * 1000;
     const line = (f, col, dash, lw) => {
       x.strokeStyle = col;
       x.lineWidth = lw;
@@ -987,16 +1213,25 @@ export function drawWxCard(x, D, style = 'sigwx') {
       x.stroke();
       x.setLineDash([]);
     };
-    line(p => p.elev + (Math.max(0, p.tt) / 2) * 1000, '#1f6fd1', [12, 6], 2.4);
+    line(zero, '#1f6fd1', [12, 6], 2.4);
     line(p => p.contrail, '#4b5563', [5, 5], 2.4);
-    const last = S[S.length - 1];
-    x.font = `bold ${kbPx(18)}px ${FONT}`;
-    x.textAlign = 'right';
-    x.textBaseline = 'bottom';
-    x.fillStyle = '#1f6fd1';
-    x.fillText('0 °C', QX + QW - 8, qy(last.elev + (Math.max(0, last.tt) / 2) * 1000) - 4);
-    x.fillStyle = '#4b5563';
-    x.fillText('CONTRAIL ' + Math.round(last.contrail / 100) * 100, QX + QW - 8, qy(last.contrail) - 4);
+    // their names over them, from the right end, where the flight does not cross them
+    const name = (t, f, col) => {
+      x.font = `bold ${kbPx(18)}px ${FONT}`;
+      const w = x.measureText(t).width,
+        at = r => S.filter(p => qx(p.d) >= r - w - 12 && qx(p.d) <= r + 12),
+        clear = r => at(r).every(p => qy(p.alt) < qy(f(p)) - 34 || qy(p.alt) > qy(f(p)) + 8),
+        R = Array.from({ length: 12 }, (_, k) => QX + QW - 8 - k * 90),
+        r = R.find(clear) || R[0],
+        top = Math.min(...at(r).map(p => qy(f(p))));
+      x.textAlign = 'right';
+      x.textBaseline = 'bottom';
+      if (Array.isArray(col)) pen(x, col);
+      else x.fillStyle = col;
+      x.fillText(t, r, top - 4);
+    };
+    name('0 °C', zero, ZERO);
+    name('CONTRAIL ' + Math.round(S[S.length - 1].contrail / 100) * 100, p => p.contrail, '#4b5563');
     // terrain
     x.fillStyle = '#d8c3a0';
     x.beginPath();
@@ -1012,34 +1247,34 @@ export function drawWxCard(x, D, style = 'sigwx') {
     S.forEach((p, i) => (i ? x.lineTo(qx(p.d), qy(p.alt)) : x.moveTo(qx(p.d), qy(p.alt))));
     x.stroke();
     x.restore();
-    // waypoints: their time below; winds aloft on a few
-    let lastX = -99;
+    // waypoints: their number and time below; winds aloft on a few
     D.route.forEach(p => {
-      const u = Math.max(QX, Math.min(QX + QW, qx(p.d))), // on the chart (the last point a little past the end of the profile: at its end)
-        v = qy(p.alt);
       x.fillStyle = '#fff';
       x.strokeStyle = ROUTE;
       x.lineWidth = 2.4;
       x.beginPath();
-      x.arc(u, v, 8, 0, 7);
+      x.arc(Math.max(QX, Math.min(QX + QW, qx(p.d))), qy(p.alt), 8, 0, 7);
       x.fill();
       x.stroke();
-      if (u - lastX < 56) return;
-      lastX = u;
-      x.fillStyle = INK;
+    });
+    const A = D.route.map((p, i) => {
+        // inside the page: the one at the right end ends there, the one at the left end starts there
+        x.font = `bold ${kbPx(18)}px ${FONT}`;
+        let w = x.measureText(String(p.n)).width;
+        x.font = `${kbPx(17)}px ${FONT}`;
+        w = Math.max(w, x.measureText(hm(p.t)).width);
+        return { x: Math.max(QX - 40 + w / 2, Math.min(QX + QW - w / 2, qx(p.d))), w, keep: i == D.tgt };
+      }),
+      on = axisLabels(A);
+    x.fillStyle = INK;
+    x.textAlign = 'center';
+    x.textBaseline = 'top';
+    D.route.forEach((p, i) => {
+      if (!on[i]) return;
       x.font = `bold ${kbPx(18)}px ${FONT}`;
-      x.textBaseline = 'top';
-      // the labels inside the page: the one at the right end ends there, the one at the left end starts there
-      const tw = Math.max(
-          x.measureText(String(p.n)).width,
-          (x.font = `${kbPx(17)}px ${FONT}`) && x.measureText(hm(p.t)).width
-        ),
-        ux = Math.max(QX - 40 + tw / 2, Math.min(QX + QW - tw / 2, u));
-      x.textAlign = 'center';
-      x.font = `bold ${kbPx(18)}px ${FONT}`;
-      x.fillText(String(p.n), ux, QY + QH + 6);
+      x.fillText(String(p.n), A[i].x, QY + QH + 12);
       x.font = `${kbPx(17)}px ${FONT}`;
-      x.fillText(hm(p.t), ux, QY + QH + 28);
+      x.fillText(hm(p.t), A[i].x, QY + QH + 35);
     });
     const step = Math.max(1, Math.floor(D.route.length / 4));
     x.strokeStyle = '#374151';
@@ -1078,17 +1313,23 @@ export function drawWxCard(x, D, style = 'sigwx') {
   };
   const RAW = `24px ${MONO}`,
     DEC = `italic ${kbPx(20)}px ${FONT}`,
-    LH = 34,
-    RH = 30,
-    DH = 26,
-    GAP = 12;
-  // the raw reports first (they always go), then the decoding as long as there is room
-  const R = (D.reports || []).filter(r => r.text);
-  const rawH = R.reduce((s, r) => s + LH + wrap(r.text, 1480, RAW).length * RH + GAP, 0),
-    decH = R.reduce((s, r) => s + (/^TAF/.test(r.text) ? tafParts(r.text).length : 1) * DH, 0),
+    LOOSE = { LH: 34, RH: 30, DH: 26, GAP: 12 },
+    TIGHT = { LH: 31, RH: 28, DH: 25, GAP: 7 };
+  // the raw reports always go; then the plain words of each one as long as there is room, the lines a little closer when they are many
+  const R = (D.reports || []).filter(r => r.text),
+    raw = R.map(r => wrap(r.text, 1480, RAW)),
+    words = R.map(r => (/^TAF/.test(r.text) ? tafParts(r.text) : [['', r.text]])),
     room = BOT - 50 - y,
-    dec = rawH + decH <= room;
-  R.forEach(r => {
+    rawH = m => raw.reduce((h, l) => h + m.LH + l.length * m.RH + m.GAP, 0),
+    { LH, RH, DH, GAP } = rawH(LOOSE) + words.flat().length * LOOSE.DH <= room ? LOOSE : TIGHT;
+  let left = room - rawH({ LH, RH, GAP });
+  const dec = words.map(w => {
+    const h = w.length * DH;
+    if (h > left) return false;
+    left -= h;
+    return true;
+  });
+  R.forEach((r, i) => {
     x.fillStyle = INK;
     x.font = `bold ${kbPx(24)}px ${FONT}`;
     x.textAlign = 'left';
@@ -1106,16 +1347,15 @@ export function drawWxCard(x, D, style = 'sigwx') {
     }
     y += LH;
     x.fillStyle = INK;
-    wrap(r.text, 1480, RAW).forEach(l => {
-      x.font = RAW;
+    x.font = RAW;
+    raw[i].forEach(l => {
       x.fillText(l, 52, y);
       y += RH;
     });
-    if (dec) {
+    if (dec[i]) {
       x.fillStyle = '#3a4454';
       x.font = DEC;
-      const parts = /^TAF/.test(r.text) ? tafParts(r.text) : [['', r.text]];
-      parts.forEach(([h, t]) => {
+      words[i].forEach(([h, t]) => {
         x.fillText('› ' + (h ? h + ': ' : '') + decodeWx(t), 52, y - 3);
         y += DH;
       });

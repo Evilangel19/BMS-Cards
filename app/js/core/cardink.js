@@ -8,6 +8,71 @@
 //   Pictures (the maps, already dark) are not touched, nor what is drawn while x.__raw is set (the labels on a map picture).
 export const kbPx = s => (s >= 26 ? s : Math.max(22, Math.round(26 - (26 - s) * 0.5)));
 export const kbLw = w => Math.max(2, w);
+/** a text that fits a width: smaller first, down to min; then without its notes in brackets; then cut, at a ' \u00b7 ' or after a word. width(size, text) -> its width
+ * @param {string} t @param {number} max @param {number} s @param {number} min @param {(size: number, text: string) => number} width
+ * @returns {[number, string]} the size and the text */
+export function fitSize(t, max, s, min, width) {
+  const small = v => {
+      let k = s;
+      while (k > min && width(k, v) > max) k = Math.max(min, k - 0.5);
+      return /** @type {[number, string]} */ ([k, v]);
+    },
+    full = String(t),
+    A = small(full);
+  if (width(...A) <= max) return A;
+  const B = small(full.replace(/ \([^()]*\)/g, ''));
+  if (B[1] && width(...B) <= max) return B;
+  let v = B[1] || full;
+  const whole = v;
+  while (v.length > 4 && width(min, v + '…') > max) v = v.slice(0, -1);
+  // at a point when most of the text is before it; else not in the middle of a word, when a word is left
+  const dot = v.lastIndexOf(' · '),
+    w = v.replace(/\s+\S*$/, '');
+  if (dot > v.length * 0.6) v = v.slice(0, dot);
+  else if (whole[v.length] != ' ' && w.length > v.length * 0.6) v = w;
+  return [min, v.replace(/[\s·,:/(]+$/, '') + '…'];
+}
+/** the same in one line, or in two lines of the size min when one is not enough: broken after a ' · ' if the first line keeps a good part of its room, else
+ * at a space; the second line cut
+ * @param {string} t @param {number} max @param {number} s @param {number} min @param {(size: number, text: string) => number} width
+ * @returns {[number, string[]]} the size and the lines */
+export function fitTwo(t, max, s, min, width) {
+  const [k, v] = fitSize(t, max, s, min, width);
+  if (v === String(t)) return [k, [v]];
+  const w = String(t).split(' ');
+  let n = 1; // the words of the first line
+  while (n < w.length - 1 && width(min, w.slice(0, n + 1).join(' ')) <= max) n++;
+  let c = n;
+  while (c > 1 && w[c - 1] != '·') c--;
+  const dot = c > 1 && width(min, w.slice(0, c - 1).join(' ')) > max * 0.4,
+    a = dot ? w.slice(0, c - 1) : w.slice(0, n),
+    b = w.slice(dot ? c : n).join(' ');
+  return b ? [min, [a.join(' '), fitSize(b, max, min, min, width)[1]]] : [k, [v]];
+}
+const ROWS = new WeakMap();
+/** the texts of a list in the width of a card: each one on one line, or on two when it is long. Measured once for each list: the height of the drawing
+ * over them asks for it too
+ * @template T @param {T[]} list @param {number} max @param {(o: T) => string} text @param {(o: T) => string} font @returns {string[][]} */
+export function textRows(list, max, text, font) {
+  let R = ROWS.get(list);
+  if (R) return R;
+  const c = typeof document == 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  R = list.map(o => {
+    const t = String(text(o)),
+      wide = q => {
+        if (!c) return q.length * 12;
+        c.font = font(o);
+        return c.measureText(q).width;
+      };
+    if (wide(t) <= max) return [t];
+    const w = t.split(' ');
+    let a = w.shift() || '';
+    while (w.length && wide(a + ' ' + w[0]) <= max) a += ' ' + w.shift();
+    return w.length ? [a, w.join(' ')] : [a];
+  });
+  ROWS.set(list, R);
+  return R;
+}
 // the weight added to the text and its edge (a share of its size): kept off, heavy letters fill in at the size of the cockpit (1.3.0-beta.48)
 export const INK = 0,
   WUP = 0;
@@ -112,6 +177,15 @@ export function themeColor(c) {
   }
   MEMO.set(c, o);
   return o;
+}
+
+/** a see-through colour (a box under a label, a line over a chart) for the dark look: turned as the others, its alpha kept. The colours set on a card
+ * leave the see-through ones as they are, because most of them are drawn over a dark map; one that is drawn over the ground of the card needs this */
+export function themeAlpha(c) {
+  const p = DARK && typeof c == 'string' ? parse(c) : null;
+  if (!p || p[3] >= 0.9) return c; // an opaque one is turned when it is set
+  const [r, g, b] = darkRGB(p[0], p[1], p[2]);
+  return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${p[3]})`;
 }
 
 // --- the context of a card: heavier text with an edge of its colour, and the colours of the dark look

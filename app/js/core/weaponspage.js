@@ -1019,11 +1019,12 @@ export function createWeaponsPage(deps) {
       eb.classList.toggle('on', !!on);
     }
   }
+  let seen = ''; // the view key of the plan drawn on the map
   const VK = mapKeep(),
     viewKey = () => st.mode + '|' + st.tgt + '|' + (deps.fkey ? deps.fkey() : ''); // the same STPT of another flight is another place
   function detachMap() {
     if (!M) return;
-    VK.save(M.map, viewKey());
+    VK.save(M.map, seen); // the view of the plan that was on it (the flight or the target may be another one by now)
     try {
       M.WL.remove();
     } catch (e) {
@@ -1834,10 +1835,7 @@ export function createWeaponsPage(deps) {
         kind: 'attack',
         label: 'ATTACK · ' + sm.title.replace(/^ATK · /, ''),
         side: A.side,
-        line: sm.foot
-          .map(c => c.slice(1).join(' '))
-          .join(' · ')
-          .slice(0, 64),
+        line: sm.foot.map(c => c.slice(1).join(' ')).join(' · '), // the card makes it fit
       },
       tgt: B.tgt,
       wx: W,
@@ -2301,7 +2299,8 @@ export function createWeaponsPage(deps) {
     }
   }
   function paint() {
-    if (!deps.root.querySelector('#wpp')) return; // another page of A-G is shown (a drawing that comes late)
+    // another page of A-G is shown, or another tab (a drawing that comes late): the map stays where it is
+    if (!deps.root.querySelector('#wpp') || deps.root.closest('.hide')) return;
     loadWarn();
     const root = deps.root,
       ok = res && !res.error,
@@ -2331,7 +2330,9 @@ export function createWeaponsPage(deps) {
     }
     M.map.invalidateSize();
     applyOp();
+    if (seen && seen != viewKey()) fit = true; // another flight or another target: the map goes to its plan
     drawMap(res);
+    seen = viewKey();
   }
 
   // ---------- impact pattern: the stick seen along the attack line, scaled to its own length ----------
@@ -4442,9 +4443,12 @@ export function createWeaponsPage(deps) {
     const oldT = ctx.T,
       sig = c => JSON.stringify(c.T.map(x => [x.v, x.label]));
     try {
-      const was = sig(ctx);
+      const was = sig(ctx),
+        t0 = st.tgt,
+        same = seen == viewKey();
       ctx = gather();
       st.tgt = remap(st.tgt, oldT, ctx.T);
+      if (same && st.tgt !== t0) seen = viewKey(); // the same target with another key (the DTC written): the view stays
       st.refPt = remap(st.refPt, oldT, ctx.T);
       compute();
       if (deps.root.closest('.hide')) return;

@@ -24,7 +24,7 @@ import { $, appToast, esc, jp, rememberLast } from './base.js';
 import { F, dEl, MIR, pushOne } from './datacard.js';
 import { perfFill } from './perf.js';
 import { lines, openDtc, closeDtc } from './dtcfile.js';
-import { mapV } from './pages.js';
+import { lend } from './pages.js';
 import { apply, cardClear, discardOk, loadCam, manClear } from './selection.js';
 import { atoSearch, flightTag } from './ato.js';
 import { msfLoad } from './mission.js';
@@ -616,8 +616,7 @@ export async function init14() {
     fill: wxFill,
     fillState: wxFillState,
     setTaf: setTafMode,
-    attach: el => mapV.attach(el, true),
-    detach: () => mapV.detach(),
+    ...lend(true),
     toLL: (x, y) => mToLL(x, y),
     fromLL: (a, b) => mFromLL(a, b),
     get bounds() {

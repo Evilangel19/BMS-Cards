@@ -211,6 +211,15 @@ ok(
   ok(/CAVOK$/.test(same), 'no change: no group ' + same);
   const old = tafText({}, map({ cond: 3, dens: 12, cu: 2500 }), f);
   ok(!/ TEMPO /.test(old) && / RA /.test(old), 'without the hourly maps: the conditions only, no TEMPO made up ' + old);
+  // a flight of the first hours of the campaign: the forecast is issued 3 h before the arrival, on the day before day 1 (it was "00-1-14Z", 1.5.0-beta.26)
+  const early = {
+      wps: [
+        { act: 0, arr: 0, x: 0, y: 0 },
+        { act: 9, arr: 46 * 60e3, x: 0, y: 0 },
+      ],
+    },
+    e1 = tafText({}, map({ cond: 0 }), early, undefined, () => map({ cond: 0 }));
+  ok(/^TAF TGT \d\d2146Z \d\d23\/\d\d03 /.test(e1), 'a forecast issued before day 1: the time of the day before ' + e1);
 }
 
 // a TAF too long for the ATIS cell of the datacard: shortened step by step, only as much as needed

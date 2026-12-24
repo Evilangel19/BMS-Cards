@@ -1,6 +1,18 @@
 // The Weather card of the Kneeboard (1.3.0-beta.13): the plain words of the METAR and of the TAF, and the card drawn on a context that only
 // records what is drawn (no browser): the chart, the profile, the big H and L, the small h and l, the reports, the contrails. Small maps made here.
-import { decodeWx, tafParts, drawWxCard, WXC_W, WXC_H, WIND_LEVELS } from '../app/js/core/wxcard.js';
+import {
+  decodeWx,
+  tafParts,
+  drawWxCard,
+  placeBox,
+  placeOnLine,
+  routeNumbers,
+  axisLabels,
+  WXC_W,
+  WXC_H,
+  WIND_LEVELS,
+} from '../app/js/core/wxcard.js';
+import { setCardDark, themeAlpha } from '../app/js/core/cardink.js';
 import { D } from './wxdata.mjs';
 import { qnhIn } from '../app/js/core/smartwx.js';
 import { rains, storm } from '../app/js/rules/weather.js';
@@ -149,6 +161,89 @@ for (const st of ['sigwx', 'radar']) {
     T.some(s => /CONTRAILS/.test(s)),
     'wind: the contrail levels'
   );
+}
+
+// ---- the texts of a chart kept apart (1.5.0-beta.26)
+{
+  const V = [0, 0, 400, 300],
+    T = [[100, 100, 140, 120]],
+    near = [
+      [0, 0],
+      [0, 40],
+      [60, 0],
+    ];
+  let c = placeBox(T, 120, 110, 40, 20, near, V);
+  ok(c[0] == 120 && c[1] == 150 && T.length == 2, 'a name: the first offset that covers nothing, and it is taken ' + c);
+  c = placeBox(T, 120, 110, 40, 20, near, V);
+  ok(c[0] == 180 && c[1] == 110, 'the next name: not over the first one ' + c);
+  c = placeBox([], 5, 295, 40, 20, [[0, 0]], V);
+  ok(c[0] == 20 && c[1] == 290, 'a name at the corner: moved into the view ' + c);
+  c = placeBox([], 200, 100, 40, 20, near, V, [[190, 95, 210, 105]]);
+  ok(c[0] == 200 && c[1] == 140, 'beside the route when there is room ' + c);
+  c = placeBox([[180, 120, 260, 160]], 200, 100, 40, 20, near.slice(0, 2), V, [[190, 95, 210, 105]]);
+  ok(c[0] == 200 && c[1] == 100, 'over the route when nothing else is free ' + c);
+  const line = [
+    [0, 50],
+    [400, 50],
+  ];
+  const m = placeOnLine([[180, 40, 220, 60]], line, 30, 20, [0.5, 0.25], V);
+  ok(m && m.x == 100, 'the value of a line: where it covers nothing ' + (m && m.x));
+  ok(placeOnLine([[0, 0, 400, 300]], line, 30, 20, [0.5, 0.25], V) === null, 'no free place: no value');
+  const N = routeNumbers(
+    [
+      [10, 10],
+      [50, 50],
+      [12, 11],
+    ],
+    [1, 2, 3]
+  );
+  ok(N.length == 2 && N[0][2] == '1 / 3' && N[1][2] == '2', 'steerpoints at the same place: one label ' + N);
+  const on = axisLabels([
+    { x: 0, w: 60 },
+    { x: 100, w: 60 },
+    { x: 150, w: 60, keep: true },
+    { x: 380, w: 60 },
+    { x: 400, w: 60 },
+  ]);
+  ok(on.join() == 'true,false,true,false,true', 'under the profile: the first, the target and the last always ' + on);
+}
+// the see-through colours of the dark look: turned, with their alpha (the white box under a light text was not readable)
+{
+  setCardDark(false);
+  ok(themeAlpha('rgba(255,255,255,.85)') == 'rgba(255,255,255,.85)', 'light look: as it is');
+  setCardDark(true);
+  const p = themeAlpha('rgba(255,255,255,.85)')
+    .match(/[\d.]+/g)
+    .map(Number);
+  ok(p[0] < 40 && p[1] < 40 && p[2] < 40 && p[3] == 0.85, 'dark look: a dark box, as see-through as it was ' + p);
+  ok(themeAlpha('#ffffff') == '#ffffff', 'an opaque colour is left to the card, which turns it when it is set');
+  for (const st of ['sigwx', 'radar', 'wind']) {
+    T.length = 0;
+    let err = null;
+    try {
+      drawWxCard(/** @type {any} */ (ctx()), D, st);
+    } catch (e) {
+      err = e;
+    }
+    ok(!err && T.includes('WEATHER'), st + ' in the dark look: drawn without errors ' + (err && err.stack));
+  }
+  setCardDark(false);
+}
+// the plain words of the reports: as many as there is room for, not all or none
+{
+  const long =
+      'TAF RKJK 010100Z 0101/0105 27020KT 9999 FEW030 FM010200 28020KT 9999 SCT030 FM010300 29020KT 9999 BKN030',
+    d = {
+      ...D,
+      reports: [
+        { lab: 'DEP', text: 'RKJK 010100Z 27020KT CAVOK 08/05 Q1004 A2965', col: 'BLU' },
+        ...[1, 2, 3, 4, 5].map(k => ({ lab: 'TAF ' + k, text: long })),
+      ],
+    };
+  T.length = 0;
+  drawWxCard(/** @type {any} */ (ctx()), d, 'sigwx');
+  const w = T.filter(s => s.startsWith('\u203a')).length;
+  ok(T.filter(s => s.startsWith('TAF RKJK')).length == 5 && w > 0 && w < 16, 'every report, the words of some ' + w);
 }
 
 console.log(bad ? `run-wxcard.mjs: ${bad} of ${n} FAILED` : `run-wxcard.mjs: OK - ${n} checks`);

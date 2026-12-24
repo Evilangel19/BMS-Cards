@@ -6,7 +6,7 @@
 // D: {title, pkg, seat, seatName, k, mode, prot[], shots[{seat, mine, seatNo, sam, code, tab, ref, tl, imp, at, brg, d, tof, ok, why}], gaps[],
 //     sm (the scheme model of seadpage.js), ev[{t, c, s, h}], note (the times when only your flight moves), px (the map picture and its points) | null}
 import { northMark } from './northmark.js';
-import { placeLabels } from './maptags.js';
+import { drawTags, cornerBoxes } from './maptags.js';
 import { kbPx, inkCard } from './cardink.js';
 export const SDC_W = 1600,
   SDC_H = 2400;
@@ -187,7 +187,7 @@ export function drawSeadCard(x, D, kind = 'map') {
       ['PRESUMED HIT', D.t3.hit, '#64748b'],
       ['NOT COVERED', D.t3.open, D.t3.bad ? SD_COL.GAP : MU],
     ].forEach(([l, v, c]) => {
-      x.fillStyle = l == 'PRESUMED HIT' ? SD_COL.HIT : c;
+      x.fillStyle = l == 'PRESUMED HIT' ? SD_COL.HIT : l == 'NOT COVERED' ? SD_COL.GAP : c; // the colours of the timeline
       x.fillRect(X, y + 14, 22, 22);
       font('600', 22);
       text(l, X + 32, y + 33, MU);
@@ -240,34 +240,6 @@ function tri(x, cx, cy, r, fill, stroke) {
   x.closePath();
   x.fill();
   x.stroke();
-}
-/** the labels on the map: dark box, coloured text; they do not cover each other nor the marks, a thin line goes to the ones not beside their point
- * @param {{x: number, y: number, t: string, c: string, bold?: boolean, dx?: number}[]} L the most important first
- * @param {[number, number, number, number][]} marks @param {[number, number, number, number]} view */
-function tagsDark(x, L, marks, view) {
-  const font = q => (x.font = (q.bold === false ? '600' : '700') + ' 24px ' + F),
-    B = L.map(q => {
-      font(q);
-      return { x: q.x, y: q.y, w: x.measureText(q.t).width + 12, h: 32, dx: q.dx || 16 };
-    }),
-    at = placeLabels(B, { marks, view });
-  at.forEach((p, i) => {
-    if (!p.lead) return;
-    x.strokeStyle = L[i].c;
-    x.lineWidth = 2;
-    x.beginPath();
-    x.moveTo(B[i].x, B[i].y);
-    x.lineTo(p.left ? p.x + B[i].w : p.x, p.y + 16);
-    x.stroke();
-  });
-  at.forEach((p, i) => {
-    font(L[i]);
-    x.fillStyle = 'rgba(0,0,0,.65)';
-    x.fillRect(p.x, p.y, B[i].w, 32);
-    x.fillStyle = L[i].c;
-    x.textAlign = 'left';
-    x.fillText(L[i].t, p.x + 6, p.y + 24);
-  });
 }
 // the plan on the map picture
 function map(x, D, PX, PY, PW, PH) {
@@ -325,8 +297,6 @@ function map(x, D, PX, PY, PW, PH) {
       names = [],
       marks = /** @type {[number, number, number, number][]} */ ([]),
       mark = (mx, my, r) => marks.push([mx - r, my - r, mx + r, my + r]);
-    // the labels in the picture (the flights, the distances): the ones of the card keep off them
-    (p.avoid || []).forEach(b => marks.push([...Q([b[0], b[1]]), ...Q([b[2], b[3]])]));
     p.prot.forEach(a => path(a, c.mate || '#fff', 5));
     (p.segs || []).forEach(z => path(z.p, z.c, 20));
     path(p.me, c.plan || '#ffd23f', 5);
@@ -366,7 +336,13 @@ function map(x, D, PX, PY, PW, PH) {
       names.push({ x: tx, y: ty, t: t.name + ' · STPT ' + t.n, c: '#fff', dx: 20 });
       mark(tx, ty, 16);
     });
-    tagsDark(x, [...mine, ...names, ...others], marks, [PX + 6, PY + 6, PX + PW - 6, PY + PH - 6]);
+    const box = b => /** @type {[number, number, number, number]} */ ([...Q([b[0], b[1]]), ...Q([b[2], b[3]])]);
+    drawTags(x, [...mine, ...names, ...others], {
+      marks: [...(p.avoid || []).map(box), ...marks, ...cornerBoxes(PX, PY, PW, PH, p, s)],
+      soft: (p.soft || []).map(box),
+      view: [PX + 6, PY + 6, PX + PW - 6, PY + PH - 6],
+      font: F,
+    });
     northMark(x, PX + 20, PY + 20); // the north (user, beta.93)
     if (p.nm > 0) {
       const L = 10 * p.nm * s;

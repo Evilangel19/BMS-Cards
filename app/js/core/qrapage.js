@@ -28,7 +28,7 @@ import { wxAtTarget } from './smartwx.js';
 import { toMag } from './magvar.js';
 import { drawAACard, aaBox, AAC_W, AAC_H } from './aacard.js';
 import { busyRun } from './busy.js';
-import { h3, hm, drawLeaflet, toPx, toInk, snapMap, addCards, allOf } from './aakit.js';
+import { h3, hm, drawLeaflet, toPx, toInk, snapMap, addCards, allOf, armShort } from './aakit.js';
 
 const COL = {
   ic: '#4aa3ff',
@@ -369,6 +369,7 @@ export function createQraPage(deps) {
       try {
         map.invalidateSize();
         map.fitBounds(L.latLngBounds(b), { padding: [30, 30], animate: false });
+        VK.fitted(map);
       } catch (e) {
         /* none */
       }
@@ -552,12 +553,7 @@ export function createQraPage(deps) {
           al ? 'ICPT +' + Math.round(A.tInt) + ' MIN' : 'ICPT ' + (I ? hm(I.t) : '--'),
         ],
         ['FUEL', 'JOKER ' + (X.joker || '--'), 'BINGO ' + (X.bingo || '--')],
-        [
-          'A-A',
-          ...String(X.aa || '--')
-            .split(' · ')
-            .slice(0, 2),
-        ],
+        ['A-A', ...(armShort(X.aa) || '--').split(' · ').slice(0, 2)],
       ],
       last: red.length
         ? red[0][0]
@@ -617,7 +613,7 @@ export function createQraPage(deps) {
         ...(vid() ? [['VID', 'stern conversion · ' + S.disp + ' NM']] : []),
         ['BUGOUT', bo],
         ['JOKER / BINGO', (X.joker || '--') + ' / ' + (X.bingo || '--')],
-        ['A-A', X.aa || '--'],
+        ['A-A', armShort(X.aa) || '--'],
       ],
       calls: [
         '"' + cs() + ', AIRBORNE" · after the scramble',
@@ -631,6 +627,7 @@ export function createQraPage(deps) {
   }
   async function snapPlan(AR) {
     if (!deps.snap) return null;
+    if (pend) await pend; // the map is being opened for the page
     let keep = !!M;
     if (!M) {
       failed = false;
@@ -640,13 +637,14 @@ export function createQraPage(deps) {
     }
     M.map.invalidateSize();
     paint();
+    if (keep) keep = VK.moved(M.map); // the view of the pilot; not the one of the page, which is wide: the sides would be cut off the card
     const S0 = spec(),
       pts =
         mode == 'ALERT'
           ? [X.base, ...A.scr, ...A.ic]
           : [X.base, ...(I ? [I.p, ...(I.track || [])] : []), ...(X.tgt && X.tgt.st ? [X.tgt.st] : [])],
       p = await snapMap(M, deps, pts, AR, keep, [X.base, { x: X.base.x + 10 * KM_NM, y: X.base.y }]);
-    return p ? { img: p.img, coast: p.coast, nm: p.nm, ...toPx(S0, p.px, p.nm) } : null;
+    return p ? { img: p.img, coast: p.coast, nm: p.nm, ...p.names, ...toPx(S0, p.px, p.nm) } : null;
   }
   let CL = null,
     COMBO = null;

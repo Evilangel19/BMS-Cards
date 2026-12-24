@@ -10,6 +10,7 @@
 import { chooseCards } from './tgdlg.js';
 import { symbolSvg } from './mapsymbols.js';
 import { otherLook, cardDark } from './cardink.js';
+import { pictureNames } from './maptags.js';
 
 export const h3 = d => String(Math.round(((d % 360) + 360) % 360) || 360).padStart(3, '0');
 export const hm = t => {
@@ -169,8 +170,25 @@ export function toInk(S, extra = {}) {
   return P;
 }
 
+// ---- names in short for the cards
+/** the missiles without their nicknames: '4× AIM-120C AMRAAM · 2× AA-11 (R-73)' -> '4× AIM-120C · 2× AA-11' */
+export const armShort = s =>
+  String(s || '')
+    .split(' · ')
+    .map(t => t.replace(/ (AMRAAM|Sidewinder|Sparrow|Phoenix)$/i, '').replace(/^(\d+× \S+) \([^)]*\)$/, '$1'))
+    .join(' · ');
+/** the SAMs without the name in brackets, each one once with its number: ['SA-2 (S-75)', 'SA-2 (S-75)', 'SA-5 (S-200)'] -> '2× SA-2, SA-5' */
+export function samShort(names) {
+  const n = new Map();
+  names.forEach(s => {
+    const k = String(s).replace(/ \([^)]*\)$/, '');
+    n.set(k, (n.get(k) || 0) + 1);
+  });
+  return [...n].map(([k, c]) => (c > 1 ? c + '× ' : '') + k).join(', ');
+}
+
 // ---- the picture of the lent map for the classic card: the plan layer (WL) taken off, the view as the pilot left it (keep) or fitted to the points,
-// a picture of it (deps.snap) cut to the aspect AR; px / nm to draw the plan in its pixels. null without a picture
+// a picture of it (deps.snap) cut to the aspect AR; px / nm to draw the plan in its pixels; names: the names in the picture. null without a picture
 export async function snapMap(M, deps, fitPts, AR, keep, nmRef) {
   const { L, map, WL } = M,
     ll = p => deps.toLL(p.x, p.y),
@@ -183,6 +201,7 @@ export async function snapMap(M, deps, fitPts, AR, keep, nmRef) {
     oy = (ch - bh) / 2,
     c0 = map.getCenter(),
     z0 = map.getZoom();
+  if (!cw || !ch) return null; // the map is on a page that is not shown
   WL.remove();
   try {
     if (!keep)
@@ -194,10 +213,14 @@ export async function snapMap(M, deps, fitPts, AR, keep, nmRef) {
     await new Promise(r => setTimeout(r, keep ? 600 : 1200));
     const shot = await deps.snap(2);
     if (!shot) return null;
+    // px keeps the view of the picture: the plan is put in its pixels after the map is back to the view of the page (1.5.0-beta.26: a plan wider than the
+    // card was drawn with the scale of the page)
     const k = shot.canvas.width / cw,
+      z = map.getZoom(),
+      o = map.getPixelBounds().min,
       px = p => {
-        const q = map.latLngToContainerPoint(ll(p));
-        return /** @type {[number, number]} */ ([(q.x - ox) * k, (q.y - oy) * k]);
+        const q = map.project(ll(p), z);
+        return /** @type {[number, number]} */ ([(q.x - o.x - ox) * k, (q.y - o.y - oy) * k]);
       },
       a = px(nmRef[0]),
       b = px(nmRef[1]),
@@ -207,7 +230,7 @@ export async function snapMap(M, deps, fitPts, AR, keep, nmRef) {
     crop.width = Math.round(bw * k);
     crop.height = Math.round(bh * k);
     /** @type {CanvasRenderingContext2D} */ (crop.getContext('2d')).drawImage(shot.canvas, -ox * k, -oy * k);
-    return { img: crop, coast: shot.coast, nm, px };
+    return { img: crop, coast: shot.coast, nm, px, names: pictureNames(map, k, ox, oy) };
   } catch (e) {
     return null;
   } finally {

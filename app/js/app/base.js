@@ -197,21 +197,22 @@ export async function init1() {
     b =>
       (b.onclick = () => {
         document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x == b));
-        if (b.dataset.t != 'sq' && sqPage) sqPage.leave(); // the Briefing gives the map back before another page takes it
-        if (b.dataset.t != 'pf' && pfPage) pfPage.leave(); // Performance > AAR too
+        // the page shown until now gives the map back (its view kept) while it is still shown, and before another page takes the map
+        if (b.dataset.t != 'sq' && sqPage) sqPage.leave();
+        if (b.dataset.t != 'pf' && pfPage) pfPage.leave();
+        if (b.dataset.t != 'ms' && ST.bvrPage) ST.bvrPage.leave();
+        if (b.dataset.t != 'wx' && typeof wxPage != 'undefined' && wxPage) wxPage.leave();
+        if (b.dataset.t != 'wp' && ST.wpPage) ST.wpPage.leave();
         ['dtc', 'kb', 'kn', 'mp', 'wp', 'ms', 'pf', 'wx', 'sq', 'dc'].forEach(i =>
           $(i).classList.toggle('hide', i != b.dataset.t)
         );
         document.body.classList.toggle('onms', b.dataset.t == 'ms');
-        if (b.dataset.t != 'ms' && ST.bvrPage) ST.bvrPage.leave();
-        if (b.dataset.t != 'wx' && typeof wxPage != 'undefined' && wxPage) wxPage.leave();
         if (b.dataset.t == 'ms') ST.bvrPage.render();
         if (b.dataset.t == 'dtc') view();
         if (b.dataset.t == 'sq') {
           sqPage.enter();
           sqPage.refresh();
         }
-        if (b.dataset.t != 'wp' && ST.wpPage) ST.wpPage.leave();
         document.body.classList.toggle('onwp', b.dataset.t == 'wp');
         if (b.dataset.t == 'wp') ST.wpPage.render();
         $('kbtop').style.display = b.dataset.t == 'kb' ? 'flex' : 'none';

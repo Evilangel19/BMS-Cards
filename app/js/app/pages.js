@@ -147,6 +147,15 @@ import {
 import { seatIdx, seatExists } from './seat.js';
 
 export let mapV;
+// the map lent to a page (its deps attach and detach): only the page that has it gives it back. A page left after another one took the map does not take
+// it away from that one. view: the points of the map are not edited on the page
+export const lend = view => {
+  let box = null;
+  return {
+    attach: el => mapV.attach((box = el), view),
+    detach: () => box && mapV.detach(box),
+  };
+};
 export const OFFS = createOffsets(); // offsets placed on the Map page (route steerpoints 1-24), shown and written by the A-G page
 export let harmRoot;
 export let harmPage;
@@ -409,7 +418,8 @@ const wpCardSync = () => ST.wpPage && ST.wpPage.cardSync && ST.wpPage.cardSync()
 // the ring of a unit as the Map page draws it: the range of Ppt.ini for a SAM that has one, else the unit table (one WEZ on every page and card)
 const ringOf = m => (m.sam && mapV.samRng ? mapV.samRng(m.name, m.rng) : m.rng);
 function tgtDeps() {
-  const PLACES = [8, 28, 29]; // cities, towns, villages: a target is never put on them
+  const PLACES = [8, 28, 29], // cities, towns, villages: a target is never put on them
+    tgLend = lend(true); // the points of the map are not edited on the Target tab
   return {
     fkey: () => ST.CURK,
     cardSync: wpCardSync,
@@ -633,7 +643,7 @@ function tgtDeps() {
     async mapShow(el, c, nm) {
       const lm = mapV.leaflet;
       if (!(lm && el.contains(lm.getContainer()))) {
-        const r = await mapV.attach(el, true); // the points of the map are not edited on the Target tab
+        const r = await tgLend.attach(el);
         if (!r) return false;
       }
       const map = mapV.leaflet,
@@ -658,7 +668,7 @@ function tgtDeps() {
       map.setView(ll, Math.max(5, Math.min(18, z)), { animate: false });
       map.panBy([0, 20], { animate: false }); // the frame stands 20 px above the middle of the map
     },
-    mapDetach: () => mapV.detach(),
+    mapDetach: () => tgLend.detach(),
     cyclePlan: () => mapV.cyclePlan(),
     planMode: () => mapV.planMode(),
     // Add target on the Target tab: a weapon target of the DTC, as on the Map page ('ok', 'full', or 'none' without a DTC)
@@ -922,8 +932,7 @@ function seadDeps() {
     ctx: seadCtx,
     harm: () => harmPage.harm(),
     toLL: (x, y) => mapV.toLL(x, y),
-    attach: el => mapV.attach(el),
-    detach: () => mapV.detach(),
+    ...lend(),
     cyclePlan: () => mapV.cyclePlan(),
     planMode: () => mapV.planMode(),
     layerOn: k => !!mapV.state().on[k],
@@ -1904,8 +1913,7 @@ function faorDeps() {
     toast: appToast,
     ctx: faorCtx,
     toLL: (x, y) => mapV.toLL(x, y),
-    attach: el => mapV.attach(el),
-    detach: () => mapV.detach(),
+    ...lend(),
     cyclePlan: () => mapV.cyclePlan(),
     planMode: () => mapV.planMode(),
     msa: poly => msaOfArea(poly),
@@ -1957,8 +1965,7 @@ export async function init9() {
     route: () => stpts(),
     isSam: n => mapV.isSamPpt(n),
     ll: (n, e) => mapV.toLL(e / 3280.84, n / 3280.84),
-    attach: el => mapV.attach(el),
-    detach: () => mapV.detach(),
+    ...lend(),
     root: harmRoot,
     missiles: misLoad,
     only: 'harm',
@@ -1983,8 +1990,7 @@ export async function init9() {
       combo: () => comboBase(), // the Smart mission (beta.94)
       mis: misLoad,
       toLL: (x, y) => mapV.toLL(x, y),
-      attach: el => mapV.attach(el),
-      detach: () => mapV.detach(),
+      ...lend(),
       snap: scale => mapV.snap(scale),
       kbAdd: (blob, name, alt, dark) => kbAddPic(blob, name, alt, dark),
       openMode: d.openMode,
@@ -2016,8 +2022,7 @@ export async function init9() {
       autoUsed: k => !!lines.length && !!mapV.autoUsed && mapV.autoUsed(k),
       sitOn: () => !!lines.length && !!mapV.sitOn && mapV.sitOn(),
       toLL: (x, y) => mapV.toLL(x, y),
-      attach: el => mapV.attach(el),
-      detach: () => mapV.detach(),
+      ...lend(),
       snap: scale => mapV.snap(scale),
       kbAdd: (blob, name, alt, dark) => kbAddPic(blob, name, alt, dark),
       cyclePlan: () => mapV.cyclePlan(),
@@ -2061,8 +2066,7 @@ export async function init9() {
       toggleEdit: () => mapV.toggleEdit(),
       autoUsed: k => !!lines.length && !!mapV.autoUsed && mapV.autoUsed(k),
       toLL: (x, y) => mapV.toLL(x, y),
-      attach: el => mapV.attach(el),
-      detach: () => mapV.detach(),
+      ...lend(),
       snap: scale => mapV.snap(scale),
       kbAdd: (blob, name, alt, dark) => kbAddPic(blob, name, alt, dark),
       cyclePlan: () => mapV.cyclePlan(),
@@ -2343,8 +2347,7 @@ export async function init9() {
     confirm: m => confirm(m),
     alert: (m, k) => alert(m, k),
     ll: (n, e) => mapV.toLL(e / 3280.84, n / 3280.84),
-    attach: el => mapV.attach(el),
-    detach: () => mapV.detach(),
+    ...lend(),
     // the Attack cards of the Kneeboard: a picture of the lent map, the cards, the messages
     snap: scale => mapV.snap(scale),
     kbAdd: (blob, name, alt, dark) => kbAddPic(blob, name, alt, dark),
@@ -2412,8 +2415,7 @@ export async function init11() {
     swarm: window.__swarmTest,
     // the Briefing tab: the map of the Map page (not editable), its kneeboard frame, the flight chosen in the datacard and the theater
     briefing: {
-      attach: el => mapV.attach(el, true),
-      detach: () => mapV.detach(),
+      ...lend(true),
       shot: o => mapV.shotStart('kb', o),
       copy: o => mapV.copy(o),
       mission: () => {
@@ -2538,8 +2540,7 @@ export async function init11() {
     aarFuel: v => setField('setf', v ? String(v) : '', 'fill'), // Fill datacard (1.4.0): a choice of the pilot, kept with the mission
     aarSame: v => (F.setf || '') === String(v),
     toLL: (x, y) => mapV.toLL(x, y),
-    attach: el => mapV.attach(el),
-    detach: () => mapV.detach(),
+    ...lend(),
     snap: scale => mapV.snap(scale),
     kbAdd: (blob, name, alt, dark) => kbAddPic(blob, name, alt, dark),
     sopSet: (id, o) => roeSopSet(id, o), // the rendezvous chosen on the page is the SOP of the flight
@@ -2810,8 +2811,7 @@ export async function init13() {
     esc,
     points: () => dtcPoints(lines),
     ll: (n, e) => mapV.toLL(e / 3280.84, n / 3280.84),
-    attach: el => mapV.attach(el),
-    detach: () => mapV.detach(),
+    ...lend(),
     root: tlRoot,
     missiles: misLoad,
     only: 'bvr',

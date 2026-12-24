@@ -87,6 +87,14 @@ try:
         pg.click('#bvrtabs [data-bcard]'); pg.wait_for_timeout(4000)
         check('Add card: Smart mission first, then Smart QRA, With the map', pg.locator('dialog.tgdlg .tgcard span').all_inner_texts() == ['Smart mission', 'Smart QRA', 'With the map'])
         pg.click('dialog.tgdlg [data-a=no]'); pg.wait_for_timeout(300)
+        # the map goes from page to page with the tabs (1.5.0-beta.26: coming from A-G, the QRA page was left without it), and comes back as it was left
+        where = "()=>{const c=document.querySelector('#mpmap'),r=c&&c.getBoundingClientRect();return c?[(c.closest('#ms, #wp, #wx, #mp')||{}).id||'',(c.parentElement||{}).id,Math.round(r.width)]:null}"
+        pg.evaluate("()=>{const m=__app.mapV.leaflet;m.setZoom(m.getZoom()+1,{animate:false})}"); z0 = pg.evaluate("()=>__app.mapV.leaflet.getZoom()")
+        pg.evaluate("([k,v])=>{const l=__app.lines.find(l=>l.s=='STPT'&&l.k==k);if(l)l.v=v;else __app.lines.push({s:'STPT',k,v,raw:k+'='+v})}", ['target_3', '1640000.000000, 1640000.000000, -500.000000, 1, ']); pg.wait_for_timeout(200)
+        pg.click('button.tab[data-t=wp]'); pg.wait_for_timeout(1200); a = pg.evaluate(where)
+        pg.click('button.tab[data-t=ms]'); pg.wait_for_timeout(1200); q = pg.evaluate(where)
+        check('the map on an attack page of A-G, then on the QRA page %s %s' % (a, q), a[0] == 'wp' and a[2] > 200 and q[:2] == ['ms', 'qrmap'] and q[2] > 200)
+        check('the QRA page: the view as it was left (zoom %s)' % z0, pg.evaluate("()=>__app.mapV.leaflet.getZoom()") == z0)
         # not a QRA flight any more: back to the FAOR page
         pg.evaluate("()=>__app.qraPage._test({ctx:()=>({ok:false,why:'x'})})")
         pg.click('#bvrtabs [data-bsub=tl]'); pg.wait_for_timeout(400); pg.click('#bvrtabs [data-bsub=faor]'); pg.wait_for_timeout(800)

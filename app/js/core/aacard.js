@@ -3,9 +3,11 @@
 // four boxes, the warnings of the page, the picture of the map of the page with the plan drawn on it, two columns of label / value, the calls.
 // D: {head, title, sub, box [[label, big, small, red] x4], warn [text], rowsHead, rows [[label, value, red]], calls [text], px | null}
 // px, the map picture and the plan in its pixels: {img, coast, nm (px per NM), rings [{c, r, col, w, dash}], polys [{pts, col, w, dash, close, fill}],
-//     dots [{p, col, k: 'dot' | 'sq' | 'tri' | 'sym', est}], labels [{p, t, col}], notes [{p, t, col}] (small plain texts)}
+//     dots [{p, col, k: 'dot' | 'sq' | 'tri' | 'sym', est}], labels [{p, t, col}], notes [{p, t, col}] (small plain texts),
+//     avoid, soft: the names that are in the picture (core/maptags.js pictureNames)}
 import { northMark } from './northmark.js';
-import { kbPx, inkCard } from './cardink.js';
+import { kbPx, inkCard, fitSize, fitTwo, textRows } from './cardink.js';
+import { drawTags, cornerBoxes } from './maptags.js';
 
 export const AAC_W = 1600,
   AAC_H = 2400;
@@ -19,7 +21,15 @@ const BG = '#f4f6f8',
   F = 'system-ui, Segoe UI, sans-serif';
 const TOP = 190;
 const rowsH = D => 50 + Math.ceil(D.rows.length / 2) * 40;
-const callsH = D => 70 + D.calls.length * 38;
+// the calls and the steps in the width of the card: one line, or two when they are long
+const callRows = D =>
+  textRows(
+    D.calls,
+    AAC_W - 80,
+    t => t,
+    () => '600 ' + kbPx(24) + 'px ' + F
+  );
+const callsH = D => 70 + callRows(D).reduce((h, l) => h + 6 + l.length * 32, 0);
 /** the box of the map: under the boxes and the warnings, over the FEZ and the calls */
 export function aaBox(D) {
   const y = TOP + 210 + Math.min(3, D.warn.length) * 66 + 10,
@@ -37,10 +47,37 @@ export function drawAACard(x, D) {
       x.textAlign = /** @type {CanvasTextAlign} */ (a);
       x.fillText(t, X, Y);
     },
-    fitText = (t, X, Y, maxW, c = TX) => {
-      let s = String(t);
-      while (s.length > 4 && x.measureText(s).width > maxW) s = s.slice(0, -2);
-      text(s.length < String(t).length ? s.replace(/\s+\S*$/, '') + '…' : s, X, Y, c);
+    // a text in its room: smaller (a big one down to 60 %, a small one down to the 22 px that the cockpit can read), then cut
+    fitText = (t, X, Y, maxW, c, w, s) => {
+      const [k, v] = fitSize(t, maxW, kbPx(s), s >= 40 ? s * 0.6 : 22, (z, q) => {
+        x.font = w + ' ' + z + 'px ' + F;
+        return x.measureText(q).width;
+      });
+      x.font = w + ' ' + k + 'px ' + F;
+      text(v, X, Y, c);
+    },
+    // the value of a box: a kill box of four cells goes on two lines
+    big = (t, X, Y, maxW, c) => {
+      const w = (z, q) => {
+          x.font = '800 ' + z + 'px ' + F;
+          return x.measureText(q).width;
+        },
+        P = t.split('/'),
+        h = Math.ceil(P.length / 2);
+      if (P.length < 3 || fitSize(t, maxW, 50, 30, w)[1] === t) return fitText(t, X, Y, maxW, c, '800', 50);
+      const L = [P.slice(0, h).join('/') + '/', P.slice(h).join('/')],
+        k = Math.min(...L.map(q => fitSize(q, maxW, 38, 24, w)[0]));
+      x.font = '800 ' + k + 'px ' + F;
+      L.forEach((q, i) => text(q, X, Y - 24 + i * (k + 4), c));
+    },
+    // the small text of a box: one line, or two when it is long
+    small = (t, X, Y, maxW) => {
+      const [k, l] = fitTwo(t, maxW, kbPx(22), 22, (z, q) => {
+        x.font = '500 ' + z + 'px ' + F;
+        return x.measureText(q).width;
+      });
+      x.font = '500 ' + k + 'px ' + F;
+      l.forEach((q, i) => text(q, X, Y + (l.length > 1 ? 28 * i - 13 : 0), MU));
     };
   x.fillStyle = BG;
   x.fillRect(0, 0, W, H);
@@ -50,10 +87,8 @@ export function drawAACard(x, D) {
   font('700', 30);
   text(D.head, 40, 56, '#1d4ed8');
   text('BMS CARDS', W - 40, 56, AC, 'right');
-  font('700', 48);
-  fitText(D.title, 40, 116, W - 80);
-  font('500', 28);
-  fitText(D.sub, 40, 156, W - 80, MU);
+  fitText(D.title, 40, 116, W - 80, TX, '700', 48);
+  fitText(D.sub, 40, 156, W - 80, MU, '500', 28);
   // the four boxes
   let y = TOP;
   const bw = (W - 80 - 3 * 16) / 4;
@@ -68,10 +103,8 @@ export function drawAACard(x, D) {
     x.stroke();
     font('600', 22);
     text(l, bx + 22, y + 40, MU);
-    font('800', 50);
-    fitText(b, bx + 22, y + 112, bw - 40, red ? BAD : TX);
-    font('500', 22);
-    fitText(s, bx + 22, y + 160, bw - 40, MU);
+    big(String(b), bx + 22, y + 112, bw - 40, red ? BAD : TX);
+    small(s, bx + 22, y + 160, bw - 40);
   });
   y += 210;
   // the warnings (three at most)
@@ -83,8 +116,7 @@ export function drawAACard(x, D) {
     x.roundRect(40, y, W - 80, 56, 10);
     x.fill();
     x.stroke();
-    font('700', 24);
-    fitText('⚠ ' + w, 64, y + 37, W - 130, BAD);
+    fitText('⚠ ' + w, 64, y + 37, W - 130, BAD, '700', 24);
     y += 66;
   });
   // the map (its picture is dark already: left as it is in the dark look)
@@ -103,9 +135,10 @@ export function drawAACard(x, D) {
     const c = i < half ? 0 : 1,
       ry = y + (i % half) * 40;
     font('600', 21);
-    text(l, colX[c], ry + 27, MU);
-    font('700', 23);
-    fitText(String(v), colX[c] + 210, ry + 27, W / 2 - 270, red ? BAD : TX);
+    // a row that goes on from the one before (no label): the label again at the top of the second column
+    const go = !l && i == half ? D.rows.slice(0, i).findLast(r => r[0]) : null;
+    text(l || (go ? go[0] : ''), colX[c], ry + 27, MU);
+    fitText(String(v), colX[c] + 210, ry + 27, W / 2 - 270, red ? BAD : TX, '700', 23);
     x.strokeStyle = LN;
     x.lineWidth = 1.5;
     x.beginPath();
@@ -118,10 +151,9 @@ export function drawAACard(x, D) {
   font('700', 26);
   text('CALLS', 40, y + 30, HD);
   y += 50;
-  D.calls.forEach(t => {
-    font('600', 24);
-    fitText(t, 40, y + 27, W - 80);
-    y += 38;
+  callRows(D).forEach(l => {
+    l.forEach((t, k) => fitText(t, k ? 64 : 40, y + 27 + k * 32, W - (k ? 104 : 80), TX, '600', 24));
+    y += 6 + l.length * 32;
   });
   x.fillStyle = '#e3e8ee';
   x.fillRect(0, H - 56, W, 56);
@@ -204,27 +236,11 @@ function map(x, D, PX, PY, PW, PH) {
       x.fill();
       x.stroke();
     });
-    // the labels, apart from each other
-    const placed = [],
-      put = (q, t, col) => {
-        if (!q || !t) return;
-        let [X, Y] = Q(q);
-        x.font = '700 ' + kbPx(24) + 'px ' + F;
-        const w = x.measureText(t).width + 16;
-        X = Math.min(Math.max(X + 14, PX + 12), PX + PW - w - 4);
-        Y = Math.min(Math.max(Y + 8, PY + 40), PY + PH - 16);
-        for (
-          let k = 0;
-          k < 8 && placed.some(r => X < r[0] + r[2] && r[0] < X + w && Y - 26 < r[1] + 34 && r[1] < Y + 8);
-          k++
-        )
-          Y += 36;
-        placed.push([X, Y - 26, w]);
-        tag(x, t, X, Y, col);
-      };
     // small plain texts at their point (A-G > Interdiction: the keypad numbers), under the labels
+    const /** @type {[number, number, number, number][]} */ small = [];
     (p.notes || []).forEach(l => {
       const [X, Y] = Q(l.p);
+      small.push([X - 16, Y - 14, X + 16, Y + 12]);
       x.font = '600 ' + kbPx(18) + 'px ' + F;
       x.textAlign = 'center';
       x.lineWidth = 4;
@@ -234,7 +250,37 @@ function map(x, D, PX, PY, PW, PH) {
       x.fillText(l.t, X, Y + 6);
       x.textAlign = 'left';
     });
-    (p.labels || []).forEach(l => put(l.p, l.t, l.col));
+    // the labels: apart from each other, off the points and off the names in the picture; the one of a point out of the picture at its edge
+    const box = b => /** @type {[number, number, number, number]} */ ([...Q([b[0], b[1]]), ...Q([b[2], b[3]])]),
+      view = /** @type {[number, number, number, number]} */ ([PX + 6, PY + 6, PX + PW - 6, PY + PH - 6]);
+    drawTags(
+      x,
+      (p.labels || [])
+        .filter(l => l.p && l.t)
+        .map(l => {
+          const [X, Y] = Q(l.p);
+          return {
+            x: Math.min(Math.max(X, view[0] + 1), view[2] - 1),
+            y: Math.min(Math.max(Y, view[1] + 1), view[3] - 1),
+            t: l.t,
+            c: l.col,
+          };
+        }),
+      {
+        marks: [
+          ...(p.avoid || []).map(box),
+          ...cornerBoxes(PX, PY, PW, PH, p, s),
+          ...(p.dots || []).map(d => {
+            const [X, Y] = Q(d.p);
+            return /** @type {[number, number, number, number]} */ ([X - 14, Y - 14, X + 14, Y + 14]);
+          }),
+        ],
+        soft: [...(p.soft || []).map(box), ...small],
+        view,
+        font: F,
+        px: kbPx(24),
+      }
+    );
     northMark(x, PX + 20, PY + 20); // the north (user, beta.93)
     if (p.nm > 0) {
       const Ls = 10 * p.nm * s;
@@ -269,15 +315,4 @@ function map(x, D, PX, PY, PW, PH) {
   x.beginPath();
   x.roundRect(PX, PY, PW, PH, 12);
   x.stroke();
-}
-function tag(x, t, X, Y, col) {
-  x.font = '700 ' + kbPx(24) + 'px ' + F;
-  x.textAlign = 'left';
-  const w = x.measureText(t).width;
-  x.fillStyle = 'rgba(0,0,0,.7)';
-  x.beginPath();
-  x.roundRect(X - 8, Y - 26, w + 16, 34, 6);
-  x.fill();
-  x.fillStyle = col;
-  x.fillText(t, X, Y);
 }

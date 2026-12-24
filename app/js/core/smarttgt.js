@@ -14,6 +14,7 @@ import {
   scTri,
   scArrow,
   scRing,
+  scDot,
   refSymbol,
   labeller,
   wrap,
@@ -53,6 +54,28 @@ export function tgtArea(D) {
     for (let i = 0; i < TGT_NX; i++)
       grid.push([cx + (((i + 0.5) / TGT_NX) * BW - BW / 2) / sc, cy - (((j + 0.5) / TGT_NY) * BH - BH / 2) / sc]);
   return { span, cx, cy, sc, grid, key: [cx, cy, span].map(v => v.toFixed(3)).join(',') };
+}
+
+/** the letters (boxes 13 x 14) that do not cover each other nor the triangles of the aim points: each at its place, else the nearest free one around it
+ * @param {{id: string, a: number, b: number}[]} L in order @param {number[][]} tri @param {number[]} box the centres stay in it
+ * @returns {{id: string, a: number, b: number, a0: number, b0: number}[]} */
+export function lettersApart(L, tri, box) {
+  const at = [],
+    ways = [[0, 0]];
+  for (const r of [17, 24, 32])
+    for (let k = 0; k < 8; k++) ways.push([Math.sin((k * Math.PI) / 4) * r, -Math.cos((k * Math.PI) / 4) * r]);
+  const free = (a, b) =>
+    a >= box[0] &&
+    a <= box[2] &&
+    b >= box[1] &&
+    b <= box[3] &&
+    !at.some(q => Math.abs(q.a - a) < 14 && Math.abs(q.b - b) < 15) &&
+    !tri.some(q => Math.abs(q[0] - a) < 14 && Math.abs(q[1] - b) < 14);
+  L.forEach(q => {
+    const w = ways.find(([u, v]) => free(q.a + u, q.b + v)) || ways[0];
+    at.push({ id: q.id, a: q.a + w[0], b: q.b + w[1], a0: q.a, b0: q.b });
+  });
+  return at;
 }
 
 /** @param {CanvasRenderingContext2D} x */
@@ -194,10 +217,25 @@ export function drawSmartTarget(x, D) {
     scTri(x, PX(d.x), PY(d.y), 8);
     L.block(PX(d.x), PY(d.y), 9);
   });
-  // the main parts: their letter in a box
-  (D.refs || []).forEach(q => {
-    const a = PX(q.x),
-      b = PY(q.y);
+  // the main parts: their letter in a box; two parts side by side: the second letter moves aside, with a line to its part (under the letters)
+  const letters = lettersApart(
+    (D.refs || []).map(q => ({ id: q.id, a: PX(q.x), b: PY(q.y) })),
+    D.dmpis.map(d => [PX(d.x), PY(d.y)]),
+    [BX + 8, BY + 9, BX + BW - 8, BY + BH - 9]
+  );
+  letters.forEach(({ a, b, a0, b0 }) => {
+    if (a == a0 && b == b0) return;
+    scLine(
+      x,
+      [
+        [a0, b0],
+        [a, b],
+      ],
+      { w: 1 }
+    );
+    scDot(x, a0, b0, 2, '#111111');
+  });
+  letters.forEach(({ id, a, b }) => {
     scLine(
       x,
       [
@@ -208,7 +246,7 @@ export function drawSmartTarget(x, D) {
       ],
       { close: true, fill: '#111111', c: '#ffffff', w: 1 }
     );
-    scText(x, a, b + 4.5, 12, q.id, { w: 700, al: 'center', c: '#ffffff' });
+    scText(x, a, b + 4.5, 12, id, { w: 700, al: 'center', c: '#ffffff' });
     L.block(a, b, 9);
   });
   if (D.hdg != null && D.dmpis.length) {

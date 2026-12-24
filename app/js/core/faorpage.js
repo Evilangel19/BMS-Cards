@@ -38,7 +38,7 @@ import { wxAtTarget } from './smartwx.js';
 import { toMag } from './magvar.js';
 import { drawAACard, aaBox, AAC_W, AAC_H } from './aacard.js';
 import { busyRun } from './busy.js';
-import { h3, hm, drawLeaflet, toPx, toInk, snapMap, addCards, allOf } from './aakit.js';
+import { h3, hm, drawLeaflet, toPx, toInk, snapMap, addCards, allOf, armShort } from './aakit.js';
 
 const COL = { fez: '#4aa3ff', commit: '#f0b040', stop: '#ef4444', hw: '#ffffff', cap: '#4cc38a', mate: '#9aa8b8' };
 const KINDS = [
@@ -403,6 +403,7 @@ export function createFaorPage(deps) {
       try {
         map.invalidateSize();
         map.fitBounds(L.latLngBounds(b), { padding: [30, 30], animate: false });
+        VK.fitted(map);
       } catch (e) {
         /* none */
       }
@@ -574,12 +575,7 @@ export function createFaorPage(deps) {
           'OFF ' + (c1 && (c1.dep || c1.arr) ? hm(c1.dep || c1.arr) : '--'),
         ],
         ['FUEL', 'JOKER ' + (X.joker || '--'), 'BINGO ' + (X.bingo || '--')],
-        [
-          'A-A',
-          ...String(X.aa || '--')
-            .split(' · ')
-            .slice(0, 2),
-        ],
+        ['A-A', ...(armShort(X.aa) || '--').split(' · ').slice(0, 2)],
       ],
       last: W.filter(w => w[1]).length
         ? W.filter(w => w[1])[0][0]
@@ -633,7 +629,7 @@ export function createFaorPage(deps) {
         ['ID', id, id == 'none' && S.wpn == 'free'],
         ['BUGOUT', bo],
         ['JOKER / BINGO', (X.joker || '--') + ' / ' + (X.bingo || '--')],
-        ['A-A', X.aa || '--'],
+        ['A-A', armShort(X.aa) || '--'],
       ],
       calls: [
         '"' + cs + ', ON STATION, ' + be(G.anchor) + ', ' + altBlock(S.alt) + '"',
@@ -646,6 +642,7 @@ export function createFaorPage(deps) {
   // the map for the card: the page's map (opened out of sight when the page is not shown), the view as the pilot left it, the plan in its pixels
   async function snapPlan(AR) {
     if (!deps.snap) return null;
+    if (pend) await pend; // the map is being opened for the page
     let keep = !!M;
     if (!M) {
       failed = false;
@@ -655,10 +652,11 @@ export function createFaorPage(deps) {
     }
     M.map.invalidateSize();
     paint();
+    if (keep) keep = VK.moved(M.map); // the view of the pilot; not the one of the page, which is wide: the sides would be cut off the card
     const S0 = spec(),
       fitPts = [...G.box, ...G.commit, ...G.stop, ...(HW ? [HW.a, HW.b] : [])],
       p = await snapMap(M, deps, fitPts, AR, keep, [G.anchor, G.at(0, 10)]);
-    return p ? { img: p.img, coast: p.coast, nm: p.nm, ...toPx(S0, p.px, p.nm) } : null;
+    return p ? { img: p.img, coast: p.coast, nm: p.nm, ...p.names, ...toPx(S0, p.px, p.nm) } : null;
   }
   let CL = null; // the classic card data with its picture, made before the window opens
   let COMBO = null;

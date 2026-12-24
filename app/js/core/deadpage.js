@@ -11,6 +11,7 @@ import { pickAll } from './tgdlg.js';
 import { deadPlan, defaultRoles, rolesOf, partnerRole, ALT_BLOCKS, at } from './dead.js';
 import { busyRun } from './busy.js';
 import { mapKeep } from './mapkeep.js';
+import { pictureNames } from './maptags.js';
 import { timed, seatLabels } from './sead.js';
 import { harmShot, NM } from './airmissile.js';
 import { threatOf } from './harmcodes.js';
@@ -1431,7 +1432,7 @@ export function createDeadPage(deps) {
                 seatName(me) + ' · ' + mode().toUpperCase() + (mode() == 'pos' ? ' ' + sub() : ''),
               ],
               ['LAUNCH', hms(z.tl), P.dL.toFixed(1) + ' NM · HDG ' + h3(toMag(z.brgL)) + '°', true],
-              ['THEN', 'BAIT ' + P.Rb.toFixed(0) + ' NM', hms(P.tTurn) + ' · TURN IN, ECM AS NEEDED'],
+              ['THEN', 'BAIT ' + P.Rb.toFixed(0) + ' NM', hms(P.tTurn) + ' · TURN IN · ECM AS NEEDED'],
               ['◆ IMPACT · TOF', hms(z.imp), z.tof + ' S'],
             ]
           : [
@@ -1628,6 +1629,7 @@ export function createDeadPage(deps) {
       w.classList.add('ddoff');
     }
     try {
+      if (pend) await pend; // the map is being opened for the page
       // the view of the preview (yours: its centre and zoom) when the map is open; else the Fit view
       let keep = !!M;
       if (!M) {
@@ -1691,6 +1693,7 @@ export function createDeadPage(deps) {
       return {
         img: crop,
         coast: sh.coast,
+        ...pictureNames(map, k, ox, oy), // the labels of the card keep off the ones in the picture
         ring: c.ring,
         sam: {
           c: px(s),

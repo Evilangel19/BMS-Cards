@@ -1,6 +1,6 @@
 // The labels that do not cover each other (core/maptags.js: the SEAD map of the page and of the card), the events that fit on the SEAD card (core/seadcard.js)
 // and the rows of the timeline of the Smart SEAD cards (core/smartsead.js: your launches stay, the SAMs not covered are counted), on a made-up canvas.
-import { placeLabels } from '../app/js/core/maptags.js';
+import { placeLabels, drawTags, cornerBoxes } from '../app/js/core/maptags.js';
 import { fitEvents } from '../app/js/core/seadcard.js';
 import { seadTimeline } from '../app/js/core/smartsead.js';
 let ok = 0,
@@ -54,6 +54,55 @@ ck(
   'no free place: beside its point',
   (p => p.x == 110 && p.y == 91)(placeLabels([{ x: 100, y: 100, w: W, h: H }], { marks: [[-9e3, -9e3, 9e3, 9e3]] })[0])
 );
+// the names of the picture (soft): kept clear when a place near the point does it, else covered; the marks stay clear in both cases
+{
+  const P = [{ x: 200, y: 200, w: W, h: H }],
+    right = [205, 188, 320, 212],
+    left = [80, 188, 195, 212],
+    s1 = placeLabels(P, { soft: [right] })[0],
+    s2 = placeLabels(P, { soft: [[-500, -500, 900, 900]] })[0],
+    s3 = placeLabels(P, { soft: [right], marks: [left] })[0];
+  ck('a name at its right: the label on the left', s1.left && !over(right, box(s1)) && !s1.lead, s1);
+  ck('...names all around: beside its point, over one', s2.x == 210 && !s2.lead, s2);
+  ck('...a mark on the left too: off both', !over(right, box(s3)) && !over(left, box(s3)), s3);
+}
+// drawTags on a canvas that records: the boxes apart, a line for the ones not beside their point; the corners of the map kept clear
+{
+  const R = [],
+    L = [];
+  let from = null;
+  const x = {
+    font: '',
+    measureText: t => ({ width: t.length * 12 }),
+    fillRect: (a, b, w, h) => R.push([a, b, a + w, b + h]),
+    fillText() {},
+    setLineDash() {},
+    beginPath() {},
+    moveTo: (a, b) => (from = [a, b]),
+    lineTo: (a, b) => L.push([from, [a, b]]),
+    stroke() {},
+  };
+  const view = [0, 0, 1500, 900],
+    corners = cornerBoxes(0, 0, 1500, 900, { nm: 10, coast: true }, 1),
+    T = [
+      { x: 30, y: 60, t: 'AT THE NORTH MARK', c: '#fff' },
+      { x: 600, y: 400, t: 'FEZ FL260-360', c: '#fff' },
+      { x: 603, y: 402, t: 'ON STN 02:09-03:11', c: '#fff' },
+      { x: 604, y: 404, t: 'THREAT 283', c: '#fff' },
+    ];
+  drawTags(x, T, { marks: corners, view, font: 'x', px: 25 });
+  ck('drawTags: four boxes, apart', R.length == 4 && clear(R), R);
+  ck(
+    '...off the corners of the map and inside it',
+    R.every(b => corners.every(c => !over(b, c)) && b[0] >= 0 && b[3] <= 900)
+  );
+  ck(
+    '...a line to each label that is not beside its point',
+    L.length >= 1 && L.every(l => T.some(t => t.x == l[0][0] && t.y == l[0][1])),
+    L
+  );
+  ck('the corners: north, scale of 10 NM, note', corners.length == 3 && corners[1][2] == 160, corners);
+}
 // the events of the card
 const ev = [
   { t: 1, c: 'me' },

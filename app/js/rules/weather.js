@@ -102,10 +102,10 @@ function wxCore(W, x, y, elev) {
     ceil: hasCu && (cov == 'BKN' || cov == 'OVC') ? agl : 99999,
   };
 }
-const stamp = ms => {
-  const s = Math.floor(ms / 1000);
-  return `${p2w(dayOfMonth(ms))}${p2w(((s % 86400) / 3600) | 0)}${p2w(((s % 3600) / 60) | 0)}Z`;
-};
+// the time of a report, DDHHMMZ. A time before day 1 of the campaign (the forecast of a flight of its first hours) is a time of the day before
+const daySec = ms => ((Math.floor(ms / 1000) % 86400) + 86400) % 86400;
+const ddhh = ms => p2w(dayOfMonth(ms)) + p2w((daySec(ms) / 3600) | 0);
+const stamp = ms => ddhh(ms) + p2w(((daySec(ms) % 3600) / 60) | 0) + 'Z';
 // the METAR of a place d [id, x, y, ms] (real: true wind, QNH and dew point; no trend group: the TAF gives it)
 function metarText(W, d, elev) {
   if (!W || !d) return '';
@@ -145,14 +145,9 @@ function tafText(C, W, f, site, getW) {
     a = site || f.wps.find((p, i) => i > 0 && !B.includes(p.act));
   if (!a || !a.arr) return '';
   const H = 3600000,
-    hh = ms => {
-      const s = Math.floor(ms / 1000);
-      return p2w(dayOfMonth(ms)) + p2w(((s % 86400) / 3600) | 0);
-    },
-    ms0 = a.arr - 3 * H,
-    s0 = Math.floor(ms0 / 1000),
+    hh = ddhh,
     el = (site && site.elev) || 0,
-    tm = `${p2w(dayOfMonth(ms0))}${p2w(((s0 % 86400) / 3600) | 0)}${p2w(((s0 % 3600) / 60) | 0)}Z`,
+    tm = stamp(a.arr - 3 * H),
     t0 = Math.floor((a.arr - H) / H) * H,
     t1 = Math.ceil((a.arr + 2 * H) / H) * H,
     kAt = t => {

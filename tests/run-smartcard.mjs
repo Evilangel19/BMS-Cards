@@ -12,6 +12,9 @@ import {
   drawSmartText,
   fmt,
 } from '../app/js/core/smartcard.js';
+import { lettersApart } from '../app/js/core/smarttgt.js';
+import { fitSize, fitTwo } from '../app/js/core/cardink.js';
+import { tafLines } from '../app/js/core/smartcombo.js';
 let n = 0,
   bad = 0;
 const ok = (name, c, x) => {
@@ -254,6 +257,114 @@ ok(
   'a text card: the blocks with their bullets',
   has('ENGAGE') && has('• Air: hostile by AWACS') && has('• SAM: self-defence only')
 );
+// the letters of the main parts (Smart Target): side by side, they do not cover each other nor the aim points
+{
+  const box = [0, 0, 400, 300],
+    far = lettersApart(
+      [
+        { id: 'A', a: 100, b: 100 },
+        { id: 'B', a: 200, b: 100 },
+      ],
+      [],
+      box
+    ),
+    near = lettersApart(
+      [
+        { id: 'A', a: 100, b: 100 },
+        { id: 'B', a: 101, b: 100 },
+        { id: 'C', a: 99, b: 102 },
+      ],
+      [[100, 80]],
+      box
+    ),
+    off = (p, q) => Math.abs(p.a - q.a) >= 14 || Math.abs(p.b - q.b) >= 15;
+  ok(
+    'letters: two parts apart stay in their place',
+    far.every(q => q.a == q.a0 && q.b == q.b0),
+    far
+  );
+  ok(
+    '...three parts side by side: the first in its place, the others beside it',
+    near[0].a == 100 && near[0].b == 100 && near.every((p, i) => near.slice(i + 1).every(q => off(p, q))),
+    near
+  );
+  ok(
+    '...off the aim point, near their part',
+    near.every(
+      p => !(Math.abs(p.a - 100) < 14 && Math.abs(p.b - 80) < 14) && Math.hypot(p.a - p.a0, p.b - p.b0) <= 32.1
+    ),
+    near
+  );
+}
+// a text in its room: smaller, then cut after a word; a small text of a box on two lines
+{
+  const w = (s, t) => t.length * s * 0.5,
+    [s1, t1] = fitSize('619LR3/4/619LQ1/2', 326, 50, 30, w),
+    [s2, t2] = fitSize('Only 649 lb at the join, less than 1,000: push from an earlier steerpoint', 400, 25, 22, w),
+    [, l3] = fitTwo('ARIP 04:33 \u00b7 done 04:43 \u00b7 flight 05:06', 326, 24, 22, w),
+    [s4, l4] = fitTwo('WPN TIGHT', 326, 24, 22, w),
+    [, l5] = fitTwo('the first line of a long text without any point in it', 326, 24, 22, w);
+  ok('fitSize: a kill box of four cells smaller, not cut', t1 == '619LR3/4/619LQ1/2' && s1 < 50 && w(s1, t1) <= 326, [
+    s1,
+    t1,
+  ]);
+  ok(
+    '...a long line cut after a word',
+    s2 == 22 &&
+      /[a-z0-9]\u2026$/.test(t2) &&
+      w(s2, t2) <= 400 &&
+      'Only 649 lb at the join, less than'.startsWith(t2.slice(0, -1)),
+    t2
+  );
+  const [s6, t6] = fitSize(
+      'PLAYTIME 0 MIN (NOT ENOUGH FUEL AT THE SEARCH SPEED): THE PATTERN NEEDS 26 MIN.',
+      300,
+      12,
+      9.6,
+      w
+    ),
+    [, t7] = fitSize('KP 616LS 2-9 \u00b7 616LT 4-3 \u00b7 616LS 2-8 \u00b7 616LT 4-2', 180, 11, 8.8, w);
+  ok(
+    '...the note in brackets goes before the end',
+    t6 == 'PLAYTIME 0 MIN: THE PATTERN NEEDS 26 MIN.' && w(s6, t6) <= 300,
+    [s6, t6]
+  );
+  ok(
+    '...a list cut at a whole item',
+    t7 == 'KP 616LS 2-9 \u00b7 616LT 4-3 \u00b7 616LS 2-8\u2026' ||
+      /^KP (61\d\w\w \d-\d \u00b7 )*61\d\w\w \d-\d\u2026$/.test(t7),
+    t7
+  );
+  ok(
+    'fitTwo: broken at a point',
+    l3.length == 2 && l3[0] == 'ARIP 04:33 \u00b7 done 04:43' && l3[1] == 'flight 05:06',
+    l3
+  );
+  ok('...a short text on one line in its size', l4.length == 1 && s4 == 24, l4);
+  ok('...without a point: at a space, the end cut', l5.length == 2 && w(22, l5[0]) <= 326 && w(22, l5[1]) <= 326, l5);
+}
+// the forecast on the Smart mission: whole when it fits; else a FM group that does not fit is left out whole
+{
+  const x = { font: '', measureText: t => ({ width: t.length * 6.6 }), save() {}, restore() {} },
+    long = 'TGT 012302Z 0201/0205 33014KT 9999 BKN040 FM020300 28012KT 6000 RA OVC020 FM020430 27010KT CAVOK',
+    a = tafLines(x, 'TGT 012302Z 0201/0205 33014KT CAVOK', false),
+    b = tafLines(x, long, false),
+    c = tafLines(x, long, true);
+  ok(
+    'the forecast: short, two lines of 11',
+    a.lines.length <= 2 && a.s == 11 && a.lines.join(' ').endsWith('CAVOK'),
+    a
+  );
+  ok(
+    '...long: three lines of 10, the group that does not fit left out whole',
+    b.lines.length <= 3 &&
+      b.s == 10 &&
+      b.lines.join(' ').endsWith('\u2026') &&
+      !/FM\d{6} \u2026$/.test(b.lines.join(' ')),
+    b
+  );
+  ok('...on a wide card: all of it', c.lines.join(' ') == long, c);
+}
 if (process.env.DBG) console.log(T);
 console.log((bad ? 'FAIL' : 'OK') + ' - ' + n + ' checks' + (bad ? ', ' + bad + ' failed' : ''));
 process.exit(bad ? 1 : 0);

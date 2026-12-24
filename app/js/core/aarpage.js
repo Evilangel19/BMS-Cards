@@ -908,6 +908,7 @@ export function createAarPage(deps) {
       try {
         map.invalidateSize();
         map.fitBounds(L.latLngBounds(b), { padding: [30, 30], animate: false });
+        VK.fitted(map);
       } catch (e) {
         /* none */
       }
@@ -1155,6 +1156,7 @@ export function createAarPage(deps) {
   let CL = null;
   async function snapPlan(AR) {
     if (!deps.snap) return null;
+    if (pend) await pend; // the map is being opened for the page
     let keep = !!M;
     if (!M) {
       failed = false;
@@ -1164,10 +1166,13 @@ export function createAarPage(deps) {
     }
     M.map.invalidateSize();
     paint();
+    if (keep) keep = VK.moved(M.map); // the view of the pilot; not the one of the page, which is wide: the sides would be cut off the card
     const S0 = spec(),
-      pts = [...racetrack(T, -1), ...racetrack(T, 1), R.arip, R.arcp, ...(R.from ? [R.from] : [])],
+      // the steerpoint of the push too when it is near: from far away the track would be small
+      near = R.from && Math.hypot(R.from.x - R.arip.x, R.from.y - R.arip.y) < 60 * KM_NM,
+      pts = [...racetrack(T, -1), ...racetrack(T, 1), R.arip, R.arcp, ...(near ? [R.from] : [])],
       p = await snapMap(M, deps, pts, AR, keep, [T.a, { x: T.a.x + 10 * KM_NM, y: T.a.y }]);
-    return p ? { img: p.img, coast: p.coast, nm: p.nm, ...toPx(S0, p.px, p.nm) } : null;
+    return p ? { img: p.img, coast: p.coast, nm: p.nm, ...p.names, ...toPx(S0, p.px, p.nm) } : null;
   }
   function drawCard(k) {
     const c = document.createElement('canvas');

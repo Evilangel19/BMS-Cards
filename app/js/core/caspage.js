@@ -1502,6 +1502,7 @@ export function createCasPage(deps) {
   let CL = null;
   async function snapPlan(AR) {
     if (!deps.snap) return null;
+    if (pend) await pend; // the map is being opened for the page
     if (!M) {
       failed = false;
       await ensureMap();
@@ -1519,7 +1520,7 @@ export function createCasPage(deps) {
     } finally {
       if (M) H.addTo(M.map);
     }
-    return p ? { img: p.img, coast: p.coast, nm: p.nm, ...toPx(S0, p.px, p.nm) } : null;
+    return p ? { img: p.img, coast: p.coast, nm: p.nm, ...p.names, ...toPx(S0, p.px, p.nm) } : null;
   }
   function drawCard(k) {
     const c = document.createElement('canvas');

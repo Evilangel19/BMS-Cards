@@ -55,6 +55,7 @@ import {
   theaterBounds,
 } from './mapdata.js';
 import { warpImageAsync } from './mapwarp.js';
+import { ownLabel } from './maptags.js';
 import { createSkyLayer } from './skylayer.js';
 import { unitSymbol, placeIcon, glyphOf } from './mapsymbols.js';
 import { legendSections, legendHtml, GLYPH_WORD, SIDE_WORD } from './maplegend.js';
@@ -284,8 +285,8 @@ export function createMap(host, deps) {
     ZL = !!on;
     zoomApply();
   }
-  function detach() {
-    if (!away || !map) return;
+  // the page that borrowed the map as it was before: its classes and variables taken off, no frame, the zoom free
+  function unlend() {
     if (shotOn) shotStop(); // a frame opened on the page that borrowed the map goes with it
     if (ZL) zoomLock(false);
     if (MO) {
@@ -295,6 +296,11 @@ export function createMap(host, deps) {
     away.classList.remove('mpx', ...MIRROR);
     for (const n of [...away.style]) if (n.startsWith('--')) away.style.removeProperty(n);
     away = null;
+  }
+  // the map back in the Map page. el: the box of the page that gives it back; when another page has the map by now, nothing (that page keeps it)
+  function detach(el) {
+    if (!away || !map || (el && el !== away)) return;
+    unlend();
     setEdit(true);
     const c = map.getContainer();
     ['tilePane', 'coastP'].forEach(k => {
@@ -342,7 +348,16 @@ export function createMap(host, deps) {
       /* none */
     }
   }
-  async function init() {
+  // the map is made once, also when two pages ask for it at the same time
+  let MAKING = null;
+  const init = () =>
+    MAKING ||
+    (map
+      ? Promise.resolve()
+      : (MAKING = make().finally(() => {
+          MAKING = null;
+        })));
+  async function make() {
     const L = await loadLeaflet();
     if (deps.loadPrefs) {
       try {
@@ -6069,12 +6084,13 @@ export function createMap(host, deps) {
       return true;
     }
   };
-  // a picture of the whole map as it is (base map, flight plan, objects), for a card of another page (the Attack card): scale times its size.
+  // a picture of the whole map as it is (base map, flight plan, objects), for a card of another page: scale times its size, without the label of the
+  // flight (the card has the flight in its title, and the label covered the plan: 1.5.0-beta.26).
   // A base map that cannot be copied (cross-origin) is replaced by the offline coastlines, as for the screenshots. -> {canvas, coast} or null
   async function snap(scale = 2) {
     if (!$('mpmap') || !map) return null;
     try {
-      const { c, warn } = await mapPicture({}, scale);
+      const { c, warn } = await mapPicture({}, scale, undefined, 0, ownLabel);
       return { canvas: c, coast: !!warn };
     } catch (e) {
       return null;
@@ -6085,7 +6101,8 @@ export function createMap(host, deps) {
   // turn: the angle of a turned screenshot frame (degrees). The picture is turned back by it to straighten the frame, so the names and labels are
   // turned by it first, each round its point (a label of the map) or its middle (a text next to a symbol, a unit symbol): they come out level in
   // the card
-  async function mapPicture(box, scale, el, turn = 0) {
+  // skip: an element left out of the picture
+  async function mapPicture(box, scale, el, turn = 0, skip = e => false) {
     const h2c = await loadH2C(),
       mp = $('mpmap');
     const run = () =>
@@ -6100,7 +6117,8 @@ export function createMap(host, deps) {
           (e.classList.contains('leaflet-control-container') ||
             e.classList.contains('brhdr') ||
             e.id == 'mpfr' ||
-            e.id == 'mpleg'),
+            e.id == 'mpleg' ||
+            skip(e)),
         onclone: doc => {
           // SVG symbols take their colours from the page style sheet: copy them into the SVG so they survive the conversion
           const w = doc.defaultView,
@@ -6494,7 +6512,7 @@ export function createMap(host, deps) {
     async show() {
       levelsBack(); // the LEVELS menu comes home if a page still holds it
       detach();
-      if (!map) {
+      if (!map || MAKING) {
         try {
           await init();
         } catch (e) {
@@ -6617,7 +6635,7 @@ export function createMap(host, deps) {
     levelsBack,
     // the map made ready without showing it (for a page that lends a part of it)
     ensure: async () => {
-      if (!map)
+      if (!map || MAKING)
         try {
           await init();
         } catch (e) {}
@@ -6651,7 +6669,7 @@ export function createMap(host, deps) {
     // the A-G page borrows the Leaflet map (with the layer and flight plan chosen here) and gives it back with detach()
     // view: the page does not edit anything (the Weather page): the points cannot be moved whatever the choice made on the A-G pages
     async attach(el, view) {
-      if (!map) {
+      if (!map || MAKING) {
         try {
           await init();
         } catch (e) {
@@ -6660,6 +6678,7 @@ export function createMap(host, deps) {
       }
       const c = map.getContainer();
       if (!home) home = c.parentNode;
+      if (away && away !== el) unlend(); // straight from one page to another
       el.appendChild(c);
       away = el;
       mirror();
@@ -6690,7 +6709,7 @@ export function createMap(host, deps) {
         sync();
       }
     },
-    detach: () => detach(),
+    detach: el => detach(el),
     // the legend of a lent map (the Briefing room): on, off or switched (no argument); returns the new state
     legend: on => {
       if (LEGL === null) return !!st.legOpen;

@@ -5,7 +5,8 @@
 // D: {title, sub, tgt, rings, seatName, box[[label, big, small] x4], telar, alt, steps[{me, s}], oa, seats[{me, seat, role, times}],
 //     lanes[{seat, me, col, name, ph[{a, b, k, l}], mk[{t, s}]}], px (the map picture and the plan in its pixels) | null}
 import { northMark } from './northmark.js';
-import { kbPx, inkCard } from './cardink.js';
+import { kbPx, inkCard, fitSize, fitTwo, textRows } from './cardink.js';
+import { drawTags, cornerBoxes } from './maptags.js';
 import { SD_COL } from './seadcard.js';
 
 // the phases of the scheme (the page and the card): their colour and name
@@ -36,7 +37,16 @@ const hm = t => {
 };
 const TOP = 190;
 const warnH = D => (D.telar >= 0 ? 84 : 0) + (D.alt ? 70 : 0);
-const stepsH = D => 50 + Math.min(8, D.steps.length) * 40;
+// the steps in the width of the card: one line, or two when the step is long
+const STEP_W = DDC_W - 140;
+const stepRows = D =>
+  textRows(
+    D.steps,
+    STEP_W,
+    o => o.s,
+    o => (o.me || o.sh ? '700 ' : '500 ') + kbPx(23) + 'px ' + F
+  ).slice(0, 8);
+const stepsH = D => 50 + stepRows(D).reduce((h, l) => h + 8 + l.length * 32, 0);
 const oaH = D => (D.oa ? 50 + (D.oa.oa2 ? 3 : 2) * 40 + 10 : 0);
 const seatsH = D => 50 + 36 + D.seats.length * 40;
 /** the box of the map or the scheme: under the role and the warnings, over the steps, the offsets and the flight */
@@ -56,10 +66,23 @@ export function drawDeadCard(x, D, kind = 'map') {
       x.textAlign = /** @type {CanvasTextAlign} */ (a);
       x.fillText(t, X, Y);
     },
-    fitText = (t, X, Y, maxW, c = TX) => {
-      let s = String(t);
-      while (s.length > 4 && x.measureText(s).width > maxW) s = s.slice(0, -2);
-      text(s.length < String(t).length ? s.replace(/\s+\S*$/, '') + '…' : s, X, Y, c);
+    // a text in its room: smaller (a big one down to 60 %, a small one down to the 22 px that the cockpit can read), then cut
+    fitText = (t, X, Y, maxW, c, w, s) => {
+      const [k, v] = fitSize(t, maxW, kbPx(s), s >= 40 ? s * 0.6 : 22, (z, q) => {
+        x.font = w + ' ' + z + 'px ' + F;
+        return x.measureText(q).width;
+      });
+      x.font = w + ' ' + k + 'px ' + F;
+      text(v, X, Y, c);
+    },
+    // the small text of a box: one line, or two when it is long
+    small = (t, X, Y, maxW) => {
+      const [k, l] = fitTwo(t, maxW, kbPx(22), 22, (z, q) => {
+        x.font = '500 ' + z + 'px ' + F;
+        return x.measureText(q).width;
+      });
+      x.font = '500 ' + k + 'px ' + F;
+      l.forEach((q, i) => text(q, X, Y + (l.length > 1 ? 28 * i - 13 : 0), MU));
     };
   x.fillStyle = BG;
   x.fillRect(0, 0, W, H);
@@ -112,8 +135,7 @@ export function drawDeadCard(x, D, kind = 'map') {
     x.roundRect(40, y, W - 80, 58, 10);
     x.fill();
     x.stroke();
-    font('600', 24);
-    fitText('⚠ ' + D.alt, 64, y + 38, W - 130, '#7a5a00');
+    fitText('⚠ ' + D.alt, 64, y + 38, W - 130, '#7a5a00', '600', 24);
     y += 70;
   }
   // your role
@@ -131,10 +153,8 @@ export function drawDeadCard(x, D, kind = 'map') {
     if (!l && !b) return;
     font('600', 22);
     text(l, bx + 22, y + 40, MU);
-    font('800', i ? 50 : 54);
-    fitText(b, bx + 22, y + 112, bw - 40, go ? AC : i ? TX : roleInk(b));
-    font('500', 22);
-    fitText(s, bx + 22, y + 160, bw - 40, MU);
+    fitText(b, bx + 22, y + 112, bw - 40, go ? AC : i ? TX : roleInk(b), '800', i ? 50 : 54);
+    small(s, bx + 22, y + 160, bw - 40);
   });
   // the map or the scheme
   const B = deadBox(D);
@@ -150,15 +170,18 @@ export function drawDeadCard(x, D, kind = 'map') {
   font('700', 26);
   text('STEPS', 40, y + 30, HD);
   y += 50;
+  const R = stepRows(D);
   D.steps.slice(0, 8).forEach((o, i) => {
+    const h = 8 + R[i].length * 32,
+      b = o.me || o.sh ? '700' : '500';
     if (o.me) {
       x.fillStyle = '#e8f5ee';
-      x.fillRect(30, y - 2, W - 60, 38);
+      x.fillRect(30, y - 2, W - 60, h - 2);
     }
-    font(o.me || o.sh ? '700' : '500', 23);
+    font(b, 23);
     text(i + 1 + '.', 44, y + 26, o.me ? AC : MU);
-    fitText(o.s, 84, y + 26, W - 140, o.me ? AC : TX);
-    y += 40;
+    R[i].forEach((l, k) => fitText(l, 84, y + 26 + k * 32, STEP_W, o.me ? AC : TX, b, 23));
+    y += h;
   });
   // the nav offsets
   if (D.oa) {
@@ -284,7 +307,8 @@ function map(x, D, PX, PY, PW, PH) {
       x.stroke();
       x.setLineDash([]);
     });
-    const placed = [];
+    const tags = [],
+      marks = [/** @type {[number, number, number, number]} */ ([cx - 15, cy - 17, cx + 15, cy + 13])];
     p.marks.forEach(m => {
       const [mx, my] = Q(m.p);
       if (m.k == 'imp') {
@@ -299,8 +323,10 @@ function map(x, D, PX, PY, PW, PH) {
         x.closePath();
         x.fill();
         x.stroke();
+        marks.push([mx - 16, my - 16, mx + 16, my + 16]);
         return;
       }
+      marks.push([mx - 12, my - 12, mx + 12, my + 12]);
       x.fillStyle = m.col;
       x.strokeStyle = '#000';
       x.lineWidth = 3;
@@ -309,21 +335,7 @@ function map(x, D, PX, PY, PW, PH) {
       else x.arc(mx, my, 11, 0, 7);
       x.fill();
       x.stroke();
-      if (m.l) {
-        // apart from the labels already placed: down one line while it would cover one
-        x.font = '700 ' + kbPx(24) + 'px ' + F;
-        const w = x.measureText(m.l).width + 16;
-        let ty = my + 34;
-        for (
-          let k = 0;
-          k < 8 &&
-          placed.some(r => mx + 10 < r[0] + r[2] && r[0] < mx + 10 + w && ty - 26 < r[1] + 34 && r[1] < ty + 8);
-          k++
-        )
-          ty += 36;
-        placed.push([mx + 10, ty - 26, w]);
-        tag(x, m.l, mx + 18, ty, m.tc || m.col);
-      }
+      if (m.l) tags.push({ x: mx, y: my, t: m.l, c: m.tc || m.col });
     });
     x.fillStyle = p.ring;
     x.strokeStyle = '#000';
@@ -335,7 +347,15 @@ function map(x, D, PX, PY, PW, PH) {
     x.closePath();
     x.fill();
     x.stroke();
-    tag(x, p.sam.name, cx + 22, cy - 14, p.ring);
+    // the names: apart from each other, off the points and off the names in the picture
+    const box = b => /** @type {[number, number, number, number]} */ ([...Q([b[0], b[1]]), ...Q([b[2], b[3]])]);
+    drawTags(x, [{ x: cx, y: cy, t: p.sam.name, c: p.ring, dx: 20 }, ...tags], {
+      marks: [...(p.avoid || []).map(box), ...cornerBoxes(PX, PY, PW, PH, p, s), ...marks],
+      soft: (p.soft || []).map(box),
+      view: [PX + 6, PY + 6, PX + PW - 6, PY + PH - 6],
+      font: F,
+      px: kbPx(24),
+    });
     northMark(x, PX + 20, PY + 20); // the north (user, beta.93)
     if (p.nm > 0) {
       const L = 10 * p.nm * s;
@@ -370,17 +390,6 @@ function map(x, D, PX, PY, PW, PH) {
   x.beginPath();
   x.roundRect(PX, PY, PW, PH, 12);
   x.stroke();
-}
-function tag(x, t, X, Y, col) {
-  x.font = '700 ' + kbPx(24) + 'px ' + F;
-  x.textAlign = 'left';
-  const w = x.measureText(t).width;
-  x.fillStyle = 'rgba(0,0,0,.7)';
-  x.beginPath();
-  x.roundRect(X - 8, Y - 26, w + 16, 34, 6);
-  x.fill();
-  x.fillStyle = col;
-  x.fillText(t, X, Y);
 }
 function scheme(x, D, PX, PY, PW, PH) {
   x.fillStyle = '#fff';

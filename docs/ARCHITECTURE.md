@@ -108,6 +108,16 @@ docs/              this file, ROADMAP.md, the logo and the pictures of the READM
 - `autoClickGuard(b)` (capture phase): a click during a preview waits for its end, then clicks again. Never call an AUTO while `DRY`.
 - `mapview` exposes `autoFront`, `autoPpt`, `autoUsed(k)`, `autoSame`, `sitOn`. Its messages go to `deps.toastOut` only when the page that holds `#mptoast` is hidden.
 
+- **The map lent to a page** (1.5.0-beta.26). There is one Leaflet map: a page borrows it (`attach(el)`) and gives it back (`detach()`). The deps of each page
+  take the two from `lend(view)` in `app/pages.js`: `mapview.js` `detach(el)` does nothing when another page has the map by now, so a page left late never takes
+  the map away from the next one. A click on a tab (`app/base.js`) makes the page shown leave first, while it is still visible, then the new one is drawn: the
+  view is kept (`core/mapkeep.js` `save` / `restore`) and comes back with the page. A page that is hidden does not take the map (a drawing that comes late).
+- **The picture of the map on the classic cards**: `mapV.snap` (without the label of the flight, `ownLabel`: the card has it in its title). `snapMap`
+  (`core/aakit.js`; DCA, QRA, OCA, AAR, TASMO, Interdiction, CAS) fits the plan in the shape of the card; the view of the page only when the pilot moved it
+  (`mapkeep` `fitted` / `moved`). Its `px` keeps the view of the picture: the plan is put in its pixels after the map went back to the page. The names:
+  `core/maptags.js` `pictureNames` (the boxes of the names in the picture: `avoid`, `soft`), `drawTags` (the labels of the card, off each other, off those and
+  off the corners `cornerBoxes`, with a line to the ones moved away) for aacard, deadcard and seadcard.
+
 ## Pilot seat (Datacard, DTC, MDC)
 
 A card and its DTC are made for one pilot of the flight. `app/js/app/seat.js` holds the choice: `ST.SEAT = { n, set, ask, note }` (n = 0..3 the seat, -1 none: the values of the leader; set = chosen by the pilot, false = the default, the leader; ask = a mission of another pilot was opened and his name is not on it; note = why a seat was given up). The choice is global: it stays when another flight is chosen, and a flight that has not that aircraft makes the card neutral (with a note, no question). Whoever makes a card is the leader by default, which writes nothing on the card (the DTC takes the leader's values, see below).
@@ -168,6 +178,13 @@ A card and its DTC are made for one pilot of the flight. `app/js/app/seat.js` ho
 ## Cards: coast, north, Smart mission
 
 - `core/smartcoast.js` (`setCoast`, `drawCoast`): the land rings in km, given by `app/coast.js` (`coastKm`, moved from campaign.js; called when a campaign or a mission opens). `aaPlanView` draws them when `P.coast`; smartsead.js always. `core/northmark.js` `northMark(x, x0, y0, deg, k)`: the classic north (aacard, seadcard, deadcard, the Target picture, the map screenshot in mapview). `core/tgdlg.js` `setCardLook` / `cardLook` / `lookOnly` (Settings > Kneeboard > Cards, `kneeboard.cards`). `interdiction.js` `autoBox(sd, ll, xy, pts)` (the AUTO kill box; intpage and `rules/support.js` `svc`). `app/appear.js`: the tab fade runs when the click bubbles to the document.
+- Texts of the cards (1.5.0-beta.26): a text that is too long gets smaller first and is cut last, after a word (`core/cardink.js` `fitSize`; `fitTwo`: two
+  lines, for the small text of a box). `themeAlpha(c)`: a see-through colour for the dark look (the setters of `inkCard` leave them as they are). The steps of the
+  DEAD card and the calls of the A-A kind of cards take two lines when they need them (`textRows`, measured once: the box of the map asks for it too). `smartcombo.js` `tafLines`: a FM group that does not fit is left out whole. `smarttgt.js`
+  `lettersApart`: the letters of the main parts. Short names on the cards: `aakit.js` `armShort`, `samShort`.
+- Weather cards (`core/wxcard.js`): every name goes where it is free (`placeBox` around a point, `placeOnLine` along a line, `axisLabels` on an axis), after the
+  legend, the scales and the north; the route points that are at the same place have one label (`routeNumbers`). The dark look has its own colours of the radar
+  (`NIGHT`) and lighter pens.
 - `smartcombo.js`: `C.sam.label` (the title of the target place), `C.sam.sketch === false` (lines of text in place of the SAM sketch); module lines fitted to their column. tasmopage and intpage have `comboLoad` / `comboData` and the `combo` kind (deps.combo = pages.js `comboBase`). `labeller(x).line(pts, close)`: soft boxes, a label takes a place off them first (`aaPlanView` gives its polys).
 
 ## A-A (DCA, OCA) and the names in the code

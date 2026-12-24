@@ -359,6 +359,23 @@ export function createTargetPage(deps) {
           cl();
         }
       }
+      // many labels in a corner: aside and up or down together, the nearest free place (the first one again when there is none)
+      if (hit()) {
+        const W = [];
+        for (let r = -12; r <= 12; r++)
+          for (let c = -3; c <= 3; c++) W.push([c * (w * 0.5 + 8), r * (h + 4), Math.hypot(c * w * 0.5, r * h)]);
+        W.sort((a, b) => a[2] - b[2]);
+        const ok = W.some(([u, v]) => {
+          bx = b0 + u;
+          by = y0 + v;
+          cl();
+          return !hit();
+        });
+        if (!ok) {
+          bx = b0;
+          by = y0;
+        }
+      }
       PLACED.push([bx, by, w, h]);
       // moved away from its symbol: a thin line back to it
       if (o.anchor && (bx != b0 || by != y0)) {
@@ -1711,7 +1728,7 @@ export function createTargetPage(deps) {
     L((deps.geoLL ? deps.geoLL(t.x, t.y) : '') + (t.refs.length ? ' · ' + t.refs.join(', ') : ''));
     L(
       f && f.feats
-        ? `Status: ${f.pct != null ? f.pct + '% operational · ' : ''}${f.feats.length} components`
+        ? `Status: ${f.pct != null ? f.pct + '% operational · ' : ''}${f.feats.length} component${f.feats.length == 1 ? '' : 's'}`
         : 'Status: not known'
     );
     y += LH / 3;
@@ -1865,8 +1882,10 @@ export function createTargetPage(deps) {
         x.strokeStyle = p.line;
         x.lineWidth = PF.pst == 'prog' ? 1 : 2;
         x.strokeRect(bx, by, bw, bh);
+        /** @type {any} */ (x).__raw = true; // the mark and the name are on the picture: not turned by the dark look
         tri(bx + bw / 2, by + bh / 2);
         tag('DETAIL · ' + a.t, bx + 8, by + 20, {});
+        /** @type {any} */ (x).__raw = r;
       });
   }
   // a detail picture of the plan: drawn for its own place (the plan on the page may be zoomed on another one), a fifth of the objective wide, 250-700 m
