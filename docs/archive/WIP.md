@@ -19,14 +19,22 @@ The log of the work that is not published yet. It goes with the code on the bran
   3. `kneeboard-desktop l16 loadout mapcache mapoffs mapspeed mav mission missions motion msa notes objects oca okb pilotmenu qra remember roeag roesop satprovider`
   4. `sead seat seatdtc settings sitlines skypic smartcard squadron-scale tacref tasmo te terrain terrclear terrmax tgtpage theater tour training weather wez wpgroups`
 
+- Cause (point 1): the pages draw their lines without an outline and the names on a half transparent box (`drawLeaflet` in `core/aakit.js`, `seadpage.js`, `deadpage.js`, `.sdtag` in `style-12.css`). On a dark map it is good; on a light one the thin lines are lost and the coloured text is on grey. The flight plan is easy to read because it has a black outline there (`PAL.game`).
+- Decision: on the light maps the same colours (so the legends stay true) with a dark outline, and the names on a full dark box. The dark maps do not change.
+
 ## Results
 
-none
+Before, 12 drawings of real flights on a light chart (`Amber 5` DCA, `Gator 4` OCA, `Harrier 3` TASMO, `Claw 6` and `Lightning 5` Interdiction, `Lancer 2` Pop-up / HADB / TOSS and tanker, `Spade 3` SEAD, `Plasma 7` DEAD, `Jackal 6` CAS). Hard to read:
+
+- the dashed lines: COMMIT, HARDWALL, THREAT, the CAP rings (DCA), the 40 NM ring (OCA, TASMO), the FLOT and the pattern (Interdiction, CAS), the turns of the tanker
+- the names of the SAMs in dark red on grey (SEAD, DEAD), the other coloured names on grey (all)
+- the numbers of the keypad of the kill box
+- not a Display filter, same reason: the SIT lines of the F-15 in white: no outline, and their numbers are white on white
 
 ## Done
 
-none
+- the pictures before the change
 
 ## Next step
 
-- pictures of each Display filter on the light maps (real flights, `tools/real/realdesk.py`), before any change
+- the outline in `drawLeaflet`, SEAD, DEAD, CAS and the attack; the boxes of the names; a browser test that fails before (contrast on a light map)
