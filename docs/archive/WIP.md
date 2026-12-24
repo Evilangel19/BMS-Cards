@@ -8,32 +8,20 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-Saves during the work, so that an interruption costs the last piece only (user, 2026-12-24): the branch `wip` with this log, the scripts of the checks on the real flights in `tools/real/`, the project document STATO shorter (its history of the 1.5 betas goes to `docs/archive/`).
+none
 
 ## Cause and decisions
 
-- The repository is public: no links to private previews, no names of other people, no BMS data. The Python scripts read the files of the user from a folder outside the repository.
-- One history file in Italian (`STATO-1.5.md`): a copy of the working document, without the links to the private previews. Its betas are in English in BETALOG.md.
-- This log is on `dev` too, empty: so a merge in the two directions needs no exceptions and no forced push.
+none
 
 ## Results
 
-From a clean clone (`git clone -b wip`), `npm ci` and `setup.py` on the files of the project: READY in 5 seconds, `npm run check` 83 passed, 1 skipped, 0 failed. Then:
-
-- cards.py + compare.py, two flights, beta.29 against beta.30: only the Smart mission changed, as known
-- ground.py, three flights, 9 cases: 9 as counted
-- taf.py EvilIron: 170 of 170
-- speed.py KoreaU2 Cowboy 6: 0 or 1 exchange for a slider, the page at rest at once
-- cards.py --modes and sheet.py: the three attacks of Lancer 2, looked at
+none
 
 ## Done
 
-- the branch and this log
-- `tools/real/`: setup.py, realdesk.py (`Session`), cards.py, compare.py, sheet.py, ground.py, taf.py, speed.py, tried
-- `docs/archive/STATO-1.5.md`, the short STATO (written, to be uploaded after the push on `dev`), the pointers in ARCHITECTURE and tests/FIXTURES.md
-- `tools/real/program/run.sh`: written, the first run (build included) in progress
+none
 
 ## Next step
 
-- read the result of program/run.sh, correct it if needed
-- publish on `dev` without a new beta, then upload STATO
+none

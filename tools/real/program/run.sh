@@ -2,7 +2,7 @@
 # The real program (Tauri, built for Linux) on the real files, driven by drive.js: the exchanges and the times on the page of an attack -> OUT/NAME.json
 #   tools/real/program/run.sh NAME [ROOT]      ROOT: another version (setup.py --copy); the numbers of two versions are compared, never with those of Windows
 # Once: apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libsoup-3.0-dev xvfb, Rust (rustup), and about 6 GB of disk (the terrain is 2 GB).
-# The first run after a restart of the computer reads the files from a cold disk: run it twice and keep the second one.
+# Run it twice and keep the second one: the first builds the program (4 minutes), makes the grid of the MSA (25 s inside "A-G open") and reads a cold disk.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../../.." && pwd); NAME=$1; ROOT=$(cd "${2:-$REPO}" && pwd)
 OUT=${BMS_PROGRAM:-$(dirname "$REPO")/bmsprogram}; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
@@ -21,7 +21,7 @@ rm -f "$OUT/drive.json"; cd "$RUN"
 WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1700x1200x24" ./bms-cards > "$OUT/$NAME.log" 2>&1 & PID=$!
 for _ in $(seq 1 500); do sleep 1; grep -q '"done"\|"err"' "$OUT/drive.json" 2>/dev/null && break; done
 cp "$RUN"/cache/terrmax_*.bin "$OUT/" 2>/dev/null || true # the grid of the MSA, made in the first run (about 25 s): the next runs start with it
-pkill -P $PID 2>/dev/null || true; kill $PID 2>/dev/null || true
+pkill -P $PID 2>/dev/null || true; kill $PID 2>/dev/null || true; wait $PID 2>/dev/null || true
 cp "$OUT/drive.json" "$OUT/$NAME.json"; python3 - "$OUT/$NAME.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1])); print(d.get('flight'), d.get('err') or '')
