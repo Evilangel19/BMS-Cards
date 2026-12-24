@@ -276,7 +276,7 @@ export function computePopup(target, ref, inp) {
     ? mavFall(v.releaseAltitude, v.diveAngle, v.mRange)
     : v.rangeModel === 'manual'
       ? { range: v.bombRange, time: NaN }
-      : bombFall(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
+      : (v.fallFn || bombFall)(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
   if (!fall || !(fall.range > 0)) return { error: 'Could not compute bomb range.' };
   const gs = v.releaseSpeed * Math.cos(A),
     gsFps = gs * FT_KT,
@@ -289,7 +289,11 @@ export function computePopup(target, ref, inp) {
   const mapDist = relRange + trackH,
     aod = v.releaseAltitude / Math.tan(A) - relRange;
   if (aod <= 0 && !v.msl)
-    return { error: 'AOD is negative for this profile. Increase release altitude or reduce bomb range.' };
+    return {
+      error: v.fallFn
+        ? 'AOD is negative: the glide is longer than the dive line. Increase Release alt. or reduce the dive angle.'
+        : 'AOD is negative for this profile. Increase release altitude or reduce bomb range.',
+    };
   const climb = v.diveAngle <= 15 ? v.diveAngle + 5 : v.diveAngle + 10,
     C = rad(climb),
     angleOff = 2 * climb;

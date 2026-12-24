@@ -1,0 +1,261 @@
+// The bombs of the A-G pages (core/bombs.js, bmsdata parseBombTable): kinds, the table of the WCD, the glide and the limits of the guided bombs.
+import {
+  bombKind,
+  glideRatio,
+  glideFall,
+  fallOf,
+  guidedBlank,
+  JDAM_LD,
+  SDB_LD,
+  WCMD,
+  wcmdFall,
+  wcmdOutside,
+  machOf,
+  pickLoadBomb,
+  loadBombs,
+} from '../app/js/core/bombs.js';
+import { parseBombTable } from '../app/js/bmsdata/bmsdata.js';
+import { bombFall, computePopup, FT_NM } from '../app/js/core/popup.js';
+import { computeHadb, computeToss } from '../app/js/core/strike.js';
+let n = 0,
+  bad = 0;
+const ck = (name, ok) => {
+  n++;
+  if (!ok) {
+    bad++;
+    console.log('FAIL', name);
+  }
+};
+const W = (num, name, lb, drag, guid, range, blast) =>
+  `<WCD Num="${num}"><Name>${name}</Name><Weight>${lb}</Weight><Drag>${drag}</Drag><Guidance>${guid}</Guidance><Range>${range}</Range><BlastRadius>${blast}</BlastRadius></WCD>`;
+const xml =
+  '<WCDRecords>' +
+  W(1, 'Mk-82', 500, 9, 0, 0, 293) +
+  W(2, 'GBU-12B/B /HE', 611, 10, 8, 1, 293) +
+  W(3, 'CBU-87/B CEM', 950, 20, 0, 0, 2000) +
+  W(4, 'GBU-31(v)1/B /HE', 2036, 10, 0, 2, 550) +
+  W(5, 'AGM-154A JSOW-A', 1200, 16, 2, 25, 1650) +
+  W(6, 'GBU-39/B SDB /HE', 285, 7, 2, 90, 207) +
+  W(7, 'AIM-120C', 335, 1, 4, 40, 0) +
+  W(8, 'Mk-84', 0, 10, 0, 0, 550) +
+  '</WCDRecords>';
+const T = parseBombTable(xml),
+  by = Object.fromEntries(T.map(b => [b.name, b]));
+ck('table: bombs only, a weight is needed', T.length === 6 && !by['AIM-120C'] && !by['Mk-84']);
+ck(
+  'table: fields',
+  by['AGM-154A JSOW-A'].lb === 1200 && by['AGM-154A JSOW-A'].range === 25 && by['GBU-12B/B /HE'].guid === 8
+);
+ck(
+  'kinds',
+  bombKind('Mk-82') === 'ff' &&
+    bombKind('GBU-12B/B /HE') === 'ff' &&
+    bombKind('GBU-24A/B /AP') === 'ff' &&
+    bombKind('CBU-87/B CEM') === 'cbu' &&
+    bombKind('CBU-103/B') === 'wcmd' &&
+    bombKind('GBU-31(v)3/B /AP') === 'jdam' &&
+    bombKind('GBU-38/B /HE') === 'jdam' &&
+    bombKind('GBU-49/B /HE') === 'jdam' &&
+    bombKind('AGM-154C JSOW-C') === 'iam' &&
+    bombKind('GBU-39/B SDB /HE') === 'iam' &&
+    bombKind('GBU-53/B SDB II') === 'iam' &&
+    bombKind('BDU-33D/B') === 'ff' &&
+    bombKind('BLU-1/B') === 'other' &&
+    bombKind('') === 'other'
+);
+ck(
+  'GBU-10 / 12 / 16 are not taken for the JDAM (GBU-31...) or the SDB (GBU-39)',
+  bombKind('GBU-10C/B /HE') === 'ff' && bombKind('GBU-16/B /HE') === 'ff'
+);
+// glide
+const js = by['AGM-154A JSOW-A'],
+  sdb = by['GBU-39/B SDB /HE'],
+  jd = by['GBU-31(v)1/B /HE'];
+ck(
+  'glide ratio: IAM from the range over 40 000 ft, JDAM the estimate, others none',
+  Math.abs(glideRatio(js) - (25 * 6076.12) / 40000) < 1e-9 &&
+    glideRatio(jd) === JDAM_LD &&
+    glideRatio(by['Mk-82']) === 0
+);
+const g = glideFall(js, 40000, 300);
+ck(
+  'JSOW from 40 000 ft glides 25 NM (the range of the WCD)',
+  Math.abs(g.range / 6076.12 - 25) < 1e-6 && g.est === true
+);
+ck('glide: half the altitude, half the range', Math.abs(glideFall(js, 20000, 300).range - g.range / 2) < 1e-6);
+ck(
+  'glide: time = path / speed, track ends on the ground at the range',
+  Math.abs(g.time - Math.hypot(40000, g.range) / (300 * 1.68781)) < 1e-6 &&
+    g.track.at(-1).alt === 0 &&
+    g.track.at(-1).x === g.range
+);
+ck(
+  'SDB: ratio 8 (user)',
+  glideRatio(sdb) === SDB_LD && SDB_LD === 8 && Math.abs(glideFall(sdb, 30000, 300).range - 240000) < 1e-6
+);
+ck(
+  'SDB reaches farther than the JSOW from the same altitude',
+  glideFall(sdb, 30000, 300).range > glideFall(js, 30000, 300).range
+);
+ck(
+  'glide: nothing without altitude, speed or a ratio',
+  glideFall(js, 0, 300) === null && glideFall(js, 100, 0) === null && glideFall(by['Mk-82'], 1000, 300) === null
+);
+const bf = bombFall(5000, 450, 10, 'low_drag', false),
+  ff = fallOf(by['Mk-82'], 5000, 450, 10, 'low_drag', false);
+ck(
+  'free fall and CBU: the drag model of the pages, as before',
+  ff.range === bf.range &&
+    ff.time === bf.time &&
+    fallOf(by['CBU-87/B CEM'], 5000, 450, 10, 'low_drag', false).range === bf.range
+);
+ck(
+  'JDAM, JSOW and SDB: the glide',
+  fallOf(jd, 20000, 450, 0).est === true && fallOf(js, 20000, 450, 0).range === glideFall(js, 20000, 450).range
+);
+// limits
+const ok = { mach: 0.8, alt: 25000, pitch: 0, bank: 0, bearing: 10, impactDeg: 25, impactFps: 700 };
+ck('IAM: in zone when all limits are met', guidedBlank('iam', ok).length === 0);
+ck(
+  'IAM: Mach 0.55 and 0.97, 41 000 ft, pitch 31, bank 31, bearing 61 each blank',
+  [{ mach: 0.55 }, { mach: 0.97 }, { alt: 41000 }, { pitch: 31 }, { pitch: -31 }, { bank: 31 }, { bearing: -61 }].every(
+    d => guidedBlank('iam', { ...ok, ...d }).length === 1
+  )
+);
+ck(
+  'IAM: the limits themselves are in (0.6, 0.95, 40 000, 30, 60)',
+  guidedBlank('iam', { ...ok, mach: 0.6, alt: 40000, pitch: 30, bank: 30, bearing: 60 }).length === 0
+);
+ck('IAM: a loft is blanked with its reason', guidedBlank('iam', ok, true).join().includes('loft'));
+ck('JDAM: in range when all limits are met, a loft is allowed', guidedBlank('jdam', ok, true).length === 0);
+ck(
+  'JDAM: Mach 0.45 and 1.6, bearing 61, pitch 61, impact 19 deg, 1 250 ft/s each blank',
+  [{ mach: 0.45 }, { mach: 1.6 }, { bearing: 61 }, { pitch: 61 }, { impactDeg: 19 }, { impactFps: 1250 }].every(
+    d => guidedBlank('jdam', { ...ok, ...d }).length === 1
+  )
+);
+ck('free fall: no guided limits', guidedBlank('ff', { ...ok, mach: 3 }).length === 0);
+ck(
+  'Mach: 480 kt TAS at sea level 0.725, at 40 000 ft 0.83',
+  Math.abs(machOf(480, 0) - 0.7255) < 0.002 && Math.abs(machOf(480, 40000) - 0.8) < 0.04
+);
+const L = [
+  { name: 'AIM-120C', n: 2 },
+  { name: 'Mk-82', n: 4 },
+  { name: 'GBU-39/B SDB /HE', n: 4 },
+  { name: 'AGM-154A JSOW-A', n: 2 },
+  { name: 'ALQ-131', n: 1 },
+];
+const pk = pickLoadBomb(L, T);
+ck(
+  'Auto: the heaviest of every kind (JSOW 1 200 lb), the rest skipped',
+  pk.name === 'AGM-154A JSOW-A' && pk.kind === 'iam' && pk.lb === 1200 && pk.skipped.join() === 'AIM-120C' + ',ALQ-131'
+);
+ck(
+  'Auto: a class bomb keeps its class weight (Mk-84 2 000 lb over the JSOW)',
+  pickLoadBomb([...L, { name: 'Mk-84', n: 1 }], T).name === 'Mk-84' &&
+    pickLoadBomb([...L, { name: 'Mk-84', n: 1 }], T).lb === 2000
+);
+ck(
+  'Auto: no bomb, or none known: null',
+  pickLoadBomb([{ name: 'AIM-9M', n: 2 }], T) === null && pickLoadBomb([], null) === null
+);
+// the engines take the fall of the bomb (fallFn): a glide moves the release point, no fallFn = the drag model as before
+{
+  const tg = { n: 0, e: 0 },
+    rf = { n: -150000, e: 0 },
+    fj = (al, sp, dv, m, ph) => fallOf(jd, al, sp, dv, m, ph),
+    fs = (al, sp, dv, m, ph) => fallOf(js, al, sp, dv, m, ph),
+    i = { releaseAltitude: 8000, releaseSpeed: 450, diveAngle: 15, rangeModel: 'low_drag' };
+  const a = computePopup(tg, rf, i),
+    b = computePopup(tg, rf, { ...i, fallFn: fj });
+  ck(
+    'Pop-up: a JDAM glide moves the release point, no fallFn keeps the old fall',
+    !a.error &&
+      !b.error &&
+      JSON.stringify(a.release) !== JSON.stringify(b.release) &&
+      JSON.stringify(a.release) === JSON.stringify(computePopup(tg, rf, i).release)
+  );
+  ck(
+    'Pop-up: a JSOW glide from a 15 deg dive is longer than the dive: the AOD error',
+    /AOD/.test(computePopup(tg, rf, { ...i, fallFn: fs }).error || '')
+  );
+  ck(
+    'the AOD error of a glide weapon says the glide is longer than the dive line',
+    /glide is longer than the dive line/.test(computePopup(tg, rf, { ...i, fallFn: fs }).error || '')
+  );
+  const h1 = computeHadb(tg, rf, i),
+    h2 = computeHadb(tg, rf, { ...i, fallFn: fj });
+  ck(
+    'HADB: a JDAM glide moves the release point',
+    !h1.error && !h2.error && JSON.stringify(h1.release) !== JSON.stringify(h2.release)
+  );
+  const t1 = computeToss(tg, rf, {}),
+    t2 = computeToss(tg, rf, { fallFn: fs });
+  ck(
+    'TOSS: a glide moves the release point',
+    !t1.error && !t2.error && JSON.stringify(t1.release) !== JSON.stringify(t2.release)
+  );
+}
+const LB = loadBombs([...L, { name: 'Mk-82', n: 2 }], T);
+ck(
+  'loadBombs: distinct bombs, heaviest first, the counts added, the rest left out',
+  LB.map(e => e.name + e.n).join() ===
+    'AGM-154A JSOW-A2,Mk-826,GBU-39/B SDB /HE4'.replace('Mk-826,GBU-39/B SDB /HE4', 'Mk-826,GBU-39/B SDB /HE4') &&
+    LB.length === 3
+);
+ck(
+  'Auto with a name: that bomb; a name that is not in the loadout: the heaviest',
+  pickLoadBomb(L, T, 'Mk-82').name === 'Mk-82' && pickLoadBomb(L, T, 'Mk-84').name === 'AGM-154A JSOW-A'
+);
+
+// the kit of the CBU-103 / 104 / 105: a smooth law of the releases measured by the user (alt ft above the target, TAS kt, HUD NM, s)
+const WM = [
+  [29467, 496, 8, 78],
+  [14981, 551, 6, 49],
+  [8170, 558, 4, 34],
+  [19700, 325, 4, 55],
+  [25500, 343, 4, 66],
+  [3547, 495, 2, 20],
+  [29840, 511, 9.17, 82],
+];
+ck(
+  'wcmd: kind of the CBU-103 / 104 / 105, other CBUs stay cluster bombs',
+  ['CBU-103', 'CBU-104 WCMD', 'CBU-105'].every(x => bombKind(x) === 'wcmd') &&
+    ['CBU-87', 'CBU-97', 'CBU-52'].every(x => bombKind(x) === 'cbu')
+);
+ck(
+  'wcmd: the law stays inside its stated error on the seven releases (range ' +
+    WCMD.errRange +
+    ' %, time ' +
+    WCMD.errTime +
+    ' %)',
+  WM.every(([h, v, r, t]) => {
+    const g = wcmdFall(h, v);
+    return (
+      Math.abs(g.range / FT_NM / r - 1) * 100 <= WCMD.errRange + 0.5 &&
+      Math.abs(g.time / t - 1) * 100 <= WCMD.errTime + 0.5
+    );
+  })
+);
+ck(
+  'wcmd: continuous (a small step in the inputs gives a small step in the answer) and rising with altitude and speed',
+  (() => {
+    const a = wcmdFall(10000, 450),
+      b = wcmdFall(10010, 450),
+      c = wcmdFall(10000, 451);
+    return b.range > a.range && c.range > a.range && b.range / a.range < 1.001 && c.time > a.time && a.est === true;
+  })()
+);
+ck(
+  'wcmd: fallOf and the envelope check',
+  fallOf({ name: 'CBU-105' }, 15000, 450, 0, 'low_drag', true).range === wcmdFall(15000, 450).range &&
+    wcmdOutside(15000, 450).length === 0 &&
+    wcmdOutside(2000, 450).length === 1 &&
+    wcmdOutside(40000, 700).length === 2 &&
+    guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: 0, mach: 0.7 }, false).length === 0 &&
+    guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: 0, mach: 0.4 }, false).join().includes('Mach 0.5-1.5') &&
+    guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: -20, mach: 0.7 }, false).join().includes('level flight')
+);
+console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
+process.exit(bad ? 1 : 0);

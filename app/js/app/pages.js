@@ -2246,6 +2246,7 @@ export async function init9() {
     misFit,
     ...agDeps(),
     mis: misLoad, // the Misdata of the Maverick (its range)
+    bombTable: () => ST.C && ST.C.D && ST.C.D.bw, // the bombs of the WCD (Auto picks the bomb of the loadout from it)
     addPpt: m => mapV.addPpt(m), // the Boresight PPT of the Maverick
     ppts: () => mapV.ppts(),
     pagePpt: (slot, m) => mapV.pagePpt(slot, m),
