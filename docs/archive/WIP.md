@@ -34,7 +34,8 @@ Before, 12 drawings of real flights on a light chart (`Amber 5` DCA, `Gator 4` O
 ## Done
 
 - the pictures before the change
+- `tools/lightmap-test.py` (nine cases, all fail on beta.31): every line readable on a light chart or with a dark edge, every name in a full box with 4.5:1, the dark maps without edges
 
 ## Next step
 
-- the outline in `drawLeaflet`, SEAD, DEAD, CAS and the attack; the boxes of the names; a browser test that fails before (contrast on a light map)
+- `core/mapink.js` (pure: contrast, the colour in a box, the edge of a line) + `tests/run-mapink.mjs`; then `drawLeaflet`, SEAD, DEAD, CAS, the attack, the single HARM shot, the SIT lines; the styles of the names
