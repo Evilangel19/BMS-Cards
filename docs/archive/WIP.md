@@ -41,6 +41,7 @@ Full suite (beta.31 with the correction of the light maps):
 - block 2: 21 tests, 838 checks, 0 with a failure
 - block 3: 21 tests, 493 checks, 1 with a failure
   - `mav ok=3 fails=2 74s (2nd run) FAIL Auto with a bomb in the loadout: the bomb, no Maverick panel | Traceback (most recent call last):`
+- block 4: 21 tests, 728 checks, 0 with a failure (no checks: squadron-scale, theater)
 
 ## Done
 
@@ -51,4 +52,4 @@ Full suite (beta.31 with the correction of the light maps):
 ## Next step
 
 - the look approved by the user (pictures sent on 2026-12-25), then beta.32: version in 6 files, BETALOG, guide if needed
-- meanwhile the full suite, block 4
+- the full suite is complete: correct what failed
