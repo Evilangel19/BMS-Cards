@@ -1097,7 +1097,7 @@ export function createTargetPage(deps) {
         'NFOV',
         D.hdg != null && 'HDG ' + brgM(D.hdg),
         D.alt != null && 'ALT ' + D.alt.toLocaleString('en-US'),
-        D.spd != null && 'GS ' + D.spd + ' KT',
+        D.kcas != null && D.kcas + ' KCAS',
         'LRD ARM',
       ],
       false

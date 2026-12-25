@@ -150,7 +150,9 @@ export function gapFor(d, tas) {
   }
   return (a + b) / 2;
 }
-export const HEAD_KT = 400, // RV Head-on (BMS Training Manual 4.38): the receiver turns at 30° of bank at 350-420 kt
+// RV Head-on (BMS Training Manual 4.38): 30° of bank and 8-9 NM of lateral offset from the track of the tanker. That offset is the diameter of a turn at
+// 400-424 KTAS (in KCAS at the altitude of a tanker it would be 10.8 NM or more), so this speed is TAS (user, 1.5.0-beta.34)
+export const HEAD_KT = 400,
   HEAD_TRAIL = 2.5; // NM behind the tanker at the roll-out
 /**
  * The rendezvous (ATP-56 names). o: {T (trackOf), mode: 'golf' | 'echo' | 'head', dist (NM: from the ARIP to the ARCP; head-on: to the turn), turn (head-on:
