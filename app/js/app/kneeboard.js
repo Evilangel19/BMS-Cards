@@ -31,12 +31,14 @@ import {
   loadPrefs,
   savePrefs,
   saveConfig,
+  saveFailed,
   findOkb,
 } from '../platform/desktop.js';
 import { pdfOpen, pdfRender, pdfRenderTo, pdfPageText } from '../platform/pdf.js';
 import * as PJ from '../core/mission.js';
 import { toDDS5, toDDS } from '../core/dds.js';
-import { toneRGBA } from '../core/tone.js';
+import { toBC7 } from '../core/bc7.js';
+import { inkRGBA, PAPER } from '../core/tone.js';
 import { setCardDark, cardDark, darkPixels, inkDc } from '../core/cardink.js';
 import { busyStart, busySet, busyEnd } from '../core/busy.js';
 // the look of the cards drawn from now on (SEAD, DEAD, Attack, Weather): light or dark, kept in this browser / program
@@ -80,7 +82,7 @@ export async function msfCards(dir) {
       JSON.stringify(
         {
           version: 1,
-          fmt: KBFMT,
+          fmt: kbFmt() == 'dxt1' ? 'dxt1' : 'dxt5', // for the versions before 1.5.0-beta.35: the format is now in the settings
           fit: KBFIT,
           slots: cj(KBS),
           default: cj(KBDEF),
@@ -161,7 +163,6 @@ export async function msfCardsLoad(dir, merge) {
       ])
     );
     KBOPENF = null;
-    KBFMT = cj.fmt || 'dxt1';
     KBFIT = !!cj.fit;
     return true;
   } catch (e) {
@@ -207,7 +208,7 @@ export async function kbMemSave() {
           n,
           fs.map(f => [f.name, f.m.map(m => (typeof m == 'string' ? m : m.name))]),
         ]),
-        KBFMT,
+        kbFmt(),
         KBFIT,
       ]);
     if (sig === KBMEMSIG) return;
@@ -243,7 +244,17 @@ export let KBTHNOW = ''; // the arrangement of the cards of each theater (KBTH: 
 export let KBDRAGGED = false;
 export let KBS;
 export let KBSEL = 0;
-export let KBFMT = 'dxt1';
+// the format of the DDS files (config.json, kneeboard.fmt): the button of the page goes through them
+const FMTS = [
+  ['bc7', 'BC7'],
+  ['dxt5', 'DXT5 + mipmaps'],
+  ['dxt1', 'DXT1'],
+];
+export const kbFmt = () => {
+  const f = ST.CFG && ST.CFG.kneeboard && ST.CFG.kneeboard.fmt;
+  return FMTS.some(([k]) => k == f) ? f : 'bc7';
+};
+const kbFmtName = () => FMTS.find(([k]) => k == kbFmt())[1];
 export let KBLIB = [];
 ST.KBG = null;
 export let KBTR = [];
@@ -503,6 +514,11 @@ export function kbTone() {
   const k = (ST.CFG && ST.CFG.kneeboard) || {};
   return { on: k.toneOn !== false, bright: k.toneBright ?? -50, contrast: k.toneContrast ?? 100, dark: !!k.toneDark };
 }
+// what is done to the pages when they are written: Paper white with BC7, the Cockpit tone with DXT1 and DXT5, never both (user, 1.5.0-beta.35)
+export function kbInk() {
+  const k = (ST.CFG && ST.CFG.kneeboard) || {};
+  return kbFmt() == 'bc7' ? { paper: k.paperOn === false ? 0 : (k.paperWhite ?? PAPER) } : { tone: kbTone() };
+}
 export function kbRow(i) {
   const s = KBS[i];
   if (i == 0 && s.left.kind == 'dcl' && s.right.kind == 'dcr') return kbDcPages();
@@ -548,9 +564,9 @@ export function kbThumbs() {
     x.imageSmoothingQuality = 'high';
     kbPage(x, s.left, 0, 0, pv.width / 2, pv.height);
     kbPage(x, s.right, pv.width / 2, 0, pv.width / 2, pv.height);
-    // the page as it goes into the cockpit: with the Cockpit tone of the settings
+    // the page as it goes into the cockpit: with the Paper white or the Cockpit tone of the settings
     const im = x.getImageData(0, 0, pv.width, pv.height);
-    toneRGBA(im.data, pv.width, pv.height, kbTone());
+    inkRGBA(im.data, pv.width, pv.height, kbInk());
     x.putImageData(im, 0, 0);
     x.fillStyle = '#8886';
     x.fillRect(pv.width / 2 - 1, 0, 2, pv.height);
@@ -1110,7 +1126,7 @@ export function kbRender(keepMenu) {
  div.kbtr canvas.kbt{width:72px;height:108px}.kbtw{flex:1;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;justify-content:flex-start}.kbtrw{position:relative;margin-top:14px}.kbtinfo{position:absolute;left:-30px;top:14px;width:16px;height:16px;border-radius:8px;border:1px solid var(--mu);color:var(--mu);font-size:11px;line-height:14px;text-align:center;cursor:help}#kbtray{padding:10px;border:2px solid transparent;border-radius:8px;background:#ffffff08;display:flex;flex-direction:column;gap:10px}.kbtbar{display:flex;align-items:center;gap:10px;min-height:28px}.kbtbar .kbtt{font-size:13px;font-weight:600;color:var(--mu)}#kbfname{height:28px;width:220px;box-sizing:border-box;padding:0 8px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--tx);font-weight:600}#kbtrash{position:absolute;left:calc(100% + 12px);top:50px;width:76px;height:112px;border:2px dashed #d44;border-radius:6px;background:#a12b2b33;display:flex;align-items:center;justify-content:center;color:#ff6b6b;cursor:pointer;transition:background-color .15s,border-color .15s,transform .15s}div.kbfo{line-height:1.2;display:flex;flex-direction:column;align-items:center;gap:4px;border-color:transparent}div.kbfo .kbfg{position:relative;width:72px;height:108px;box-sizing:border-box;border:2px solid var(--line);border-radius:6px;background:#222b36;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:5px 4px;align-content:start;justify-items:center}div.kbfo:hover .kbfg,div.kbfo.dr .kbfg{border-color:var(--ac)}div.kbfo canvas.kbfm{width:30px;height:45px;display:block;background:#0003;border-radius:2px}div.kbfo b{position:absolute;right:-6px;top:-6px;min-width:18px;height:18px;border-radius:9px;background:var(--ac);color:#0f1419;font-size:11px;line-height:18px;text-align:center;padding:0 4px;box-sizing:border-box}.kbfl{font-size:11px;font-weight:600;color:var(--tx);max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#kbfdel{min-width:32px;align-self:stretch;padding:0 10px;font-weight:700;margin-left:-4px}#kbfback.dr{outline:2px dashed #e0a030;outline-offset:2px}
  .dropping .kbm{outline:2px dashed #3ddc84;outline-offset:6px;border-radius:8px}.kbm{text-align:center}.kbx{display:flex;gap:14px;align-items:center;justify-content:center;margin-top:10px;flex-wrap:wrap}#kbpv{display:block;margin:0 auto;width:100%;max-width:640px;height:auto;background:#fff;border:1px solid var(--line);aspect-ratio:1/1}
 #kbmenu{position:fixed;z-index:50;width:240px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 24px #000a}#kbmenu .mh{font-weight:600}#kbmenu .mc{display:grid;grid-template-columns:36px 1fr 36px;gap:6px;align-items:center;text-align:center}#kbmenu .mc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}</style>
- <div class="bar" style="margin:0 0 6px;padding-bottom:10px;border-bottom:1px solid var(--line)"><button class="btn g" id="kbinfo" title="How the kneeboard page works">ⓘ Info</button><button class="btn g bl nil" id="kbsend" title="Click a picture card, then send it to the pilots of your squadron">Send card…</button><button class="btn g kblk nil" id="kblk" title="Click a card made by the program or a datacard page, then switch it between light and dark">☀</button><span id="kballw" style="margin-left:auto"><button class="btn" id="kball" title="All the cards the program can make for the flight (SEAD or DEAD, Attack, Weather, Target, ROE / SOP): first Classic or Smart, then chosen on their pictures and put into the Kneeboard">＋ Add all cards…</button><span id="kballk" hidden><button class="btn g" data-kball="classic" title="The cards of the pages, as before">Classic</button><button class="btn g" data-kball="smart" title="The Smart cards: the look of a smart card, and the mission cards">Smart</button></span></span><span class="dlg" style="margin-left:auto"><button class="btn${KBFMT == 'dxt1' ? '' : ' g'}" id="kbf1" title="DXT1: what BMS needs">DXT1</button><button class="btn${KBFMT == 'dxt5' ? '' : ' g'}" id="kbf5" title="DXT5 with mipmaps">DXT5 + mipmaps</button></span><button class="btn${cardDark() ? '' : ' g'}" id="kbcd" style="margin-left:10px" title="The look of the cards made from now on (SEAD, DEAD, Attack, Weather, Target, ROE / SOP) and of the datacard pages: light or dark. The cards already on the kneeboard change with it, except those switched one by one with the ☀ / ☾ button.">${cardDark() ? '☾ Dark cards' : '☀ Light cards'}</button></div>
+ <div class="bar" style="margin:0 0 6px;padding-bottom:10px;border-bottom:1px solid var(--line)"><button class="btn g" id="kbinfo" title="How the kneeboard page works">ⓘ Info</button><button class="btn g bl nil" id="kbsend" title="Click a picture card, then send it to the pilots of your squadron">Send card…</button><button class="btn g kblk nil" id="kblk" title="Click a card made by the program or a datacard page, then switch it between light and dark">☀</button><span id="kballw" style="margin-left:auto"><button class="btn" id="kball" title="All the cards the program can make for the flight (SEAD or DEAD, Attack, Weather, Target, ROE / SOP): first Classic or Smart, then chosen on their pictures and put into the Kneeboard">＋ Add all cards…</button><span id="kballk" hidden><button class="btn g" data-kball="classic" title="The cards of the pages, as before">Classic</button><button class="btn g" data-kball="smart" title="The Smart cards: the look of a smart card, and the mission cards">Smart</button></span></span><button class="btn g" id="kbfmt" style="margin-left:auto;min-width:136px" title="The format of the kneeboard files. BC7 gives the best quality and the correct colours. Some other programs cannot change BC7 pages. For those programs, use DXT5 or DXT1.">${kbFmtName()}</button><button class="btn${cardDark() ? '' : ' g'}" id="kbcd" style="margin-left:10px" title="The look of the cards made from now on (SEAD, DEAD, Attack, Weather, Target, ROE / SOP) and of the datacard pages: light or dark. The cards already on the kneeboard change with it, except those switched one by one with the ☀ / ☾ button.">${cardDark() ? '☾ Dark cards' : '☀ Light cards'}</button></div>
  <div class="kbw${DM ? ' kbdrag' : ''}">${grid('left', '<button class="btn g bl" id="kbdef" title="Remember the current cards as the default arrangement (once missions exist, a backup copy is also kept in the mission folder)">Set Default</button><button class="btn" id="kbldef" title="Put the cards back as saved with Set Default">Load</button><button class="btn g rd" id="kbclr" title="Take every card off the kneeboard">🗑 Clear kneeboard</button>')}<div class="kbm"><canvas id="kbpv" width="1024" height="1024"></canvas><div id="kbcap" class="hint" style="margin-top:6px"></div>
  <div class="kbx">${DM ? '<button class="btn" id="kbimp" title="Add pictures (jpg, png, webp) or the pages of a PDF to the unused cards">📥 Import images…</button>' : ''}<label class="hint"><input type="checkbox" id="kbfit" style="width:auto"${KBFIT ? ' checked' : ''}> Keep page proportions (otherwise images are stretched over the page)</label></div>${tray}<div id="kbst" class="hint" style="margin-top:10px;min-height:1.3em"></div><div id="kbprog"><i></i></div></div>${grid('right', '<button class="btn g" id="kbrest" title="Put back the original BMS files (backups are kept in the program folder)">↺ Restore</button><button class="btn" id="kbokb" title="Writes the kneeboard pages as pictures for OpenKneeboard, in the Left and Right folders. In OpenKneeboard, a Folder tab on this folder shows the pages." hidden>Save to OpenKneeboard</button><button class="btn" id="kbsave">Save to BMS folder</button>')}</div>
 `;
@@ -1265,17 +1281,16 @@ export function kbRender(keepMenu) {
     kbRender();
     $('kbst').textContent = 'Kneeboard emptied.';
   };
-  $('kbf1').onclick = () => {
-    KBFMT = 'dxt1';
-    kbDefBtns();
-    $('kbf1').classList.remove('g');
-    $('kbf5').classList.add('g');
-  };
-  $('kbf5').onclick = () => {
-    KBFMT = 'dxt5';
-    kbDefBtns();
-    $('kbf5').classList.remove('g');
-    $('kbf1').classList.add('g');
+  $('kbfmt').onclick = () => {
+    const b = $('kbfmt');
+    ST.CFG.kneeboard = {
+      ...(ST.CFG.kneeboard || {}),
+      fmt: FMTS[(FMTS.findIndex(([k]) => k == kbFmt()) + 1) % FMTS.length][0],
+    };
+    saveConfig(ST.CFG).catch(e => saveFailed('config.json', e));
+    b.textContent = kbFmtName();
+    if (animOn()) b.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
+    kbThumbs(); // the preview: Paper white or Cockpit tone
   };
   const look = async d => {
     setCardDark(d);
@@ -1903,7 +1918,7 @@ export async function kbSave() {
   $('kbsave').disabled = true;
   draw();
   let done = 0;
-  // the loading bar of the program while the pages are made and written (a page takes about a second in DXT5)
+  // the loading bar of the program while the pages are made and written (a page takes about a second)
   const bid = busyStart('Writing the kneeboard…', true);
   await kbDecodeUsed();
   try {
@@ -1916,8 +1931,8 @@ export async function kbSave() {
         'Writing ' + rowFile(i, set) + ' (' + (done + 1) + ' of ' + rows.length + ')…'
       );
       await new Promise(r => setTimeout(r, 20));
-      const dd = toneRGBA(kbRow(i).getContext('2d').getImageData(0, 0, 2048, 2048).data, 2048, 2048, kbTone()),
-        bytes = KBFMT == 'dxt5' ? toDDS5(2048, dd) : toDDS(2048, dd);
+      const dd = inkRGBA(kbRow(i).getContext('2d').getImageData(0, 0, 2048, 2048).data, 2048, 2048, kbInk()),
+        bytes = { bc7: toBC7, dxt5: toDDS5, dxt1: toDDS }[kbFmt()](2048, dd);
       if (isDesktop()) {
         const path = joinPath(dir, rowFile(i, set)),
           bk = await kbBackupFor(dir),
@@ -1991,7 +2006,7 @@ const okbName = (i, sl) =>
     .slice(0, 60) || 'Page') +
   '.png';
 // a page at its true shape: the datacard pages (800 x 1200 page units, stretched to 1024 x 2048 for BMS) back to 2:3 at 1600 x 2400; a picture
-// (the cards of the program are 1600 x 2400) at its own size, at most 4096. No Cockpit tone: OpenKneeboard is not lit by the cockpit.
+// (the cards of the program are 1600 x 2400) at its own size, at most 4096. No Paper white and no Cockpit tone: OpenKneeboard is not lit by the cockpit.
 function okbPage(sl) {
   const c = document.createElement('canvas'),
     x = c.getContext('2d');
@@ -2162,10 +2177,10 @@ export function kbNowSig() {
   return (
     fnv(
       JSON.stringify([
-        KBFMT,
+        kbFmt(),
         KBFIT,
         kbSet().name,
-        kbTone(), // the Cockpit tone of the settings
+        kbInk(), // the Paper white or the Cockpit tone of the settings
         KBDC.dark, // the look of the datacard pages
         kbDir() || '',
         rows.map(i => [i, slotSig(KBS[i].left), slotSig(KBS[i].right)]),

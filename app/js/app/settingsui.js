@@ -30,8 +30,8 @@ export const chip = (cls, text, icon) =>
 /** The title of a page of the window */
 export const top = (id, title, sub) =>
   '<div class="s-top"><h2 id="h-' + id + '">' + esc(title) + '</h2><p class="hint">' + esc(sub) + '</p></div>';
-/** A row with a switch (a button that is on or off); the page reads and sets it through data-k */
-export const swRow = (key, title, hint, on) =>
+/** A row with a switch (a button that is on or off); the page reads and sets it through data-k; off: it cannot be used */
+export const swRow = (key, title, hint, on, off = false) =>
   '<div class="s-rw"><div class="tx"><div class="tt">' +
   esc(title) +
   '</div><p class="hint">' +
@@ -44,7 +44,9 @@ export const swRow = (key, title, hint, on) =>
   esc(title) +
   '" data-a="sw" data-k="' +
   key +
-  '"></button></div>';
+  '"' +
+  (off ? ' disabled' : '') +
+  '></button></div>';
 /** The switch is turned: the look and the state for the screen readers */
 export const setSwitch = (b, on) => {
   b.classList.toggle('on', on);

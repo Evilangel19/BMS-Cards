@@ -44,7 +44,15 @@ try:
         groups = pg.evaluate("()=>[...document.querySelectorAll('#cfg .s-gl span:first-child')].map(e=>e.textContent)")
         check('the list: Folders, Diagnostics, General, Datacard, Kneeboard, Mission & squadron, Map, Import & backup, User Guide', navs == ['Folders', 'Diagnostics', 'General', 'Datacard', 'Kneeboard', 'Mission & squadron', 'Map', 'Import & backup', 'User Guide'], str(navs))
         check('in four groups: Essentials, Preferences, Data, Help', groups == ['Essentials', 'Preferences', 'Data', 'Help'], str(groups))
-        # Kneeboard: the Cockpit tone (on, -50 / 100, not on dark pages), its preview changes the page, a change marks the section, Default puts the values back
+        # Kneeboard: Paper white (BC7, the default): 215, the preview after a little darker, a change marks the section, Default puts 215 back
+        open_settings(pg, 'kneeboard')
+        pv = lambda: pg.evaluate("()=>[0,1].map(i=>{const d=document.getElementById('c-tpv'+i).getContext('2d').getImageData(0,0,360,250).data;let s=0;for(let k=0;k<d.length;k+=4)s+=d[k];return Math.round(s/(d.length/4))})")
+        p0 = pv(); check('Kneeboard: BC7, Paper white on at 215, the Cockpit tone locked %s' % p0, sw(pg, 'paperOn') and not sw(pg, 'toneOn') and pg.is_disabled('[data-a=sw][data-k=toneOn]') and pg.input_value('#c-pw') == '215' and p0[1] < p0[0])
+        pg.evaluate("()=>{const i=document.getElementById('c-pw');i.value='255';i.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(100)
+        check('...255: nothing changes in the preview, the dot of the section', dot(pg, 'kneeboard') and pv()[0] == pv()[1] and pg.inner_text('#c-pwo') == '255')
+        pg.click('#cfg [data-a=tonedef]'); pg.wait_for_timeout(100); check('...Default: 215 again, nothing to save', not dot(pg, 'kneeboard') and pv() == p0)
+        close(pg); pg.evaluate("()=>{__app.CFG.kneeboard.fmt='dxt5'}")
+        # with a DXT format: the Cockpit tone (on, -50 / 100, not on dark pages), its preview changes the page, a change marks the section, Default puts the values back
         open_settings(pg, 'kneeboard')
         tv = pg.evaluate("()=>[document.getElementById('c-tb').value,document.getElementById('c-tc').value]")
         pv = lambda: pg.evaluate("()=>[0,1].map(i=>{const d=document.getElementById('c-tpv'+i).getContext('2d').getImageData(0,0,360,250).data;let s=0;for(let k=0;k<d.length;k+=4)s+=d[k];return Math.round(s/(d.length/4))})")

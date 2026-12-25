@@ -17,8 +17,8 @@ import { ST } from './state.js';
 import { $, animOn, applyAnim, esc, osNoMotion } from './base.js';
 import { campDir, dtcDir, fillCampaigns, selectCampaign } from './campaign.js';
 import { verCheck } from './ready.js';
-import { kbDir, kbMemLoad, kbRender, kbToneSample, OKB, okbDefDir, okbSync } from './kneeboard.js';
-import { toneRGBA } from '../core/tone.js';
+import { kbDir, kbFmt, kbMemLoad, kbRender, kbToneSample, OKB, okbDefDir, okbSync } from './kneeboard.js';
+import { inkRGBA, PAPER } from '../core/tone.js';
 import { GAMEDATA, loadGameData } from './gamedata.js';
 import { applyFormToggle, closeEd } from './editor.js';
 import { mapV, sqPage } from './pages.js';
@@ -73,7 +73,7 @@ const SECTIONS = ['folders', 'diag', 'general', 'datacard', 'kneeboard', 'missio
 const SW_OF = {
   general: ['autoLoad', 'anim', 'upd', 'oneShot', 'oneCard', 'editTrain'],
   datacard: ['form', 'others', 'mfd'],
-  kneeboard: ['toneOn', 'toneDark'],
+  kneeboard: ['paperOn', 'toneOn', 'toneDark'],
   mission: ['rulesEdit'],
   map: ['sat'],
 };
@@ -100,6 +100,7 @@ function readForm(dlg) {
     radius: rad === '' ? '' : clamp(+rad || 0, 0, 300),
     trackers: q('c-trk').value.trim(),
     tone: { bright: +q('c-tb').value, contrast: +q('c-tc').value },
+    paper: +q('c-pw').value,
     okb: /** @type {HTMLElement} */ (q('c-okb').querySelector('.on')).dataset.v,
     cards: /** @type {HTMLElement} */ (q('c-cards').querySelector('.on')).dataset.v,
     sat: {
@@ -115,7 +116,7 @@ const OF = {
   folders: v => v.paths,
   general: v => [v.sw.autoLoad, v.sw.anim, v.sw.upd, v.sw.oneShot, v.sw.oneCard, v.sw.editTrain],
   datacard: v => [v.sw.form, v.sw.others, v.sw.mfd],
-  kneeboard: v => [v.sw.toneOn, v.sw.toneDark, v.tone, v.okb, v.cards],
+  kneeboard: v => [v.sw.paperOn, v.paper, v.sw.toneOn, v.sw.toneDark, v.tone, v.okb, v.cards],
   mission: v => [v.radius, v.trackers, v.sw.rulesEdit],
   map: v => [v.sw.sat, v.sat],
 };
@@ -254,6 +255,9 @@ export async function openSettings() {
     sw('mfd', 'MFD 3 and 4', 'Show them in the Data Cartridge MFD page (BMS does not use them yet)', !!ui.showMfd34) +
     '</div>';
   const kb = C.kneeboard || {},
+    bc7 = kbFmt() == 'bc7', // the format chosen on the Kneeboard page: Paper white with BC7, the Cockpit tone with DXT1 and DXT5
+    papOn = bc7 && kb.paperOn !== false,
+    tonOn = !bc7 && kb.toneOn !== false,
     slider = (id, lab, hint, lo, hi, v) =>
       '<div class="s-rw s-tone"><div class="tx"><label class="tt" for="' +
       id +
@@ -278,18 +282,38 @@ export async function openSettings() {
     top(
       'kneeboard',
       'Kneeboard',
-      'The pages as BMS shows them: the cockpit makes them lighter and flatter than on screen.'
+      'How the program writes the pages for the cockpit. You select the format of the files on the Kneeboard page.'
     ) +
     '<div class="s-gp">' +
     sw(
+      'paperOn',
+      'Paper white',
+      'For the BC7 format only. The paper is a little darker, so that you can see the pale colours in the sun. The colours stay correct.',
+      papOn,
+      !bc7
+    ) +
+    '<div class="s-xp' +
+    (papOn ? ' open' : '') +
+    '" id="paperbox"><div>' +
+    slider(
+      'c-pw',
+      'White',
+      'Less: better in the sun, darker at night. 255: the white does not change.',
+      150,
+      255,
+      kb.paperWhite ?? PAPER
+    ) +
+    '</div></div>' +
+    sw(
       'toneOn',
       'Cockpit tone',
-      'The kneeboard pages written darker and with more contrast (all of them: cards, pictures, datacard, documents; the mipmaps too). The cards are kept as they are: change the values and write the kneeboard again.',
-      kb.toneOn !== false
+      'For the DXT1 and DXT5 formats only. BMS shows these files too light. The program writes the pages darker and with more contrast.',
+      tonOn,
+      bc7
     ) +
     // the values of the Cockpit tone: shown only when it is on
     '<div class="s-xp' +
-    (kb.toneOn !== false ? ' open' : '') +
+    (tonOn ? ' open' : '') +
     '" id="tonebox"><div>' +
     slider(
       'c-tb',
@@ -313,7 +337,14 @@ export async function openSettings() {
       'The dark cards get the tone too (it darkens their light text a little)',
       !!kb.toneDark
     ) +
-    '<div class="s-rw"><div class="tx"><div class="tt">Preview</div><p class="hint">The top of the left page of the Kneeboard row chosen: as it is, and as it is written.</p></div><button type="button" class="btn g" data-a="tonedef" title="Brightness -50, Contrast 100: the values tried in the cockpit">Default (−50 / 100)</button></div>' +
+    '</div></div>' +
+    // one preview for the two
+    '<div class="s-xp' +
+    (papOn || tonOn ? ' open' : '') +
+    '" id="inkbox"><div>' +
+    '<div class="s-rw"><div class="tx"><div class="tt">Preview</div><p class="hint">The top of the left page of the Kneeboard row chosen: as it is, and as it is written.</p></div><button type="button" class="btn g" data-a="tonedef">Default (' +
+    (bc7 ? PAPER : '−50 / 100') +
+    ')</button></div>' +
     '<div class="s-tonepv"><canvas id="c-tpv0" width="360" height="250"></canvas><canvas id="c-tpv1" width="360" height="250"></canvas></div>' +
     '</div></div>' +
     '<div class="s-rw"><div class="tx"><div class="tt">Save to OpenKneeboard</div><p class="hint">Shows the Save to OpenKneeboard button on the Kneeboard page. Automatic: the button shows when the program finds OpenKneeboard on this computer (' +
@@ -497,12 +528,15 @@ export async function openSettings() {
     if (id === 'help') helpFill(q('s-guide'));
     if (id === 'kneeboard') tonePreview();
   };
-  // the preview of the Cockpit tone: the top of the left page of the Kneeboard row chosen, as it is and as it is written
+  // the preview of the Paper white or of the Cockpit tone: the top of the left page of the Kneeboard row chosen, as it is and as it is written
   let toneSrc = null;
   function tonePreview() {
     if (!toneSrc) toneSrc = kbToneSample(360, 250);
     const v = readForm(dlg),
-      t = { on: v.sw.toneOn, bright: v.tone.bright, contrast: v.tone.contrast, dark: v.sw.toneDark };
+      ink = bc7
+        ? { paper: v.sw.paperOn ? v.paper : 0 }
+        : { tone: { on: v.sw.toneOn, bright: v.tone.bright, contrast: v.tone.contrast, dark: v.sw.toneDark } };
+    q('c-pwo').textContent = String(v.paper);
     q('c-tbo').textContent = String(v.tone.bright);
     q('c-tco').textContent = String(v.tone.contrast);
     [0, 1].forEach(i => {
@@ -516,7 +550,7 @@ export async function openSettings() {
           h = c.height,
           d2 = new Uint8ClampedArray(w * 2 * h * 4);
         for (let y = 0; y < h; y++) d2.set(im.data.subarray(y * w * 4, (y + 1) * w * 4), y * w * 8);
-        toneRGBA(d2, w * 2, h, t);
+        inkRGBA(d2, w * 2, h, ink);
         for (let y = 0; y < h; y++) im.data.set(d2.subarray(y * w * 8, y * w * 8 + w * 4), y * w * 4);
         x.putImageData(im, 0, 0);
       }
@@ -612,7 +646,9 @@ export async function openSettings() {
     n.squadron = { ...(n.squadron || {}), trackers: v.trackers, rulesEdit: v.sw.rulesEdit };
     n.kneeboard = {
       ...(n.kneeboard || {}),
-      toneOn: v.sw.toneOn,
+      // the switch that the format locks shows off: its own value is kept
+      ...(bc7 ? { paperOn: v.sw.paperOn } : { toneOn: v.sw.toneOn }),
+      paperWhite: v.paper,
       toneBright: v.tone.bright,
       toneContrast: v.tone.contrast,
       toneDark: v.sw.toneDark,
@@ -718,8 +754,11 @@ export async function openSettings() {
       b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
       refresh();
     } else if (a === 'tonedef') {
-      /** @type {HTMLInputElement} */ (q('c-tb')).value = '-50';
-      /** @type {HTMLInputElement} */ (q('c-tc')).value = '100';
+      if (bc7) /** @type {HTMLInputElement} */ (q('c-pw')).value = String(PAPER);
+      else {
+        /** @type {HTMLInputElement} */ (q('c-tb')).value = '-50';
+        /** @type {HTMLInputElement} */ (q('c-tc')).value = '100';
+      }
       tonePreview();
       refresh();
     } else if (a === 'sw') {
@@ -727,7 +766,9 @@ export async function openSettings() {
       setSwitch(b, on);
       if (b.dataset.k === 'sat') setOpen(q('satbox'), on);
       if (b.dataset.k === 'toneOn') setOpen(q('tonebox'), on);
-      if (b.dataset.k === 'toneOn' || b.dataset.k === 'toneDark') tonePreview();
+      if (b.dataset.k === 'paperOn') setOpen(q('paperbox'), on);
+      if (b.dataset.k === 'toneOn' || b.dataset.k === 'paperOn') setOpen(q('inkbox'), on);
+      if (['toneOn', 'toneDark', 'paperOn'].includes(b.dataset.k)) tonePreview();
       refresh();
     } else if (a === 'report') {
       reportOpen = !reportOpen;
@@ -755,7 +796,7 @@ export async function openSettings() {
     if (t.id === 'c-rad') t.value = t.value.replace(/\D/g, '').slice(0, 3);
     else if (t.id === 'c-zoom') t.value = t.value.replace(/\D/g, '').slice(0, 2);
     if (t.id === 'c-rad' && +t.value > 300) t.value = '300';
-    if (t.id === 'c-tb' || t.id === 'c-tc') tonePreview();
+    if (['c-tb', 'c-tc', 'c-pw'].includes(t.id)) tonePreview();
     const k = t.id.startsWith('f-') && t.id.slice(2);
     if (k) {
       clearTimeout(later[k]);

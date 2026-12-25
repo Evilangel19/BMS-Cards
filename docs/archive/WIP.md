@@ -8,20 +8,22 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-none
+beta.35 (planning approved by the user, 2026-12-25): the correct colours of the kneeboard in the cockpit. One button for the format (BC7, DXT5 + mipmaps, DXT1), BC7 by default; Paper white with BC7, Cockpit tone with the DXT, never both; one tooltip with the warning on the other programs.
 
 ## Cause and decisions
 
-none
+- BMS reads DXT1 / DXT5 as linear values (their header cannot say sRGB): midtones too light. Tried in the game with four files: STATO, "Colori del kneeboard".
+- BC7_UNORM_SRGB (DX10 header), mode 6 only (`core/bc7.js`). DXT1 and DXT5 do not change.
+- The format is a setting (`kneeboard.fmt`), no longer in cards.json: old settings have no `fmt`, so they start with BC7 and Paper white; a mission of another pilot no longer changes it. `toneOn` keeps its value and works only with the DXT.
 
 ## Results
 
-none
+On real cards, against DXT5: 44-50 dB (34-38), 0.3-0.8 s a page (about 1.3), same size.
 
 ## Done
 
-none
+encoder, Paper white, button, Settings, Node test; browser tests written
 
 ## Next step
 
-none
+run the browser tests (kneeboard, okb, settings, animations), look at the screenshots, documents, version, publish
