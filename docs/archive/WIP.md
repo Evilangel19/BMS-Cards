@@ -10,6 +10,8 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 1. Map > Filters > Display (all but MSA and Enemy radar coverage): the drawings must be easy to read on the light maps with the BMS colours (user, 2026-12-24: "some are not very readable"). Before / after pictures for the user before it goes to `dev`.
 2. Then the full browser suite (70 tests, on beta.31 with the correction of point 1), in four blocks; the result of each block is written here.
+3. (user, 2026-12-25 01:03) The look of the Display filters is approved. The classic cards with the map get the same correction. Then all goes to `dev` as beta.32.
+4. (same message) The loading bars (for example when the tiles of the map load): at the bottom centre, not at the top; and not "too sensitive": change the timing of when they show. In the same beta.
 
 ## Cause and decisions
 
@@ -54,5 +56,6 @@ Total: 70 tests, one failure, corrected: `mav-test` still had the old rule of th
 
 ## Next step
 
-- the look approved by the user (pictures sent on 2026-12-25), then beta.32: version in 6 files, BETALOG, guide if needed
-- the classic cards with the map on a light map, if the user wants
+- the classic cards with the map on a light map (`core/maptags.js` `drawTags`, `aacard.js`, `seadcard.js`, `deadcard.js`), the dark ones identical
+- the loading bars: place and timing
+- publish beta.32: version in 6 files, BETALOG, guide if needed, screenshots to the user
