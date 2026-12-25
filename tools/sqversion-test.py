@@ -59,15 +59,15 @@ class Pilot:
             self.pg.wait_for_timeout(250)
         return False
     def tab(self, t): self.pg.click('#sqtabs [data-tab=%s]' % t); self.pg.wait_for_timeout(300)
-    def rule(self, i='bda', k='night'):
-        """a click on a cell of the rules of the squadron, as the commander does"""
+    def rules_page(self):
+        """the rules of the squadron, on the screen of the commander"""
         self.tab('roe'); B = '#sqroe '
         self.ev("async()=>{const s=await import('/app/js/app/state.js');s.ST.CFG.squadron={...(s.ST.CFG.squadron||{}),rulesEdit:true};(await import('/app/js/app/roepage.js')).roeRefreshPage()}"); self.pg.wait_for_timeout(200)
         self.pg.click(B + '[data-sub=rules]'); self.pg.wait_for_timeout(200); self.pg.click(B + '.rltool [data-src=sq]'); self.pg.wait_for_timeout(200)
-        self.pg.click(B + '.rlc[data-id=%s][data-k=%s]' % (i, k)); self.pg.wait_for_timeout(400)
+    def rule(self):
+        self.rules_page(); self.pg.click('#sqroe .rlc[data-id=bda][data-k=night]'); self.pg.wait_for_timeout(400)
     def norules(self):
-        self.tab('roe'); self.pg.click('#sqroe [data-sub=rules]') if self.pg.locator('#sqroe [data-sub=rules]').count() else None; self.pg.wait_for_timeout(200)
-        self.pg.click('#sqroe [data-a=rreset]'); self.pg.wait_for_timeout(150); self.pg.click('.rsmodal [data-m=ok]'); self.pg.wait_for_timeout(400)
+        self.rules_page(); self.pg.click('#sqroe [data-a=rreset]'); self.pg.wait_for_timeout(150); self.pg.click('.rsmodal [data-m=ok]'); self.pg.wait_for_timeout(400)
     def rename(self, n):
         self.tab('members'); self.pg.click('#sqrename'); self.pg.fill('#sqname', n); self.pg.click('#sqeditok'); self.pg.wait_for_timeout(500)
 srvs = [serve(PORT, NEW)]
