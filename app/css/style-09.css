@@ -75,6 +75,9 @@
 body:has(#busybar.on) #apptoast {
   bottom: 66px !important;
 }
+body:has(#busybar.on) #mptoast:not(.warn) {
+  bottom: 118px;
+}
 
 /* "Ready to fly" (app/ready.js): a button in the tab bar (amber: something is not saved; green: all saved) and its panel; a dot on the Kneeboard tab */
 .rdy {

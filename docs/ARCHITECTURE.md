@@ -21,7 +21,7 @@ app/index.html     the page (HTML only); style sheets app/css/style-01..14.css (
 app/js/app/        the page's code: main.js (entry), state.js (ST: state shared by modules), pages.js, settings.js (+ settingsui, settingsdiag, settingsdata),
                    campaign.js, dtcfile.js, dtcapply.js, mission.js, kneeboard.js, datacard.js, seat.js (the pilot seat), seatdtc.js (IFF of the seat into the DTC), l16link.js (Link 16 of the DTC: the plan, the changes of the pilot, the lines written), roepage.js and roecard.js (ROE / SOP: the page, the kneeboard card), settingshelp.js (the User Guide), expose.js (helper for tests) ...
 app/js/core/       the pages and their logic: mapview.js (+ mapconst, mapdata, mapdtc, mapoffs, mapsymbols, mapwarp, skylayer, skypic),
-                   busy.js (the loading bar: the big start-up bar while the program starts, a small bar at the top after that), weaponspage.js (+ tgtpage.js, tgtdraw.js: the Target tab), dtcpage.js, squadron.js (+ organization.js, orgpage.js, medals.js), missilespage.js, perfpage.js, weatherpage.js, docspage.js,
+                   busy.js (the loading bar: the big start-up bar while the program starts, one small bar at the bottom centre after that), weaponspage.js (+ tgtpage.js, tgtdraw.js: the Target tab), dtcpage.js, squadron.js (+ organization.js, orgpage.js, medals.js), missilespage.js, perfpage.js, weatherpage.js, docspage.js,
                    tacrefpage.js (Docs > TacRef) and rwrscope.js (its RWR scope and sound plan, pure), ato.js, flight.js, fillcard.js, cardlayout.js, iffseat.js (IFF codes of one aircraft), l16plan.js (the Link 16 plan of a package, pure), seatgeo.js (where the seat buttons sit), dctemplate.js, dds.js, kneeboard.js, mission.js, zip.js, transfer.js, transferrun.js, roesop.js (ROE / SOP, pure), pageppt.js (a PPT a page writes, moves or removes by the slot it kept: the A-G Boresight BST, the AAR RVP on the ARIP and TNK on the anchor; pure), briefing.js and briefroom.js (the Briefing room) ...
 app/js/parsers/    cam, fmap, link16, iff, twx, dtc, lzss
 app/js/rules/      weather (ATIS/TAF), airbase, geo, support, ephemerides
@@ -103,7 +103,11 @@ docs/              this file, ROADMAP.md, the logo and the pictures of the READM
   the page that borrows the map) the colours stay those of the legends. Each line gets a dark edge (`edgeOf`; a thin one is made wider, `coreOf`), each name a
   full dark box (`.game .sdtag`, style-14.css) and a colour with 4.5:1 in it (`boxInk`); a fine grid has a dark colour of its own (`lt` of the shape) and no
   edge. `drawLeaflet` does it for the pages of `aakit.js`; SEAD, DEAD, the single HARM shot and the attack pages call the same functions. A new drawing on the
-  map does the same: `tools/lightmap-test.py` measures every line and every name of the Display filters on a light chart.
+  map does the same: `tools/lightmap-test.py` measures every line and every name of the Display filters on a light chart. The classic cards know a light picture
+  from `lt` of `pictureNames` (`core/maptags.js`): the same edges and boxes on their canvas (`CARD_EDGE`, `drawTags`).
+- **The loading bar** (`core/busy.js`; 1.5.0-beta.32). One bar for the whole program: a work that goes on over the map uses it too (`note(text, pct)` of
+  `mapview.js`; without `pct` it is a message). It comes after 1 s of work (`WAIT`) and stays 0.7 s at least; `busyStart(label, true)` shows it at once, only for a
+  long work asked with a button. The map: `tileBar` (the tiles say when they start and end); before a movement only when the last one froze the window for 1 s.
 - **Copy** (`copyMap`) and the screenshots share `mapPicture` (html2canvas, the offline coastlines when the base map cannot be exported). **Fit**
   after an AUTO (`fitAfter`, `PREF.aufit`).
 - `MSTY` is kept in the preferences of the map and in the mission (`mapstyle`; `mapV.style()` / `setStyle()`).

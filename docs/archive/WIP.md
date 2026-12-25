@@ -58,8 +58,12 @@ Total: 70 tests, one failure, corrected: `mav-test` still had the old rule of th
 - the full suite, `mav-test` corrected
 - the classic cards on a light map (10 kinds looked at; on the dark map the same as in beta.31, pixel by pixel, 10 of 10)
 - `tools/busy-test.py` with the new place and times (8 checks fail on the program of today)
+- the loading bar: `core/busy.js`, `note`, `tileBar`, `heavyMap` of `core/mapview.js`, style-09.css; measured again on the BMS map: 0 movements out of 18
+- version 1.5.0-beta.32 in 6 files, BETALOG, CHANGELOG, ARCHITECTURE
 
 ## Next step
 
-- the loading bars: place and timing
-- publish beta.32: version in 6 files, BETALOG, guide if needed, screenshots to the user
+- the browser tests of what changed after the full suite (cards, bar, map), two blocks:
+  1. `busy lightmap map mapcache mapspeed mapoffs weapons missiles sead dead dca oca qra tasmo int cas aar`
+  2. `card cardaudit cardlook kneeboard kneeboard-desktop smartcard terrclear wpgroups briefing animations weather msa objects skypic satprovider perf motion csp tour`
+- publish beta.32 (`git merge --squash wip` on `dev`, CI, `wip` level with `dev`), STATO, pictures to the user
