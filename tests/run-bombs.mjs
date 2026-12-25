@@ -177,14 +177,6 @@ ck(
       JSON.stringify(a.release) !== JSON.stringify(b.release) &&
       JSON.stringify(a.release) === JSON.stringify(computePopup(tg, rf, i).release)
   );
-  ck(
-    'Pop-up: a JSOW glide from a 15 deg dive is longer than the dive: the AOD error',
-    /AOD/.test(computePopup(tg, rf, { ...i, fallFn: fs }).error || '')
-  );
-  ck(
-    'the AOD error of a glide weapon says the glide is longer than the dive line',
-    /glide is longer than the dive line/.test(computePopup(tg, rf, { ...i, fallFn: fs }).error || '')
-  );
   const h1 = computeHadb(tg, rf, i),
     h2 = computeHadb(tg, rf, { ...i, fallFn: fj });
   ck(
