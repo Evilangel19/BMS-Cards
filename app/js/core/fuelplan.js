@@ -17,6 +17,7 @@ const MINGS = 300,
   NM_KM = 0.539957,
   SUB_NM = 2, // parts of a leg with their own wind and temperature (o.wx), as the samples of the Vertical profile (core/wxprofile.js)
   MAX_SUB = 400,
+  ENDUR_KCAS = 350, // no aircraft of the BMS files has its best endurance above this speed (the highest: B-1B, 346 KCAS): no need to look for it
   up100 = v => Math.ceil(v / 100 - 1e-9) * 100,
   down100 = v => Math.floor(v / 100 + 1e-9) * 100;
 // From the brake release to the climb speed at the field: thrust at the power chosen minus the drag (1 g) and the wheel friction until lift-off (the take-off
@@ -115,10 +116,17 @@ function legBurn(ac, W, o, a0, a1, distNm, tSec, hw) {
   const gs = distNm / (tSec / 3600),
     hm = (a0 + a1) / 2,
     A = P.atmos(hm, o.dIsa || 0),
-    M = Math.min(2.2, Math.max(0.3, (gs + (hw || 0)) / A.a)); // airspeed = ground speed + headwind
+    M0 = Math.min(2.2, Math.max(0.3, (gs + (hw || 0)) / A.a)), // airspeed = ground speed + headwind
+    // the plan can ask a speed that the aircraft cannot hold (a slow leg with a strong tailwind): the pilot flies the best endurance (S-turns, a wider
+    // route) and arrives on time. So the burn is the one of that Mach for the time of the leg; the times and the distances stay those of BMS (user,
+    // 1.5.0-beta.34)
+    en = P.cas(M0, A) > ENDUR_KCAS ? null : bestEndur(ac, W, hm, o),
+    slow = !!en && M0 < en.M,
+    M = slow ? en.M : M0;
   const pt = P.point(ac, { W, alt: hm, M, dIsa: o.dIsa || 0, di: o.di || 0 });
-  if (pt.stall) return { burn: 0, mach: M, ab: true, stall: true };
-  const climb = distNm > 0 ? (a1 - a0) / (distNm * 6076.12) : 0,
+  // no speed at which it flies level there (too heavy, too high): the full power for the time of the leg, never 0
+  if (pt.stall) return { burn: (P.engine(ac, hm, M, 'ab').ff * tSec) / 3600, mach: M, ab: true, stall: true };
+  const climb = slow ? (a1 - a0) / (pt.V * tSec) : distNm > 0 ? (a1 - a0) / (distNm * 6076.12) : 0,
     treq = pt.D + W * Math.max(-0.3, Math.min(0.5, climb));
   const pw = P.powerFor(ac, hm, M, treq) || { mode: 'ab', ...P.engine(ac, hm, M, 'ab') },
     ff = pw.ff;
@@ -142,7 +150,11 @@ function dwellBurn(ac, W, o, alt, mach, tSec) {
   if (!(tSec > 0)) return 0;
   const M = Math.min(0.85, Math.max(0.5, mach || 0.6)),
     pt = P.point(ac, { W, alt, M, dIsa: o.dIsa || 0, di: o.di || 0 });
-  if (pt.stall) return 0;
+  if (pt.stall) {
+    // too slow to fly there: the best endurance
+    const en = bestEndur(ac, W, alt, o);
+    return ((en ? en.ff : P.engine(ac, alt, M, 'ab').ff) * tSec) / 3600;
+  }
   const pw = P.powerFor(ac, alt, M, pt.D) || P.engine(ac, alt, M, 'ab');
   return (pw.ff * tSec) / 3600;
 }
@@ -153,12 +165,17 @@ function dwellBurn(ac, W, o, alt, mach, tSec) {
 // (a plan can ask Mach .9 on the way home). No climb / idle-descent profile: the extra fuel is a safety margin (user decision, beta.54). No holding on the way back.
 // A leg with no best-range point (no data) keeps the burn of the plan. legs: [{i, nm, M, kt, gs, burn}]
 const CC = new WeakMap(); // cruiseCurve cache per aircraft: the curve depends on the weight (500 lb steps), the altitude, the drag and the temperature
-function bestRange(ac, W, alt, o) {
+const bestRange = (ac, W, alt, o) => curveOf(ac, W, alt, o).range,
+  // the best endurance changes little with the weight, the altitude and the temperature: wide steps, so that a plan asks for few curves
+  near = (v, s) => Math.round(v / s) * s,
+  bestEndur = (ac, W, alt, o) =>
+    curveOf(ac, near(W, 2000), Math.max(2000, near(alt, 4000)), { ...o, dIsa: near(o.dIsa || 0, 10) }).endur;
+function curveOf(ac, W, alt, o) {
   let m = CC.get(ac);
   if (!m) CC.set(ac, (m = new Map()));
   const w = Math.round(W / 500) * 500,
     k = w + '|' + alt + '|' + (o.di || 0) + '|' + (o.dIsa || 0);
-  if (!m.has(k)) m.set(k, P.cruiseCurve(ac, { W: w, alt, dIsa: o.dIsa || 0, di: o.di || 0 }).range);
+  if (!m.has(k)) m.set(k, P.cruiseCurve(ac, { W: w, alt, dIsa: o.dIsa || 0, di: o.di || 0 }));
   return m.get(k);
 }
 function bingoBack(ac, base, reserve, o, rows, bi, n) {

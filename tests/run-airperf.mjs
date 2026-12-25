@@ -311,6 +311,27 @@ ok(
   const nw = fuelPlan(ac, plan, { stores: 2500, di: 30, reserve: 1500, jokerMargin: 500, wind: () => null });
   ok(nw.toFuel === fp.toFuel, 'wind: no wind data leaves the plan as it was');
 }
+// 1.5.0-beta.34: a slow leg of the plan with a strong tailwind (Cobra 7 of EvilIron: 284 kt over the ground, Mach .35 in the air) burns the fuel of the
+// best endurance, never 0 (a stall) nor the full afterburner, and the two columns (Min.Fuel and On board) agree
+{
+  const tail = [
+      wp(0, 0, 0, 0, 0, 1),
+      wp(0, 60, 3000, 12 * 60000, 0, 0),
+      wp(0, 60 + 62.7 * 1.852, 3000, 12 * 60000 + 796000, 0, 0),
+      wp(0, 300, 3000, 40 * 60000, 0, 7),
+    ],
+    q = { stores: 6000, di: 90, reserve: 1500, loaded: 9500, wind: () => ({ spd: 120, hdg: 180, alt: 30000 }) },
+    F = fuelPlan(ac, tail, q),
+    r = F.rows[2],
+    on = F.rows[1].boardExact - r.boardExact;
+  ok(
+    r.burn > 600 && r.burn < 1500,
+    'slow leg with a tailwind: about 1 000 lb in Min.Fuel (' + Math.round(r.burn) + ')'
+  );
+  ok(Math.abs(on - r.burn) < 150, 'slow leg with a tailwind: the same burn on board (' + Math.round(on) + ')');
+  ok(r.mach > 0.5 && r.mach < 0.9, 'slow leg: the Mach shown is the one of the burn (' + r.mach.toFixed(2) + ')');
+  ok(!F.flags.includes(2), 'slow leg: no afterburner line');
+}
 // ---- 1.4.0-beta.83: long-range cruise, wind and temperature every 2 NM, take-off AB / MIL, fuel on board
 {
   const c5 = P.cruiseCurve(ac, { W: 25000, alt: 5000 });
