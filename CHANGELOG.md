@@ -42,6 +42,7 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 - Fixed: **Data Cartridge > Steerpoints**: the speed of the leg after a hold was too low (82 kt and not 480). The column is now **TAS (kt)**, as in BMS and on the datacard.
 - Fixed: **Map**: the flights in the air are where they were when BMS saved the campaign. They were on their plan, and a late or holding flight could be far away (up to 121 nm). The target of the QRA page changes too.
 - Fixed: on the light maps, the numbers and the names of the SIT lines of the F-15 were white on white.
+- **A-G > HARM** (SEAD and DEAD) and **A-A > Timeline**: the speeds say KTAS, with the KCAS below. They were "kt", without the type. The calculations do not change. The Shot card of SEAD gives the launch speed in KCAS.
 - **Squadron > Members**: a yellow label shows the pilots whose program is older than yours ("older than 1.5" for 1.4 and before).
 - Fixed: a pilot with an old version (1.3 or before) could make the others lose the rules of the Smart ROE / SOP card of the squadron. With 1.5 they stay, and a pilot who lost them gets them back. A pilot with 1.4 or before can still lose them.
 - **Loading bar**: one bar for all the program, at the bottom centre of the window. It shows only when a load takes more than one second. It does not show each time you move or zoom the BMS map.
