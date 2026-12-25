@@ -12,7 +12,7 @@ import { objState, featState } from '../parsers/cam.js';
 import { operational } from './objstatus.js';
 import { offsetRow } from './popup.js';
 import { OFF_KEYS, OFF_COLORS } from './mapoffs.js';
-import { busyEnd, busyRun, busySet, busyStart } from './busy.js';
+import { WAIT as BUSY_WAIT, busyEnd, busyRun, busySet, busyStart } from './busy.js';
 import {
   STPT_RANGE,
   GROUPS,
@@ -314,15 +314,27 @@ export function createMap(host, deps) {
     bgOp();
     map.invalidateSize();
   }
-  // Moving or zooming a heavy map (the picture of the game, the big offline coastlines, or any map the computer was seen to struggle with) can freeze the window
-  // while the new part is drawn: the bar is shown at the first sign of the movement (before the freeze) and goes away when the drawing is over.
-  let HEAVY = false,
+  // The loading bar of the map (1.5.0-beta.32; user: it came at every movement of the BMS map). It comes when the new part is not there in the time of the other
+  // bars (BUSY_WAIT), and there are two ways to know it. The tiles of the BMS folder picture say when they start and when they are all there (tileBar). A map drawn in
+  // one go (a picture, the big offline coastlines) freezes the window, and in a freeze no timer runs: the bar has to be there before, so it is shown at the first sign
+  // of a movement, but only when the movement before froze the window for that time.
+  let HEAVY = false, // the last movement froze the window
+    HFIX = false, // the tests hold it
     HB = 0,
     HT = 0,
-    HLAST = 0;
+    HJ = 0,
+    HLAST = 0,
+    FROZE = 0; // ms, the longest freeze since the last movement started
+  const tileBar = lay => {
+    let id = 0;
+    const off = () => {
+      if (id) busyEnd(id);
+      id = 0;
+    };
+    lay.on('loading', () => (id = id || busyStart('Drawing the map…')));
+    lay.on('load remove', off);
+  };
   function heavyMap() {
-    const hv = () =>
-      HEAVY || st.base == 'bms' || st.base == 'img' || st.base == 'sky' || (st.base == 'coast' && CREG == 'med');
     const off = () => {
       HT = 0;
       if (HB) busyEnd(HB);
@@ -330,7 +342,7 @@ export function createMap(host, deps) {
     };
     const on = ms => {
       HLAST = Date.now();
-      if (!hv()) return;
+      if (!HEAVY && !HFIX) return;
       if (!HB) HB = busyStart('Drawing the map…', true);
       clearTimeout(HT);
       HT = setTimeout(off, ms); // a timer runs only when the window is free again: the bar stays as long as the freeze lasts
@@ -339,11 +351,18 @@ export function createMap(host, deps) {
     c.addEventListener('wheel', () => on(700), { passive: true });
     c.addEventListener('pointerdown', () => on(1500), { passive: true });
     map.on('movestart zoomstart', () => on(1500));
-    map.on('moveend zoomend', () => on(250));
+    map.on('moveend zoomend', () => {
+      on(250);
+      // the movement is over: what it cost decides for the next one (after the report of the freeze, which comes when the window is free)
+      clearTimeout(HJ);
+      HJ = setTimeout(() => {
+        HEAVY = FROZE >= BUSY_WAIT;
+        FROZE = 0;
+      }, 500);
+    });
     try {
-      // a movement that froze the window for a quarter of a second marks this map as heavy for the rest of the session
       new PerformanceObserver(l => {
-        if (!HEAVY && Date.now() - HLAST < 2500 && l.getEntries().some(e => e.duration > 250)) HEAVY = true;
+        if (Date.now() - HLAST < 2500) FROZE = Math.max(FROZE, ...l.getEntries().map(e => e.duration));
       }).observe({ entryTypes: ['longtask'] });
     } catch (e) {
       /* none */
@@ -577,18 +596,21 @@ export function createMap(host, deps) {
     panel();
     setBase();
   }
-  // a message over the map; pct = 0..1 draws a loading bar, -1 a moving one (unknown duration)
+  // a message over the map; with pct (0..1, or -1: unknown duration) it is a work that is going on: the loading bar of the program shows it (core/busy.js)
+  let NB = 0;
   function note(msg, pct) {
-    const n = $('mpnote');
-    if (!n) return;
-    n.textContent = msg || '';
-    n.style.display = msg ? '' : 'none';
-    if (msg && pct !== undefined) {
-      const b = document.createElement('div');
-      b.className = 'ldb' + (pct < 0 ? ' ind' : '');
-      b.innerHTML = `<i style="width:${pct < 0 ? 40 : Math.round(pct * 100)}%"></i>`;
-      n.append(b);
+    const load = !!msg && pct !== undefined,
+      n = $('mpnote');
+    if (load) {
+      NB = NB || busyStart(msg);
+      busySet(NB, pct < 0 ? -1 : Math.round(pct * 100), msg);
+    } else if (NB) {
+      busyEnd(NB);
+      NB = 0;
     }
+    if (!n) return;
+    n.textContent = load ? '' : msg || '';
+    n.style.display = msg && !load ? '' : 'none';
   }
 
   // The panel works like the ATO list: every section folds and unfolds with a short animation (the choice is remembered)
@@ -2830,16 +2852,7 @@ export function createMap(host, deps) {
         key == 'img' ? 'The picture could not be read.' : 'The official BMS map could not be loaded (internet?).'
       );
     });
-    const bz = busyStart('Preparing the map picture…');
-    let w;
-    try {
-      w = await warpImageAsync(img, undefined, undefined, undefined, p => {
-        note('Preparing the map picture…', p);
-        busySet(bz, Math.round(p * 100));
-      });
-    } finally {
-      busyEnd(bz);
-    }
+    const w = await warpImageAsync(img, undefined, undefined, undefined, p => note('Preparing the map picture…', p));
     if (obj) URL.revokeObjectURL(obj);
     LUM[key] = lumOf(w.canvas);
     return (OVC[key] = new L.CanvasOverlay(w.canvas, w.bounds, { interactive: false, opacity: 1, pane: 'tilePane' }));
@@ -2850,7 +2863,9 @@ export function createMap(host, deps) {
     const info = deps.localMapInfo
       ? await deps.localMapInfo()
       : await deps.localMap().then(f => ({ name: f.name, size: f.size, read: async () => f }));
-    return createSkyLayer({ L: window.L, info, db: idb, note, onSmall: sm => (LUM.sky = lumOf(sm)) });
+    const lay = await createSkyLayer({ L: window.L, info, db: idb, note, onSmall: sm => (LUM.sky = lumOf(sm)) });
+    tileBar(lay);
+    return lay;
   }
   // average brightness (0-1) of a picture; null when the pixels cannot be read (cross-origin picture)
   function lumOf(cv) {
@@ -6825,7 +6840,7 @@ export function createMap(host, deps) {
     // the borrowing page asks between two drawings too (the map gone home, where it edits): the page's own choice then, so its button does not flicker
     isEdit: () => (away ? EDIT : WEDIT),
     // the map is taken for a heavy one (the bar shows while it is moved); the tests use it
-    heavy: b => (HEAVY = !!b),
+    heavy: b => (HFIX = !!b),
     cyclePlan,
     planMode: () => PLANMODE || LENTMODE,
     // the Settings changed the satellite provider: the layer (and its name in the menu) is made again
