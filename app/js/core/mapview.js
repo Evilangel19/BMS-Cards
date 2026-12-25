@@ -42,7 +42,8 @@ import {
   airbaseSide,
   flightRoute,
   mapUnits,
-  flightState,
+  flightNow,
+  flightTrail,
   isActivity,
   legs,
   bullseye,
@@ -3901,7 +3902,7 @@ export function createMap(host, deps) {
     const mates = [0, 1, 2, 3, 4, 5, 6, 7].filter(t => allyOf(C, t, view));
     C.units.forEach(f => {
       if (f.kind != 'flight') return;
-      const s = flightState(f, C.now);
+      const s = flightNow(C, f);
       if (!s) return;
       const ally = allyOf(C, f.owner, view);
       if (!ally && !C.isTe && !spottedBy(f, mates)) return; // a TE has nothing spotted (no time has run): every flight
@@ -3921,12 +3922,7 @@ export function createMap(host, deps) {
           g
         ); /* BMS colours: a black edge round the vector and the dots */
       L.polyline([s.ll, end], { color: col, weight: 1.6, interactive: false }).addTo(g);
-      const back = [s.ll]; // the track behind the aircraft: dots over the last 90 seconds (one dotted line, so there is little to draw)
-      for (let k = 1; k <= 9; k++) {
-        const q = flightState(f, C.now - k * 10000);
-        if (!q) break;
-        back.push(q.ll);
-      }
+      const back = flightTrail(C, f, s); // the track behind the aircraft: dots over the last 90 seconds (one dotted line, so there is little to draw)
       if (back.length > 1 && pal === PAL.game)
         L.polyline(back, {
           color: '#000',

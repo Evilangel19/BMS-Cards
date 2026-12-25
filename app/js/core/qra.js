@@ -10,6 +10,7 @@
 // NATO air policing: the QRA is guided by the CRC to the target (heading, altitude, range to the intercept); AFTTP 3-2.8 (air control
 // communication): the vector, ANGELS, BUSTER.
 import { KM_NM, WPN, bearing, distNm, angDiff } from './faor.js';
+import { kcas } from './airspeed.js';
 
 export const qraKind = m =>
   /^(QRA|INTERCEPT|INTERCEPTION)$/.test(
@@ -208,7 +209,11 @@ export function qraChecks(S, base, c) {
       ]);
   }
   if (c.mode == 'INTERCEPT') {
-    if (!c.I) W.push(['No intercept within 90 minutes: the target is faster or opening (dash ' + S.vi + ' kt).', true]);
+    if (!c.I)
+      W.push([
+        'No intercept within 90 minutes: the target is faster or opening (dash ' + kcas(S.vi, S.ang) + ' KCAS).',
+        true,
+      ]);
     if (c.tgt && c.tgt.gone) W.push(['The target of the intercept is no longer in the campaign.', false]);
     else if (c.tgt && !c.tgt.st)
       W.push(['Target not spotted: the plan follows the Intercept steerpoint of BMS.', false]);

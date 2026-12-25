@@ -125,8 +125,11 @@ export function guidedBlank(kind, s, loft = false) {
 }
 
 // The fall of the bomb for the engines of the pages (inputs `fallFn`): the same arguments as bombFall
-export const fallFnFor = b => (alt, speedKt, diveDeg, model, physical) =>
-  fallOf(b, alt, speedKt, diveDeg, model, physical);
+// `glide`: the bomb is guided to its target and `range` is the longest distance it can go (see diveFall of popup.js).
+export const fallFnFor = b =>
+  Object.assign((alt, speedKt, diveDeg, model, physical) => fallOf(b, alt, speedKt, diveDeg, model, physical), {
+    glide: ['jdam', 'iam', 'wcmd'].includes(bombKind(b && b.name)),
+  });
 
 // Mach from the true airspeed (kt) at an altitude (ft MSL), standard atmosphere
 export function machOf(tasKt, altFt) {

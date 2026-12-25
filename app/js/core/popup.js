@@ -251,6 +251,20 @@ export function fuzeData(fall, v) {
   return { mode: v.fuzeMode, tof: fall.time, ad1: arm(v.ad1), ad2: v.fuzeMode === 'c1' ? arm(v.ad2) : null, burst };
 }
 
+// The fall of the bomb of a dive (Pop-up, HADB). A bomb that glides (JDAM, JSOW, SDB, CBU-103 / 104 / 105) is guided: the range of its glide is the longest
+// one, not the one of each release. The nose is on the target and the bomb flies along the dive line (AOD 0, as the Maverick); when the line is longer than the
+// glide, the release waits for the glide (user, 1.5.0-beta.34). The time is the one of the glide, for the length of the path.
+export function diveFall(v) {
+  const f = (v.fallFn || bombFall)(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
+  if (!f || !v.fallFn || !v.fallFn.glide) return f;
+  const h = v.releaseAltitude,
+    line = h / Math.tan(rad(v.diveAngle));
+  if (!(line < f.range)) return f;
+  const time = (f.time * Math.hypot(h, line)) / Math.hypot(h, f.range),
+    track = Array.from({ length: 21 }, (_, i) => ({ t: (time * i) / 20, x: (line * i) / 20, alt: h * (1 - i / 20) }));
+  return { ...f, range: line, time, angle: v.diveAngle, track };
+}
+
 // target / ref = {n, e}; inp = fields of DEFAULTS. Returns {error} or the whole plan.
 export function computePopup(target, ref, inp) {
   const v = { ...DEFAULTS, ...inp },
@@ -276,7 +290,7 @@ export function computePopup(target, ref, inp) {
     ? mavFall(v.releaseAltitude, v.diveAngle, v.mRange)
     : v.rangeModel === 'manual'
       ? { range: v.bombRange, time: NaN }
-      : (v.fallFn || bombFall)(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
+      : diveFall(v);
   if (!fall || !(fall.range > 0)) return { error: 'Could not compute bomb range.' };
   const gs = v.releaseSpeed * Math.cos(A),
     gsFps = gs * FT_KT,
@@ -287,13 +301,11 @@ export function computePopup(target, ref, inp) {
   const trackH = gs * 1.69 * v.timeOnFinal,
     trackV = v.releaseSpeed * 1.69 * v.timeOnFinal * Math.sin(A);
   const mapDist = relRange + trackH,
-    aod = v.releaseAltitude / Math.tan(A) - relRange;
-  if (aod <= 0 && !v.msl)
-    return {
-      error: v.fallFn
-        ? 'AOD is negative: the glide is longer than the dive line. Increase Release alt. or reduce the dive angle.'
-        : 'AOD is negative for this profile. Increase release altitude or reduce bomb range.',
-    };
+    glide = !!(v.fallFn && v.fallFn.glide) && v.rangeModel !== 'manual',
+    aod0 = v.releaseAltitude / Math.tan(A) - relRange,
+    aod = glide ? Math.max(0, aod0) : aod0;
+  if (aod <= 0 && !v.msl && !glide)
+    return { error: 'AOD is negative for this profile. Increase release altitude or reduce bomb range.' };
   const climb = v.diveAngle <= 15 ? v.diveAngle + 5 : v.diveAngle + 10,
     C = rad(climb),
     angleOff = 2 * climb;

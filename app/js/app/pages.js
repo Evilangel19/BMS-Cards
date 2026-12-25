@@ -46,7 +46,7 @@ import {
   airbaseSide,
   allyOf,
   spottedBy,
-  flightState,
+  flightNow,
   frontLine,
 } from '../core/mapdata.js';
 import { radarUnits } from '../core/radarcov.js';
@@ -1868,7 +1868,7 @@ function qraCtx() {
     if (!u || u.kind != 'flight') tgt = { name: 'gone', ac: '', gone: true, st: null };
     else {
       const z = ATOL.find(q => q.f === u),
-        s = spottedBy(u, mates) && C.now != null ? flightState(u, C.now) : null;
+        s = spottedBy(u, mates) ? flightNow(C, u) : null;
       tgt = {
         name: z ? z.callsign : 'enemy flight',
         ac: z ? z.n + '× ' + z.ac : '',

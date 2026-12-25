@@ -12,6 +12,7 @@ import { kcas, spdHtml } from './airspeed.js';
 import { pickLoadBomb, loadBombs, fallFnFor, machOf, WCMD } from './bombs.js';
 import {
   computePopup,
+  diveFall,
   popupSide,
   DEFAULTS,
   LIMITS,
@@ -936,7 +937,9 @@ export function createWeaponsPage(deps) {
       spd = +v.releaseSpeed || 0,
       toss = st.mode == 'toss',
       pitch = toss ? +v.releaseAngle || 0 : -(+v.diveAngle || 0),
-      g = sel.fallFn(alt, spd, -pitch);
+      g = toss
+        ? sel.fallFn(alt, spd, -pitch)
+        : diveFall({ fallFn: sel.fallFn, releaseAltitude: alt, releaseSpeed: spd, diveAngle: +v.diveAngle || 0 });
     return {
       kind: sel.kind,
       loft: toss,
@@ -1196,10 +1199,10 @@ export function createWeaponsPage(deps) {
         ? agChecks({
             mode: st.mode,
             v: { ...(res.v || {}), ...cur() },
-            elev: (elUsed = el && has(el.tgt) ? Math.max(0, el.tgt) : null),
+            elev: (elUsed = tgtElv()),
             base: WXB,
             ground: gs ? { line: gr.line, slider: gs[0], label: gs[1] } : null,
-            guided: guidedOf(sel, { ...(res.v || {}), ...cur() }, el && has(el.tgt) ? Math.max(0, el.tgt) : 0),
+            guided: guidedOf(sel, { ...(res.v || {}), ...cur() }, tgtMsl()),
           })
         : { flags: {}, list: [] };
       res.an.flags = { ...(res.an.flags || {}), ...AGC.flags };
@@ -1208,7 +1211,7 @@ export function createWeaponsPage(deps) {
         const i = cur(),
           mn = mav(),
           m = misTab() && misTab()[mavKey(mn)],
-          tg = el && has(el.tgt) ? el.tgt : 0,
+          tg = elv('tgt') || 0,
           rm = m && m.range ? misRmax(m, i.mAlt + tg, i.releaseSpeed * 1.68781, tg) / FT_NM : null;
         res.mav = {
           ...mavShot({
@@ -3069,7 +3072,13 @@ export function createWeaponsPage(deps) {
     };
   }
   // the speeds of the cards: KCAS (user, 2026-12-25); the attack is worked out in TAS. agl: ft over the target (its elevation when it is known)
-  const tgtMsl = () => (el && has(el.tgt) ? Math.max(0, el.tgt) : 0);
+  // the elevation is read by place (elv), as the NAV OFFSETS: a card or an Apply just after a change of target, and the card of the role not shown, had the one
+  // of another target (1.5.0-beta.34)
+  const tgtElv = () => {
+    const h = elv('tgt');
+    return has(h) ? Math.max(0, h) : null;
+  };
+  const tgtMsl = () => tgtElv() || 0;
   const kcasAt = (tas, agl) => kcas(tas, (+agl || 0) + tgtMsl());
   // the value of a speed slider: TAS and, under it, the KCAS of the cards at the altitude of the ingress or of the release
   const isSpd = f => f == 'ingressSpeed' || f == 'releaseSpeed';

@@ -131,6 +131,19 @@ try:
         A = pg.evaluate("""async()=>{const e=document.querySelector('#wp input[data-sl=heading]');e.value=(+e.value+40)%360;e.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
           await __app.wpPage.apply();const D=__app.wpPage.atkCards()[0],k=__app.wpPage.state().ref=='vip'?'VIPPUP':'VRPPUP';return [(__app.lines.find(l=>l.s=='NAV OFFSETS'&&l.k==k)||{}).v||'',window.__H(D.gp.pup)]}""")
         check('Apply just after a slider: the elevation of the PUP is the one of its place now %s' % A, abs(float((A[0].split(',') + ['0'] * 4)[3]) - A[1]) <= 1)
+        # the KCAS of the cards (1.5.0-beta.34): at the elevation of the target of the attack, also just after a change of target and for the role not shown
+        pg.evaluate("""()=>{window.__T0=__app.wpPage.attack().t;window.__H=p=>Math.hypot(p.n-__T0.n,p.e-__T0.e)<3000?0:5000;__app.wpPage.setElev(async P=>{await new Promise(r=>setTimeout(r,700));return P.map(window.__H)})}"""); pg.wait_for_timeout(1800)
+        KC = "D=>[...(D.rows.flat(3).join(' ')).matchAll(/(\\d+) KCAS/g)].map(m=>+m[1])"
+        two = lambda: pg.evaluate("async()=>(await __app.wpPage.atkSnap()).map(%s)" % KC)
+        rest = two()
+        pg.click('.wshow [data-who=elem]'); pg.wait_for_timeout(1500)
+        late = pg.evaluate("""async()=>{const e=document.querySelector('select[data-pick=tgt]');e.value='r:6';e.dispatchEvent(new Event('change',{bubbles:true}));return (await __app.wpPage.atkSnap()).map(%s)}""" % KC)
+        pg.wait_for_timeout(1800); after = two()
+        check('split flight, targets at 0 and 5 000 ft: each card has the KCAS of its own target, also just after the change %s %s %s' % (rest, late, after), late == after and after[0] == rest[0] and 20 < after[0][0] - after[1][0] < 45)
+        pg.click('.wshow [data-who=lead]'); pg.wait_for_timeout(1500); check('the same with the other role shown %s' % two(), two() == after)
+        ap = pg.evaluate("""async()=>{const e=document.querySelector('select[data-pick=tgt]');e.value='r:7';e.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));await __app.wpPage.apply();return __app.wpPage.card()}""")
+        pg.wait_for_timeout(1800); rl = two()[0]
+        check('Apply just after a change of target: the KCAS of the new one %s %s' % ([ap and ap.get('is'), ap and ap.get('rs')], rl), ap and [ap['is'], ap['rs']] == rl and rl == after[1])
         pg.click('.wshow [data-who=elem]'); pg.wait_for_timeout(600)
         pg.click('[data-split]'); pg.wait_for_timeout(500)
         check('Rejoin: one attack again, the lead\'s', sb() == 'Split' and who() is None and dive() == '30' and dc()['ghost'] is None and card().count() == 0)

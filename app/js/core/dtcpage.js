@@ -229,7 +229,7 @@ export function createDtcPage(deps) {
           ? card(
               'fplan',
               ttl,
-              `<table class="dt"><tr><th>STPT</th><th>Type</th><th>Position</th><th>Alt (ft)</th><th>Hdg</th><th>Dist (NM)</th><th>Spd (kt)</th><th>Formation</th></tr>${rows.map(w => `<tr><td>${w.n}</td><td>${esc(w.name)}</td><td>${w.pos}</td><td>${w.alt}</td><td>${w.hdg}</td><td>${w.dist}</td><td>${w.spd}</td><td>${esc(w.form)}</td></tr>`).join('')}</table>`,
+              `<table class="dt"><tr><th>STPT</th><th>Type</th><th>Position</th><th>Alt (ft)</th><th>Hdg</th><th>Dist (NM)</th><th>TAS (kt)</th><th>Formation</th></tr>${rows.map(w => `<tr><td>${w.n}</td><td>${esc(w.name)}</td><td>${w.pos}</td><td>${w.alt}</td><td>${w.hdg}</td><td>${w.dist}</td><td>${w.spd}</td><td>${esc(w.form)}</td></tr>`).join('')}</table>`,
               { full: 1, noedit: 1 }
             )
           : card(
