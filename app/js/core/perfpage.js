@@ -30,7 +30,7 @@ const SL = {
   imch: ['IMC holding', ' min', 0, 30, 1],
   imca: ['IMC alternate', ' lb', 0, 4000, 100],
   ohalt: ['Overhead altitude', ' ft', 500, 5000, 100],
-  ohspd: ['Overhead speed', ' kt', 200, 450, 10],
+  ohspd: ['Overhead speed', ' KCAS', 200, 450, 10],
   elev: ['Field elevation', ' ft', -500, 9000, 100],
   hw: ['Headwind', ' kt', -20, 40, 1],
   slope: ['Slope', ' %', -3, 3, 0.1],
@@ -593,10 +593,10 @@ export function createPerfPage(deps) {
   function trimCard(t) {
     const S = deps.stations && deps.stations();
     if (!S || !/^F-16/.test(ac.name) || t.stuck) return '';
-    const r = rollTrim(S.w, t.vlof);
+    const r = rollTrim(S.w, P.hudKcas(t, t.vlof));
     if (!r) return ''; // symmetric stores: no card (1.4.0-beta.74)
     // compact (1.4.0-beta.74): two tiles and the pairs that are not balanced; it goes to the right column (splitSide)
-    const body = `<div class="wpt">${tile('Roll trim', r.full ? '> FULL ' + r.side : r.dots.toFixed(1) + ' ' + r.side, 'dots, away from the heavy wing')}${tile('Take-off speed', '+' + r.kt + ' kt', 'lift-off ' + fmt(t.vlof + r.kt) + ' kt')}</div><div class="kv">${r.pairs
+    const body = `<div class="wpt">${tile('Roll trim', r.full ? '> FULL ' + r.side : r.dots.toFixed(1) + ' ' + r.side, 'dots, away from the heavy wing')}${tile('Take-off speed', '+' + r.kt + ' KCAS', 'lift-off ' + fmt(P.hudKcas(t, t.vlof) + r.kt) + ' KCAS')}</div><div class="kv">${r.pairs
       .filter(p => p.diff)
       .map(p => `<span>STA ${p.l} / ${p.r}</span><b>${p.diff > 0 ? 'left' : 'right'} +${fmt(Math.abs(p.diff))} lb</b>`)
       .join(
@@ -617,8 +617,8 @@ export function createPerfPage(deps) {
       rpm = P.milRpm(ac);
     const tTiles = t.stuck
       ? '<p class="wperr">The thrust is not enough to reach lift-off speed with this weight, drag and power.</p>'
-      : `<div class="wpt">${tile('Rotate / lift-off', fmt(t.vr) + ' / ' + fmt(t.vlof) + ' kt', 'at ' + fmt(t.aLO) + '° of pitch')}${tile('Ground roll', fmt(t.roll) + ' ft' + ok(rw, t.roll), fmt(t.time) + ' s')}${tile('To 50 ft', fmt(t.to50) + ' ft' + ok(rw, t.to50), 'climb ' + fmt(t.gamma) + '°')}${tile('Abort at rotation', fmt(t.abort) + ' ft' + ok(rw, t.abort), 'full brakes, idle')}${isShip() ? tile('Refusal speed', '---', 'a ship: no abort on the deck (as the Datacard)') : tile('Refusal speed', rf == null ? '—' : rf >= 224.5 ? '225+ kt' : fmt(rf) + ' kt', rf == null ? 'set the runway length' : 'stop on ' + fmt(rw) + ' ft')}${tile('Military power', rpm == null ? '—' : rpm + ' %', 'max rpm: the lead sets 2% less')}</div>`;
-    const lTiles = `<div class="wpt">${tile('Approach / touchdown', fmt(l.vapp) + ' / ' + fmt(l.vtd) + ' kt', 'at ' + fmt(l.aApp, 1) + '° · ' + fmt(wl) + ' lb')}${tile('Roll, brakes', fmt(l.rollBrakes) + ' ft' + ok(rw, l.rollBrakes), 'from touchdown')}${tile('Roll, aerobrake + brakes', fmt(l.rollAero) + ' ft' + ok(rw, l.rollAero), 'nose up to 100 kt, speed brake')}${tile('Roll, no brakes', fmt(l.rollNoBrakes) + ' ft' + ok(rw, l.rollNoBrakes), 'rolling friction only')}</div>`;
+      : `<div class="wpt">${tile('Rotate / lift-off', fmt(P.hudKcas(t, t.vr)) + ' / ' + fmt(P.hudKcas(t, t.vlof)) + ' KCAS', 'at ' + fmt(t.aLO) + '° of pitch')}${tile('Ground roll', fmt(t.roll) + ' ft' + ok(rw, t.roll), fmt(t.time) + ' s')}${tile('To 50 ft', fmt(t.to50) + ' ft' + ok(rw, t.to50), 'climb ' + fmt(t.gamma) + '°')}${tile('Abort at rotation', fmt(t.abort) + ' ft' + ok(rw, t.abort), 'full brakes, idle')}${isShip() ? tile('Refusal speed', '---', 'a ship: no abort on the deck (as the Datacard)') : tile('Refusal speed', rf == null ? '—' : rf >= 224.5 ? '225+ kt GS' : fmt(rf) + ' kt GS', rf == null ? 'set the runway length' : 'stop on ' + fmt(rw) + ' ft')}${tile('Military power', rpm == null ? '—' : rpm + ' %', 'max rpm: the lead sets 2% less')}</div>`;
+    const lTiles = `<div class="wpt">${tile('Approach / touchdown', fmt(P.hudKcas(l, l.vapp)) + ' / ' + fmt(P.hudKcas(l, l.vtd)) + ' KCAS', 'at ' + fmt(l.aApp, 1) + '° · ' + fmt(wl) + ' lb')}${tile('Roll, brakes', fmt(l.rollBrakes) + ' ft' + ok(rw, l.rollBrakes), 'from touchdown')}${tile('Roll, aerobrake + brakes', fmt(l.rollAero) + ' ft' + ok(rw, l.rollAero), 'nose up to 100 kt, speed brake')}${tile('Roll, no brakes', fmt(l.rollNoBrakes) + ' ft' + ok(rw, l.rollNoBrakes), 'rolling friction only')}</div>`;
     return {
       tiles: '',
       body: `<div class="wcard"><h3>Take-off · ${fmt(gw())} lb · ${pwr() == 'ab' ? 'afterburner' : 'military'}</h3>${tTiles}<p class="hint wnote">Model: thrust and drag from the BMS tables with the gear down, wheel friction ${ac.ground.roll}, rotation at the optimum pitch of the file; the distance to 50 ft assumes a constant climb. A guide, not a figure of the simulator.</p></div>

@@ -265,7 +265,7 @@ export async function perfCalc(i) {
   if (/^F-16/.test(an) && !to.stuck) {
     const LG0 = CAM.loadGroups(f),
       L0 = LG0[Math.max(0, Math.min((ST.LDX && ST.LDX.get(fkey(f))) | 0, LG0.length - 1))];
-    trim = L0 ? rollTrim(stationLoads(ST.C.D, L0, ty), to.vlof) : null;
+    trim = L0 ? rollTrim(stationLoads(ST.C.D, L0, ty), to.stuck ? 0 : PA.hudKcas(to, to.vlof)) : null;
   }
   const climb = climbScheduleOf(ac, { W: gw, dIsa, di, to: alt });
   let onload = null;
@@ -359,12 +359,12 @@ export async function perfFill(i) {
           dIsa: 0,
           hw: 0,
         });
-        if (L && L.vtd > 0) put(`fp${z.j}_4`, '- / ' + Math.round(L.vtd));
+        if (L && L.vtd > 0) put(`fp${z.j}_4`, '- / ' + Math.round(PA.hudKcas(L, L.vtd)));
       } catch (e) {}
     });
   if (!r.to.stuck) {
     put('tospec', (TOPOWER == 'mil' || r.ac.hasAb === false ? 'MIL ' : 'AB ') + Math.round(r.to.aLO) + '°');
-    put('rot', Math.round(r.to.vr));
+    put('rot', Math.round(PA.hudKcas(r.to, r.to.vr)));
   }
   put('trim', trimText(r.trim)); // empty with symmetric stores
   if (r.rpm) put('mp', r.rpm + '%');

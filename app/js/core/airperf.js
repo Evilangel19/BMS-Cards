@@ -429,6 +429,10 @@ export function landing(ac, o) {
 // maximum engine rpm at military power on the ground (% as the cockpit shows it: the chart value x 100)
 export const milRpm = ac => (ac.rpm && ac.rpm.max ? Math.round(bilin(ac.rpm.max, 0, 0) * 100) : null);
 
+// the speeds of takeoff() and landing() are true airspeeds; the pilot reads the calibrated one on the HUD (core/airspeed.js), at the elevation and the
+// temperature of the field. r: the result of one of the two
+export const hudKcas = (r, kt) => cas(kt / r.A.a, r.A);
+
 // refusal speed: the highest speed (kt, ground speed) from which the aircraft can still be stopped on the runway with full brakes and idle thrust,
 // accelerating from the threshold (the first 164 ft / 50 m are lost); capped at 225 kt (tyres). 0 when the runway is too short for any abort.
 export function refusal(ac, o) {
