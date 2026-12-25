@@ -13,9 +13,10 @@ import {
   machOf,
   pickLoadBomb,
   loadBombs,
+  fallFnFor,
 } from '../app/js/core/bombs.js';
 import { parseBombTable } from '../app/js/bmsdata/bmsdata.js';
-import { bombFall, computePopup, FT_NM } from '../app/js/core/popup.js';
+import { bombFall, computePopup, diveFall, FT_NM } from '../app/js/core/popup.js';
 import { computeHadb, computeToss } from '../app/js/core/strike.js';
 let n = 0,
   bad = 0;
@@ -257,5 +258,58 @@ ck(
     guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: 0, mach: 0.4 }, false).join().includes('Mach 0.5-1.5') &&
     guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: -20, mach: 0.7 }, false).join().includes('level flight')
 );
+// 1.5.0-beta.34: the glide is the longest distance, not the distance of each release. In a dive the nose is on the target (AOD 0) and the bomb flies along
+// the dive line; only when the line is longer than the glide the release waits for the glide (the AOD is the rest)
+for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103/B', 'CBU-105/B']) {
+  const f = fallFnFor({ name, range: 0 }),
+    T = { n: 0, e: 0 },
+    V = { n: -20000, e: 0 },
+    line = (alt, dive) => alt / Math.tan((dive * Math.PI) / 180);
+  for (const [alt, dive] of [
+    [12000, 30],
+    [20000, 45],
+    [12000, 5],
+  ]) {
+    const r = computeHadb(T, V, { fallFn: f, releaseAltitude: alt, diveAngle: dive }),
+      max = f(alt, 450, dive).range,
+      L = line(alt, dive);
+    ck(
+      name +
+        ' HADB ' +
+        alt +
+        ' ft ' +
+        dive +
+        ': released at the shorter of the dive line and the glide ' +
+        (r.error || ''),
+      !r.error &&
+        Math.abs(r.v.bombRange - Math.min(L, max)) < 1 &&
+        Math.abs(r.v.aod - Math.max(0, L - max)) < 1 &&
+        r.v.timeOfFall > 0
+    );
+  }
+  const two = computeHadb(T, V, { fallFn: f, ripplePulses: 2, stickSpacing: 200, stickMode: 'mid' });
+  ck(name + ' HADB: two bombs, no error', !two.error && two.v.aod >= 0);
+  const pu = computePopup(T, V, { fallFn: f, diveAngle: 30, releaseAltitude: 4000 });
+  ck(name + ' Pop-up 30: no error ' + (pu.error || ''), !pu.error && pu.v.aod >= 0);
+}
+{
+  const f = fallFnFor({ name: 'GBU-31' }),
+    a = diveFall({ fallFn: f, releaseAltitude: 12000, releaseSpeed: 450, diveAngle: 30 }),
+    path = Math.hypot(12000, 12000 / Math.tan(Math.PI / 6)),
+    last = a.track[a.track.length - 1];
+  ck(
+    'JDAM along the dive line: the angle of the dive, the time of its path, the track ends on the target',
+    Math.abs(a.angle - 30) < 0.01 &&
+      Math.abs(a.time - path / (450 * 1.68781)) < 0.1 &&
+      Math.abs(last.x - a.range) < 1 &&
+      last.alt < 1
+  );
+  const m = { releaseAltitude: 12000, releaseSpeed: 450, diveAngle: 30, rangeModel: 'low_drag' };
+  ck(
+    'a free fall bomb and a laser bomb: as before',
+    diveFall(m).range === bombFall(12000, 450, 30, 'low_drag').range &&
+      diveFall({ ...m, fallFn: fallFnFor({ name: 'GBU-12' }) }).range === bombFall(12000, 450, 30, 'low_drag').range
+  );
+}
 console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
 process.exit(bad ? 1 : 0);

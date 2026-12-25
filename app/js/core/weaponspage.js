@@ -12,6 +12,7 @@ import { kcas, spdHtml } from './airspeed.js';
 import { pickLoadBomb, loadBombs, fallFnFor, machOf, WCMD } from './bombs.js';
 import {
   computePopup,
+  diveFall,
   popupSide,
   DEFAULTS,
   LIMITS,
@@ -936,7 +937,9 @@ export function createWeaponsPage(deps) {
       spd = +v.releaseSpeed || 0,
       toss = st.mode == 'toss',
       pitch = toss ? +v.releaseAngle || 0 : -(+v.diveAngle || 0),
-      g = sel.fallFn(alt, spd, -pitch);
+      g = toss
+        ? sel.fallFn(alt, spd, -pitch)
+        : diveFall({ fallFn: sel.fallFn, releaseAltitude: alt, releaseSpeed: spd, diveAngle: +v.diveAngle || 0 });
     return {
       kind: sel.kind,
       loft: toss,

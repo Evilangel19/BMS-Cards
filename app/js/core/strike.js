@@ -10,6 +10,7 @@ import {
   dist,
   bearing,
   bombFall,
+  diveFall,
   stickImpacts,
   fuzeData,
   egressHeading,
@@ -130,9 +131,7 @@ export function computeHadb(target, ref, inp) {
   // the Maverick (v.msl): one launch on the dive line, no stick (core/maverick.js)
   if (v.msl) Object.assign(v, { ripplePulses: 1, stickSpacing: 0 });
   const pulses = Math.max(1, Math.round(v.ripplePulses)),
-    fall = v.msl
-      ? mavFall(v.releaseAltitude, v.diveAngle, v.mRange)
-      : (v.fallFn || bombFall)(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
+    fall = v.msl ? mavFall(v.releaseAltitude, v.diveAngle, v.mRange) : diveFall(v);
   if (!fall || !(fall.range > 0)) return { error: 'Could not compute bomb range.' };
   const gs = v.releaseSpeed * Math.cos(A),
     gsFps = gs * FT_KT,
@@ -141,13 +140,11 @@ export function computeHadb(target, ref, inp) {
   const relRange = fall.range + (v.stickMode === 'mid' ? stickLen / 2 : 0),
     trackH = gsFps * v.timeOnFinal,
     trackV = vFps * Math.sin(A) * v.timeOnFinal;
-  const aod = v.releaseAltitude / Math.tan(A) - relRange;
-  if (aod <= 0 && !v.msl)
-    return {
-      error: v.fallFn
-        ? 'AOD is negative: the glide is longer than the dive line. Increase Release alt. or reduce the dive angle.'
-        : 'AOD is negative for this profile. Increase release altitude or reduce bomb range.',
-    };
+  const glide = !!(v.fallFn && v.fallFn.glide),
+    aod0 = v.releaseAltitude / Math.tan(A) - relRange,
+    aod = glide ? Math.max(0, aod0) : aod0;
+  if (aod <= 0 && !v.msl && !glide)
+    return { error: 'AOD is negative for this profile. Increase release altitude or reduce bomb range.' };
   const attack = norm(v.heading),
     hin = norm(attack + (v.side === 'right' ? -v.angleOff : v.angleOff));
   const u0 = { n: unit(hin).n, e: unit(hin).e, v: 0 },
