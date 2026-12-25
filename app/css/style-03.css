@@ -1314,6 +1314,10 @@
 .ogtag.mc {
   color: var(--og-violet);
 }
+.ogtag.old {
+  color: var(--og-yellow);
+  font-weight: 400;
+}
 .ogtag.you {
   margin-left: auto;
   background: var(--og-amber);
