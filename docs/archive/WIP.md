@@ -50,6 +50,8 @@ Full suite (beta.31 with the correction of the light maps):
 
 Total: 70 tests, one failure, corrected: `mav-test` still had the old rule of the Weapon list (Auto = the bomb when there is one on board). Since beta.31 Auto is the Maverick of the loadout, also with bombs (user, 2026-12-24): the program was right, the test now has the new rule. `theater` needs a Balkans file (skipped); `squadron-scale` gives measures, no checks: 24 pilots, the mission received by all.
 
+After the cards and the loading bar (beta.32): block 1, 17 tests, 1147 checks, 0 failures.
+
 ## Done
 
 - the pictures before the change
