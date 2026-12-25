@@ -3,7 +3,7 @@
 // center) to latitude/longitude and builds the point/line sets the map layers draw. Pure functions, no DOM.
 import { carriers, carrierRadio } from './carriers.js';
 import { tmInv, tmFwd, getGeo } from '../rules/geo.js';
-import { ord } from './flight.js';
+import { ord, legKt } from './flight.js';
 import { allyOf, hostileOf } from './coalitions.js';
 import { clean } from './flight.js';
 import { toMag } from './magvar.js';
@@ -216,6 +216,82 @@ export function flightState(f, t) {
     altFt: Math.round((a.z + (b.z - a.z) * k) * 10),
     gsKt: dt > 0 ? Math.round(km / KM_NM / (dt / 3600000)) : 0,
   };
+}
+// The state of a flight at the time of the save: where BMS says it is, not where the plan puts it (user, 1.5.0-beta.34). In the 5 campaigns of the tests a
+// third of the flights in the air was more than 5 NM from the plan: late, holding, on station, or on the way home before the end of the plan.
+// From the .cam: x, y (km), z (feet, negative up) and curwp, the steerpoint the flight goes to (1 = the first one: still at its base).
+// The file has no heading and no speed: the speed is the one of the plan for that leg; the heading goes from the aircraft to its steerpoint or, close to
+// it, along the leg (the place is in whole km). A TE has not run yet: the plan.
+const NEAR_NM = 2,
+  LAND_NM = 3,
+  LAND_FT = 300;
+export function flightNow(C, f) {
+  if (!C || C.now == null) return null;
+  if (C.isTe || !(f.curwp > 0) || f.z == null) return flightState(f, C.now);
+  const p = f.wps[f.curwp - 1],
+    a = f.wps[f.curwp - 2];
+  if (!p || !a) return null; // not taken off, whatever the plan says
+  const nm = Math.hypot(p.x - f.x, p.y - f.y) / KM_NM,
+    altFt = Math.max(0, Math.round(-f.z));
+  if (p.act == 7 && nm < LAND_NM && altFt < LAND_FT) return null; // on the ground at its landing base
+  const near = nm < NEAR_NM,
+    dx = near ? p.x - a.x : p.x - f.x,
+    dy = near ? p.y - a.y : p.y - f.y,
+    brg = (Math.atan2(dx, dy) * 180) / Math.PI;
+  return {
+    x: f.x,
+    y: f.y,
+    ll: toLL(f.x, f.y),
+    hdg: (brg + 360) % 360,
+    mhdg: toMag(brg, f.x, f.y),
+    altFt,
+    gsKt: Math.round(legKt(a, p, 0)),
+  };
+}
+// The track behind a flight (s: its state from flightNow), n points, one every sec seconds, from the aircraft back: [lat, lon]. A flight on its leg came
+// along the plan (the line bends at the steerpoints); off its leg, straight back from the heading.
+export function flightTrail(C, f, s, n = 9, sec = 10) {
+  const out = [s.ll],
+    step = (s.gsKt * KM_NM * sec) / 3600;
+  if (!(step > 0)) return out;
+  if (C.isTe) {
+    for (let k = 1; k <= n; k++) {
+      const q = flightState(f, C.now - k * sec * 1000);
+      if (!q) break;
+      out.push(q.ll);
+    }
+    return out;
+  }
+  const p = f.wps[f.curwp - 1],
+    on = p && distToRoute([f.wps[f.curwp - 2], p].filter(Boolean), s.x, s.y) < NEAR_NM * KM_NM,
+    h = (s.hdg * Math.PI) / 180;
+  let i = on ? f.curwp - 2 : -1,
+    x = s.x,
+    y = s.y;
+  for (let k = 1; k <= n; k++) {
+    let left = step;
+    while (i >= 0) {
+      const w = f.wps[i],
+        d = Math.hypot(w.x - x, w.y - y);
+      if (d > left) {
+        x += ((w.x - x) * left) / d;
+        y += ((w.y - y) * left) / d;
+        left = 0;
+        break;
+      }
+      x = w.x;
+      y = w.y;
+      left -= d;
+      i--;
+    }
+    if (on && left > 0) break; // back to the take-off
+    if (!on) {
+      x -= Math.sin(h) * left;
+      y -= Math.cos(h) * left;
+    }
+    out.push(toLL(x, y));
+  }
+  return out;
 }
 // Steerpoint kinds: circle = navigation / take-off / landing / push / split / holding, triangle = any mission activity
 // (CAP, strike, SEAD, ground attack, refuel, recon, jamming, ...). Codes as in the campaign file.

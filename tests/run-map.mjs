@@ -12,6 +12,8 @@ import {
   flightRoute,
   mapUnits,
   flightState,
+  flightNow,
+  flightTrail,
   isActivity,
   legs,
   bullseye,
@@ -35,6 +37,7 @@ import {
   FT_KM,
   lineOf,
 } from '../app/js/core/mapdtc.js';
+import { csOf, legKt } from '../app/js/core/flight.js';
 import { parseDtc } from '../app/js/parsers/dtc.js';
 import { fromLL } from '../app/js/core/mapdata.js';
 import { tmInv, tmFwd } from '../app/js/rules/geo.js';
@@ -203,7 +206,7 @@ if (EK) {
   );
   const fl = C.units.filter(u => u.kind == 'flight' && u.wps.length > 2);
   ck('campaign time is read (day 4, 11:00:53)', C.now === 298853532 && Math.floor(C.now / 86400000) + 1 === 4);
-  const air = fl.map(f => flightState(f, C.now)).filter(Boolean);
+  const air = fl.map(f => flightNow(C, f)).filter(Boolean);
   ck(
     'some flights are airborne at the campaign time',
     air.length > 2 && air.every(a => a.gsKt >= 0 && a.gsKt < 2500 && a.altFt >= 0 && a.altFt < 80000)
@@ -231,6 +234,18 @@ if (EK) {
         p[1] <= Math.max(A[1], B[1]) + 1e-6
       );
     })()
+  );
+  // 1.5.0-beta.34: the flights are where BMS saved them, not where the plan puts them
+  ck(
+    'flights in the air: the place of the .cam',
+    fl.every(f => {
+      const s = flightNow(C, f);
+      return !s || (s.x === f.x && s.y === f.y);
+    })
+  );
+  ck(
+    'flights still at their base are not in the air',
+    fl.filter(f => f.curwp == 1).every(f => !flightNow(C, f))
   );
   const r = flightRoute(C, fl[3]),
     L = legs(r);
@@ -553,6 +568,65 @@ ck(
       6
     ) === null
   );
+}
+// 1.5.0-beta.34: flights at the time of the save (flightNow) and the speed of a leg (legKt)
+{
+  const w = (x, y, z, arr, dep, act) => ({ x, y, z, arr, dep: dep || arr, act }),
+    wps = [
+      w(500, 500, 0, 0 + 1000, 0, 1),
+      w(500, 600, 2000, 600e3, 900e3, 8),
+      w(600, 600, 2000, 1300e3, 0, 0),
+      w(500, 500, 0, 2e6, 0, 7),
+    ],
+    T = { isTe: false, now: 1200e3 },
+    fl = (curwp, x, y, z) => ({ wps, curwp, x, y, z }),
+    dNm = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) * 0.539957,
+    late = flightNow(T, fl(3, 510, 600, -19000));
+  ck('late flight: its place, altitude and course', late.x == 510 && late.altFt == 19000 && near(late.hdg, 90, 0.1));
+  ck('late flight: the speed of the leg counts the hold', near(late.gsKt, 486, 1));
+  const back = flightTrail(T, fl(3, 510, 600, -19000), late).map(ll => fromLL(ll[0], ll[1]));
+  ck(
+    'trail: 10 points, 90 s of flight, bends at the steerpoint',
+    back.length == 10 && near(back[1][0], 507.5, 0.1) && near(back[9][0], 500, 0.1) && near(back[9][1], 587.5, 0.3)
+  );
+  const off = flightNow(T, fl(4, 700, 700, -9000));
+  ck('flight that goes home early: heading to the base', near(off.hdg, 225, 0.1));
+  const bo = flightTrail(T, fl(4, 700, 700, -9000), off).map(ll => fromLL(ll[0], ll[1]));
+  ck(
+    'trail of a flight off its leg: straight back',
+    bo.length == 10 && bo[9][0] > 700 && near(bo[9][0], bo[9][1], 0.2)
+  );
+  ck('at the base, late: not in the air', flightNow(T, fl(1, 500, 500, -120)) === null);
+  ck('landed: not in the air', flightNow(T, fl(4, 501, 500, -20)) === null);
+  ck('a TE has not run: the plan', flightNow({ ...T, isTe: true }, fl(1, 500, 500, 0)).x > 500);
+  ck('no saved altitude (old file): the plan', flightNow(T, { wps, curwp: 1, x: 500, y: 500 }).x > 500);
+  const opn = f =>
+      has(f) && CAM.openCam(new Uint8Array(fs.readFileSync(new URL('./fixtures/' + f, import.meta.url))), CAM.D, f),
+    find = (C, cs) => C.units.find(u => u.kind == 'flight' && csOf(C, u) == cs),
+    PK = opn('psikorea/PSIKorea.cam');
+  if (PK) {
+    const l3 = find(PK, 'Lancer 3'),
+      j5 = find(PK, 'Jump 5');
+    ck('PSIKorea, Lancer 3: on STPT 3', dNm(flightNow(PK, l3), l3.wps[2]) < 1);
+    ck('PSIKorea, Jump 5: about 11 NM from STPT 8', near(dNm(flightNow(PK, j5), j5.wps[7]), 11, 1));
+  }
+  const EI = opn('eviliron/EvilIron.cam');
+  if (EI) {
+    const l2 = find(EI, 'Lancer 2');
+    ck('EvilIron, Lancer 2: 480 kt to STPT 4 (it holds at STPT 3)', legKt(l2.wps[2], l2.wps[3]) == 480);
+    ck(
+      'the speed of each leg is the one of the Datacard',
+      CAM.listFlights(EI)
+        .slice(0, 60)
+        .every(({ f }) => {
+          const F = CAM.fillCard(EI, f);
+          return f.wps.slice(0, 23).every((p, i) => {
+            const c = /\/ (\d+)$/.exec(F['fp' + i + '_4'] || '');
+            return !i || !c || p.act == 7 || (f.wps[i - 1].act == 7 && i > 1) || +c[1] == legKt(f.wps[i - 1], p);
+          });
+        })
+    );
+  }
 }
 console.log(`map: ${n - bad}/${n} checks passed`);
 process.exit(bad ? 1 : 0);

@@ -173,6 +173,14 @@ const mach = (gs, alt) => {
   const T = Math.max(216.65, 288.15 - 0.0019812 * alt);
   return gs / (38.967854 * Math.sqrt(T));
 };
+// The speed (kt) of the leg from steerpoint q to steerpoint p, as BMS gives it: distance / time, without wind (a campaign has times, not speeds). The time runs
+// from the departure of q: a flight that holds at q leaves it later than it arrives. 0 = no time in the plan. One rule for the Datacard, the Data Cartridge
+// page (both in steps of 5 kt) and the flights of the map (step 0: exact).
+const legKt = (q, p, step = 5) => {
+  const s = q && q.arr > 0 && p.arr > 0 ? (p.arr - (q.dep || q.arr)) / 1000 : 0,
+    kt = s > 0 ? (Math.hypot(p.x - q.x, p.y - q.y) * 0.539957 * 3600) / s : 0;
+  return step ? Math.round(kt / step) * step : kt;
+};
 const els0 = (C, f) => {
   const P = C.byId[f.pkg.n + ':' + f.pkg.c];
   return ((P && P.els) || []).map(e => C.byId[e.n + ':' + e.c]).filter(Boolean);
@@ -229,6 +237,7 @@ export {
   nearAb,
   nearObj,
   mach,
+  legKt,
   els0,
   totMs,
 };

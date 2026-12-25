@@ -17,6 +17,7 @@ import {
   csOf as fCsOf,
   actName as fActName,
   FORMS as fFORMS,
+  legKt as fLegKt,
 } from '../core/flight.js';
 import { ST } from './state.js';
 import { OFFS } from './pages.js';
@@ -192,8 +193,7 @@ export async function init8() {
           o = r.map((w, i) => {
             const p = f.wps[i],
               q = f.wps[i - 1],
-              l = lg[i],
-              dt = q && p.arr > 0 && q.arr > 0 ? (p.arr - q.arr) / 3600000 : 0;
+              l = lg[i];
             return {
               n: w.n,
               name: fActName(f.wps, i, mn),
@@ -201,7 +201,7 @@ export async function init8() {
               alt: w.altFt,
               hdg: l ? String(Math.round(l.mhdg) % 360).padStart(3, '0') + '°' : '',
               dist: l ? l.nm.toFixed(1) : '',
-              spd: l && dt > 0 ? Math.round(l.nm / dt) : '',
+              spd: (l && fLegKt(q, p)) || '',
               form:
                 nA > 1 && p.act != 4
                   ? p.act == 7

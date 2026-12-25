@@ -236,7 +236,7 @@ try:
         check('Link 16 donors: two columns numbered down (1-4 left, 5-8 right), the title over both %s' % dn, dn['n'] == 8 and len(set(dn['left'])) == 1 and len(set(dn['right'])) == 1 and dn['right'][0] > dn['left'][0] + 50 and dn['tops'][0] < dn['tops'][1] < dn['tops'][2] < dn['tops'][3] and dn['tops'][4] == dn['tops'][0] and dn['tops'][7] == dn['tops'][3] and dn['hw'] >= dn['cw'] - 4)
         # v43
         go('stpt'); vt = pg.inner_text('#view')
-        check('flight plan has heading, distance, speed and formation', all(x in vt for x in ('Hdg', 'Dist (NM)', 'Spd (kt)', 'Formation')) and re.search(r'\d{3}\u00b0', vt))
+        check('flight plan has heading, distance, speed and formation', all(x in vt for x in ('Hdg', 'Dist (NM)', 'TAS (kt)', 'Formation')) and re.search(r'\d{3}\u00b0', vt))
         check('precision and PPT sit side by side, without the ft columns', 'North (ft)' not in vt and pg.evaluate("(()=>{const a=document.querySelector('[data-card=tprec]').getBoundingClientRect(),b=document.querySelector('[data-card=tppt]').getBoundingClientRect();return Math.abs(a.top-b.top)<4&&b.left>a.left})()"))
         check('each line shows how many points it has (n/6)', re.search(r'\b\d/6\b', pg.inner_text('[data-card=ln1]')))
         unlock('tppt'); i = pg.locator('[data-card=tppt] input.pos').first; old = i.input_value(); k = pg.evaluate("__app.lines.filter(l=>/^ppt_/.test(l.k)).map(l=>l.v)[0]")
@@ -307,7 +307,7 @@ try:
         go('stpt'); vt = pg.inner_text('[data-card=fplan]')
         check('without a campaign the flight plan shows the route points of the file, read-only, no North/East ft columns', 'FLIGHT PLAN IN THE FILE' in vt.upper() and pg.locator('[data-card=fplan] input').count() == 0 and 'North (ft)' not in pg.inner_text('#view') and pg.locator('[data-card=route]').count() == 0)
         hd = pg.evaluate("[...document.querySelectorAll('[data-card=fplan] th')].map(x=>x.textContent)")
-        check('columns: STPT, Type, Position, Alt, Hdg, Dist, Spd, Formation', hd == ['STPT', 'Type', 'Position', 'Alt (ft)', 'Hdg', 'Dist (NM)', 'Spd (kt)', 'Formation'])
+        check('columns: STPT, Type, Position, Alt, Hdg, Dist, TAS, Formation', hd == ['STPT', 'Type', 'Position', 'Alt (ft)', 'Hdg', 'Dist (NM)', 'TAS (kt)', 'Formation'])
         r2 = pg.locator('[data-card=fplan] tr').nth(2).locator('td').all_inner_texts()
         check('heading and distance come from the coordinates', re.match(r'^\d{3}\u00b0$', r2[4]) and float(r2[5]) >= 0 and pg.locator('[data-card=fplan] tr').nth(1).locator('td').nth(4).inner_text() == '')
         go('wpn')

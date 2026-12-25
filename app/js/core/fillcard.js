@@ -10,6 +10,7 @@ import {
   csOf,
   els0,
   hms,
+  legKt,
   locBE,
   mach,
   nAcf,
@@ -231,7 +232,7 @@ function fillCard(C, f, ld = 0) {
           const q2 = Math.round(dt);
           F[`fp${i}_10`] = String(Math.floor(q2 / 60)).padStart(2, '0') + ':' + String(q2 % 60).padStart(2, '0');
         }
-        const gs = Math.round(((nm / dt) * 3600) / 5) * 5;
+        const gs = legKt(q, p);
         F[`fp${i}_4`] = `${Number(mach(gs, az).toFixed(2)).toString().replace(/^0\./, '.')} / ${gs}`;
       }
     }
