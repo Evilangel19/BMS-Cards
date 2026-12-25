@@ -10,7 +10,7 @@
 // X: {ok, why, me {key, name, n, ac, pkgNo, tag}, wps, task {n, x, y, t0}, ships [{id, x, y, name, cat, rng, low, det, detAir, spotted, boat, d, grp}],
 //   friends [{x, y, name}] (the friendly ships),
 //   weapons [{id, name, n, rngKm, kind: 'asm' | 'mav' | 'bomb'}], radar (NM), target (ship id)}
-import { kcas } from './airspeed.js';
+import { kcas, spdHtml } from './airspeed.js';
 import { oaHeld } from './pageppt.js';
 import {
   tasmoPlan,
@@ -776,7 +776,7 @@ export function createTasmoPage(deps) {
       : k == 'dist'
         ? S.dist + ' NM'
         : k == 'kt'
-          ? G.kt + ' KTAS · M ' + machOf().toFixed(2) + '<small>' + kcas(G.kt, S.alt) + ' KCAS</small>'
+          ? spdHtml(G.kt, S.alt)
           : k == 'wbrg'
             ? h3(H ? H.brg : S.wbrg) + '° T'
             : k == 'en'
@@ -799,6 +799,7 @@ export function createTasmoPage(deps) {
                 ? hpn() && hpnLaunch(S.alt, G.kt).W.some(w => /MACH/.test(w[0]))
                 : false;
   const altKv = () =>
+    kv('LAUNCH', 'Mach ' + machOf().toFixed(2)) +
     kv('CRUISE', fmt(G.cruise) + ' ft · ' + kcas(G.gs, G.cruise) + ' KCAS') +
     kv(
       'RADAR HORIZON',

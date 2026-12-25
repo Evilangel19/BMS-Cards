@@ -74,7 +74,7 @@ try:
         pg.evaluate("()=>{const e=document.querySelector('[data-tssl=alt]');e.value=3000;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(200)
         check('the altitude slider in real time', plan()['S']['alt'] == 3000 and '3,000 ft' in pg.inner_text('#tsal'))
         # the launch speed (1.4.0-beta.38): by default the speed of the route; red outside Mach 0.45-0.95 (Harpoon)
-        check('the Launch speed slider: the speed of the route by default (%s)' % pg.input_value('[data-tssl=kt]'), pg.input_value('[data-tssl=kt]') == str(plan()['G']['kt']) and 'M 0.' in pg.inner_text('#tsal'))
+        check('the Launch speed slider: the speed of the route by default (%s)' % pg.input_value('[data-tssl=kt]'), pg.input_value('[data-tssl=kt]') == str(plan()['G']['kt']) and 'Mach 0.' in pg.inner_text('#tsal'))
         pg.evaluate("()=>{const e=document.querySelector('[data-tssl=kt]');e.value=250;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(300)
         check('...250 kt: Mach under 0.45, the slider red in real time, the range from the Misdata at that speed', pg.locator('#tsal .slr.bad [data-tssl=kt]').count() == 1 and any('MACH NUMBER' in c[0] for c in plan()['checks']))
         pg.evaluate("()=>{const e=document.querySelector('[data-tssl=kt]');e.value=480;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(300)
