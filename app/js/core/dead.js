@@ -6,6 +6,7 @@
 //   goes back to its anchor; the killer marks the SAM (HAD, TGP), then attacks from its anchor while the cover flies an arc on the other side;
 // - Bombs / Maverick (no HARM): the attack is planned on the A-G pages; here the checks.
 // The orbit: 'R' with the SAM on the right (clockwise round it), 'L' on the left. The roles per seat: shooter, hunter, killer, cover.
+import { kcas } from './airspeed.js';
 import { timed, posAt, taskOf } from './sead.js';
 
 const KM_NM = 1.852,
@@ -71,6 +72,8 @@ export function arcPts(c, r, b0, span, step = 4) {
   for (let i = 0; i <= n; i++) o.push(at(c, b0 + (span * i) / n, r));
   return o;
 }
+// the least speed of the manual (Training Manual 28.4: 350 knots or higher), as the HUD shows it: calibrated
+export const SLOW_KCAS = 350;
 // the altitude blocks of the manual (28.4): MSL here (the flight plan gives no height above the ground)
 export function altRating(ft) {
   if (ft >= 30000) return { r: 'OPTIMAL', ok: true };
@@ -146,7 +149,15 @@ export function deadPlan(o) {
     alt = pin.altFt > 0 ? pin.altFt : 20000,
     th = nm(prev, s) > 1 ? brg(prev.x - s.x, prev.y - s.y) : 270, // the bearing from the SAM to where the flight comes from
     sec = d => (d / gs) * 3600000; // the time to fly d nm, ms
-  Object.assign(out, { gs, alt, th, dir, rating: altRating(alt), slow: gs < 350 });
+  Object.assign(out, {
+    gs,
+    alt,
+    th,
+    dir,
+    kcas: kcas(gs, alt),
+    rating: altRating(alt),
+    slow: kcas(gs, alt) < SLOW_KCAS,
+  });
   if (Ra > Rdet)
     out.warn.push(
       'The arc (' +

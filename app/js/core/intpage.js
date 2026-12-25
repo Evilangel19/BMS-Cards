@@ -9,6 +9,7 @@
 //   roeSet(block), addPpt, ppts, pagePpt}
 // X: {ok, why, mis, me {key, name, n, ac, tag}, kind 'AI' | 'BAI' | 'SCAR', sd [{n, x, y, arr}], entry {x, y}, now (ms), tot (ms),
 //   units [{id, name, cat, gk, x, y, wps, spotted, spot (the time last spotted)}], friends [{x, y}], threats [{x, y, rng, kind, name}], flot [{x, y}] | null, ag [text], lrc (kt) | null}
+import { kcas, spdHtml } from './airspeed.js';
 import D0 from '../data/index.js';
 import { toLL as kmLL, fromLL as kmXY } from './mapdata.js';
 import { toMag } from './magvar.js';
@@ -344,6 +345,7 @@ export function createIntPage(deps) {
   // the end of the pattern: the TOT plus the pattern time
   const endT = () => X.tot + patMin() * 60000;
   const patMin = () => patternMin(PAT, S.kt);
+  const srchKcas = () => kcas(S.kt, (S.floor + S.ceil) / 2); // the search speed as the pilot reads it, in the middle of the block
   // the threats whose ring reaches the box (the SAMs without a fire control radar are left out by the context)
   const near = () => X.threats.filter(t => inPoly(t, K.poly) || toLine(t, K.poly) <= t.rng);
   // one line a kind of threat: "SA-2 (S-75) ×3"
@@ -676,7 +678,7 @@ export function createIntPage(deps) {
     ceil: ['Ceiling', [3000, 50000, 500], v => fmt(v) + ' ft'],
     sp: ['Leg spacing', [2, 8, 0.1], v => v.toFixed(1) + ' NM'], // 1.4.0-beta.96 (user): 2-8 NM (was 2-5)
     leg: ['Leg length', [2, 16, 0.5], v => v.toFixed(1) + ' NM'], // 2-16 NM (was 2-11)
-    kt: ['Search speed', [300, 480, 10], v => v + ' kt'],
+    kt: ['Search speed', [300, 480, 10], v => spdHtml(v, (S.floor + S.ceil) / 2)],
     hd: ['Start heading', [0, 359, 1], v => h3(v) + '°' + (S.hd == null ? ' A' : '')], // A: AUTO, the heading the page chose
     ex: ['Extra time', [0, 30, 1], v => '+' + v + ' min'],
   };
@@ -765,7 +767,7 @@ export function createIntPage(deps) {
     q('#inroe').innerHTML = roeHtml();
     root.querySelectorAll('[data-ine]').forEach(e => {
       const k = /** @type {HTMLElement} */ (e).dataset.ine;
-      e.textContent = SL[k][2](slv(k));
+      e.innerHTML = SL[k][2](slv(k));
       e.closest('.slr').classList.toggle('bad', !!slBad(k));
     });
     // the pattern buttons follow the start heading (parallel N-S / E-W)
@@ -959,7 +961,7 @@ export function createIntPage(deps) {
         ''
       )}${rows.length > sh.length ? `<tr><td colspan="5" class="hint">+ ${rows.length - sh.length} legs</td></tr>` : ''}</table><div class="kv">${kv(
       'TOTAL',
-      (PAT.km / KM_NM).toFixed(0) + ' NM · ' + Math.round(patMin()) + ' min at ' + S.kt + ' kt',
+      (PAT.km / KM_NM).toFixed(0) + ' NM · ' + Math.round(patMin()) + ' min at ' + srchKcas() + ' KCAS',
       playMin() != null && patMin() > playMin() ? 'wbad' : ''
     )}${kv('END', hm(endT()))}${kv(X.kind == 'SCAR' ? 'SECTOR ORDER' : 'KEYPADS', esc(patKps().join(' → ')))}${
       SPL
@@ -1528,7 +1530,7 @@ export function createIntPage(deps) {
           'SEARCH',
           [
             PNAME[PAT.kind].toUpperCase() + ' · ' + S.sp.toFixed(1) + ' × ' + S.leg.toFixed(1) + ' NM',
-            S.kt + ' KT · ' + (PAT.km / KM_NM).toFixed(0) + ' NM · ' + Math.round(patMin()) + ' MIN',
+            srchKcas() + ' KCAS · ' + (PAT.km / KM_NM).toFixed(0) + ' NM · ' + Math.round(patMin()) + ' MIN',
             'KP ' + kpLine(),
             ...(SPL
               ? ['LEAD ' + kft(SPL[0].lo) + '-' + kft(SPL[0].hi) + ' · 2ND ' + kft(SPL[1].lo) + '-' + kft(SPL[1].hi)]
@@ -1563,7 +1565,7 @@ export function createIntPage(deps) {
           T ? kpFull(DT.p) : '--',
           T ? (DT.moving ? 'moving ' + h3(toMag(DT.hdg, DT.p.x, DT.p.y)) + '°' : 'stationary') : 'no intel',
         ],
-        ['PATTERN', PNAME[PAT.kind], Math.round(patMin()) + ' min · ' + S.kt + ' kt'],
+        ['PATTERN', PNAME[PAT.kind], Math.round(patMin()) + ' min · ' + srchKcas() + ' KCAS'],
         [
           'PLAYTIME',
           pm == null ? '--' : Math.round(pm) + ' min',

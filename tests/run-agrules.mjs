@@ -1,15 +1,6 @@
 // The A-G rules of the manuals (core/agrules.js) and the A-G block of the ROE (core/roesop.js sel.ag). Made-up attacks, no campaign.
-import {
-  agChecks,
-  agLines,
-  agAttack,
-  agBox,
-  cleanAg,
-  casOf,
-  POPUP_KCAS,
-  CEIL_AGL,
-  TOSS_MAX,
-} from '../app/js/core/agrules.js';
+import { kcasOf } from '../app/js/core/airspeed.js';
+import { agChecks, agLines, agAttack, agBox, cleanAg, POPUP_KCAS, CEIL_AGL, TOSS_MAX } from '../app/js/core/agrules.js';
 import { fullText, cleanSel, emptySel, roeText, capSel } from '../app/js/core/roesop.js';
 import { TOSS_LIMITS } from '../app/js/core/strike.js';
 
@@ -24,8 +15,8 @@ const ck = (name, ok) => {
 };
 
 // the airspeed: CAS = TAS at sea level, less up high
-ck('CAS is the TAS at sea level', Math.abs(casOf(400, 0) - 400) < 0.01);
-ck('CAS at 10 000 ft is about 85 % of the TAS', Math.abs(casOf(400, 10000) / 400 - 0.86) < 0.02);
+ck('CAS is the TAS at sea level', Math.abs(kcasOf(400, 0) - 400) < 0.01);
+ck('CAS at 10 000 ft is about 85 % of the TAS', Math.abs(kcasOf(400, 10000) / 400 - 0.86) < 0.02);
 
 // the pop-up: 380 kt TAS at 2 000 ft AGL is over 350 KCAS, 340 is not
 {

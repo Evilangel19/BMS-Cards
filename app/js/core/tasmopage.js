@@ -10,6 +10,7 @@
 // X: {ok, why, me {key, name, n, ac, pkgNo, tag}, wps, task {n, x, y, t0}, ships [{id, x, y, name, cat, rng, low, det, detAir, spotted, boat, d, grp}],
 //   friends [{x, y, name}] (the friendly ships),
 //   weapons [{id, name, n, rngKm, kind: 'asm' | 'mav' | 'bomb'}], radar (NM), target (ship id)}
+import { kcas } from './airspeed.js';
 import { oaHeld } from './pageppt.js';
 import {
   tasmoPlan,
@@ -632,7 +633,7 @@ export function createTasmoPage(deps) {
       if (ak) ak.innerHTML = altKv();
       root.querySelectorAll('[data-tse]').forEach(e => {
         const k = /** @type {HTMLElement} */ (e).dataset.tse;
-        e.textContent = slTxt(k);
+        e.innerHTML = slTxt(k);
         e.closest('.slr').classList.toggle('bad', slBad(k));
       });
       if (ds && document.activeElement !== ds) {
@@ -758,7 +759,7 @@ export function createTasmoPage(deps) {
   }
   function alts() {
     if (!P)
-      return `<h3>Altitude · speed</h3><div class="kv">${kv('CRUISE', fmt(G.cruise) + ' ft · ' + Math.round(G.gs) + ' kt')}${kv('RADAR HORIZON', horizonNm(G.cruise).toFixed(0) + ' NM at the cruise')}</div>`;
+      return `<h3>Altitude · speed</h3><div class="kv">${kv('CRUISE', fmt(G.cruise) + ' ft · ' + kcas(G.gs, G.cruise) + ' KCAS')}${kv('RADAR HORIZON', horizonNm(G.cruise).toFixed(0) + ' NM at the cruise')}</div>`;
     return `<h3>Altitude · speed</h3>${slr('alt', 'Launch altitude', [200, 35000, 100], S.alt, fmt(S.alt) + ' ft', slBad('alt'))}${slr('dist', 'Launch distance', [5, Math.max(10, Math.ceil(G.rmax + 10)), 1], S.dist, S.dist + ' NM', bad())}${slr('kt', 'Launch speed', [250, 700, 10], G.kt, slTxt('kt'), slBad('kt'))}<div class="kv" id="tsalkv">${altKv()}</div>`;
   }
   const bad = () => P.reach < 0 || P.samRed || S.dist < nearest();
@@ -775,7 +776,7 @@ export function createTasmoPage(deps) {
       : k == 'dist'
         ? S.dist + ' NM'
         : k == 'kt'
-          ? G.kt + ' kt · M ' + machOf().toFixed(2)
+          ? G.kt + ' KTAS · M ' + machOf().toFixed(2) + '<small>' + kcas(G.kt, S.alt) + ' KCAS</small>'
           : k == 'wbrg'
             ? h3(H ? H.brg : S.wbrg) + '° T'
             : k == 'en'
@@ -798,7 +799,7 @@ export function createTasmoPage(deps) {
                 ? hpn() && hpnLaunch(S.alt, G.kt).W.some(w => /MACH/.test(w[0]))
                 : false;
   const altKv = () =>
-    kv('CRUISE', fmt(G.cruise) + ' ft · ' + Math.round(G.gs) + ' kt') +
+    kv('CRUISE', fmt(G.cruise) + ' ft · ' + kcas(G.gs, G.cruise) + ' KCAS') +
     kv(
       'RADAR HORIZON',
       horizonNm(S.alt).toFixed(0) +
@@ -844,7 +845,7 @@ export function createTasmoPage(deps) {
   }
   function shot() {
     if (!P) return `<h3>Shot</h3><p class="hint">No anti-ship missile chosen.</p>`;
-    return `<h3>Shot · ${S.n}× ${esc(W.name)}</h3><div class="kv">${kv('LAUNCH', hm(P.tLaunch) + ' · ' + launchTxt(), P.samRed || P.reach < 0 ? 'wbad' : 'sdme')}${H ? kv('HPN WPT', 'TGT-TO-WPT · TGT 90 · TBRG ' + h3(H.brg) + '° · RNG ' + H.rng.toFixed(1) + ' NM · the missile flies ' + P.path.toFixed(0) + ' NM', H.warn.some(w => w[1] === true) ? 'wbad' : '') : ''}${kv('RANGE', G.rmax.toFixed(0) + ' NM · ' + (P.reach >= 0 ? P.reach.toFixed(0) + ' NM to spare' : 'SHORT by ' + (-P.reach).toFixed(0) + ' NM'), P.reach < 0 ? 'wbad' : '')}${kv('FLIGHT TIME', '≈ ' + (P.tof / 60000).toFixed(1) + ' min')}${kv('IMPACT', hm(P.tLaunch + P.tof) + ' · the time of STPT ' + X.task.n)}${kv('SAM MARGIN', (P.margin >= 0 ? '+' : '−') + Math.abs(P.margin).toFixed(0) + ' NM ' + (P.margin >= 0 ? 'outside' : 'INSIDE') + ' the ' + (P.ringLow ? 'low ' : '') + 'ring' + (P.margin < 0 && !P.samRed ? ' (the area of the ship)' : ''), P.samRed ? 'wbad' : P.margin < 0 ? 'sdw' : 'sdok')}${hpn() ? kv('MACH', machOf().toFixed(2) + ' at the launch (' + G.kt + ' kt' + (S.kt ? '' : ', the speed of the route') + ')', slBad('kt') ? 'wbad' : '') : ''}${kv('SEEN', P.hidden ? 'no: under the horizon (' + P.seen.toFixed(0) + ' NM)' : 'yes, from ' + P.seen.toFixed(0) + ' NM', P.hidden ? 'sdok' : 'sdw')}${hpn() && S.mode == 'bol' ? kv('BOL', 'ENBL ' + P.enable + ' NM · DSTR ' + P.destruct + ' NM') : ''}${hpn() && S.mode == 'los' ? kv('LOS', 'wings level 40 s after PWR ON · heading ' + h3(brg(P.launch, ship))) : ''}${P.acq ? kv('RADAR', '≈ ' + P.acq.nm.toFixed(0) + ' NM at ' + fmt(P.acq.alt) + ' ft (the range of the radar of the aircraft, the horizon)') : ''}</div>`;
+    return `<h3>Shot · ${S.n}× ${esc(W.name)}</h3><div class="kv">${kv('LAUNCH', hm(P.tLaunch) + ' · ' + launchTxt(), P.samRed || P.reach < 0 ? 'wbad' : 'sdme')}${H ? kv('HPN WPT', 'TGT-TO-WPT · TGT 90 · TBRG ' + h3(H.brg) + '° · RNG ' + H.rng.toFixed(1) + ' NM · the missile flies ' + P.path.toFixed(0) + ' NM', H.warn.some(w => w[1] === true) ? 'wbad' : '') : ''}${kv('RANGE', G.rmax.toFixed(0) + ' NM · ' + (P.reach >= 0 ? P.reach.toFixed(0) + ' NM to spare' : 'SHORT by ' + (-P.reach).toFixed(0) + ' NM'), P.reach < 0 ? 'wbad' : '')}${kv('FLIGHT TIME', '≈ ' + (P.tof / 60000).toFixed(1) + ' min')}${kv('IMPACT', hm(P.tLaunch + P.tof) + ' · the time of STPT ' + X.task.n)}${kv('SAM MARGIN', (P.margin >= 0 ? '+' : '−') + Math.abs(P.margin).toFixed(0) + ' NM ' + (P.margin >= 0 ? 'outside' : 'INSIDE') + ' the ' + (P.ringLow ? 'low ' : '') + 'ring' + (P.margin < 0 && !P.samRed ? ' (the area of the ship)' : ''), P.samRed ? 'wbad' : P.margin < 0 ? 'sdw' : 'sdok')}${hpn() ? kv('MACH', machOf().toFixed(2) + ' at the launch (' + kcas(G.kt, S.alt) + ' KCAS' + (S.kt ? '' : ', the speed of the route') + ')', slBad('kt') ? 'wbad' : '') : ''}${kv('SEEN', P.hidden ? 'no: under the horizon (' + P.seen.toFixed(0) + ' NM)' : 'yes, from ' + P.seen.toFixed(0) + ' NM', P.hidden ? 'sdok' : 'sdw')}${hpn() && S.mode == 'bol' ? kv('BOL', 'ENBL ' + P.enable + ' NM · DSTR ' + P.destruct + ' NM') : ''}${hpn() && S.mode == 'los' ? kv('LOS', 'wings level 40 s after PWR ON · heading ' + h3(brg(P.launch, ship))) : ''}${P.acq ? kv('RADAR', '≈ ' + P.acq.nm.toFixed(0) + ' NM at ' + fmt(P.acq.alt) + ' ft (the range of the radar of the aircraft, the horizon)') : ''}</div>`;
   }
   // the nav offsets from the steerpoint of the route nearest to the ship: OA1 the launch, OA2 the radar acquisition (not spotted) or the descent
   const oa2Acq = () => !!(P && P.acq && P.acq.nm > S.dist); // the radar acquisition before the launch: OA2 (else the descent)

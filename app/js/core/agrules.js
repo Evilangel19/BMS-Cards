@@ -8,18 +8,13 @@ import { roeLines, kft } from './interdiction.js';
 import { roeLines as casLines } from './cas.js';
 import { TERR_MIN_FT } from './terrclear.js';
 import { guidedBlank } from './bombs.js';
+import { kcasOf } from './airspeed.js';
 export const POPUP_KCAS = 350,
   POPUP_KCAS_HIGH = 300,
   HIGH_AGL = 10000,
   CEIL_AGL = 2000,
   RACK_MS = 60,
   TOSS_MAX = 45;
-
-// calibrated airspeed (kt) of a true airspeed at an altitude (ft MSL), standard atmosphere
-export function casOf(tas, altFt) {
-  const s = Math.pow(Math.max(0.05, 1 - 6.8756e-6 * Math.max(0, altFt)), 4.2559);
-  return tas * Math.sqrt(s);
-}
 
 // THE CHECKS of an attack: o {mode: 'popup' | 'hadb' | 'toss', v (the inputs and values of the attack: releaseSpeed (TAS), releaseAltitude (ft AGL),
 // stickSpacing (ft), ripplePulses), elev (ft MSL of the target) | null, base (the cloud base over the target, ft MSL) | null, ground {line, slider,
@@ -33,7 +28,7 @@ export function agChecks(o) {
   if (o.mode == 'popup' && v.releaseSpeed) {
     const agl = +v.releaseAltitude || 0,
       lim = agl > HIGH_AGL ? POPUP_KCAS_HIGH : POPUP_KCAS,
-      cas = casOf(+v.releaseSpeed, agl + elev);
+      cas = kcasOf(+v.releaseSpeed, agl + elev);
     if (cas < lim) {
       const m = 'Pop-up at ' + Math.round(cas) + ' KCAS: under ' + lim + ' KCAS the attack is aborted.';
       flags.releaseSpeed = m;
