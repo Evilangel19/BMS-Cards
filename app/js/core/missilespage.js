@@ -2,6 +2,7 @@
 // from the BMS Misdata tables (missiledata.js; three missiles are built in). deps: {root, esc, points(), ll(n, e), attach(el), detach(), missiles() -> {name: data}}
 import D0 from '../data/index.js';
 import { mapKeep } from './mapkeep.js';
+import { spdHtml } from './airspeed.js';
 import { timeline, CLASSES, STD, mslName, toKt, toMach } from './bvrtimeline.js';
 import { bvrShot, harmShot, marShot, HARM_SUB, NM } from './airmissile.js';
 import { bearing, project } from './popup.js';
@@ -21,9 +22,9 @@ const h3 = h => String(Math.round(h) % 360 || 360).padStart(3, '0');
 const SL = {
   heading: ['Heading', '°', 1, 360, 1],
   alt: ['Launch alt.', ' ft', 1000, 55000, 500],
-  speed: ['Launch speed', ' kt', 250, 750, 10],
+  speed: ['Launch speed', ' KTAS', 250, 750, 10], // the model (airmissile.js) takes the true airspeed
   tgtAlt: ['Target alt.', ' ft', 0, 55000, 500],
-  tgtSpeed: ['Target speed', ' kt', 0, 800, 10],
+  tgtSpeed: ['Target speed', ' KTAS', 0, 800, 10],
   shotPct: ['Shot at', '% of Rmax', 20, 100, 5],
   aspect: ['Aspect', '°', 0, 180, 5],
   offNose: ['Emitter off the nose', '°', -180, 180, 5],
@@ -306,6 +307,9 @@ export function createMissilesPage(deps) {
       : [...SL[f], 0];
   const stxt = (f, v) =>
     st.mode == 'bvr' && SPEED[f] && bvrU() == 'mach' ? 'Mach ' + Number(v).toFixed(2) : fmt(v) + SL[f][1];
+  // the same beside the slider: a true airspeed has the KCAS of its altitude under it
+  const shtml = (f, v) =>
+    SPEED[f] && !(st.mode == 'bvr' && bvrU() == 'mach') ? spdHtml(v, cur()[SPEED[f]]) : stxt(f, v);
   const magH = () => Math.round(toMag(cur().heading)) || 360, // the heading box and slider: magnetic; the plan keeps true
     trueH = m => Math.round(toTrue(+m) * 10) / 10 || 360;
   const slider = f => {
@@ -316,7 +320,7 @@ export function createMissilesPage(deps) {
     const num =
       f == 'heading'
         ? `<span class="wnumw"><input type="number" class="wnum" data-num="${f}" min="${a}" max="${b}" step="1" value="${v}">°</span>`
-        : `<em data-em="${f}">${stxt(f, v)}</em>`;
+        : `<em data-em="${f}">${shtml(f, v)}</em>`;
     return `<div class="slr${f == 'heading' ? ' fine' : ''}"><label>${l}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v}" data-sl="${f}">${num}</div>`;
   };
   const seg = (f, opts, c) =>
@@ -404,10 +408,10 @@ export function createMissilesPage(deps) {
     const tiles = `<div class="tile"><span>Rmax at ${r.v.aspect}° aspect</span><b>${(r.rMax / NM).toFixed(1)} nm</b></div><div class="tile"><span>Enemy MAR at ${stxt('tgtSpeed', st.bvr.tgtSpeed)}</span><b>${Math.max(0, mv).toFixed(1)} nm</b></div>`;
     return `<div class="wpt">${tiles}</div><div class="wcard"><h3>Rmax against aspect</h3>${chart(r)}</div>
       <div class="wcard"><h3>DLZ · launch zone and shot<span class="wtip" title="Cues of the AIM-120 dynamic launch zone (manual 4.3.2.5.1.1). RAERO: the range at this aspect (table range, target not manoeuvring). RTR: the same for a target turned to tail aspect (no-escape). A-pole: range between the aircraft when the seeker goes active, at the pitbull range of the missile file for the target size. F-pole: range at impact. ROPT, RPI and RMIN depend on the termination criteria of the missile and are not in the files, so they are not shown.">ⓘ</span></h3><div class="kv">
-      ${kv('RAERO', (r.dlz.raero / NM).toFixed(1) + ' nm')}${kv('RTR', (r.dlz.rtr / NM).toFixed(1) + ' nm')}${kv('A-POLE', r.dlz.aPole === null ? 'no pitbull range in the file' : (r.dlz.aPole / NM).toFixed(1) + ' nm (active ' + fmt(r.flight - (r.dlz.timeToActive || 0)) + ' s before impact)')}${kv('F-POLE', (r.dlz.fPole / NM).toFixed(1) + ' nm')}${kv('CLOSURE', fmt(r.dlz.closure) + ' kt')}${kv('PITBULL RANGE', r.dlz.pitbullNm ? r.dlz.pitbullNm + ' nm (' + { small: 'small fighter', fighter: 'fighter', bomber: 'bomber' }[r.v.tgtSize || 'fighter'] + ')' : '-')}${kv('RMAX HEAD-ON', (r.rHead / NM).toFixed(1) + ' nm (table)')}${kv('SHOT RANGE', (r.shot / NM).toFixed(1) + ' nm')}${kv('FLIGHT TIME', fmt(r.flight) + ' s')}${kv('MEAN MISSILE SPEED', 'Mach ' + (r.vm / 1000).toFixed(1) + '+ (assumed)')}</div></div>
+      ${kv('RAERO', (r.dlz.raero / NM).toFixed(1) + ' nm')}${kv('RTR', (r.dlz.rtr / NM).toFixed(1) + ' nm')}${kv('A-POLE', r.dlz.aPole === null ? 'no pitbull range in the file' : (r.dlz.aPole / NM).toFixed(1) + ' nm (active ' + fmt(r.flight - (r.dlz.timeToActive || 0)) + ' s before impact)')}${kv('F-POLE', (r.dlz.fPole / NM).toFixed(1) + ' nm')}${kv('CLOSURE', fmt(r.dlz.closure) + ' KTAS')}${kv('PITBULL RANGE', r.dlz.pitbullNm ? r.dlz.pitbullNm + ' nm (' + { small: 'small fighter', fighter: 'fighter', bomber: 'bomber' }[r.v.tgtSize || 'fighter'] + ')' : '-')}${kv('RMAX HEAD-ON', (r.rHead / NM).toFixed(1) + ' nm (table)')}${kv('SHOT RANGE', (r.shot / NM).toFixed(1) + ' nm')}${kv('FLIGHT TIME', fmt(r.flight) + ' s')}${kv('MEAN MISSILE SPEED', 'Mach ' + (r.vm / 1000).toFixed(1) + '+ (assumed)')}</div></div>
       <div class="wcard"><h3>MAR · minimum abort range<span class="wtip" title="The closest the shooter can be and the target still turn and run, so that the missile falls to the stall speed before it arrives (BVR1 paper, turn-and-run). Uniform: constant deceleration from the missile's maximum speed so that it covers its Rmax. Variable: deceleration growing with the square of the speed, with the paper's measured maximum deceleration (only for the missiles it covers). The target's speed is the aborting aircraft's speed.">ⓘ</span></h3><div class="kv">
       ${kv('MAR, UNIFORM DECEL', Math.max(0, mar.uniform).toFixed(1) + ' nm')}${kv('MAR, VARIABLE DECEL', mar.variable !== null ? Math.max(0, mar.variable).toFixed(1) + ' nm' : 'not available for this missile')}
-      ${kv('STALL SPEED', fmt(mar.stall) + ' kt TAS' + (r.v.tgtSpeed > mar.vStall ? ' (the target speed)' : ' (400 KIAS)'))}${kv('MISSILE MAX SPEED', fmt(mar.vMax) + ' kt' + (mar.known ? (mar.est ? ' (estimated)' : '') : ' (assumed)'))}${kv('RMAX USED', mar.mor.toFixed(1) + ' nm')}</div></div>`;
+      ${kv('STALL SPEED', fmt(mar.stall) + ' KTAS' + (r.v.tgtSpeed > mar.vStall ? ' (the target speed)' : ' (400 KIAS)'))}${kv('MISSILE MAX SPEED', fmt(mar.vMax) + ' KTAS' + (mar.known ? (mar.est ? ' (estimated)' : '') : ' (assumed)'))}${kv('RMAX USED', mar.mor.toFixed(1) + ' nm')}</div></div>`;
   }
 
   // BVR timeline card: your conditions + up to 4 enemy classes (each with its missile and, if you want, its own altitude and speed) -> MTR / TR / DOR / DR / MAR / STERN WEZ (+ FR), a scheme of the selected one and the datacard fill
@@ -417,7 +421,7 @@ export function createMissilesPage(deps) {
     k == 'alt'
       ? ['Altitude (ft)', ' ft', 0, 50000, 1000, 0]
       : k == 'spd'
-        ? ['Speed', tlU() == 'mach' ? ' Mach' : ' kt', ...TLS[tlU()]]
+        ? ['Speed', tlU() == 'mach' ? ' Mach' : ' KTAS', ...TLS[tlU()]]
         : k == 'tNotch'
           ? ['T notch (s)', ' s', 0, 60, 1, 0]
           : ['T recommit (s)', ' s', 0, 90, 1, 0];
@@ -427,8 +431,10 @@ export function createMissilesPage(deps) {
       : k == 'spd'
         ? tlU() == 'mach'
           ? 'Mach ' + Number(v).toFixed(2)
-          : fmt(v) + ' kt'
+          : fmt(v) + ' KTAS'
         : v + ' s';
+  // the same beside the slider: a true airspeed has the KCAS of its altitude under it
+  const thtml = (k, v, alt) => (k == 'spd' && tlU() == 'kt' ? spdHtml(v, alt) : ttxt(k, v));
   const f1 = v => (v == null ? '—' : (Math.round(v * 10) / 10).toString());
   // yours and the enemy's conditions for the model (it works in Mach); an enemy without its own altitude and speed flies like you
   const tlStd = () => {
@@ -558,7 +564,7 @@ export function createMissilesPage(deps) {
   // the unit of the speeds and the Sliders switch (as on the EWS page), at the right of the title of a card of A-A > Timeline
   const hdrCtl = w =>
     `<span class="wctl"><span class="seg">${[
-      ['kt', 'kt'],
+      ['kt', 'KTAS'],
       ['mach', 'Mach'],
     ]
       .map(
@@ -569,10 +575,10 @@ export function createMissilesPage(deps) {
         ''
       )}</span><button type="button" class="dsw${sliders() ? ' on' : ''}" data-sliders="1" title="Sliders, or number boxes to type the values"><i></i>Sliders</button></span>`;
   // a value of the timeline card as a slider or, with the Sliders switch off, a number box. id: std.<field> (yours) or en.<row>.<field> (an enemy's)
-  function tctl(id, k, v) {
+  function tctl(id, k, v, alt = 0) {
     const [l, u, a, b, s] = tdef(k);
     return sliders()
-      ? `<div class="slr"><label>${l}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v}" data-tls="${id}"><em data-tle="${id}">${ttxt(k, v)}</em></div>`
+      ? `<div class="slr"><label>${l}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v}" data-tls="${id}"><em data-tle="${id}">${thtml(k, v, alt)}</em></div>`
       : `<div class="wrow"><label>${l}</label><span class="wnumw"><input type="number" class="wnum" data-tlb="${id}" min="${a}" max="${b}" step="${s}" value="${v}">${u.trim()}</span></div>`;
   }
   // the arrow of a row (its hint) and the head of its block say whether the enemy has its own altitude and speed
@@ -589,7 +595,7 @@ export function createMissilesPage(deps) {
   // the altitude and speed of the enemy of a row (like yours until you change them): always in the page, the "open" class opens it smoothly and closes it (nothing in it can be reached with Tab while it is closed)
   function enBlock(i) {
     const e = tlEff(i);
-    return `<div class="wen${st.tl.open[i] ? ' open' : ''}" data-i="${i}"><div class="weni"><div class="wenh">${enHead(i)}</div>${tctl(`en.${i}.alt`, 'alt', e.alt)}${tctl(`en.${i}.spd`, 'spd', e.spd)}</div></div>`;
+    return `<div class="wen${st.tl.open[i] ? ' open' : ''}" data-i="${i}"><div class="weni"><div class="wenh">${enHead(i)}</div>${tctl(`en.${i}.alt`, 'alt', e.alt)}${tctl(`en.${i}.spd`, 'spd', e.spd, e.alt)}</div></div>`;
   }
   // the left card: the table, the classes in a column (each with its missile menu and, under its arrow, its altitude and speed) and your conditions
   function tlCard() {
@@ -604,7 +610,7 @@ export function createMissilesPage(deps) {
         return `<div class="wrow"><div class="wlc"><label>Class ${i + 1}</label>${ex}</div><select data-tl="cls.${i}"><option value="">—</option>${CLASSES.map(x => `<option${x.n === c ? ' selected' : ''}>${esc(x.n)}</option>`).join('')}</select>${msMenu(c, i)}</div>${c ? enBlock(i) : ''}`;
       })
       .join('');
-    const you = ['alt', 'spd', 'tNotch', 'tRecommit'].map(k => tctl('std.' + k, k, t.std[k])).join('');
+    const you = ['alt', 'spd', 'tNotch', 'tRecommit'].map(k => tctl('std.' + k, k, t.std[k], t.std.alt)).join('');
     return `<div class="wcard" id="mstl"><div class="wh"><h3>BVR timeline · datacard<span class="wtip" title="Conditions: yours (one altitude and speed for the table, at the bottom) and, with the arrow of a row, the enemy's (until changed he flies like you). Speeds in knots (TAS) or Mach, top right. Head-on: closure = your speed + his. MAR: the paper model with the enemy's missile (second menu of the row; the Threat Guide MAR when the missile is not in the data files), launched at you from his altitude and speed. DR = MAR + closure x T notch. DOR = DR + closure x T recommit. STERN WEZ: the tail-chase range of his missile. MTR, TR, FR: fixed values by kind of enemy (short, medium, long range). Order: MTR > TR > DOR > DR > MAR > STERN WEZ. MTR, FR, MAR, DR and DOR go to the BVR box of the datacard: by themselves when the box is empty, or with Fill datacard. The table is kept between sessions.">ⓘ</span></h3>${hdrCtl('tl')}</div><div id="mstlt">${tlTable()}</div><div class="wsub">${pick}<div class="wsubh">You</div>${you}</div></div>`;
   }
   // the drawing of the selected class: its own card in the middle, with the conditions it was worked out for
@@ -612,8 +618,8 @@ export function createMissilesPage(deps) {
     const { R, sel } = tlData();
     if (sel < 0) return '';
     const r = R[sel],
-      cd = o => `${fmt(o.alt)} ft, Mach ${o.mach.toFixed(2)} (${fmt(o.kt)} kt)`;
-    return `<div class="wcard" id="msch2"><h3>BVR timeline · scheme · ${esc(r.cls)}</h3><p class="hint wcond">${r.msl ? esc(mslName(r.msl)) : 'Threat Guide'} · enemy ${cd(r.en)} · you ${cd(r.me)} · closure ${fmt(r.vc)} kt</p>${scheme(r)}</div>`;
+      cd = o => `${fmt(o.alt)} ft, Mach ${o.mach.toFixed(2)} (${fmt(o.kt)} KTAS)`;
+    return `<div class="wcard" id="msch2"><h3>BVR timeline · scheme · ${esc(r.cls)}</h3><p class="hint wcond">${r.msl ? esc(mslName(r.msl)) : 'Threat Guide'} · enemy ${cd(r.en)} · you ${cd(r.me)} · closure ${fmt(r.vc)} KTAS</p>${scheme(r)}</div>`;
   }
   function chart(r) {
     const W = 360,
@@ -983,7 +989,10 @@ export function createMissilesPage(deps) {
       v = tlGet(id),
       em = root.querySelector(`[data-tle="${id}"]`),
       bx = root.querySelector(`input[data-tlb="${id}"]`);
-    if (em) em.textContent = ttxt(k, v);
+    const own = id.slice(0, id.lastIndexOf('.') + 1); // 'std.' or 'en.<row>.'
+    if (em) em.innerHTML = thtml(k, v, tlGet(own + 'alt'));
+    const sp = k == 'alt' && root.querySelector(`[data-tle="${own}spd"]`); // the KCAS changes with the altitude
+    if (sp) sp.innerHTML = thtml('spd', tlGet(own + 'spd'), v);
     if (bx && +bx.value !== v) bx.value = v;
     if (id.startsWith('std.'))
       st.tl.en.forEach((o, i) => {
@@ -995,7 +1004,7 @@ export function createMissilesPage(deps) {
             m = root.querySelector(`[data-tle="${e}"]`);
           if (s) s.value = st.tl.std[f];
           if (b) b.value = st.tl.std[f];
-          if (m) m.textContent = ttxt(f, st.tl.std[f]);
+          if (m) m.innerHTML = thtml(f, st.tl.std[f], st.tl.std.alt);
         });
       });
     st.tl.en.forEach((o, i) => {
@@ -1210,7 +1219,11 @@ export function createMissilesPage(deps) {
           const f = i.dataset.sl;
           cur()[f] = f == 'heading' ? trueH(i.value) : +i.value;
           const em = root.querySelector(`[data-em="${f}"]`);
-          if (em) em.textContent = stxt(f, +i.value);
+          if (em) em.innerHTML = shtml(f, +i.value);
+          for (const s in SPEED) {
+            const es = SPEED[s] == f && root.querySelector(`[data-em="${s}"]`); // the KCAS changes with the altitude
+            if (es) es.innerHTML = shtml(s, cur()[s]);
+          }
           const nb = root.querySelector(`input[data-num="${f}"]`);
           if (nb) nb.value = i.value;
           upd();
