@@ -39,6 +39,7 @@ import { toMag } from './magvar.js';
 import { drawAACard, aaBox, AAC_W, AAC_H } from './aacard.js';
 import { busyRun } from './busy.js';
 import { h3, hm, drawLeaflet, toPx, toInk, snapMap, addCards, allOf, armShort } from './aakit.js';
+import { lightMap } from './mapink.js';
 
 const COL = { fez: '#4aa3ff', commit: '#f0b040', stop: '#ef4444', hw: '#ffffff', cap: '#4cc38a', mate: '#9aa8b8' };
 const KINDS = [
@@ -383,7 +384,7 @@ export function createFaorPage(deps) {
       { t: 'label', p: f, text: 'FEZ ' + altBlock(S.alt), col: COL.fez, ink: false },
     ];
   }
-  const layers = (L, map, WL) => drawLeaflet(L, map._faR, WL, deps.toLL, spec(), esc);
+  const layers = (L, map, WL) => drawLeaflet(L, map._faR, WL, deps.toLL, spec(), esc, lightMap(map));
   function paint() {
     dtcSync();
     if (!X || !X.ok) return;

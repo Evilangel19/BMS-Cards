@@ -8,6 +8,7 @@
 import { northMark } from './northmark.js';
 import { drawTags, cornerBoxes } from './maptags.js';
 import { kbPx, inkCard } from './cardink.js';
+import { CARD_EDGE } from './mapink.js';
 export const SDC_W = 1600,
   SDC_H = 2400;
 export const SD_COL = {
@@ -264,7 +265,7 @@ function map(x, D, PX, PY, PW, PH) {
         if (a.length < 2) return;
         x.setLineDash(dash || []);
         x.lineWidth = w + 5;
-        x.strokeStyle = 'rgba(0,0,0,.55)';
+        x.strokeStyle = p.lt ? CARD_EDGE : 'rgba(0,0,0,.55)';
         x.beginPath();
         a.forEach((q, i) => (i ? x.lineTo(...Q(q)) : x.moveTo(...Q(q))));
         x.stroke();
@@ -340,6 +341,7 @@ function map(x, D, PX, PY, PW, PH) {
     drawTags(x, [...mine, ...names, ...others], {
       marks: [...(p.avoid || []).map(box), ...marks, ...cornerBoxes(PX, PY, PW, PH, p, s)],
       soft: (p.soft || []).map(box),
+      lt: p.lt,
       view: [PX + 6, PY + 6, PX + PW - 6, PY + PH - 6],
       font: F,
     });
@@ -361,7 +363,7 @@ function map(x, D, PX, PY, PW, PH) {
     }
     if (p.coast) {
       x.font = '500 ' + kbPx(20) + 'px ' + F;
-      x.fillStyle = '#cbd5e1';
+      x.fillStyle = p.lt ? '#1d2733' : '#cbd5e1';
       x.textAlign = 'right';
       x.fillText('Offline coastlines (the map tiles could not be read)', PX + PW - 20, PY + PH - 20);
     }

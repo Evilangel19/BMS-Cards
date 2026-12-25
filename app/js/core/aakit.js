@@ -7,10 +7,12 @@
 //          p, text, at}: another place or text for a label), false: not on the Smart card; map: false: not on the map (the cards only).
 //          {t: 'sym', p, gk (the inner sign, core/mapsymbols.js), side 'hostile' | 'unknown', est (dashed: an estimated place)}: a unit symbol (APP-6:
 //          hostile red, unknown yellow, dashed = anticipated); the Smart card draws it in black, dashed when estimated (1.4.0-beta.86)
+//          lt: the colour of a fine line on a light map (the grid of a kill box), without the dark edge that the other lines get there (core/mapink.js)
 import { chooseCards } from './tgdlg.js';
 import { symbolSvg } from './mapsymbols.js';
 import { otherLook, cardDark } from './cardink.js';
 import { pictureNames } from './maptags.js';
+import { boxInk, coreOf, edgeOf } from './mapink.js';
 
 export const h3 = d => String(Math.round(((d % 360) + 360) % 360) || 360).padStart(3, '0');
 export const hm = t => {
@@ -18,40 +20,54 @@ export const hm = t => {
   return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 };
 
-// ---- on the Leaflet map: the shapes in the group WL (RN: the canvas renderer of the page); the points to fit the view to
-export function drawLeaflet(L, RN, WL, toLL, S, esc) {
+// ---- on the Leaflet map: the shapes in the group WL (RN: the canvas renderer of the page); the points to fit the view to. lt: a light map (core/mapink.js
+// lightMap): the edges of the lines first, then the lines, so no edge covers a line
+export function drawLeaflet(L, RN, WL, toLL, S, esc, lt = false) {
   const ll = p => toLL(p.x, p.y),
     tag = (p, t, c, sm) =>
       L.marker(ll(p), {
         icon: L.divIcon({
           className: sm ? 'sdtag sdsm' : 'sdtag',
-          html: `<span style="color:${c}">${esc(t)}</span>`,
+          html: `<span style="color:${lt && !sm ? boxInk(c) : c}">${esc(t)}</span>`,
           iconSize: [0, 0],
         }),
         interactive: false,
         keyboard: false,
       }).addTo(WL),
     dash = d => (d && d.length ? d.join(' ') : undefined),
-    fit = [];
+    fit = [],
+    // the line of a shape: its place and its options
+    line = s =>
+      s.t == 'ring'
+        ? { renderer: RN, interactive: false, color: s.col, weight: s.w || 1, dashArray: dash(s.dash), fill: false }
+        : s.t == 'arrow'
+          ? { renderer: RN, interactive: false, color: s.col, weight: 1, dashArray: '2 4' }
+          : { renderer: RN, interactive: false, color: s.col, weight: s.w || 2, dashArray: dash(s.dash) };
+  // the line that is seen: on a light map a fine one has its colour for light maps, the others are not too thin between their edges
+  const seen = s => (!lt ? line(s) : s.lt ? { ...line(s), color: s.lt } : coreOf(line(s)));
+  if (lt)
+    S.forEach(s => {
+      if (s.map === false || s.lt || !['poly', 'ring', 'arrow'].includes(s.t)) return;
+      const o = edgeOf(line(s));
+      (s.t == 'ring'
+        ? L.circle(ll(s.c), { ...o, radius: s.r * 1000 })
+        : s.t == 'arrow'
+          ? L.polyline([ll(s.from), ll(s.to)], o)
+          : s.close
+            ? L.polygon(s.pts.map(ll), o)
+            : L.polyline(s.pts.map(ll), o)
+      ).addTo(WL);
+    });
   S.forEach(s => {
     if (s.map === false) return; // the cards only
     if (s.t == 'poly') {
-      const o = { renderer: RN, interactive: false, color: s.col, weight: s.w || 2, dashArray: dash(s.dash) };
+      const o = seen(s);
       (s.close
         ? L.polygon(s.pts.map(ll), { ...o, fillColor: s.col, fillOpacity: s.fill ? 0.1 : 0, fill: !!s.fill })
         : L.polyline(s.pts.map(ll), o)
       ).addTo(WL);
       if (s.fit !== false) fit.push(...s.pts);
-    } else if (s.t == 'ring')
-      L.circle(ll(s.c), {
-        renderer: RN,
-        interactive: false,
-        radius: s.r * 1000,
-        color: s.col,
-        weight: s.w || 1,
-        dashArray: dash(s.dash),
-        fill: false,
-      }).addTo(WL);
+    } else if (s.t == 'ring') L.circle(ll(s.c), { ...seen(s), radius: s.r * 1000 }).addTo(WL);
     else if (s.t == 'dot')
       L.circleMarker(ll(s.p), {
         renderer: RN,
@@ -73,13 +89,7 @@ export function drawLeaflet(L, RN, WL, toLL, S, esc) {
       }).addTo(WL);
       fit.push(s.p);
     } else if (s.t == 'arrow') {
-      L.polyline([ll(s.from), ll(s.to)], {
-        renderer: RN,
-        interactive: false,
-        color: s.col,
-        weight: 1,
-        dashArray: '2 4',
-      }).addTo(WL);
+      L.polyline([ll(s.from), ll(s.to)], seen(s)).addTo(WL);
       tag(s.to, s.text, s.col);
       fit.push(s.to);
     }
@@ -96,6 +106,7 @@ export function toPx(S, px, nm) {
       o.polys.push({
         pts: s.pts.map(px),
         col: s.col,
+        lt: s.lt, // a fine line: its colour on a light map, no edge
         w: (s.w || 2) * 2,
         dash: (s.dash || []).map(v => v * 2),
         close: s.close,
@@ -106,6 +117,7 @@ export function toPx(S, px, nm) {
         c: px(s.c),
         r: s.r * k,
         col: s.col,
+        lt: s.lt,
         w: (s.w || 1) * 2.5,
         dash: (s.dash || [3, 5]).map(v => v * 2),
       });

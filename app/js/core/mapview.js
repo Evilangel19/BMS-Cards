@@ -12,7 +12,7 @@ import { objState, featState } from '../parsers/cam.js';
 import { operational } from './objstatus.js';
 import { offsetRow } from './popup.js';
 import { OFF_KEYS, OFF_COLORS } from './mapoffs.js';
-import { busyEnd, busyRun, busySet, busyStart } from './busy.js';
+import { WAIT as BUSY_WAIT, busyEnd, busyRun, busySet, busyStart } from './busy.js';
 import {
   STPT_RANGE,
   GROUPS,
@@ -57,6 +57,7 @@ import {
 import { warpImageAsync } from './mapwarp.js';
 import { ownLabel } from './maptags.js';
 import { createSkyLayer } from './skylayer.js';
+import { edgeOf, paperInk } from './mapink.js';
 import { unitSymbol, placeIcon, glyphOf } from './mapsymbols.js';
 import { legendSections, legendHtml, GLYPH_WORD, SIDE_WORD } from './maplegend.js';
 import { msaSymbol } from './msamap.js';
@@ -313,15 +314,27 @@ export function createMap(host, deps) {
     bgOp();
     map.invalidateSize();
   }
-  // Moving or zooming a heavy map (the picture of the game, the big offline coastlines, or any map the computer was seen to struggle with) can freeze the window
-  // while the new part is drawn: the bar is shown at the first sign of the movement (before the freeze) and goes away when the drawing is over.
-  let HEAVY = false,
+  // The loading bar of the map (1.5.0-beta.32; user: it came at every movement of the BMS map). It comes when the new part is not there in the time of the other
+  // bars (BUSY_WAIT), and there are two ways to know it. The tiles of the BMS folder picture say when they start and when they are all there (tileBar). A map drawn in
+  // one go (a picture, the big offline coastlines) freezes the window, and in a freeze no timer runs: the bar has to be there before, so it is shown at the first sign
+  // of a movement, but only when the movement before froze the window for that time.
+  let HEAVY = false, // the last movement froze the window
+    HFIX = false, // the tests hold it
     HB = 0,
     HT = 0,
-    HLAST = 0;
+    HJ = 0,
+    HLAST = 0,
+    FROZE = 0; // ms, the longest freeze since the last movement started
+  const tileBar = lay => {
+    let id = 0;
+    const off = () => {
+      if (id) busyEnd(id);
+      id = 0;
+    };
+    lay.on('loading', () => (id = id || busyStart('Drawing the map…')));
+    lay.on('load remove', off);
+  };
   function heavyMap() {
-    const hv = () =>
-      HEAVY || st.base == 'bms' || st.base == 'img' || st.base == 'sky' || (st.base == 'coast' && CREG == 'med');
     const off = () => {
       HT = 0;
       if (HB) busyEnd(HB);
@@ -329,7 +342,7 @@ export function createMap(host, deps) {
     };
     const on = ms => {
       HLAST = Date.now();
-      if (!hv()) return;
+      if (!HEAVY && !HFIX) return;
       if (!HB) HB = busyStart('Drawing the map…', true);
       clearTimeout(HT);
       HT = setTimeout(off, ms); // a timer runs only when the window is free again: the bar stays as long as the freeze lasts
@@ -338,11 +351,18 @@ export function createMap(host, deps) {
     c.addEventListener('wheel', () => on(700), { passive: true });
     c.addEventListener('pointerdown', () => on(1500), { passive: true });
     map.on('movestart zoomstart', () => on(1500));
-    map.on('moveend zoomend', () => on(250));
+    map.on('moveend zoomend', () => {
+      on(250);
+      // the movement is over: what it cost decides for the next one (after the report of the freeze, which comes when the window is free)
+      clearTimeout(HJ);
+      HJ = setTimeout(() => {
+        HEAVY = FROZE >= BUSY_WAIT;
+        FROZE = 0;
+      }, 500);
+    });
     try {
-      // a movement that froze the window for a quarter of a second marks this map as heavy for the rest of the session
       new PerformanceObserver(l => {
-        if (!HEAVY && Date.now() - HLAST < 2500 && l.getEntries().some(e => e.duration > 250)) HEAVY = true;
+        if (Date.now() - HLAST < 2500) FROZE = Math.max(FROZE, ...l.getEntries().map(e => e.duration));
       }).observe({ entryTypes: ['longtask'] });
     } catch (e) {
       /* none */
@@ -576,18 +596,21 @@ export function createMap(host, deps) {
     panel();
     setBase();
   }
-  // a message over the map; pct = 0..1 draws a loading bar, -1 a moving one (unknown duration)
+  // a message over the map; with pct (0..1, or -1: unknown duration) it is a work that is going on: the loading bar of the program shows it (core/busy.js)
+  let NB = 0;
   function note(msg, pct) {
-    const n = $('mpnote');
-    if (!n) return;
-    n.textContent = msg || '';
-    n.style.display = msg ? '' : 'none';
-    if (msg && pct !== undefined) {
-      const b = document.createElement('div');
-      b.className = 'ldb' + (pct < 0 ? ' ind' : '');
-      b.innerHTML = `<i style="width:${pct < 0 ? 40 : Math.round(pct * 100)}%"></i>`;
-      n.append(b);
+    const load = !!msg && pct !== undefined,
+      n = $('mpnote');
+    if (load) {
+      NB = NB || busyStart(msg);
+      busySet(NB, pct < 0 ? -1 : Math.round(pct * 100), msg);
+    } else if (NB) {
+      busyEnd(NB);
+      NB = 0;
     }
+    if (!n) return;
+    n.textContent = load ? '' : msg || '';
+    n.style.display = msg && !load ? '' : 'none';
   }
 
   // The panel works like the ATO list: every section folds and unfolds with a short animation (the choice is remembered)
@@ -2829,16 +2852,7 @@ export function createMap(host, deps) {
         key == 'img' ? 'The picture could not be read.' : 'The official BMS map could not be loaded (internet?).'
       );
     });
-    const bz = busyStart('Preparing the map picture…');
-    let w;
-    try {
-      w = await warpImageAsync(img, undefined, undefined, undefined, p => {
-        note('Preparing the map picture…', p);
-        busySet(bz, Math.round(p * 100));
-      });
-    } finally {
-      busyEnd(bz);
-    }
+    const w = await warpImageAsync(img, undefined, undefined, undefined, p => note('Preparing the map picture…', p));
     if (obj) URL.revokeObjectURL(obj);
     LUM[key] = lumOf(w.canvas);
     return (OVC[key] = new L.CanvasOverlay(w.canvas, w.bounds, { interactive: false, opacity: 1, pane: 'tilePane' }));
@@ -2849,7 +2863,9 @@ export function createMap(host, deps) {
     const info = deps.localMapInfo
       ? await deps.localMapInfo()
       : await deps.localMap().then(f => ({ name: f.name, size: f.size, read: async () => f }));
-    return createSkyLayer({ L: window.L, info, db: idb, note, onSmall: sm => (LUM.sky = lumOf(sm)) });
+    const lay = await createSkyLayer({ L: window.L, info, db: idb, note, onSmall: sm => (LUM.sky = lumOf(sm)) });
+    tileBar(lay);
+    return lay;
   }
   // average brightness (0-1) of a picture; null when the pixels cannot be read (cross-origin picture)
   function lumOf(cv) {
@@ -4960,6 +4976,8 @@ export function createMap(host, deps) {
       host.querySelectorAll(`[data-add=${g}]`).forEach(b => b.classList.toggle('lnr', has && freeSlot(P0(), g) < 0))
     ); // no room left: red
   }
+  // the names and numbers of the DTC lines are in a white box on the light maps: a pale SIT colour (white, yellow) cannot be read there
+  const onPaper = col => (pal === PAL.game ? paperInk(col) : col);
   const dtcIcon = it => {
     const L = window.L,
       col = it.group == 'prec' && it.wt ? '#ef4444' : dtcCol(it.group, it);
@@ -4972,7 +4990,7 @@ export function createMap(host, deps) {
     return L.divIcon({
       className: 'dts ' + it.group,
       html:
-        `<svg width="18" height="18" viewBox="0 0 18 18" style="--c:${col}">${sh}</svg><b style="color:${col}">${it.group == 'sit' ? it.slot - lineSpec(lineNo(it)).a + 1 : it.stpt}</b>` +
+        `<svg width="18" height="18" viewBox="0 0 18 18" style="--c:${col}">${sh}</svg><b style="color:${it.group == 'line' || it.group == 'sit' ? onPaper(col) : col}">${it.group == 'sit' ? it.slot - lineSpec(lineNo(it)).a + 1 : it.stpt}</b>` +
         (it.group == 'ppt' && it.name ? `<i class="dtn" style="color:${col}">${deps.esc(pptLabel(it.name))}</i>` : ''),
       iconSize: [18, 18],
     });
@@ -5117,15 +5135,25 @@ export function createMap(host, deps) {
   function attackDraw() {
     const A = !away && deps.attack && deps.attack();
     if (!A) return;
-    const L = window.L;
+    const L = window.L,
+      lt = pal === PAL.game; // a light map: full dark edges (core/mapink.js)
     // the other group of the flight (lead / element) in white, under the attack shown
     (A.ghost || []).forEach(q => {
-      L.polyline(q, { pane: 'atkP', color: '#000', weight: 5, opacity: 0.4, interactive: false }).addTo(G.da);
+      L.polyline(q, { pane: 'atkP', color: '#000', weight: 5, opacity: lt ? 0.85 : 0.4, interactive: false }).addTo(
+        G.da
+      );
       L.polyline(q, { pane: 'atkP', color: '#fff', weight: 2.5, opacity: 0.95, interactive: false }).addTo(G.da);
     });
     A.segs.forEach(z => {
       const q = z.pts;
-      L.polyline(q, { pane: 'atkP', color: '#000', weight: 6, opacity: 0.35, interactive: false }).addTo(G.da);
+      L.polyline(q, {
+        pane: 'atkP',
+        color: '#000',
+        weight: 6,
+        opacity: lt ? 0.85 : 0.35,
+        dashArray: lt ? z.dash || null : null,
+        interactive: false,
+      }).addTo(G.da);
       L.polyline(q, { pane: 'atkP', color: z.color, weight: 3.5, dashArray: z.dash || null, interactive: false }).addTo(
         G.da
       );
@@ -5262,16 +5290,18 @@ export function createMap(host, deps) {
         // an F-15: the colour, the dash and the name of the SIT line (dimmed when it is not shown on the SIT)
         const m = SM && SM[run.line],
           px = m && SIT_DASH_PX[m.dash];
-        const pl = L.polyline(
-          run.pts.map(p => toLL(p.x, p.y)),
-          {
+        const lo = {
             color: m ? '#' + m.hex : dtcCol('line'),
             weight: m ? 2.4 : 2,
             opacity: m && !m.on ? 0.4 : 0.9,
             dashArray: px ? px.join(' ') : null,
             interactive: false,
-          }
-        )
+          },
+          lp = run.pts.map(p => toLL(p.x, p.y));
+        // a SIT line of a pale colour on a light map: a dark edge (the lines without a colour of their own are black there)
+        if (m && pal === PAL.game && paperInk(lo.color) != lo.color)
+          LNP.push(L.polyline(lp, { ...edgeOf(lo), opacity: m.on ? 0.85 : 0.4 }).addTo(G[run.line > 4 ? 'ds' : 'dl']));
+        const pl = L.polyline(lp, lo)
           .bindTooltip(deps.esc(lnName(run.line)), { permanent: true, direction: 'center', className: 'lnlab' })
           .addTo(G[run.line > 4 ? 'ds' : 'dl']);
         LNP.push(pl);
@@ -5292,7 +5322,7 @@ export function createMap(host, deps) {
           });
         // the label in the colour of the line (its element is kept by the tooltip while the layer is hidden)
         const te = m && pl.getTooltip() ? pl.getTooltip().getElement() : null;
-        if (te) te.style.color = '#' + m.hex;
+        if (te) te.style.color = onPaper('#' + m.hex);
       }
     });
   }
@@ -6810,7 +6840,7 @@ export function createMap(host, deps) {
     // the borrowing page asks between two drawings too (the map gone home, where it edits): the page's own choice then, so its button does not flicker
     isEdit: () => (away ? EDIT : WEDIT),
     // the map is taken for a heavy one (the bar shows while it is moved); the tests use it
-    heavy: b => (HEAVY = !!b),
+    heavy: b => (HFIX = !!b),
     cyclePlan,
     planMode: () => PLANMODE || LENTMODE,
     // the Settings changed the satellite provider: the layer (and its name in the menu) is made again

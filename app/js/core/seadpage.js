@@ -36,6 +36,7 @@ import { toMag } from './magvar.js';
 import { drawSmartSead } from './smartsead.js';
 import { drawSmartCombined } from './smartcombo.js';
 import { wxAtTarget } from './smartwx.js';
+import { lightMap, boxInk, coreOf, edgeOf } from './mapink.js';
 
 const FT_KM = 3280.84,
   KM_NM = 1.852;
@@ -832,6 +833,10 @@ export function createSeadPage(deps) {
       all = [];
     WL.clearLayers();
     const line = (pts, o) => L.polyline(pts.map(ll), { renderer: RN, interactive: false, ...o }).addTo(WL);
+    // a light map (core/mapink.js): full dark edges, a dark edge for the thin circles, the red of the names lighter in their box
+    const lt = lightMap(map),
+      he = o => (lt ? 0.9 : o),
+      ringTx = lt ? boxInk(c.ring) : c.ring;
     // the labels, kept apart at the end (pr: the most important first), and the marks with no label
     const tags = [],
       marks = [];
@@ -894,7 +899,7 @@ export function createSeadPage(deps) {
         renderer: RN,
         radius: s.rng * 1000 * (st.k / 100),
         color: c.ring,
-        weight: 1.2,
+        weight: lt ? 1.6 : 1.2,
         opacity: off ? 0.3 : 0.8,
         dashArray: '2 5',
         fill: false,
@@ -902,14 +907,14 @@ export function createSeadPage(deps) {
       }).addTo(WL);
       tag(
         s,
-        `<b class="sdsamt" style="color:${c.ring}">▲</b><span style="color:${c.ring}">${esc(s.name)}</span>`,
+        `<b class="sdsamt" style="color:${c.ring}">▲</b><span style="color:${ringTx}">${esc(s.name)}</span>`,
         'sdsamm',
         1
       );
       all.push({ x: s.x - s.rng, y: s.y }, { x: s.x + s.rng, y: s.y });
       // POS: the steerpoint and the area the seeker looks at
       if (!off && md == 'pos' && r.ref) {
-        L.circle(ll(r.ref), {
+        const o = {
           renderer: RN,
           radius: POS_AREA[sub()] * KM_NM * 1000,
           color: c.harm,
@@ -918,7 +923,9 @@ export function createSeadPage(deps) {
           fill: false,
           opacity: r.ref.inArea ? 0.8 : 0.5,
           interactive: false,
-        }).addTo(WL);
+        };
+        if (lt) L.circle(ll(r.ref), edgeOf(o)).addTo(WL);
+        L.circle(ll(r.ref), lt ? coreOf(o) : o).addTo(WL);
       }
     });
     // the parts of the protected routes inside a ring: the SAM presumed hit (grey), not covered (red)
@@ -934,7 +941,7 @@ export function createSeadPage(deps) {
           pts.push(posAt(w, u1));
           const q = pts.filter(Boolean);
           if (q.length < 2) return;
-          line(q, { color: c.halo, weight: 16, opacity: 0.6 });
+          line(q, { color: c.halo, weight: 16, opacity: he(0.6) });
           line(q, { color: col, weight: 12 });
         })
       );
@@ -944,7 +951,11 @@ export function createSeadPage(deps) {
         r.hit.forEach(v => seg(r, v[0], v[1], HIT));
         (r.gaps || []).forEach(g => seg(r, g.t0, g.t1, GAP));
       });
-    if (timed(X.me.f.wps).length > 1) line(timed(X.me.f.wps), { color: c.plan, weight: 3 }); // your route stays readable on the wide parts
+    // your route stays readable on the wide parts
+    if (mw.length > 1) {
+      if (lt) line(mw, edgeOf({ color: c.plan, weight: 3 }));
+      line(mw, { color: c.plan, weight: 3 });
+    }
     // the shots: yours bright, the others pale; the impact on the protected route
     const Z = P.shots.filter(z => !st.skip[z.id]),
       fw = Object.fromEntries(X.flights.map(f => [f.key, timed(f.f.wps)]));
@@ -954,7 +965,12 @@ export function createSeadPage(deps) {
         sel = st.sel == z.key,
         a = me || sel ? 1 : 0.55,
         aim = z.aim;
-      line([Lp, aim], { color: c.halo, weight: me ? 6 : 4, opacity: 0.6 * a });
+      line([Lp, aim], {
+        color: c.halo,
+        weight: me ? 6 : 4,
+        opacity: he(0.6 * a),
+        dashArray: lt && !Lp.ok ? '2 6' : '',
+      });
       line([Lp, aim], { color: c.harm, weight: me ? 3.2 : 2, opacity: a, dashArray: Lp.ok ? '' : '2 6' });
       L.circleMarker(ll(Lp), {
         renderer: RN,

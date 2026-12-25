@@ -26,6 +26,7 @@ function fakeMap(c, z) {
       clientHeight: H,
       getBoundingClientRect: () => ({ left: 0, top: 0, right: W, bottom: H, width: W, height: H }),
       querySelectorAll: () => [],
+      closest: q => (q == '.game' && S.light ? {} : null), // the class of a light map on its page
     }),
     getCenter: () => ({ ...S.c }),
     getZoom: () => S.z,
@@ -81,6 +82,13 @@ ck('10 NM in its pixels', Math.abs(p.nm * 10 - (p.px({ x: 18.52, y: 0 })[0] - a[
 const k = await snapMap({ L, map, WL: layer }, deps, [A, B], 0.5, true, [A, { x: 18.52, y: 0 }]),
   q = k.px(B)[0] - k.px(A)[0];
 ck('the view of the pilot kept: the scale of the page', Math.abs(q - 2 * 2 * Math.pow(2, 8)) < 0.5, q);
+ck('a dark map: the card knows it', k.names.lt === false);
+map.S.light = true;
+ck(
+  'a light map: the card knows it (its edges and boxes)',
+  (await snapMap({ L, map, WL: layer }, deps, [A, B], 0.5, true, [A, { x: 18.52, y: 0 }])).names.lt === true
+);
+map.S.light = false;
 ck(
   'the map on a page that is not shown: no picture',
   (await snapMap(

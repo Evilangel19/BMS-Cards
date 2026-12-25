@@ -34,6 +34,7 @@ import { toMag } from './magvar.js';
 import { drawAACard, aaBox, AAC_W, AAC_H } from './aacard.js';
 import { busyRun } from './busy.js';
 import { h3, hm, drawLeaflet, toPx, toInk, snapMap, addCards, allOf, armShort, samShort } from './aakit.js';
+import { lightMap } from './mapink.js';
 
 const COL = {
   pkg: '#cbd5e1',
@@ -279,7 +280,7 @@ export function createOcaPage(deps) {
         : []),
     ];
   }
-  const layers = (L, map, WL) => drawLeaflet(L, map._ocR, WL, deps.toLL, spec(), esc);
+  const layers = (L, map, WL) => drawLeaflet(L, map._ocR, WL, deps.toLL, spec(), esc, lightMap(map));
 
   // ---- the page
   const slider = (k, lab, R, v, txt) =>

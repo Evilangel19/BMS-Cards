@@ -6,6 +6,7 @@
 //     prof: {segs: [[phase, [[x, alt]...]]...], marks: [[[x, alt], label]...], domes: [[[x, z]...]...], odomes: [[[x, z]...]...], mra, hot: [[[x, alt]...]...]},
 //     rows: [[label, value]...], spacing: {head, value, by, text, col} | null, safety: [[text, col]...], offsets: [[label, brg, rng, elev]...], notes: [...]}
 import { kbPx, inkCard } from './cardink.js';
+import { CARD_EDGE } from './mapink.js';
 export const ATC_W = 1600,
   ATC_H = 2400;
 const FONT = 'Segoe UI, system-ui, sans-serif',
@@ -194,13 +195,21 @@ function planOnMap(x, D, PX, PY, PW, PH) {
     x.beginPath();
     x.arc(u, v, z.r * k, 0, 7);
     x.fill();
+    if (S.lt) {
+      // a light map: a dark edge (core/mapink.js)
+      x.strokeStyle = CARD_EDGE;
+      x.lineWidth = 6;
+      x.stroke();
+      x.strokeStyle = '#ff5d5d';
+      x.lineWidth = 3;
+    }
     x.stroke();
     x.setLineDash([]);
   });
   const line = (pts, c, w, d) => {
     x.lineJoin = 'round';
     x.setLineDash(d);
-    x.strokeStyle = 'rgba(0,0,0,.55)';
+    x.strokeStyle = S.lt ? CARD_EDGE : 'rgba(0,0,0,.55)';
     x.lineWidth = w + 3;
     poly(x, pts.map(P));
     x.stroke();

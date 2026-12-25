@@ -8,6 +8,7 @@
 import { northMark } from './northmark.js';
 import { kbPx, inkCard, fitSize, fitTwo, textRows } from './cardink.js';
 import { drawTags, cornerBoxes } from './maptags.js';
+import { CARD_EDGE } from './mapink.js';
 
 export const AAC_W = 1600,
   AAC_H = 2400;
@@ -177,7 +178,8 @@ function map(x, D, PX, PY, PW, PH) {
       oy = PY + (PH - ih) / 2;
     x.drawImage(p.img, ox, oy, iw, ih);
     const Q = q => /** @type {[number, number]} */ ([ox + q[0] * s, oy + q[1] * s]),
-      path = (pts, col, w, dash, close, fill) => {
+      lt = !!p.lt, // the picture is a light map: full dark edges, dark small numbers (core/mapink.js)
+      path = (pts, col, w, dash, close, fill, fine) => {
         if (!pts || pts.length < 2) return;
         x.beginPath();
         pts.forEach((q, i) => (i ? x.lineTo(...Q(q)) : x.moveTo(...Q(q))));
@@ -186,27 +188,35 @@ function map(x, D, PX, PY, PW, PH) {
           x.fillStyle = fill;
           x.fill();
         }
-        x.setLineDash([]);
-        x.lineWidth = w + 4;
-        x.strokeStyle = 'rgba(0,0,0,.5)';
-        x.stroke();
+        if (!lt || !fine) {
+          x.setLineDash(lt ? dash : []);
+          x.lineWidth = w + 4;
+          x.strokeStyle = lt ? CARD_EDGE : 'rgba(0,0,0,.5)';
+          x.stroke();
+        }
         x.setLineDash(dash);
         x.lineWidth = w;
-        x.strokeStyle = col;
+        x.strokeStyle = (lt && fine) || col;
         x.stroke();
         x.setLineDash([]);
       };
     (p.rings || []).forEach(r => {
       const [a, b] = Q(r.c);
       x.setLineDash(r.dash || []);
-      x.lineWidth = r.w || 2.5;
-      x.strokeStyle = r.col;
       x.beginPath();
       x.arc(a, b, r.r * s, 0, 7);
+      const fine = lt && r.lt; // a fine ring (the keyhole of CAS): its dark colour, no edge
+      if (lt && !fine) {
+        x.lineWidth = Math.max(4, r.w || 2.5) + 4;
+        x.strokeStyle = CARD_EDGE;
+        x.stroke();
+      }
+      x.lineWidth = lt && !fine ? Math.max(4, r.w || 2.5) : r.w || 2.5;
+      x.strokeStyle = fine || r.col;
       x.stroke();
       x.setLineDash([]);
     });
-    (p.polys || []).forEach(q => path(q.pts, q.col, q.w || 4, q.dash || [], !!q.close, q.fill));
+    (p.polys || []).forEach(q => path(q.pts, q.col, q.w || 4, q.dash || [], !!q.close, q.fill, q.lt));
     (p.dots || []).forEach(d => {
       const [a, b] = Q(d.p);
       x.fillStyle = d.col;
@@ -244,9 +254,9 @@ function map(x, D, PX, PY, PW, PH) {
       x.font = '600 ' + kbPx(18) + 'px ' + F;
       x.textAlign = 'center';
       x.lineWidth = 4;
-      x.strokeStyle = 'rgba(0,0,0,.7)';
+      x.strokeStyle = lt ? 'rgba(255,255,255,.8)' : 'rgba(0,0,0,.7)';
       x.strokeText(l.t, X, Y + 6);
-      x.fillStyle = l.col;
+      x.fillStyle = lt ? '#1d2733' : l.col;
       x.fillText(l.t, X, Y + 6);
       x.textAlign = 'left';
     });
@@ -276,6 +286,7 @@ function map(x, D, PX, PY, PW, PH) {
           }),
         ],
         soft: [...(p.soft || []).map(box), ...small],
+        lt,
         view,
         font: F,
         px: kbPx(24),
@@ -299,7 +310,7 @@ function map(x, D, PX, PY, PW, PH) {
     }
     if (p.coast) {
       x.font = '500 ' + kbPx(20) + 'px ' + F;
-      x.fillStyle = '#cbd5e1';
+      x.fillStyle = p.lt ? '#1d2733' : '#cbd5e1';
       x.textAlign = 'right';
       x.fillText('Offline coastlines (the map tiles could not be read)', PX + PW - 20, PY + PH - 20);
     }

@@ -43,12 +43,12 @@
   transition: width 0.15s;
 }
 
-/* loading bar for the slow loads (core/busy.js) */
+/* loading bar for the slow loads (core/busy.js): at the bottom centre of the window; the messages that come there move over it */
 #busybar {
   position: fixed;
-  top: 8px;
+  bottom: 12px;
   left: 50%;
-  transform: translate(-50%, -8px);
+  transform: translate(-50%, 8px);
   min-width: 260px;
   max-width: 80vw;
   padding: 8px 14px 9px;
@@ -71,6 +71,12 @@
 }
 #busybar .ldb {
   margin-top: 6px;
+}
+body:has(#busybar.on) #apptoast {
+  bottom: 66px !important;
+}
+body:has(#busybar.on) #mptoast:not(.warn) {
+  bottom: 118px;
 }
 
 /* "Ready to fly" (app/ready.js): a button in the tab bar (amber: something is not saved; green: all saved) and its panel; a dot on the Kneeboard tab */
