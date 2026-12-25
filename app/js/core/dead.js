@@ -72,8 +72,8 @@ export function arcPts(c, r, b0, span, step = 4) {
   for (let i = 0; i <= n; i++) o.push(at(c, b0 + (span * i) / n, r));
   return o;
 }
-// the least speed of the manual (Training Manual 28.4: 350 knots or higher), as the HUD shows it: calibrated
-export const SLOW_KCAS = 350;
+// the least speed of the manual (Training Manual 28.4: 350 knots or higher), taken as TAS: as KCAS it is Mach 0.9 at 30 000 ft, the block the same page asks for
+export const SLOW_KT = 350;
 // the altitude blocks of the manual (28.4): MSL here (the flight plan gives no height above the ground)
 export function altRating(ft) {
   if (ft >= 30000) return { r: 'OPTIMAL', ok: true };
@@ -155,8 +155,9 @@ export function deadPlan(o) {
     th,
     dir,
     kcas: kcas(gs, alt),
+    slowK: kcas(SLOW_KT, alt),
     rating: altRating(alt),
-    slow: kcas(gs, alt) < SLOW_KCAS,
+    slow: gs < SLOW_KT,
   });
   if (Ra > Rdet)
     out.warn.push(

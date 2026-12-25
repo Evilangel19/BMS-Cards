@@ -3074,11 +3074,10 @@ export function createWeaponsPage(deps) {
   // the value of a speed slider: TAS and, under it, the KCAS of the cards at the altitude of the ingress or of the release
   const isSpd = f => f == 'ingressSpeed' || f == 'releaseSpeed';
   const spdEm = f => {
-    const v = (res && !res.error && res.v) || {},
-      c = cur();
-    const agl =
-      f == 'ingressSpeed' ? (v.ingressAltitude ?? c.ingressAltitude) : (v.releaseAltitude ?? c.releaseAltitude);
-    return spdHtml(c[f], (+agl || 0) + tgtMsl());
+    const v = (res && !res.error && res.v) || cur(),
+      agl = f == 'ingressSpeed' ? v.ingressAltitude : v.releaseAltitude;
+    // the HADB finds the altitude of its ingress: without a result there is none
+    return has(agl) ? spdHtml(cur()[f], agl + tgtMsl()) : Math.round(cur()[f]) + ' KTAS<small>-- KCAS</small>';
   };
   const spdSync = () =>
     ['ingressSpeed', 'releaseSpeed'].forEach(f => {

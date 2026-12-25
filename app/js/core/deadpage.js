@@ -467,7 +467,7 @@ export function createDeadPage(deps) {
       q('#ddalt'),
       P.rating.ok && !P.slow
         ? `<p class="hint">${Math.round(P.alt).toLocaleString('en-US')} ft · ${P.kcas} KCAS: optimal.</p>`
-        : `<div class="ddnote" data-fx="alt"><b>${Math.round(P.alt).toLocaleString('en-US')} ft: ${P.rating.r}${P.rating.ok ? '' : ', not optimal'}.</b> Optimal: above 30 000 ft, or 50–300 ft AGL. ${P.kcas} KCAS ${P.slow ? '<b>slow: 350 KCAS or more</b>' : '✓ (350 KCAS or more)'}</div>`
+        : `<div class="ddnote" data-fx="alt"><b>${Math.round(P.alt).toLocaleString('en-US')} ft: ${P.rating.r}${P.rating.ok ? '' : ', not optimal'}.</b> Optimal: above 30 000 ft, or 50–300 ft AGL. ${P.kcas} KCAS ${P.slow ? '<b>slow: ' + P.slowK + ' KCAS or more</b>' : '✓ (' + P.slowK + ' KCAS or more)'}</div>`
     );
     put(
       q('#ddst'),
@@ -1519,7 +1519,7 @@ export function createDeadPage(deps) {
             ' · optimal above 30 000 ft or 50–300 ft AGL · ' +
             P.kcas +
             ' KCAS' +
-            (P.slow ? ' (350 or more)' : ' ✓'),
+            (P.slow ? ' (' + P.slowK + ' or more)' : ' ✓'),
       steps: steps().map(o => ({ me: o.me, sh: o.sh, s: o.s })),
       oa: t == 'hs' || !P.oa ? null : { ...P.oa, oa1: { ...P.oa.oa1, el: elOf('oa1') } },
       seats: R.map((r, i) =>

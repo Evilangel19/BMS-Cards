@@ -16,7 +16,8 @@ The log of the work that is not published yet. It goes with the code on the bran
 - One conversion for all: `core/airspeed.js` (exact, with the compressibility). `casOf` of agrules.js (approximate: 316 for 323) is gone, so the pop-up line "under 350 KCAS" moves a little too.
 - Enemies in KCAS when the altitude is known (the FCR does so), else "kt GS". GS only for the times. The Mach/TAS column of the datacard does not change: it is the TAS of BMS (user).
 - Sliders: TAS, with the KCAS under it. A-A > Timeline and Shot stay in TAS / Mach (they say so, and no card has those speeds).
-- Interdiction: the KCAS is for the middle of the block. DEAD: the 350 knots of Training Manual 28.4 are read as KCAS.
+- Interdiction: the KCAS is for the middle of the block. DEAD: the 350 knots of Training Manual 28.4 stay TAS (as KCAS almost every flight over 30 000 ft would be "slow"); the limit is shown in KCAS at the altitude of the flight.
+- Found, not changed: HADB with its first values and a gliding bomb (Weasel 2, Sawbuck 5 of KoreaU2) gives "AOD is negative" and no card, also in beta.32.
 - Found, not changed: the head-on of the AAR is worked out at 400 KTAS (`HEAD_KT`), about 290 KCAS at 22 000 ft; the Training Manual says 350-420 kt, on the HUD (KCAS).
 
 ## Results
