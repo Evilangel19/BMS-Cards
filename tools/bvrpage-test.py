@@ -35,8 +35,8 @@ try:
         near = lambda a, b, t: abs(a - b) <= t
 
         # ---- the cards: title, unit and Sliders switch
-        check('Shot card is called "Your shot" and the MAR tile "Enemy MAR at 450 kt"', pg.locator('#ms .wpl h3').first.text_content().startswith('Your shot') and pg.locator('#ms #msr .tile span').nth(1).text_content() == 'Enemy MAR at 450 kt')
-        check('timeline card: kt | Mach (Mach on) and the Sliders switch (on); Shot card: kt | Mach (kt on) and the same switch', pg.locator('#mstl [data-unit=tl]').all_inner_texts() == ['kt', 'Mach'] and pg.locator('#mstl [data-unit=tl].on').all_inner_texts() == ['Mach'] and pg.locator('#mstl .dsw.on').count() == 1 and pg.locator('#ms .wpl [data-unit=bvr]').all_inner_texts() == ['kt', 'Mach'] and pg.locator('#ms .wpl [data-unit=bvr].on').all_inner_texts() == ['kt'] and pg.locator('#ms .wpl .dsw.on').count() == 1)
+        check('Shot card is called "Your shot" and the MAR tile "Enemy MAR at 450 KTAS"', pg.locator('#ms .wpl h3').first.text_content().startswith('Your shot') and pg.locator('#ms #msr .tile span').nth(1).text_content() == 'Enemy MAR at 450 KTAS')
+        check('timeline card: kt | Mach (Mach on) and the Sliders switch (on); Shot card: kt | Mach (kt on) and the same switch', pg.locator('#mstl [data-unit=tl]').all_inner_texts() == ['KTAS', 'Mach'] and pg.locator('#mstl [data-unit=tl].on').all_inner_texts() == ['Mach'] and pg.locator('#mstl .dsw.on').count() == 1 and pg.locator('#ms .wpl [data-unit=bvr]').all_inner_texts() == ['KTAS', 'Mach'] and pg.locator('#ms .wpl [data-unit=bvr].on').all_inner_texts() == ['KTAS'] and pg.locator('#ms .wpl .dsw.on').count() == 1)
         check('the default page is as it was: sliders, Mach in the timeline, 450 kt in the shot, and no enemy block open', pg.locator('#mstl input[type=range]:visible').count() == 4 and pg.locator('#ms .wpl input[type=range]').count() == 6 and pg.locator('#mstl .wen.open').count() == 0 and pg.locator('#mstl em[data-tle="std.spd"]').inner_text() == 'Mach 0.90')
         cls = pg.locator('#mstl select[data-tl="cls.0"] option').all_inner_texts()
         check('class list: J-15 and Su-39 are there', 'J-15' in cls and 'Su-39' in cls)
@@ -58,7 +58,14 @@ try:
         # ---- kt | Mach: the same speed shown in the other unit, every number stays
         pg.click('#mstl [data-unit=tl][data-v=kt]'); pg.wait_for_timeout(300)
         rk = rows()
-        check('timeline in kt: the speed reads 542 kt, the table does not move (0.1 nm)', pg.locator('#mstl em[data-tle="std.spd"]').inner_text() == '542 kt' and pg.locator('#mstl [data-unit=tl].on').all_inner_texts() == ['kt'] and all(near(a['mar'], b['mar'], 0.1) and near(a['dor'], b['dor'], 0.2) for a, b in zip(rk, r0) if a))
+        two = lambda sel: pg.locator(sel).inner_text().split('\n')
+        check('timeline in KTAS: the KCAS under it: %s' % two('#mstl em[data-tle="std.spd"]'), two('#mstl em[data-tle="std.spd"]') == ['542 KTAS', '384 KCAS'] and two('#mstl em[data-tle="std.alt"]') == ['25 000 ft'])
+        check('timeline in kt: the speed reads 542 KTAS, the table does not move (0.1 nm)', pg.locator('#mstl em[data-tle="std.spd"]').inner_text().startswith('542 KTAS') and pg.locator('#mstl [data-unit=tl].on').all_inner_texts() == ['KTAS'] and all(near(a['mar'], b['mar'], 0.1) and near(a['dor'], b['dor'], 0.2) for a, b in zip(rk, r0) if a))
+        k0 = two('#mstl em[data-tle="std.spd"]')[1]; slide('#mstl input[data-tls="std.alt"]', 10000); k1 = two('#mstl em[data-tle="std.spd"]')
+        check('a lower altitude: the same KTAS, more KCAS, also for the enemies that fly like you: %s' % k1, k1[0] == '542 KTAS' and int(k1[1].split()[0]) > int(k0.split()[0]) + 80 and pg.evaluate("()=>[...document.querySelectorAll('#mstl [data-tle^=\"en.\"][data-tle$=\".spd\"]')].every(e=>e.textContent==document.querySelector('#mstl [data-tle=\"std.spd\"]').textContent)"))
+        slide('#mstl input[data-tls="std.alt"]', 25000)
+        s0 = two('#ms .wpl em[data-em=speed]'); slide('#ms .wpl input[data-sl=alt]', 10000); s1 = two('#ms .wpl em[data-em=speed]'); slide('#ms .wpl input[data-sl=alt]', 25000)
+        check('Shot card: KTAS and KCAS, the KCAS follows the altitude: %s %s' % (s0, s1), s0[0] == s1[0] == '450 KTAS' and s0[1].endswith(' KCAS') and int(s1[1].split()[0]) > int(s0[1].split()[0]) + 60)
         pg.click('#mstl [data-unit=tl][data-v=mach]'); pg.wait_for_timeout(300)
         check('and back to Mach: 0.90 again', pg.locator('#mstl em[data-tle="std.spd"]').inner_text() == 'Mach 0.90')
         mar0 = float(re.search(r'([\d.]+) nm', pg.locator('#ms #msr .tile b').nth(1).inner_text()).group(1))
@@ -112,7 +119,7 @@ try:
         check('Mach typed with decimals: 1.05', state()['tl']['std']['spd'] == 1.05 and rows()[0]['me']['mach'] == 1.05 and rows()[0]['vc'] > r0[0]['vc'])
         pg.click('#mstl [data-unit=tl][data-v=kt]'); pg.wait_for_timeout(300)
         typed('#mstl input[data-tlb="std.spd"]', 600)
-        check('knots typed: 600 kt', state()['tl']['std']['spd'] == 600 and near(rows()[0]['me']['kt'], 600, 1e-6) and 'kt' in pg.locator('#mstl input[data-tlb="std.spd"]').evaluate('e=>e.parentElement.textContent'))
+        check('knots typed: 600 kt', state()['tl']['std']['spd'] == 600 and near(rows()[0]['me']['kt'], 600, 1e-6) and 'KTAS' in pg.locator('#mstl input[data-tlb="std.spd"]').evaluate('e=>e.parentElement.textContent'))
         typed('#mstl input[data-tlb="en.1.spd"]', 700)
         check('an enemy\'s speed typed in its block gives it its own conditions', state()['tl']['en'][1] == {'alt': 25000, 'spd': 700} and near(rows()[1]['en']['kt'], 700, 1e-6) and pg.locator('#mstl .wex.ov').count() == 1)
         typed('#ms .wpl input[data-num=speed]', 500)

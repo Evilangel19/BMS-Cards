@@ -25,6 +25,10 @@ try:
         check('A-A > Timeline is the BVR page only (the HARM moved to A-G)', pg.is_visible('#ms') and pg.locator('#bvrtl .wtabs').count() == 0 and pg.locator('#ms select[data-pick=msl]').count() == 1)
         pg.click('[data-t=wp]'); pg.wait_for_timeout(500); pg.click('#wp [data-mode=harm]'); pg.wait_for_timeout(700)
         check('the A-G tab has Pop-up, HADB, TOSS, Interdiction, CAS, HARM, TASMO and Target; the Apply button is hidden on HARM', pg.locator('#wp .wtabs button[data-mode]').all_inner_texts() == ['Pop-up', 'HADB', 'TOSS', 'Interdiction', 'CAS', 'HARM', 'TASMO', 'Target'] and not pg.is_visible('#wpapply'))
+        sp = lambda: pg.locator('#wp em[data-em=speed]').inner_text().split('\n')
+        def sl(f, v): pg.evaluate("([f,v])=>{const e=document.querySelector('#wp input[data-sl='+f+']');e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}", [f, str(v)]); pg.wait_for_timeout(150)
+        a0 = pg.input_value('#wp input[data-sl=alt]'); s0 = sp(); sl('alt', 30000); s1 = sp(); sl('alt', a0)
+        check('HARM: Launch speed in KTAS with the KCAS under it, that follows the altitude: %s %s' % (s0, s1), s0[0].endswith(' KTAS') and s0[1].endswith(' KCAS') and s1[0] == s0[0] and s1[1] != s0[1])
         has_ppt = pg.locator('select[data-pick=em] option').count() > 0 and 'no PPT' not in pg.locator('select[data-pick=em] option').first.inner_text()
         if not has_ppt:
             pg.evaluate("()=>{const l=__app.lines;}")

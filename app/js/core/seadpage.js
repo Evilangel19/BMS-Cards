@@ -28,6 +28,7 @@ import {
 } from './sead.js';
 import { busyRun } from './busy.js';
 import { mapKeep } from './mapkeep.js';
+import { kcas } from './airspeed.js';
 import { harmShot, NM } from './airmissile.js';
 import { keepApart, pictureNames } from './maptags.js';
 import { threatOf } from './harmcodes.js';
@@ -723,7 +724,7 @@ export function createSeadPage(deps) {
                   : ' <span class="sdw">' + z.ref.d.toFixed(1) + ' nm from the SAM: the values are for its PPT</span>'
                 : ' <span class="sdw">no steerpoint</span>')
           : 'HAD · at the SAM' + (X.hts ? '' : ' <span class="wbad">no HTS pod</span>')
-      )}${kv('THREAT', (z.sam.code == null ? 'no ALIC' : 'ALIC ' + z.sam.code + (th ? ' ' + esc(th[1]) : '')) + (tb ? ' · ' + tb : z.sam.code != null && deps.dtc.harm() ? ' <span class="wbad">not in a table</span>' : ''))}${kv('RANGE', L.d.toFixed(1) + ' nm · HARM ' + L.rTh.toFixed(1) + ' nm (' + Math.round(L.altFt).toLocaleString('en-US') + ' ft, ' + L.gsKt + ' kt)', L.ok ? '' : 'wbad')}${kv('FLIGHT TIME', L.tof + ' s')}${kv('IMPACT', hms(z.imp) + ' · ' + impWhy(z, r))}${kv('COVERS', hms(z.from) + ' – ' + hms(z.cover) + (r.hitAt === z.imp ? ', then presumed hit' : '') + (next ? ', then ' + seatNo(next.seat) : ''))}${kv('YOUR MARGIN', (L.margin >= 0 ? '+' : '−') + Math.abs(L.margin).toFixed(1) + ' nm ' + (L.margin >= 0 ? 'outside' : 'INSIDE') + ' its ring' + (L.margin < 0 ? (L.inside ? (z.kind == 'gap' ? ': it covers more than a launch outside' : ': the time of the impact comes first') + ' (to change it: Launch outside the rings)' : ': no earlier launch outside in range, with the SAM on') : L.useless ? ' · <span class="wbad">it covers none of the time the protected flights need</span>' : ''), L.margin < 0 ? 'wbad' : 'sdok')}${kv('OTHER RINGS', L.rings.length ? 'inside ' + L.rings.map(esc).join(', ') : 'clear', L.rings.length ? 'wbad' : 'sdok')}</div>`
+      )}${kv('THREAT', (z.sam.code == null ? 'no ALIC' : 'ALIC ' + z.sam.code + (th ? ' ' + esc(th[1]) : '')) + (tb ? ' · ' + tb : z.sam.code != null && deps.dtc.harm() ? ' <span class="wbad">not in a table</span>' : ''))}${kv('RANGE', L.d.toFixed(1) + ' nm · HARM ' + L.rTh.toFixed(1) + ' nm (' + Math.round(L.altFt).toLocaleString('en-US') + ' ft, ' + kcas(L.gsKt, L.altFt) + ' KCAS)', L.ok ? '' : 'wbad')}${kv('FLIGHT TIME', L.tof + ' s')}${kv('IMPACT', hms(z.imp) + ' · ' + impWhy(z, r))}${kv('COVERS', hms(z.from) + ' – ' + hms(z.cover) + (r.hitAt === z.imp ? ', then presumed hit' : '') + (next ? ', then ' + seatNo(next.seat) : ''))}${kv('YOUR MARGIN', (L.margin >= 0 ? '+' : '−') + Math.abs(L.margin).toFixed(1) + ' nm ' + (L.margin >= 0 ? 'outside' : 'INSIDE') + ' its ring' + (L.margin < 0 ? (L.inside ? (z.kind == 'gap' ? ': it covers more than a launch outside' : ': the time of the impact comes first') + ' (to change it: Launch outside the rings)' : ': no earlier launch outside in range, with the SAM on') : L.useless ? ' · <span class="wbad">it covers none of the time the protected flights need</span>' : ''), L.margin < 0 ? 'wbad' : 'sdok')}${kv('OTHER RINGS', L.rings.length ? 'inside ' + L.rings.map(esc).join(', ') : 'clear', L.rings.length ? 'wbad' : 'sdok')}</div>`
     );
   }
   // why the HARM arrives at that time
