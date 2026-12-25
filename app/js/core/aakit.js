@@ -106,6 +106,7 @@ export function toPx(S, px, nm) {
       o.polys.push({
         pts: s.pts.map(px),
         col: s.col,
+        lt: s.lt, // a fine line: its colour on a light map, no edge
         w: (s.w || 2) * 2,
         dash: (s.dash || []).map(v => v * 2),
         close: s.close,
@@ -116,6 +117,7 @@ export function toPx(S, px, nm) {
         c: px(s.c),
         r: s.r * k,
         col: s.col,
+        lt: s.lt,
         w: (s.w || 1) * 2.5,
         dash: (s.dash || [3, 5]).map(v => v * 2),
       });

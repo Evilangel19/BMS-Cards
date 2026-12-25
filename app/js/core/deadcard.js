@@ -8,6 +8,7 @@ import { northMark } from './northmark.js';
 import { kbPx, inkCard, fitSize, fitTwo, textRows } from './cardink.js';
 import { drawTags, cornerBoxes } from './maptags.js';
 import { SD_COL } from './seadcard.js';
+import { CARD_EDGE } from './mapink.js';
 
 // the phases of the scheme (the page and the card): their colour and name
 export const DD_PH = {
@@ -268,14 +269,21 @@ function map(x, D, PX, PY, PW, PH) {
       [cx, cy] = Q(p.sam.c),
       circ = (r, col, w, dash, fill) => {
         x.setLineDash(dash);
-        x.lineWidth = w;
-        x.strokeStyle = col;
         x.beginPath();
         x.arc(cx, cy, r * s, 0, 7);
         if (fill) {
           x.fillStyle = fill;
           x.fill();
         }
+        // a light map: a dark edge, but for the red of the SAM rings, which can be read without (core/mapink.js)
+        if (p.lt && col != p.ring) {
+          x.lineWidth = w + 5;
+          x.strokeStyle = CARD_EDGE;
+          x.stroke();
+          w += 1;
+        }
+        x.lineWidth = w;
+        x.strokeStyle = col;
         x.stroke();
         x.setLineDash([]);
       };
@@ -290,6 +298,11 @@ function map(x, D, PX, PY, PW, PH) {
       p.sam.foot.forEach((q, i) => (i ? x.lineTo(...Q(q)) : x.moveTo(...Q(q))));
       x.fillStyle = 'rgba(255,255,255,.07)';
       x.fill();
+      if (p.lt) {
+        x.lineWidth = 7;
+        x.strokeStyle = CARD_EDGE;
+        x.stroke();
+      }
       x.lineWidth = 3;
       x.strokeStyle = '#fff';
       x.stroke();
@@ -300,7 +313,7 @@ function map(x, D, PX, PY, PW, PH) {
       x.beginPath();
       a.pts.forEach((q, i) => (i ? x.lineTo(...Q(q)) : x.moveTo(...Q(q))));
       x.lineWidth = a.w + (a.me ? 9 : 5);
-      x.strokeStyle = 'rgba(0,0,0,.55)';
+      x.strokeStyle = p.lt ? CARD_EDGE : 'rgba(0,0,0,.55)';
       x.stroke();
       x.lineWidth = a.me ? a.w * 1.6 : a.w;
       x.strokeStyle = a.col;
@@ -352,6 +365,7 @@ function map(x, D, PX, PY, PW, PH) {
     drawTags(x, [{ x: cx, y: cy, t: p.sam.name, c: p.ring, dx: 20 }, ...tags], {
       marks: [...(p.avoid || []).map(box), ...cornerBoxes(PX, PY, PW, PH, p, s), ...marks],
       soft: (p.soft || []).map(box),
+      lt: p.lt,
       view: [PX + 6, PY + 6, PX + PW - 6, PY + PH - 6],
       font: F,
       px: kbPx(24),
@@ -374,7 +388,7 @@ function map(x, D, PX, PY, PW, PH) {
     }
     if (p.coast) {
       x.font = '500 ' + kbPx(20) + 'px ' + F;
-      x.fillStyle = '#cbd5e1';
+      x.fillStyle = p.lt ? '#1d2733' : '#cbd5e1';
       x.textAlign = 'right';
       x.fillText('Offline coastlines (the map tiles could not be read)', PX + PW - 20, PY + PH - 20);
     }

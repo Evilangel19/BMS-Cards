@@ -56,6 +56,8 @@ export const paperInk = (col, min = 4.5) => (contrast(col, '#ffffff') >= min ? c
 const CORE = 1.8; // px: a thinner line loses its colour between its two edges
 /** the options of a line that gets an edge: a thin one a little wider, so its colour can still be seen */
 export const coreOf = o => ((o.weight || 1) < CORE ? { ...o, weight: CORE } : o);
+/** the edge of a line on the canvas of a card whose picture is a light map (the classic cards: `lt` of their picture, core/maptags.js pictureNames) */
+export const CARD_EDGE = 'rgba(11,15,20,.85)';
 /** the options of the edge of a Leaflet line, circle or polygon: the same shape and dash, dark, 1 px wider on each side, no fill */
 export const edgeOf = o => ({
   ...o,

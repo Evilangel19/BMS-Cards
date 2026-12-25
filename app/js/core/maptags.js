@@ -3,6 +3,7 @@
 // or a mark (a launch point, a triangle, an impact). Pixels, x to the right, y down. placeLabels is pure maths, for the canvas of a card and for a page;
 // keepApart puts it on the labels of a Leaflet map (the 'sdtag' icons), with a thin line from the point to a label that is not beside it; drawTags draws
 // them on the map of a card (core/seadcard.js, deadcard.js, aacard.js), off the names that are in its picture (pictureNames).
+import { BOX, CARD_EDGE, boxInk, lightMap } from './mapink.js';
 
 /** @typedef {[number, number, number, number]} Box x0, y0, x1, y1 */
 
@@ -74,6 +75,7 @@ export const mapLabels = map => boxesOf(map, '.flb, .leg', e => e.firstElementCh
 export function pictureNames(map, k, ox, oy) {
   const to = B => B.map(b => /** @type {Box} */ ([(b[0] - ox) * k, (b[1] - oy) * k, (b[2] - ox) * k, (b[3] - oy) * k]));
   return {
+    lt: lightMap(map), // the picture is a light map: the lines and the names of the card get the edges and the boxes for it (core/mapink.js)
     avoid: to([
       ...boxesOf(map, '.flb', e => (ownLabel(e) ? document.createElement('i') : e.firstElementChild || e)),
       ...boxesOf(map, '.leg', e => e.firstElementChild || e),
@@ -96,7 +98,8 @@ export const cornerBoxes = (PX, PY, PW, PH, p, s) => [
  * the labels of the map of a card: dark box, coloured text; they do not cover each other nor the marks, a thin line goes to the ones not beside their point
  * @param {CanvasRenderingContext2D} x
  * @param {{x: number, y: number, t: string, c: string, bold?: boolean, dx?: number}[]} L the most important first
- * @param {{marks?: Box[], soft?: Box[], view: Box, font: string, px?: number}} o font: the family; px: the size of the text
+ * @param {{marks?: Box[], soft?: Box[], view: Box, font: string, px?: number, lt?: boolean}} o font: the family; px: the size of the text; lt: the picture is a
+ *   light map (a full box, a colour that can be read in it)
  */
 export function drawTags(x, L, o) {
   const s = o.px || 24,
@@ -106,22 +109,28 @@ export function drawTags(x, L, o) {
       font(q);
       return { x: q.x, y: q.y, w: x.measureText(q.t).width + 12, h, dx: q.dx || 16 };
     }),
-    at = placeLabels(B, { marks: o.marks, soft: o.soft, view: o.view });
+    at = placeLabels(B, { marks: o.marks, soft: o.soft, view: o.view }),
+    ink = c => (o.lt ? boxInk(c) : c);
   x.setLineDash([]);
   at.forEach((p, i) => {
     if (!p.lead) return;
-    x.strokeStyle = L[i].c;
-    x.lineWidth = 2;
     x.beginPath();
     x.moveTo(B[i].x, B[i].y);
     x.lineTo(p.left ? p.x + B[i].w : p.x, p.y + h / 2);
+    if (o.lt) {
+      x.strokeStyle = CARD_EDGE;
+      x.lineWidth = 5;
+      x.stroke();
+    }
+    x.strokeStyle = L[i].c;
+    x.lineWidth = 2;
     x.stroke();
   });
   at.forEach((p, i) => {
     font(L[i]);
-    x.fillStyle = 'rgba(0,0,0,.65)';
+    x.fillStyle = o.lt ? BOX : 'rgba(0,0,0,.65)';
     x.fillRect(p.x, p.y, B[i].w, h);
-    x.fillStyle = L[i].c;
+    x.fillStyle = ink(L[i].c);
     x.textAlign = 'left';
     x.fillText(L[i].t, p.x + 6, p.y + h * 0.75);
   });

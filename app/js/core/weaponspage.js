@@ -2185,6 +2185,7 @@ export function createWeaponsPage(deps) {
       return {
         img: crop,
         coast: shot.coast,
+        lt: lightMap(map),
         segs: D.segs.map(([ph, a]) => [ph, a.map(px)]),
         marks: D.marks.map(([p, l]) => [px(p), l]),
         other: D.other.map(a => a.map(px)),
