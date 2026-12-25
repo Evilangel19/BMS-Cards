@@ -270,6 +270,24 @@ ok(
   P.milRpm(AC_FALLBACK['F-16CM-52']) === 97 && P.milRpm(ac) === 108,
   'military power rpm from the engine charts (F100-229: 97 %, F110-129: 108 %)'
 );
+// 1.5.0-beta.38: the speeds of the take-off and of the landing as the HUD shows them (KCAS): the same weight leaves the ground at the same KCAS on
+// every field, high or hot; the TAS grows
+{
+  const at = o => {
+      const a = P.takeoff(ac, { W: 33000, power: 'ab', di: 20, ...o }),
+        b = P.landing(ac, { W: 24000, di: 20, ...o });
+      return { tas: a.vr, vr: P.hudKcas(a, a.vr), vtd: P.hudKcas(b, b.vtd) };
+    },
+    s = at({}),
+    high = at({ elev: 5000 }),
+    hot = at({ elev: 3000, dIsa: 20 });
+  ok(Math.abs(s.vr - s.tas) < 0.2, 'sea level, standard day: KCAS = KTAS');
+  ok(
+    high.tas - s.tas > 10 && Math.abs(high.vr - s.vr) < 2 && Math.abs(hot.vr - s.vr) < 2,
+    'the rotation in KCAS is the same on a high field: ' + [s, high, hot].map(z => z.vr.toFixed(1)).join(' ')
+  );
+  ok(Math.abs(high.vtd - s.vtd) < 2 && Math.abs(hot.vtd - s.vtd) < 2, 'the touchdown too');
+}
 const r9 = P.refusal(ac, { W: 33000, rwy: 9000, di: 20, power: 'ab' }),
   r5 = P.refusal(ac, { W: 33000, rwy: 5000, di: 20, power: 'ab' }),
   r1 = P.refusal(ac, { W: 33000, rwy: 2500, di: 20, power: 'ab' });

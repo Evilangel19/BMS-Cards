@@ -349,7 +349,7 @@ export function createMissilesPage(deps) {
               ? 'EOMG is still possible.'
               : 'no EOMG either (TI and GI both on): the missile neither glides nor flexes.');
       return (
-        `<div class="wpt">${tiles}</div><div class="wcard"><h3>Shot</h3><div class="kv">${kv('LAUNCH POINT', r.shot ? h3(toMag(bearing(r.em, r.launch))) + '° · ' + (r.shot / NM).toFixed(1) + ' nm from the emitter' : 'none: outside the envelope')}${kv('ATTACK HDG', h3(v.heading) + '°')}${kv('LOFT ANGLE', r.loft == null ? 'none (no loft table)' : Math.round(r.loft) + '°')}${kv('FLIGHT TIME', fmt(r.flight) + ' s')}` +
+        `<div class="wpt">${tiles}</div><div class="wcard"><h3>Shot</h3><div class="kv">${kv('LAUNCH POINT', r.shot ? h3(toMag(bearing(r.em, r.launch))) + '° · ' + (r.shot / NM).toFixed(1) + ' nm from the emitter' : 'none: outside the envelope')}${kv('ATTACK HDG', h3(toMag(v.heading)) + '°')}${kv('LOFT ANGLE', r.loft == null ? 'none (no loft table)' : Math.round(r.loft) + '°')}${kv('FLIGHT TIME', fmt(r.flight) + ' s')}` +
         (r.ringFt
           ? kv('SAM RING', (r.ringFt / NM).toFixed(1) + ' nm') +
             kv(

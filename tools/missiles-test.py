@@ -1,5 +1,5 @@
 """Checks the Missiles page (HARM and BVR). Usage: python3 tools/missiles-test.py [screenshot_dir]"""
-import subprocess, sys, time, os
+import re, subprocess, sys, time, os
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fixtures import need
@@ -62,7 +62,7 @@ try:
             pg.evaluate("()=>{const e=document.querySelector('input[data-sl=alt]');e.value=45000;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(300)
             check('HARM: a higher launch altitude gives a longer range', pg.inner_text('#msr .wpt') != r0)
             pg.fill('input[data-num=heading]', '137'); pg.locator('input[data-num=heading]').dispatch_event('change'); pg.wait_for_timeout(200)
-            check('HARM: the heading has a number box that moves the slider', pg.locator('input[data-sl=heading]').input_value() == '137' and '137°' in pg.inner_text('#msr') and 'attack hdg' in pg.inner_text('#msr').lower())
+            check('HARM: the heading has a number box that moves the slider', pg.locator('input[data-sl=heading]').input_value() == '137' and re.search(r'attack hdg\s+137°', pg.inner_text('#msr').lower()) and 'attack hdg' in pg.inner_text('#msr').lower())
             check('HARM: modes POS / HAS / HAD and the submodes EOM / PB / RUK', pg.locator('[data-set=mode]').all_inner_texts() == ['POS', 'HAS', 'HAD'] and pg.locator('[data-set=sub]').all_inner_texts() == ['EOM', 'PB', 'RUK'])
             check('HARM: the seeker options tell where the seeker opens (EOM 8 nm)', 'seeker on' in pg.inner_text('#msr').lower() and '8 nm' in pg.inner_text('#msr'))
             pg.click('[data-set=sub][data-v=RUK]'); pg.wait_for_timeout(250)
