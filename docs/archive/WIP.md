@@ -24,6 +24,9 @@ The log of the work that is not published yet. It goes with the code on the bran
 - Cause (point 1): the pages draw their lines without an outline and the names on a half transparent box (`drawLeaflet` in `core/aakit.js`, `seadpage.js`, `deadpage.js`, `.sdtag` in `style-12.css`). On a dark map it is good; on a light one the thin lines are lost and the coloured text is on grey. The flight plan is easy to read because it has a black outline there (`PAL.game`).
 - Decision: on the light maps the same colours (so the legends stay true) with a dark outline, and the names on a full dark box. The dark maps do not change.
 
+- Loading bars, today (measured on the BMS map of a real campaign): "Drawing the map…" comes at 18 movements out of 18 and stays 0.8 to 1 s, also when the drawing is over at once (`heavyMap` in `core/mapview.js`: shown at the first sign of a movement, for every picture of the game). There are two bars: `#busybar` (top of the window) and the one in the message over the map (`#mpnote`).
+- Decision: one bar, at the bottom centre. It comes when the work is not over after 1 s (below that a person does not need it: Nielsen, response times), it stays 0.7 s at least. The map: its tiles say when they start and end; the bar before a movement only when the last movement froze the window for 1 s or more. A long work asked with a button (cards, kneeboard) shows it at once, as now.
+
 ## Results
 
 Before, 12 drawings of real flights on a light chart (`Amber 5` DCA, `Gator 4` OCA, `Harrier 3` TASMO, `Claw 6` and `Lightning 5` Interdiction, `Lancer 2` Pop-up / HADB / TOSS and tanker, `Spade 3` SEAD, `Plasma 7` DEAD, `Jackal 6` CAS). Hard to read:
@@ -53,9 +56,10 @@ Total: 70 tests, one failure, corrected: `mav-test` still had the old rule of th
 - `tools/lightmap-test.py` (nine cases, all fail on beta.31): every line readable on a light chart or with a dark edge, every name in a full box with 4.5:1, the dark maps without edges
 - `core/mapink.js` + `tests/run-mapink.mjs`; `drawLeaflet`, SEAD, DEAD, CAS, the attack, the single HARM shot, the attack pages, the SIT lines; the styles of the names; CHANGELOG, ARCHITECTURE
 - the full suite, `mav-test` corrected
+- the classic cards on a light map (10 kinds looked at; on the dark map the same as in beta.31, pixel by pixel, 10 of 10)
+- `tools/busy-test.py` with the new place and times (8 checks fail on the program of today)
 
 ## Next step
 
-- the classic cards with the map on a light map (`core/maptags.js` `drawTags`, `aacard.js`, `seadcard.js`, `deadcard.js`), the dark ones identical
 - the loading bars: place and timing
 - publish beta.32: version in 6 files, BETALOG, guide if needed, screenshots to the user

@@ -1,6 +1,7 @@
 // The labels that do not cover each other (core/maptags.js: the SEAD map of the page and of the card), the events that fit on the SEAD card (core/seadcard.js)
 // and the rows of the timeline of the Smart SEAD cards (core/smartsead.js: your launches stay, the SAMs not covered are counted), on a made-up canvas.
 import { placeLabels, drawTags, cornerBoxes } from '../app/js/core/maptags.js';
+import { BOX, contrast } from '../app/js/core/mapink.js';
 import { fitEvents } from '../app/js/core/seadcard.js';
 import { seadTimeline } from '../app/js/core/smartsead.js';
 let ok = 0,
@@ -186,5 +187,36 @@ ck(
 );
 ck('...6 rows: no line under them', names(texts(6)).split(',').length == 6 && !texts(6).some(t => t.startsWith('+')));
 ck('...the note about the times', T4.includes('NOTE'));
+// the names on the map of a card: a half transparent box on a dark picture, as always; a full one and a colour that can be read on a light picture (1.5.0-beta.32)
+{
+  const draw = lt => {
+    const log = [],
+      x = {
+        measureText: t => ({ width: 10 * t.length }),
+        setLineDash() {},
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        stroke() {},
+        fillRect() {
+          log.push('box ' + this.fillStyle);
+        },
+        fillText(t) {
+          log.push(t + ' ' + this.fillStyle);
+        },
+      };
+    drawTags(x, [{ x: 100, y: 100, t: 'SA-2', c: '#e0200f' }], { view: [0, 0, 400, 400], font: 'F', lt });
+    return log;
+  };
+  ck(
+    'a card on a dark map: the box and the colour as before',
+    draw(false).join('|') == 'box rgba(0,0,0,.65)|SA-2 #e0200f'
+  );
+  const [b, t] = draw(true);
+  ck(
+    'a card on a light map: a full box, the dark red of the SAM lighter: ' + b + ', ' + t,
+    b == 'box ' + BOX && contrast(t.split(' ')[1], BOX) >= 4.5
+  );
+}
 console.log(ok + ' passed, ' + bad + ' failed');
 process.exit(bad ? 1 : 0);
