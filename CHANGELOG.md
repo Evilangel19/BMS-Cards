@@ -47,6 +47,7 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 - Fixed: **A-G > HARM**: ATTACK HDG was a true heading. It is now magnetic, as the slider and the map.
 - **Squadron > Members**: a yellow label shows the pilots whose program is older than yours ("older than 1.5" for 1.4 and before).
 - Fixed: a pilot with an old version (1.3 or before) could make the others lose the rules of the Smart ROE / SOP card of the squadron. With 1.5 they stay, and a pilot who lost them gets them back. A pilot with 1.4 or before can still lose them.
+- **Squadron > Me**: new pictures of the six medals and of the ten officer ranks. They look like the real ones, with the correct colors of the ribbons.
 - **Loading bar**: one bar for all the program, at the bottom centre of the window. It shows only when a load takes more than one second. It does not show each time you move or zoom the BMS map.
 
 ## 1.4.0 (2026-12-12)
