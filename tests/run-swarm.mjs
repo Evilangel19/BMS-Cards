@@ -64,6 +64,11 @@ const SQ = await import('../app/js/core/squadron.js');
       medalSvg(6) === '' &&
       medalSvg(-1) === ''
   );
+  // two pictures (or two parts of one) with the same id would take the gradient and the clip of the first
+  const ids = [...svgs, ...svgs.map((_, i) => medalSvg(i, 'v')), ...Array.from({ length: 10 }, (_, r) => rankSvg(r))]
+    .join('')
+    .match(/ id="[^"]+"/g);
+  ck('medals and ranks: no id is used two times in one page', ids.length > 20 && new Set(ids).size === ids.length);
   ck(
     'ranks: an insignia for each of the ten ranks, none for an unknown one',
     Array.from({ length: 10 }, (_, r) => rankSvg(r)).every(v => v.startsWith('<svg') && !/undefined|NaN/.test(v)) &&

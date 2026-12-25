@@ -244,11 +244,13 @@ const afCross = fill => {
   const g = (sw, f, c) => wreath(X, Y + 4, 162, 9, 62, 23, 12, 150, f, c, sw);
   const N = metal('bronze', 8, [-200, -120, 420, 420]);
   const at = (s, k) => `<g transform="translate(${X} ${Y - 2}) scale(${k})">${s}</g>`;
-  const two = f => [1, -1].map(m => `<g transform="scale(${m} 1)">${f}</g>`),
-    wing = two(N.shape(AFC.wing, 30, { inner: N.cut(AFC.wcut, 5) })).join(''),
+  // drawn two times, not copied: each half has its own ids
+  const two = f => [1, -1].map(m => `<g transform="scale(${m} 1)">${f()}</g>`).join(''),
+    wing = two(() => N.shape(AFC.wing, 30, { inner: N.cut(AFC.wcut, 5) })),
     leg = two(
-      `${N.shape(AFC.thigh, 24, { inner: N.cut(AFC.hcut, 4) })}<g transform="translate(80 214) rotate(-8) scale(.8)">${talon(N, 30, 0.8)}${talon(N, -30, 0.8)}${talon(N, 0, 0.9)}</g>`
-    ).join('');
+      () =>
+        `${N.shape(AFC.thigh, 24, { inner: N.cut(AFC.hcut, 4) })}<g transform="translate(80 214) rotate(-8) scale(.8)">${talon(N, 30, 0.8)}${talon(N, -30, 0.8)}${talon(N, 0, 0.9)}</g>`
+    );
   const head = `<path d="${AFC.beak}" fill="#f6d7a4" opacity=".6"/><path d="M-54 -172Q-52 -148 -40 -128" fill="none" stroke="${D}" stroke-width="4"/><path d="M-80 -138Q-64 -146 -30 -134" fill="none" stroke="${D}" stroke-width="5" stroke-linecap="round"/><path d="M-70 -154l8 -2" stroke="${D}" stroke-width="5" stroke-linecap="round"/><path d="M-42 -164Q-24 -172 -6 -158Q-14 -144 -30 -148Q-40 -152 -42 -164Z" fill="${D}"/><circle cx="-24" cy="-157" r="6.5" fill="#e0ab6c"/><circle cx="-25" cy="-157" r="3.4" fill="#1c0d02"/><path d="M-54 -174Q-24 -182 4 -162Q-14 -164 -26 -167Q-40 -170 -52 -164Z" fill="#f3cf97" stroke="${D}" stroke-width="4" stroke-linejoin="round"/>`;
   return tenth(
     `${M.defs}${loop(M, 386, 20)}${bar(90, H)}${bar(0, V)}<g opacity=".6" transform="translate(6 8)" ${F}>${g(14, D, D)}</g>${g(17, D, D)}${g(11, E, E)}${g(2, G, E)}${at(M.shape(AFC.cloud, 12, { f: '#75491f' }), 0.88)}${N.defs}${at(`${N.shape(AFC.tail, 24, { f: '#b07a45', inner: N.cut(AFC.tcut, 5) })}${wing}${leg}${N.shape(AFC.body, 34, { inner: N.cut(AFC.bcut, 4) })}${head}`, 0.41)}`
