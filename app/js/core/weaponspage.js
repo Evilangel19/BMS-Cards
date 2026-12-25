@@ -8,6 +8,7 @@ import { mapKeep } from './mapkeep.js';
 const PPTL = new Proxy([], { get: (_, k) => D0.ppt[k], has: (_, k) => k in D0.ppt }); // the threat list is read from the BMS installation (Ppt.ini)
 import { cbuFootprint } from '../bmsdata/bombdata.js';
 import { analyse, envelope, isGuided, maneuvers, bombClass, PULL_G, PULL_DELAY } from './lethal.js';
+import { kcas, spdHtml } from './airspeed.js';
 import { pickLoadBomb, loadBombs, fallFnFor, machOf, WCMD } from './bombs.js';
 import {
   computePopup,
@@ -1693,7 +1694,7 @@ export function createWeaponsPage(deps) {
     const rows =
       st.mode == 'popup'
         ? [
-            ['Ingress', `${c.ia} ft · ${c.is} kt`],
+            ['Ingress', `${c.ia} ft · ${c.is} KCAS`],
             ['Climb heading', c.ph],
             ['Climb angle', c.cl],
             ['Turn', c.tn],
@@ -1701,29 +1702,29 @@ export function createWeaponsPage(deps) {
             ['Attack heading', c.ah],
             ['Dive angle', v.diveAngle + '°'],
             ['Tracking', v.timeOnFinal + ' s'],
-            ['Release', `${c.rh} ft · ${c.rs} kt`],
+            ['Release', `${c.rh} ft · ${c.rs} KCAS`],
             ['Egress', `${hm(v.egressHeading)}° · ${nm(v.egressRange || 0)}`],
           ]
         : st.mode == 'hadb'
           ? [
-              ['Ingress', `${c.ia} ft · ${c.is} kt`],
+              ['Ingress', `${c.ia} ft · ${c.is} KCAS`],
               ['Ingress heading', c.ph],
               ['Turn', c.tn],
               ['Aim-off', nm(v.aod)],
               ['Attack heading', c.ah],
               ['Dive angle', v.diveAngle + '°'],
               ['Tracking', v.timeOnFinal + ' s'],
-              ['Release', `${c.rh} ft · ${c.rs} kt`],
+              ['Release', `${c.rh} ft · ${c.rs} KCAS`],
               ['Egress', `${hm(v.egressHeading)}° · ${nm(v.egressRange || 0)}`],
             ]
           : [
-              ['Ingress', `${c.ia} ft · ${c.is} kt`],
+              ['Ingress', `${c.ia} ft · ${c.is} KCAS`],
               ['Ingress heading', c.ph],
               ['Turn', c.tn],
               ['Attack heading', c.ah],
               ['Release angle', v.releaseAngle + '°'],
               ['Pull-up distance', nm(v.pullDistance)],
-              ['Release', `${c.rh} ft · ${c.rs} kt`],
+              ['Release', `${c.rh} ft · ${c.rs} KCAS`],
               ['Egress', `${hm(v.egressHeading)}° · ${nm(v.egressRange || 0)}`],
             ];
     // the spacing (split) and the safety
@@ -3021,6 +3022,7 @@ export function createWeaponsPage(deps) {
         hdg: v.attackHeading,
         egr: v.egressHeading,
         spd: v.releaseSpeed || v.ingressSpeed,
+        kcas: kcasAt(v.releaseSpeed || v.ingressSpeed, v.releaseAltitude),
         rel: v.releaseAltitude,
         fz: st.fz.mode == 'c2' ? 'C2 · ' + st.fz.c2ba + ' ft' : st.fz.ftype,
         wpn: sel && (sel.loadout || sel.manual) ? sel.label : '',
@@ -3066,6 +3068,22 @@ export function createWeaponsPage(deps) {
       ],
     };
   }
+  // the speeds of the cards: KCAS (user, 2026-12-25); the attack is worked out in TAS. agl: ft over the target (its elevation when it is known)
+  const tgtMsl = () => (el && has(el.tgt) ? Math.max(0, el.tgt) : 0);
+  const kcasAt = (tas, agl) => kcas(tas, (+agl || 0) + tgtMsl());
+  // the value of a speed slider: TAS and, under it, the KCAS of the cards at the altitude of the ingress or of the release
+  const isSpd = f => f == 'ingressSpeed' || f == 'releaseSpeed';
+  const spdEm = f => {
+    const v = (res && !res.error && res.v) || cur(),
+      agl = f == 'ingressSpeed' ? v.ingressAltitude : v.releaseAltitude;
+    // the HADB finds the altitude of its ingress: without a result there is none
+    return has(agl) ? spdHtml(cur()[f], agl + tgtMsl()) : Math.round(cur()[f]) + ' KTAS<small>-- KCAS</small>';
+  };
+  const spdSync = () =>
+    ['ingressSpeed', 'releaseSpeed'].forEach(f => {
+      const e = deps.root.querySelector(`.slr em[data-em="${f}"]`);
+      if (e) e.innerHTML = spdEm(f);
+    });
   // what the datacard shows in its Delivery section (OA1 / OA2 values come from the NAV OFFSETS rows)
   function cardInfo() {
     const r = res,
@@ -3080,9 +3098,9 @@ export function createWeaponsPage(deps) {
             : { popup: 'POP-UP T' + v.profileType, hadb: 'HADB', toss: 'TOSS' }[st.mode],
       };
     c.ia = fmt(v.ingressAltitude);
-    c.is = fmt(v.ingressSpeed || v.releaseSpeed);
+    c.is = kcasAt(v.ingressSpeed || v.releaseSpeed, v.ingressAltitude);
     c.rh = fmt(v.releaseAltitude);
-    c.rs = fmt(v.releaseSpeed);
+    c.rs = kcasAt(v.releaseSpeed, v.releaseAltitude);
     c.ah = hm(v.attackHeading) + '°';
     if (st.mode == 'popup')
       Object.assign(c, {
@@ -3289,7 +3307,7 @@ export function createWeaponsPage(deps) {
     const [a, b, s] = lim(f),
       fine = isHd(f),
       v0 = fine ? hmN(cur()[f]) : cur()[f]; // headings: a number box beside the slider for exact values
-    return `<div class="slr${fine ? ' fine' : ''}"><label>${label}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v0}" data-sl="${f}">${fine ? `<span class="wnumw"><input type="number" class="wnum" data-slnum="${f}" min="${a}" max="${b}" step="1" value="${v0}">°</span>` : `<em data-em="${f}">${fmt(cur()[f], dec)}${unit}</em>`}</div>`;
+    return `<div class="slr${fine ? ' fine' : ''}"><label>${label}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v0}" data-sl="${f}">${fine ? `<span class="wnumw"><input type="number" class="wnum" data-slnum="${f}" min="${a}" max="${b}" step="1" value="${v0}">°</span>` : `<em data-em="${f}">${isSpd(f) ? spdEm(f) : fmt(cur()[f], dec) + unit}</em>`}</div>`;
   };
   const fzSlider = k => {
     const [a, b, q] = FZ[k],
@@ -3732,6 +3750,7 @@ export function createWeaponsPage(deps) {
       deps.night ? !!deps.night() : false
     );
   function fillSync() {
+    spdSync();
     const f = /** @type {HTMLButtonElement|null} */ (deps.root && deps.root.querySelector('[data-roefill]'));
     if (!f) return;
     let same = true;
@@ -4571,7 +4590,8 @@ export function createWeaponsPage(deps) {
         if (f == 'egressHeading') cur().egressTurn = 'set';
         oa2Vis();
         const em = root.querySelector(`[data-em="${f}"]`);
-        if (em) em.textContent = fmt(inp.value, x[3]) + x[2];
+        if (em && isSpd(f)) em.innerHTML = spdEm(f);
+        else if (em) em.textContent = fmt(inp.value, x[3]) + x[2];
         const dd = (f == 'mAlt' || f == 'mRange') && root.querySelector('[data-em="diveDim"]');
         if (dd) {
           const d = Math.round(diveFor(cur().mAlt, cur().mRange) * 10) / 10;

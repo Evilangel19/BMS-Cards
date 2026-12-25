@@ -293,7 +293,8 @@ export const CALLS = {
   tanker: ['Request Air Flight Refueling', 'Back in Pre-Contact Position', 'Done Refueling', 'Terminate Flight Refuel'],
   awacs: ['Vector to Tanker', 'Vector to Nearest Tanker'],
 };
-/** the steps of the refuelling: [[when, what]] for the boom or the probe; obs: the observation position of the SOP ('left' | 'right') */
+/** the steps of the refuelling: [[when, what]] for the boom or the probe; obs: the observation position of the SOP ('left' | 'right'); head: the head-on
+ * turn (R.turn) with `kcas`, its speed as the pilot reads it at the altitude of the join */
 export function procedure(method, obs = 'left', head = null) {
   const boom = method != 'probe';
   return [
@@ -309,8 +310,8 @@ export function procedure(method, obs = 'left', head = null) {
               ' NM, the tanker at ' +
               head.clock +
               " o'clock: 30° of bank, " +
-              HEAD_KT +
-              ' kt · roll out ' +
+              head.kcas +
+              ' KCAS · roll out ' +
               HEAD_TRAIL +
               ' NM in trail',
           ],

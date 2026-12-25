@@ -466,8 +466,8 @@ export function createDeadPage(deps) {
     put(
       q('#ddalt'),
       P.rating.ok && !P.slow
-        ? `<p class="hint">${Math.round(P.alt).toLocaleString('en-US')} ft · ${P.gs} kt: optimal.</p>`
-        : `<div class="ddnote" data-fx="alt"><b>${Math.round(P.alt).toLocaleString('en-US')} ft: ${P.rating.r}${P.rating.ok ? '' : ', not optimal'}.</b> Optimal: above 30 000 ft, or 50–300 ft AGL. ${P.gs} kt ${P.slow ? '<b>slow: 350 kt or more</b>' : '✓ (350 kt or more)'}</div>`
+        ? `<p class="hint">${Math.round(P.alt).toLocaleString('en-US')} ft · ${P.kcas} KCAS: optimal.</p>`
+        : `<div class="ddnote" data-fx="alt"><b>${Math.round(P.alt).toLocaleString('en-US')} ft: ${P.rating.r}${P.rating.ok ? '' : ', not optimal'}.</b> Optimal: above 30 000 ft, or 50–300 ft AGL. ${P.kcas} KCAS ${P.slow ? '<b>slow: ' + P.slowK + ' KCAS or more</b>' : '✓ (' + P.slowK + ' KCAS or more)'}</div>`
     );
     put(
       q('#ddst'),
@@ -1517,9 +1517,9 @@ export function createDeadPage(deps) {
             P.rating.r +
             (P.rating.ok ? '' : ', NOT OPTIMAL') +
             ' · optimal above 30 000 ft or 50–300 ft AGL · ' +
-            P.gs +
-            ' kt' +
-            (P.slow ? ' (350 kt or more)' : ' ✓'),
+            P.kcas +
+            ' KCAS' +
+            (P.slow ? ' (' + P.slowK + ' or more)' : ' ✓'),
       steps: steps().map(o => ({ me: o.me, sh: o.sh, s: o.s })),
       oa: t == 'hs' || !P.oa ? null : { ...P.oa, oa1: { ...P.oa.oa1, el: elOf('oa1') } },
       seats: R.map((r, i) =>
@@ -1837,8 +1837,8 @@ export function createDeadPage(deps) {
         'FL' +
         Math.round(P.alt / 100) +
         ' ' +
-        P.gs +
-        ' KT',
+        P.kcas +
+        ' KCAS',
     };
   }
   // the combined Smart card: this page's numbers and drawing over the target SAM, the weather over it and the ROE / SOP (COMBO: the base, read before)

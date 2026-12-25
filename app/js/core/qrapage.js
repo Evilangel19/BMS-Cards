@@ -6,6 +6,7 @@
 // deps: as core/faorpage.js; ctx () -> X: {ok, why, me {key, name, mission, kind, n, ac, pkgNo, tag}, base {x, y, name}, t0 (take-off, ms),
 //   ic {x, y, n, arr} | null (the Intercept steerpoint), tgt {name, ac, gone, st {x, y, t, hdg, gs, alt} | null} | null, enemy [{x, y, name}] (the axis),
 //   abs [{x, y, name}] (enemy airbases), radars [{x, y, rng km}] (friendly), awacs, bull, joker, bingo, aa}
+import { kcas, spdHtml } from './airspeed.js';
 import { threatBrg, bearing, distNm, altTxt, KM_NM, faorLines } from './faor.js';
 import {
   QRA_RANGE,
@@ -148,14 +149,16 @@ export function createQraPage(deps) {
     save();
   };
   const be = p => (X.bull ? 'BE ' + h3(toMag(bearing(X.bull, p))) + '/' + Math.round(distNm(X.bull, p)) : '--');
+  // the speed of the target as the radar gives it (KCAS, TO 1F-16CMAM-34-1-1 BMS, FCR); without its altitude, over the ground
+  const spdTgt = () => (X.tgt.st.alt > 0 ? kcas(X.tgt.st.gs, X.tgt.st.alt) + ' KCAS' : X.tgt.st.gs + ' kt GS');
   const tgtName = () => (X.tgt ? X.tgt.ac || X.tgt.name : 'unknown');
 
   // ---- the page
   const val = {
     cor: v => (v > 0 ? '+' : '') + v + '°',
     ri: v => v + ' NM',
-    vt: v => v + ' kt',
-    vi: v => v + ' kt',
+    vt: v => v + ' kt GS',
+    vi: v => spdHtml(v, S.ang),
     tc: v => v + ' min',
     ang: v => altTxt(v),
     commit: v => v + ' NM',
@@ -208,7 +211,7 @@ export function createQraPage(deps) {
     if (ax && A) ax.textContent = 'Threat ' + h3(toMag(A.brg)) + '° magnetic, from the nearest enemy (as the DCA).';
     Object.entries(val).forEach(([k, f]) => {
       const e = q(`[data-qre="${k}"]`);
-      if (e) e.textContent = f(S[k]);
+      if (e) e.innerHTML = f(S[k]);
       const i = /** @type {HTMLInputElement|null} */ (q(`[data-qr="${k}"]`));
       if (i && document.activeElement !== i) i.value = String(S[k]);
     });
@@ -218,7 +221,7 @@ export function createQraPage(deps) {
     });
     q('#qrdt').innerHTML = al
       ? `<h3>Data</h3><div class="kv">${kv('AXIS', h3(toMag(A.brg)) + '°')}${kv('INTERCEPT', A.ri + ' NM · ' + Math.round(A.tInt) + ' min after take-off')}${kv('SCRAMBLE LINE', A.rs + ' NM', W.some(w => w[1] && /SCRAMBLE/.test(w[0])) ? 'wbad' : '')}${kv('RADAR', X.awacs ? 'AWACS on station' : COV == null ? '--' : COV + ' NM on the axis')}${kv('JOKER / BINGO', esc((X.joker || '--') + ' / ' + (X.bingo || '--')))}${kv('A-A', esc(X.aa || '--'))}</div><p class="hint wnote">The scramble line: a raid on the axis seen there is met at ${A.ri} NM by the QRA airborne at once (climb, then dash).</p>`
-      : `<h3>Data</h3><div class="kv">${kv('TARGET', esc(!X.tgt ? '--' : X.tgt.gone ? 'gone from the campaign' : tgtName() + (X.tgt.st ? ' · spotted' : ' · not spotted')))}${kv('VECTOR', I ? h3(toMag(I.vec)) + '° · ' + ang(S.ang) : '--')}${kv('INTERCEPT', I ? I.d + ' NM · ' + hm(I.t) + (I.aspect ? ' · ' + I.aspect : '') : 'none', I ? '' : 'wbad')}${kv('POSITION', I ? esc(be(I.p)) : '--')}${kv('TARGET NOW', X.tgt && X.tgt.st ? h3(toMag(X.tgt.st.hdg)) + '° · ' + X.tgt.st.gs + ' kt · ' + altTxt(X.tgt.st.alt) : '--')}${kv('JOKER / BINGO', esc((X.joker || '--') + ' / ' + (X.bingo || '--')))}${kv('A-A', esc(X.aa || '--'))}</div><p class="hint wnote">The target: where your side sees it now, on a straight line (as the controller gives it); not spotted, the Intercept steerpoint of BMS.</p>`;
+      : `<h3>Data</h3><div class="kv">${kv('TARGET', esc(!X.tgt ? '--' : X.tgt.gone ? 'gone from the campaign' : tgtName() + (X.tgt.st ? ' · spotted' : ' · not spotted')))}${kv('VECTOR', I ? h3(toMag(I.vec)) + '° · ' + ang(S.ang) : '--')}${kv('INTERCEPT', I ? I.d + ' NM · ' + hm(I.t) + (I.aspect ? ' · ' + I.aspect : '') : 'none', I ? '' : 'wbad')}${kv('POSITION', I ? esc(be(I.p)) : '--')}${kv('TARGET NOW', X.tgt && X.tgt.st ? h3(toMag(X.tgt.st.hdg)) + '° · ' + spdTgt() + ' · ' + altTxt(X.tgt.st.alt) : '--')}${kv('JOKER / BINGO', esc((X.joker || '--') + ' / ' + (X.bingo || '--')))}${kv('A-A', esc(X.aa || '--'))}</div><p class="hint wnote">The target: where your side sees it now, on a straight line (as the controller gives it); not spotted, the Intercept steerpoint of BMS.</p>`;
     q('#qrwn').innerHTML =
       `<h3>Checks</h3>${W.length ? W.map(([t, red]) => `<div class="${red ? 'wbad' : 'hint'}">${esc(t)}</div>`).join('') : '<div class="sdok">No problem found.</div>'}`;
     const roe = roeNow(),
@@ -578,7 +581,7 @@ export function createQraPage(deps) {
       box: al
         ? [
             ['THREAT AXIS', h3(toMag(A.brg)) + '°', 'from the nearest enemy'],
-            ['SCRAMBLE LINE', A.rs + ' NM', 'raid at ' + S.vt + ' kt', true],
+            ['SCRAMBLE LINE', A.rs + ' NM', 'raid at ' + S.vt + ' kt GS', true],
             ['INTERCEPT', A.ri + ' NM', '+' + Math.round(A.tInt) + ' min after T/O'],
             ['COMMIT', S.commit + ' NM', 'WPN ' + S.wpn.toUpperCase(), S.wpn == 'free'],
           ]
@@ -597,15 +600,13 @@ export function createQraPage(deps) {
                 X.awacs ? 'AWACS on station' : COV == null ? '--' : COV + ' NM on the axis',
                 W.some(w => w[1] && /radar/.test(w[0])),
               ],
-              ['CLIMB / DASH', S.tc + ' min · ' + S.vi + ' kt'],
+              ['CLIMB / DASH', S.tc + ' min · ' + kcas(S.vi, S.ang) + ' KCAS'],
             ]
           : [
               ['POSITION', I ? be(I.p) : '--'],
               [
                 'TARGET NOW',
-                X.tgt && X.tgt.st
-                  ? h3(toMag(X.tgt.st.hdg)) + '° · ' + X.tgt.st.gs + ' kt · ' + altTxt(X.tgt.st.alt)
-                  : '--',
+                X.tgt && X.tgt.st ? h3(toMag(X.tgt.st.hdg)) + '° · ' + spdTgt() + ' · ' + altTxt(X.tgt.st.alt) : '--',
               ],
             ]),
         ['ANGELS', altTxt(S.ang)],

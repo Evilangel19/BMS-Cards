@@ -423,6 +423,14 @@ textarea {
   font-style: normal;
   color: var(--tx);
 }
+/* a speed slider: the TAS it moves and, under it, the KCAS of the cards (1.5.0-beta.33) */
+.wpg .slr em small {
+  display: block;
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--mu);
+}
 /* a slider turns red, and back, with a short change of colour (1.5.0-beta.29) */
 .wpg .slr > label,
 .wpg .slr em {

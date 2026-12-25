@@ -572,6 +572,7 @@ export function createTargetPage(deps) {
           hdg: a.hdg,
           ehdg: a.egr,
           spd: a.spd,
+          kcas: a.kcas,
           rel: a.rel,
           mode: a.mode,
           fz: a.fz,
@@ -757,7 +758,7 @@ export function createTargetPage(deps) {
         leg(
           R.ing,
           COL.ing,
-          'RUN-IN ' + (R.hdg != null ? brgM(R.hdg) : '') + (R.spd ? ' · ' + Math.round(R.spd) + ' KT' : ''),
+          'RUN-IN ' + (R.hdg != null ? brgM(R.hdg) : '') + (R.kcas ? ' · ' + R.kcas + ' KCAS' : ''),
           [14, 8],
           true,
           R.ip,
@@ -899,6 +900,7 @@ export function createTargetPage(deps) {
       hdg: R && R.hdg != null ? R.hdg : null,
       alt: R && R.rel ? Math.round(R.rel) : null,
       spd: R && R.spd ? Math.round(R.spd) : null,
+      kcas: (R && R.kcas) || null,
       wind: w,
     };
   }
@@ -1004,7 +1006,7 @@ export function createTargetPage(deps) {
     col(['POINT', 'UN', 'IR WHT', 'P1', 'NARO'], true, R.y + bh + 40 * u);
     const ll = String(D.ll).split(/\s+(?=[EW])/);
     col(
-      ['ACFT', D.spd != null && D.spd + ' KT', D.alt != null && D.alt.toLocaleString('en-US') + ' MSL', D.cs],
+      ['ACFT', D.kcas != null && D.kcas + ' KCAS', D.alt != null && D.alt.toLocaleString('en-US') + ' MSL', D.cs],
       false,
       R.y + bh + 40 * u
     );
@@ -1791,7 +1793,7 @@ export function createTargetPage(deps) {
       const R = D.route;
       if (R.src == 'attack') {
         L(
-          `${R.mode || 'Attack'} · run-in ${R.hdg != null ? brgM(R.hdg) : '—'}${R.spd ? ' · ' + Math.round(R.spd) + ' KT' : ''}${R.rel ? ' · release ' + Math.round(R.rel).toLocaleString('en-US') + ' ft' : ''}`
+          `${R.mode || 'Attack'} · run-in ${R.hdg != null ? brgM(R.hdg) : '—'}${R.kcas ? ' · ' + R.kcas + ' KCAS' : ''}${R.rel ? ' · release ' + Math.round(R.rel).toLocaleString('en-US') + ' ft' : ''}`
         );
         L(`Egress ${R.ehdg != null ? brgM(R.ehdg) : '—'}${R.wpn ? ' · ' + R.wpn : ''}`);
       } else {

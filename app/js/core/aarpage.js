@@ -32,7 +32,7 @@ import D0 from '../data/index.js';
 import { pptAct, pptCls, pptLook, oaHeld } from './pageppt.js';
 import { tankerJB, jokerFor, BASIC } from './fuelplan.js';
 import { timed } from './sead.js';
-import { atmos, cas } from './airperf.js';
+import { kcas } from './airspeed.js';
 import { mapKeep } from './mapkeep.js';
 import { SC_W, SC_H } from './smartcard.js';
 import { drawSmartAar } from './smartaar.js';
@@ -293,10 +293,7 @@ export function createAarPage(deps) {
   const tk = () => X.tankers[S.tk];
   const method = () => methodOf(X.me.ac);
   const joinAlt = () => Math.max(1000, T.alt - JOIN_BELOW);
-  const kcasOf = (tas, alt) => {
-    const A = atmos(alt);
-    return cas(tas / A.a, A);
-  };
+  const turnK = () => (R.turn ? { ...R.turn, kcas: kcas(HEAD_KT, joinAlt()) } : null); // the head-on turn with its speed in KCAS (the steps)
   const done = () => R.arct + 60000 + (FU ? FU.min * 60000 : 0);
   // the whole flight (one after the other: FU.seq); null without the fuel
   const nAc = () => Math.max(1, +(X && X.me && X.me.n) || 1),
@@ -658,7 +655,7 @@ export function createAarPage(deps) {
       ja = joinAlt(),
       tas = T.tas + OVERTAKE,
       f = v => (FU ? fmt(v) : '--'),
-      gsK = R.gs ? Math.round(kcasOf(R.gs, ja)) + ' KCAS' : '--',
+      gsK = R.gs ? kcas(R.gs, ja) + ' KCAS' : '--',
       nxt = timed(X.wps).find(p => p.n == (PU.fixed ? n + 1 : PU.n + 1)),
       times = [
         ...(R.from
@@ -678,7 +675,7 @@ export function createAarPage(deps) {
           hm(R.tip),
           FU ? Math.round(FU.d1) : '--',
           fmt(ja),
-          Math.round(kcasOf(R.turn ? HEAD_KT : tas, ja)) + ' KCAS',
+          kcas(R.turn ? HEAD_KT : tas, ja) + ' KCAS',
           f(FU && FU.fArip),
         ],
         ...(R.turn
@@ -688,7 +685,7 @@ export function createAarPage(deps) {
                 hm(R.turn.t),
                 S.dist,
                 fmt(ja),
-                Math.round(kcasOf(HEAD_KT, ja)) + ' KCAS',
+                kcas(HEAD_KT, ja) + ' KCAS',
                 '',
               ],
             ]
@@ -719,7 +716,7 @@ export function createAarPage(deps) {
             ]
           : []),
       ],
-      proc = procedure(method(), (sopOf('obs') || {}).o, R.turn).map(r => [r[0], esc(r[1])]),
+      proc = procedure(method(), (sopOf('obs') || {}).o, turnK()).map(r => [r[0], esc(r[1])]),
       W = warns();
     return {
       mid: `<div class="wcard"><h3>Procedure · ${method() == 'probe' ? 'PROBE' : 'BOOM'}<span class="wtip" title="The calls by their names. Each pilot says them his own way.">ⓘ</span></h3><div class="arproc">${tbl(['When', 'What'], proc, 2)}<div class="arcalls"><h4>Calls to the tanker</h4><ul>${CALLS.tanker.map(c => `<li>${esc(c)}</li>`).join('')}</ul><h4>To the AWACS</h4><ul>${CALLS.awacs.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div></div></div>`,
@@ -1056,7 +1053,7 @@ export function createAarPage(deps) {
                     'NM, TANKER ' +
                     R.turn.clock +
                     " O'CLOCK",
-                  '30° BANK ' + HEAD_KT + 'KT · ROLL OUT ' + HEAD_TRAIL + 'NM',
+                  '30° BANK ' + kcas(HEAD_KT, ja) + 'KCAS · ROLL OUT ' + HEAD_TRAIL + 'NM',
                 ]
               : ['TANKER ' + R.gap.toFixed(1) + 'NM AHEAD AT ARIP', 'OVERTAKE ' + OVERTAKE + 'KT · 10KT/1000FT']),
           ],
@@ -1145,7 +1142,7 @@ export function createAarPage(deps) {
         ['SOP', (X.sop || []).map(s => s.txt).join(' · ') || 'none chosen'],
       ],
       calls: [
-        ...procedure(m, (sopOf('obs') || {}).o, R.turn)
+        ...procedure(m, (sopOf('obs') || {}).o, turnK())
           .slice(R.turn ? 1 : 2, 7)
           .map(r => r[0] + ': ' + r[1]),
         'Tanker: ' + CALLS.tanker.join(' · '),

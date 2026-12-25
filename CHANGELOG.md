@@ -11,6 +11,8 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 - Fixed: the folders of Squadron > Missions were lost with an import from another version or a backup.
 - Fixed: the ROE of an opened mission could change when you selected its flight again.
 - **A-G > Pop-up, HADB, TOSS**: the weapon is any bomb of the loadout (the heaviest by default, or the Maverick). Each bomb of the BMS files has its kind: free fall, cluster, JDAM, JSOW and SDB, and the CBU-103, 104 and 105 with the wind kit. JDAM, JSOW, SDB and the kit glide: the fall is an estimate, and the page shows the limits of the cue and the error of the estimate. JSOW and SDB are not made for a loft or a dive: the tabs turn orange.
+- **All the cards**: the speeds are in KCAS, as the HUD shows them. The speed sliders of A-G and QRA show the two speeds (KTAS and KCAS). The Mach/TAS column of the datacard does not change.
+- Fixed: the Smart Attack card and the Smart mission card of an attack gave the true airspeed with the name KCAS. The error was small at low altitude and large at high altitude (HADB: 400 KCAS and not 320).
 - **A-G**: the Heading sliders and boxes are magnetic, as all the other headings.
 - Fixed: the map of the A-G attack pages stayed on the target of the flight before.
 - Fixed: the name of a kill box was cut in the ROE of the datacard; the ROE of a TASMO flight with an anti-ship missile gave the limits of a bomb attack.
