@@ -22,7 +22,7 @@ app/js/app/        the page's code: main.js (entry), state.js (ST: state shared 
                    campaign.js, dtcfile.js, dtcapply.js, mission.js, kneeboard.js, datacard.js, seat.js (the pilot seat), seatdtc.js (IFF of the seat into the DTC), l16link.js (Link 16 of the DTC: the plan, the changes of the pilot, the lines written), roepage.js and roecard.js (ROE / SOP: the page, the kneeboard card), settingshelp.js (the User Guide), expose.js (helper for tests) ...
 app/js/core/       the pages and their logic: mapview.js (+ mapconst, mapdata, mapdtc, mapoffs, mapsymbols, mapwarp, skylayer, skypic),
                    busy.js (the loading bar: the big start-up bar while the program starts, one small bar at the bottom centre after that), weaponspage.js (+ tgtpage.js, tgtdraw.js: the Target tab), dtcpage.js, squadron.js (+ organization.js, orgpage.js, medals.js), missilespage.js, perfpage.js, weatherpage.js, docspage.js,
-                   tacrefpage.js (Docs > TacRef) and rwrscope.js (its RWR scope and sound plan, pure), ato.js, flight.js, fillcard.js, cardlayout.js, iffseat.js (IFF codes of one aircraft), l16plan.js (the Link 16 plan of a package, pure), seatgeo.js (where the seat buttons sit), dctemplate.js, dds.js, kneeboard.js, mission.js, zip.js, transfer.js, transferrun.js, roesop.js (ROE / SOP, pure), pageppt.js (a PPT a page writes, moves or removes by the slot it kept: the A-G Boresight BST, the AAR RVP on the ARIP and TNK on the anchor; pure), briefing.js and briefroom.js (the Briefing room) ...
+                   tacrefpage.js (Docs > TacRef) and rwrscope.js (its RWR scope and sound plan, pure), ato.js, flight.js, fillcard.js, cardlayout.js, bc7.js, iffseat.js (IFF codes of one aircraft), l16plan.js (the Link 16 plan of a package, pure), seatgeo.js (where the seat buttons sit), dctemplate.js, dds.js, kneeboard.js, mission.js, zip.js, transfer.js, transferrun.js, roesop.js (ROE / SOP, pure), pageppt.js (a PPT a page writes, moves or removes by the slot it kept: the A-G Boresight BST, the AAR RVP on the ARIP and TNK on the anchor; pure), briefing.js and briefroom.js (the Briefing room) ...
 app/js/parsers/    cam, fmap, link16, iff, twx, dtc, lzss
 app/js/rules/      weather (ATIS/TAF), airbase, geo, support, ephemerides
 app/js/bmsdata/    readers of the BMS installation: acperf, aip, airbases, bombdata, heightmap, missiledata, runways, tacref (TacRefDB.xml and the RWR of each entry), tga
@@ -177,11 +177,19 @@ A card and its DTC are made for one pilot of the flight. `app/js/app/seat.js` ho
 - The bin (`#kbtrash`) and the ⓘ sit outside the box (`kbTrayPlace`: under the card grid of their side). ‹ Back puts the page back where it was (`KBFSCR`).
 - `ui.oneCard` (Settings > General > One card of each kind): `kbAddPic` with a second look replaces the last program card of the same `cardKind` (core/kneeboard.js: not the flight, not the time; `kbReplace`, also used by One map screenshot).
 
+## Kneeboard: the format and the colours of the files
+
+- BMS reads DXT1 / DXT5 as linear values (their header cannot say sRGB) and shows the midtones too light: tried in the game (F-16, sun, shade, moon), the same on the other aircraft. The template of the F-16 kneeboard is `BML-Default` (`Models\4387\materials.mtl`), not PBR.
+- `kneeboard.fmt` (config.json; the button `#kbfmt`): `bc7` (default), `dxt5`, `dxt1`. The `fmt` of cards.json is written only for the versions before 1.5.0-beta.35 and no longer read.
+- `core/bc7.js` (`toBC7`, `tests/run-bc7.mjs`): DX10 header, BC7_UNORM_SRGB, mode 6 only, full mipmaps (`mipHalf`: a plain mean, to the light side on a dark page). `core/dds.js`: DXT1 (no mipmaps) and DXT5, no sRGB.
+- `kbInk()` (app/kneeboard.js) gives what `inkRGBA` (core/tone.js) does to a file: `{paper}` with BC7, `{tone}` with the DXT, never both (the Cockpit tone on an sRGB file would correct twice). In Settings the switch of the other one is locked and keeps its value.
+- BMS Companion does not write on a page with a DX10 header (it leaves it as it is); with the DXT it does.
+
 ## OpenKneeboard
 
 - Only files are written: Save to OpenKneeboard (`okbSave` in app/kneeboard.js) puts one PNG for each page into `Left\` and `Right\` of the folder
   (`paths.okbDir`, else `Saved Games\BMS Cards\OpenKneeboard`), named `NN name.png`; the files of that pattern are removed first, the others are left.
-  A page has its true shape: the datacard pages go back from 1024 x 2048 to 1600 x 2400 (2:3), a picture keeps its size (at most 4096); no Cockpit tone.
+  A page has its true shape: the datacard pages go back from 1024 x 2048 to 1600 x 2400 (2:3), a picture keeps its size (at most 4096); no Paper white and no Cockpit tone.
 - The program looks for OpenKneeboard and does nothing else with it: `find_okb` (src-tauri) reads the SettingsPath that OpenKneeboard writes in
   `HKCU\Software\Fred Emmott\OpenKneeboard`, else `Saved Games\OpenKneeboard`. `kneeboard.okb` ('auto' / 'on' / 'off') shows the button.
 - OpenKneeboard is GPLv2: none of its code is used or shipped.

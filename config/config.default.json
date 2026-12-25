@@ -22,6 +22,9 @@
     "editTraining": false
   },
   "kneeboard": {
+    "fmt": "bc7",
+    "paperOn": true,
+    "paperWhite": 215,
     "toneOn": true,
     "toneBright": -50,
     "toneContrast": 100,

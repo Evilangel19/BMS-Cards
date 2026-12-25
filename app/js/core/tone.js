@@ -1,3 +1,5 @@
+// What is done to the kneeboard pages when they are written: PAPER WHITE for BC7, COCKPIT TONE for DXT1 and DXT5 (inkRGBA chooses).
+//
 // COCKPIT TONE: a filter put on the kneeboard pages when they are written (and on the preview of the Kneeboard page), for the light of the BMS cockpit,
 // that shows the pages lighter and flatter than on screen. Brightness and Contrast as in Photoshop (Image > Adjustments > Brightness/Contrast, not
 // Legacy): the pilot's -50 / 100 made the page of the curve measured on each channel: a black point at 26 (contrast) and a gamma of 1.53 (brightness), the
@@ -46,6 +48,31 @@ export function toneRGBA(d, W, H, t) {
         d[i + 2] = L[d[i + 2]];
       }
     }
+  }
+  return d;
+}
+
+// PAPER WHITE (BC7 only, whose colours BMS reads correctly): the white of the page lowered, every colour with it by the same factor in linear light, so
+// no hue changes: the page is as under a little less light. In full sun the game shows as white all that is above about 216 (measured on the
+// screenshots of the user, F-16, 2026-12-25), so the pale colours of the cards are lost on a white of 255. 215: the white 252 and a pale 232 at 241 in the
+// sun, the white 187 in the shade and 62 in the light of the moon (estimated from the same measures; with 255: 255, 255, 216 and 79).
+export const PAPER = 215;
+const lin = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4),
+  srgb = l => (l <= 0.0031308 ? 12.92 * l : 1.055 * l ** (1 / 2.4) - 0.055);
+/** the curve of each channel for a white of `white` (150-255): 256 values */
+export function paperLUT(white) {
+  const k = lin(Math.max(150, Math.min(255, +white || PAPER)) / 255);
+  return new Uint8ClampedArray(256).map((_, v) => Math.round(255 * srgb(k * lin(v / 255))));
+}
+/** the pages of a file (RGBA, W x H, in place) as they are written: ink = {paper: the white, or 0} for BC7, {tone} for DXT1 and DXT5 */
+export function inkRGBA(d, W, H, ink) {
+  if (ink.tone) return toneRGBA(d, W, H, ink.tone);
+  if (!ink.paper || ink.paper >= 255) return d;
+  const L = paperLUT(ink.paper);
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = L[d[i]];
+    d[i + 1] = L[d[i + 1]];
+    d[i + 2] = L[d[i + 2]];
   }
   return d;
 }

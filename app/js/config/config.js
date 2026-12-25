@@ -23,7 +23,10 @@ export const DEFAULTS = {
     editTraining: false, // true = Write DTC may change the DTC of a training mission (the .ini next to its .tac or .trn), after a warning
   },
   kneeboard: {
-    toneOn: true, // Cockpit tone: the kneeboard pages written darker and with more contrast, for the light of the BMS cockpit (core/tone.js)
+    fmt: 'bc7', // the format of the DDS files: 'bc7' (sRGB, the best quality), 'dxt5' (with mipmaps) or 'dxt1' (user, 1.5.0-beta.35)
+    paperOn: true, // Paper white (BC7 only): the white of the pages lowered, for the sun (core/tone.js)
+    paperWhite: 215, // the white of the page (150 … 255)
+    toneOn: true, // Cockpit tone (DXT1 and DXT5 only; never with BC7): the kneeboard pages written darker and with more contrast, for the light of the BMS cockpit (core/tone.js)
     toneBright: -50, // Brightness as in Photoshop (-100 … 100)
     toneContrast: 100, // Contrast as in Photoshop (-50 … 100)
     toneDark: false, // true = also on the dark pages (the dark cards)
