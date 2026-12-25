@@ -272,7 +272,7 @@ export function renderSel() {
   const el = $('selinfo');
   if (!el) return;
   const e = ST.ATOSEL && ATOL.find(z => z.f === ST.ATOSEL);
-  el.innerHTML = e ? flLine(e) : '<span class="hint">No flight selected: pick one in the ATO (or press 🎲).</span>';
+  el.innerHTML = e ? flLine(e) : '<span class="hint">No flight selected. Choose a flight in the ATO.</span>';
 }
 export let ATORN = 0;
 export function atoTog() {

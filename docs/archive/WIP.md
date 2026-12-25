@@ -8,20 +8,20 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-none
+Beta 36: pilots with different versions in one squadron (approved 2026-12-25). Then beta 37: no generic "kt" where the pilot must know KTAS or KCAS (HARM Launch speed, TASMO, A-A).
 
 ## Cause and decisions
 
-none
+`core/squadsync.js`: each part of the ROE / SOP has its own date (`roeTs`); an older program never empties one. The version travels in `me()` and in the roster row (`v`; '' = silent).
 
 ## Results
 
-none
+Beta 35 with a real 1.3.0: the pilot with the new version loses the rules (tools/sqversion-test.py). With the correction it keeps them.
 
 ## Done
 
-none
+Code, tests/run-squadsync.mjs, tools/sqversion-test.py, text of the ATO.
 
 ## Next step
 
-none
+Beta 36: squadron-test, squadron-scale-test, roesop-test, briefing-test, documents, publish. Then beta 37.

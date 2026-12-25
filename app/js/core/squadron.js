@@ -23,6 +23,8 @@ import { orgHtml, wireOrg, lostHtml, wireLost } from './orgpage.js';
 import { createBriefing } from './briefing.js';
 import { roleOf } from './briefroom.js';
 import { cleanSqPresets, cleanCustom, cleanRules } from './roesop.js';
+import { roeMeta, roeMerge, roeStamp, oldVersion, verOf } from './squadsync.js';
+import { APP_VERSION } from './version.js';
 import * as MX from './misindex.js';
 
 // ---------- logbook (.lbk) ----------
@@ -1027,6 +1029,7 @@ export function createSwarm({
             uid: m.uid,
             st: m.st || null,
             av: m.av || '',
+            v: verOf(m.v),
           };
           onPeer(p, 'joined');
           p.link.send({ k: 'lk', u: S.online().map(q => q.uid) });
@@ -1599,6 +1602,7 @@ export function createSquadronPage(deps) {
     squadron: pilot ? pilot.squadron : '',
     st: mini(),
     av: DB.av || '',
+    v: APP_VERSION,
   });
   const label = p => (p ? (p.callsign || p.name || 'Pilot') + (p.name && p.callsign ? ' · ' + p.name : '') : '…');
   const statLine = t =>
@@ -1688,6 +1692,7 @@ export function createSquadronPage(deps) {
         av: m.av,
         role: '',
         notes: '',
+        v: APP_VERSION,
         ts: orgClock(q),
         lastSeen: Date.now(),
       };
@@ -1700,6 +1705,8 @@ export function createSquadronPage(deps) {
         pilotSquadron: m.squadron || r.pilotSquadron || '',
         stats: m.st || r.stats || null,
         av: m.av,
+        // a new version of the program is news for the pilots who are not linked with this one
+        ...(r.v == APP_VERSION ? {} : { v: APP_VERSION, ts: orgClock(q) }),
       });
   };
 
@@ -1738,9 +1745,7 @@ export function createSquadronPage(deps) {
     leader: q.leader,
     mc: q.mc || '',
     logo: q.logo || '',
-    roe: cleanSqPresets(q.roe), // the ROE / SOP presets of the squadron (the commander sets them)
-    roeSec: cleanCustom(q.roeSec), // the custom SOP sections of the squadron
-    roeRules: cleanRules(q.roeRules), // the rules of the Smart ROE / SOP card changed by the commander
+    ...roeMeta(q), // the ROE / SOP of the squadron (the commander sets them), each part with its own date
     ts: q.ts,
   });
   function swarmStart(q) {
@@ -1772,6 +1777,7 @@ export function createSquadronPage(deps) {
               role: '',
               notes: '',
               ts: now,
+              v: pr.v,
               lastSeen: now,
             };
             say(label(pr) + ' joined ' + q.name + '.');
@@ -1782,6 +1788,7 @@ export function createSquadronPage(deps) {
               pilotSquadron: pr.squadron || r.pilotSquadron,
               stats: pr.st || r.stats,
               av: okImg(pr.av) ? pr.av : r.av,
+              v: pr.v,
               lastSeen: now,
             });
             say(label(pr) + ' is online (' + q.name + ').');
@@ -1798,7 +1805,7 @@ export function createSquadronPage(deps) {
       },
       onMessage: (p, m) => {
         if (m.k == 'sync') {
-          let ch = false;
+          let ch = !!m.squad && roeMerge(q, m.squad); // before the date of the squadron is taken: each part has its own
           if (m.squad && (m.squad.ts || 0) > (q.ts || 0)) {
             // the commander can change (he hands over the command, or the mission commander gives the seat back): the newest news wins
             Object.assign(q, {
@@ -1809,9 +1816,6 @@ export function createSquadronPage(deps) {
               leader: m.squad.leader || '',
               mc: typeof m.squad.mc == 'string' ? m.squad.mc : '',
               logo: okImg(m.squad.logo) ? m.squad.logo : '',
-              roe: cleanSqPresets(m.squad.roe),
-              roeSec: cleanCustom(m.squad.roeSec),
-              roeRules: cleanRules(m.squad.roeRules),
               ts: m.squad.ts,
             });
             ch = true;
@@ -1926,8 +1930,9 @@ export function createSquadronPage(deps) {
     if (w) w.broadcast(syncMsg(meta(q), q.roster, q.org));
   };
   // every time stamp of a change goes through orgClock: never before what this pilot has already seen (a late clock must not lose)
-  const touchSquad = q => {
+  const touchSquad = (q, roe = '') => {
     q.ts = orgClock(q);
+    if (roe) roeStamp(q, roe); // the part of the ROE / SOP that changed
     save();
     pushSync(q);
   };
@@ -2152,6 +2157,9 @@ export function createSquadronPage(deps) {
       (ov.packages.some(x => x.lead === uid) ? tag('pk', 'PACKAGE LEAD', 'Package lead') : '') +
       (ov.packages.some(x => x.flights.some(f => f.lead === uid)) ? tag('fl', 'LEAD', 'Flight lead') : '') +
       (!flights && q.leader == uid ? tag('fl', 'LEAD', 'Mission leader: sends the mission to the others') : '') +
+      (uid != DB.uid && oldVersion(r.v)
+        ? tag('old', esc(oldVersion(r.v)), 'The program of this pilot is older than yours')
+        : '') +
       (r.role ? ` <span class="sqlab" title="Role">${esc(r.role)}</span>` : '') +
       (r.notes ? ` <span class="sqlab" title="Notes">${esc(r.notes)}</span>` : '')
     );
@@ -2474,19 +2482,19 @@ export function createSquadronPage(deps) {
       save: list => {
         if (!q || !owns(q)) return;
         q.roe = cleanSqPresets(list);
-        touchSquad(q);
+        touchSquad(q, 'roe');
         drawRoe();
       },
       saveSec: list => {
         if (!q || !owns(q)) return;
         q.roeSec = cleanCustom(list);
-        touchSquad(q);
+        touchSquad(q, 'roeSec');
         drawRoe();
       },
       saveRules: rows => {
         if (!q || !owns(q)) return;
         q.roeRules = cleanRules(rows);
-        touchSquad(q);
+        touchSquad(q, 'roeRules');
         drawRoe();
       },
     });
