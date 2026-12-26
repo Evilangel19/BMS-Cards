@@ -7,7 +7,7 @@ import { busyRun } from './busy.js';
 import { mapKeep } from './mapkeep.js';
 const PPTL = new Proxy([], { get: (_, k) => D0.ppt[k], has: (_, k) => k in D0.ppt }); // the threat list is read from the BMS installation (Ppt.ini)
 import { cbuFootprint, cbuDatName } from '../bmsdata/bombdata.js';
-import { azPlan } from './azimuth.js';
+import { azPlan, robLimits, impactPoints } from './azimuth.js';
 import { analyse, envelope, isGuided, maneuvers, bombClass, PULL_G, PULL_DELAY } from './lethal.js';
 import { kcas, spdHtml } from './airspeed.js';
 import { pickLoadBomb, loadBombs, fallFnFor, machOf, WCMD } from './bombs.js';
@@ -175,6 +175,9 @@ export function createWeaponsPage(deps) {
       c2ba: 500,
       cbu: 'auto', // the Bombdata file: auto = the one of the weapon of the loadout (cbuDatName)
       az: 0, // impact / attack azimuth of the guided weapon, magnetic as the SMS shows it (0 = none)
+      rob: 0, // JSOW and SDB: range on bearing in NM (0 = the default of the weapon, core/azimuth.js robLimits)
+      imp: 'single', // JSOW and WCMD: impact option single / side / tandem
+      sp: 500, // impact spacing in ft (TO: 0-9999; the TO gives no default: ESTIMATED)
       egea: 700, // JSOW-A: burst altitude of the EGEA (TO 4.2.12.2.7: 500-2500 ft, default 700)
       loaded: false,
     },
@@ -1082,7 +1085,7 @@ export function createWeaponsPage(deps) {
   }
   const guided = () => st.fz.mode == 'c1' && !!bombSel().guided; // a guided bomb of the loadout: the C1 arming delays are not set here
   const guidedNote = () =>
-    'Guided bomb (JDAM, JSOW, SDB): set its arming delay and impact azimuth by hand on the SMS CNTL page, PROF 1-4. The fall here is ' +
+    'Guided bomb (JDAM, JSOW, SDB): set its arming delay by hand on the SMS CNTL page, PROF 1-4. The fall here is ' +
     (jdamSel() ? 'an estimate.' : 'an estimated glide.');
   const fzKeys = () => (st.fz.mode == 'c2' ? ['c2ad'] : ['c1ad1', 'c1ad2']);
   // the Mavericks of the load of the aircraft (Pop-up and HADB): [{name, n}]
@@ -2576,7 +2579,8 @@ export function createWeaponsPage(deps) {
     );
     (D.arrows || []).forEach(a => arrow(...a));
     (D.labels || []).forEach(a => lab(...a));
-    r.impacts.forEach(q =>
+    const RIP = rippleOf(r) || r.impacts; // a ripple of two (JSOW, WCMD): its two impact points
+    RIP.forEach(q =>
       dot(q, '#ff5d5d', 3, 'Impact ' + q.i + ' · ' + (q.d >= 0 ? '+' : '−') + fmt(Math.abs(q.d)) + ' ft')
     );
     const an = r.an,
@@ -2597,7 +2601,7 @@ export function createWeaponsPage(deps) {
       );
     const cb = cbuInfo(r);
     if (cb)
-      r.impacts.forEach(q => {
+      RIP.forEach(q => {
         const c = project(q, v.attackHeading + 180, cb.shortBy);
         L.circle(ll(c), {
           renderer: RN,
@@ -3379,7 +3383,15 @@ export function createWeaponsPage(deps) {
     return `<div class="slr${fine ? ' fine' : ''}"><label>${label}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v0}" data-sl="${f}">${fine ? `<span class="wnumw"><input type="number" class="wnum" data-slnum="${f}" min="${a}" max="${b}" step="1" value="${v0}">°</span>` : `<em data-em="${f}">${isSpd(f) ? spdEm(f) : f == 'zonePos' ? zoneEm() : fmt(cur()[f], dec) + unit}</em>`}</div>`;
   };
   // impact / attack azimuth (JDAM, JSOW, SDB, WCMD) and the EGEA of the JSOW-A: sliders of the weapon card (data-fz keys, not a DTC value)
-  const AZS = { az: [0, 360, 1], egea: [500, 2500, 100] };
+  const AZS = { az: [0, 360, 1], egea: [500, 2500, 100], rob: [2.5, 9, 0.5], sp: [0, 9999, 100] };
+  const iamKind = () => !mav() && bombSel().kind == 'iam';
+  const rippleKind = () => !mav() && (bombSel().kind == 'wcmd' || (iamKind() && /154|JSOW/i.test(bombName()))); // the impact option: JSOW and WCMD (TO 4.2.9.7.5.1, 4.2.12.2.4)
+  const bombName = () => (bombSel().bomb || {}).name || '';
+  const robEff = () => {
+    const [a, b, d] = robLimits(bombName()),
+      v = +st.fz.rob > 0 ? +st.fz.rob : d;
+    return Math.min(b, Math.max(a, v));
+  };
   const azOn = () => {
     if (mav()) return false;
     const k = bombSel().kind;
@@ -3397,7 +3409,14 @@ export function createWeaponsPage(deps) {
       const g = sel.fallFn(+v.releaseAltitude, spd, 0, v.rangeModel);
       if (g && g.range) reach = g.range;
     }
-    return azPlan({ x: r.release.e, y: r.release.n }, { x: r.target.e, y: r.target.n }, toTrue(+st.fz.az), spd, reach);
+    return azPlan(
+      { x: r.release.e, y: r.release.n },
+      { x: r.target.e, y: r.target.n },
+      toTrue(+st.fz.az),
+      spd,
+      reach,
+      iamKind() ? robEff() * FT_NM : 0
+    );
   };
   const azRows = r => {
     const a = azOf(r);
@@ -3407,13 +3426,41 @@ export function createWeaponsPage(deps) {
       ? `<span>AZIMUTH</span><b class="wbad">${t}<br>The weapon flies direct: ${a.why}</b>`
       : `<span>AZIMUTH</span><b class="${a.over ? 'wbad' : ''}">${t}<br>path ${nm2(a.length)} · direct ${nm2(a.direct)}${a.over ? '<br>more than 60° from the target bearing: much range lost' : ''}</b>`;
   };
-  const azEm = (k, v) => (k == 'egea' ? fmt(v) + ' ft' : v > 0 ? h3(v) + '°' : 'Direct');
+  // the two impact points of a ripple (JSOW, WCMD): the target is in the middle; the axis is the azimuth when the weapon flies it, else the attack heading
+  const rippleOf = r => {
+    if (!r || !r.target || !rippleKind() || !st.fz.imp || st.fz.imp == 'single') return null;
+    const a = azOf(r),
+      axis = a && a.mode == 'az' ? toTrue(+st.fz.az) : (r.v || {}).attackHeading;
+    if (!isFinite(axis)) return null;
+    return impactPoints({ x: r.target.e, y: r.target.n }, axis, st.fz.imp, +st.fz.sp || 0).map((q, i) => ({
+      n: q.y,
+      e: q.x,
+      i: i + 1,
+      d: 0,
+    }));
+  };
+  const rippleRows = r =>
+    rippleOf(r)
+      ? `<span>IMPACT</span><b>${st.fz.imp == 'side' ? 'side by side' : 'tandem'} · ${fmt(st.fz.sp)} ft between the centres<br>the target is the middle</b>`
+      : '';
+  const azEm = (k, v) =>
+    k == 'egea' || k == 'sp' ? fmt(v) + ' ft' : k == 'rob' ? v.toFixed(1) + ' nm' : v > 0 ? h3(v) + '°' : 'Direct';
   const azSlider = (k, label, hide) => {
-    const [a, b, q] = AZS[k];
-    return `<div class="slr${k == 'egea' ? ' wegea' : ''}"${hide ? ' hidden' : ''}><label>${label}</label><input type="range" min="${a}" max="${b}" step="${q}" value="${st.fz[k]}" data-fz="${k}"><em data-fzem="${k}">${azEm(k, st.fz[k])}</em></div>`;
+    const [a0, b0, q] = AZS[k],
+      [a, b] = k == 'rob' ? robLimits(bombName()) : [a0, b0],
+      v = k == 'rob' ? robEff() : st.fz[k];
+    return `<div class="slr w${k}"${hide ? ' hidden' : ''}><label>${label}</label><input type="range" min="${a}" max="${b}" step="${q}" value="${v}" data-fz="${k}"><em data-fzem="${k}">${azEm(k, v)}</em></div>`;
   };
   const azBlock = () =>
-    `<div class="wazb"${azOn() ? '' : ' hidden'}>${azSlider('az', 'Impact azimuth')}${azSlider('egea', 'EGEA burst alt.', !jsowA())}<p class="hint wnote">Azimuth: the heading of the last part of the flight, as set on the SMS (IMP AZ or ATK AZ). Direct: no azimuth. A turn of more than 60° takes much range.</p></div>`;
+    `<div class="wazb"${azOn() ? '' : ' hidden'}>${azSlider('az', 'Impact azimuth')}${azSlider('egea', 'EGEA burst alt.', !jsowA())}${azSlider('rob', 'Range on bearing', !iamKind())}<div class="wrow wimp"${rippleKind() ? '' : ' hidden'}><label>Impact option</label>${seg(
+      'fzimp',
+      [
+        ['single', 'Single'],
+        ['side', 'Side by side'],
+        ['tandem', 'Tandem'],
+      ],
+      st.fz.imp
+    )}</div>${azSlider('sp', 'Impact spacing', !(rippleKind() && st.fz.imp != 'single'))}<p class="hint wnote">Azimuth: the heading of the last part of the flight, as set on the SMS (IMP AZ or ATK AZ). Direct: no azimuth. A turn of more than 60° takes much range. Range on bearing: the weapon is on the azimuth at least this far from the target. Two weapons: the target is the middle of the two impact points.</p></div>`;
   const fzSlider = k => {
     const [a, b, q] = FZ[k],
       v = st.fz[k],
@@ -3509,7 +3556,7 @@ export function createWeaponsPage(deps) {
     if (jsowA()) h += `<span>EGEA</span><b>${fmt(st.fz.egea)} ft AGL</b>`;
     if (cb)
       h += `<span>FOOTPRINT</span><b>${fmt(cb.diameter)} ft across (${nm2(cb.diameter)})<br>${Math.round(cb.effect * 100)}% effect<br>${cb.name}: full effect up to ${fmt(cb.d.lethalHeight)} ft AGL, none above ${fmt(cb.d.ineffectiveHeight)} ft AGL</b>`;
-    h += azRows(res) + safetyRows(v);
+    h += azRows(res) + rippleRows(res) + safetyRows(v);
     return `<div class="wcard"><h3>${dataT()} data, fuze and results</h3>${duo(turn, out)}<div class="kv wkv1 wsub">${h}</div></div>`;
   }
 
@@ -4410,6 +4457,22 @@ export function createWeaponsPage(deps) {
     root.querySelectorAll('.wegea').forEach(e => {
       e.hidden = !jsowA();
     });
+    root.querySelectorAll('.wrob').forEach(e => {
+      e.hidden = !iamKind();
+      const i = e.querySelector('input'),
+        m = e.querySelector('em');
+      if (iamKind() && i && m) {
+        [i.min, i.max] = robLimits(bombName()); // the limits follow the weapon (JSOW-A 4-9 nm, the others 2.5-9)
+        i.value = robEff();
+        m.textContent = azEm('rob', robEff());
+      }
+    });
+    root.querySelectorAll('.wimp').forEach(e => {
+      e.hidden = !rippleKind();
+    });
+    root.querySelectorAll('.wsp').forEach(e => {
+      e.hidden = !(rippleKind() && st.fz.imp != 'single');
+    });
     if (!an) return;
     const mark = (sel, msg) => {
       const i = root.querySelector(sel),
@@ -4748,21 +4811,24 @@ export function createWeaponsPage(deps) {
           upd();
         })
     );
-    root.querySelectorAll('[data-set=fzmode],[data-set=fzprof],[data-set=fzftype],[data-set=fzsub]').forEach(
-      b =>
-        (b.onclick = () => {
-          own();
-          if (b.dataset.set == 'fzmode') st.fz.mode = b.dataset.v;
-          else if (b.dataset.set == 'fzftype') st.fz.ftype = b.dataset.v;
-          else if (b.dataset.set == 'fzsub') st.fz.sub = b.dataset.v;
-          else {
-            st.fz.prof = +b.dataset.v;
-            fzLoad();
-          }
-          save();
-          draw(false);
-        })
-    );
+    root
+      .querySelectorAll('[data-set=fzmode],[data-set=fzprof],[data-set=fzftype],[data-set=fzsub],[data-set=fzimp]')
+      .forEach(
+        b =>
+          (b.onclick = () => {
+            own();
+            if (b.dataset.set == 'fzmode') st.fz.mode = b.dataset.v;
+            else if (b.dataset.set == 'fzftype') st.fz.ftype = b.dataset.v;
+            else if (b.dataset.set == 'fzsub') st.fz.sub = b.dataset.v;
+            else if (b.dataset.set == 'fzimp') st.fz.imp = b.dataset.v;
+            else {
+              st.fz.prof = +b.dataset.v;
+              fzLoad();
+            }
+            save();
+            draw(false);
+          })
+      );
     root.querySelectorAll('input[data-mop]').forEach(
       inp =>
         (inp.oninput = () => {
