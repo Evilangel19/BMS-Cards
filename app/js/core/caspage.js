@@ -1774,6 +1774,7 @@ export function createCasPage(deps) {
       if ('fuel' in o) FU = o.fuel;
       if ('elev' in o) deps.elev = o.elev;
       if ('gunElev' in o) deps.gunElev = o.gunElev;
+      if (o.roeSet) deps.roeSet = o.roeSet;
       EL = { k: '', v: null };
     },
   };

@@ -1841,6 +1841,7 @@ export function createIntPage(deps) {
       if ('fuel' in o) FU = o.fuel;
       if ('base' in o) WXB = o.base;
       if ('gunElev' in o) deps.gunElev = o.gunElev;
+      if (o.roeSet) deps.roeSet = o.roeSet;
     },
   };
 }
