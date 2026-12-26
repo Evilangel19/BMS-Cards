@@ -1,4 +1,5 @@
 // The bombs of the A-G pages (core/bombs.js, bmsdata parseBombTable): kinds, the table of the WCD, the glide and the limits of the guided bombs.
+import { cbuDatName } from '../app/js/bmsdata/bombdata.js';
 import {
   bombKind,
   glideRatio,
@@ -535,6 +536,22 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     'guided limits of the kit: a loft or a dive is not blanked for the level flight any more',
     guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: 30, mach: 0.7 }, true).length === 0
   );
+}
+// beta.48: the Bombdata file of a weapon (the chain WCD - CT - SWD - BombTypes.lst of BMS 4.38)
+{
+  const o = {
+    'CBU-87/B CEM': 'CBU-87',
+    'CBU-103/B': 'CBU-87',
+    'CBU-89/B Gator': 'CBU-89',
+    'CBU-104/B': 'CBU-89',
+    'CBU-97/B SFW': 'CBU-97',
+    'CBU-105/B': 'CBU-97',
+    'CBU-52/B': 'CBU',
+    'Mk-20 Rockeye II': 'CBU',
+    'Mk-82': null,
+    'GBU-12B/B /HE': null,
+  };
+  for (const [k, v] of Object.entries(o)) ck('cbuDatName ' + k, cbuDatName(k) === v);
 }
 console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
 process.exit(bad ? 1 : 0);

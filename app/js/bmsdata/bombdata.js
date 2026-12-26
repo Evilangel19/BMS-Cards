@@ -41,3 +41,13 @@ export function cbuFootprint(d, alt) {
           : (d.ineffectiveHeight - alt) / (d.ineffectiveHeight - d.lethalHeight);
   return { diameter, effect };
 }
+
+// The Bombdata file of a weapon (Falcon4_WCD -> CT -> SWD WpnDatIdx -> BombTypes.lst, read in the files of BMS 4.38: CBU-87 and CBU-103 use CBU-87, CBU-89 and CBU-104 use CBU-89,
+// CBU-97 and CBU-105 use CBU-97, the older dispensers and the Rockeye use CBU). null for a weapon that is not a cluster bomb.
+export function cbuDatName(name) {
+  const n = String(name || '').toUpperCase();
+  if (/CBU-?(87|103)\b/.test(n)) return 'CBU-87';
+  if (/CBU-?(89|104)\b/.test(n)) return 'CBU-89';
+  if (/CBU-?(97|105)\b/.test(n)) return 'CBU-97';
+  return /CBU-?\d|ROCKEYE|MK-?20\b/.test(n) ? 'CBU' : null;
+}

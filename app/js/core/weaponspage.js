@@ -6,7 +6,8 @@ import D0 from '../data/index.js';
 import { busyRun } from './busy.js';
 import { mapKeep } from './mapkeep.js';
 const PPTL = new Proxy([], { get: (_, k) => D0.ppt[k], has: (_, k) => k in D0.ppt }); // the threat list is read from the BMS installation (Ppt.ini)
-import { cbuFootprint } from '../bmsdata/bombdata.js';
+import { cbuFootprint, cbuDatName } from '../bmsdata/bombdata.js';
+import { azPlan } from './azimuth.js';
 import { analyse, envelope, isGuided, maneuvers, bombClass, PULL_G, PULL_DELAY } from './lethal.js';
 import { kcas, spdHtml } from './airspeed.js';
 import { pickLoadBomb, loadBombs, fallFnFor, machOf, WCMD } from './bombs.js';
@@ -172,7 +173,9 @@ export function createWeaponsPage(deps) {
       c1ad2: 6,
       c2ad: 1.5,
       c2ba: 500,
-      cbu: 'CBU-87',
+      cbu: 'auto', // the Bombdata file: auto = the one of the weapon of the loadout (cbuDatName)
+      az: 0, // impact / attack azimuth of the guided weapon, magnetic as the SMS shows it (0 = none)
+      egea: 700, // JSOW-A: burst altitude of the EGEA (TO 4.2.12.2.7: 500-2500 ft, default 700)
       loaded: false,
     },
   });
@@ -857,19 +860,40 @@ export function createWeaponsPage(deps) {
   // cluster bomb damage data (BMS Bombdata folder; nothing without it)
   let BD = { ...D0.bfb },
     bdAsk = false;
+  const cbuName = () => {
+    if (st.fz.cbu && st.fz.cbu != 'auto') return st.fz.cbu;
+    const s = bombSel();
+    return (s.bomb && cbuDatName(s.bomb.name)) || 'CBU-87';
+  };
+  // the JSOW-A (BLU-97 bomblets like the CBU-87): its EGEA is the burst altitude, the footprint of the CBU-87 file (ESTIMATED: no Bombdata file for the JSOW)
+  const jsowA = () => {
+    if (mav()) return false;
+    const s = bombSel();
+    return s.kind == 'iam' && /154A|JSOW-A/i.test((s.bomb && s.bomb.name) || '');
+  };
   const cbuInfo = r => {
+    if (jsowA()) {
+      const d = BD['CBU-87'],
+        f = d && cbuFootprint(d, +st.fz.egea || 700);
+      return f ? { ...f, shortBy: 0, d, name: 'CBU-87' } : null;
+    }
     const b = r.fuze.burst,
-      d = BD[st.fz.cbu] || BD['CBU-87'];
+      name = cbuName(),
+      d = BD[name] || BD['CBU-87'];
     if (!b || !d) return null;
     const f = cbuFootprint(d, b.alt);
-    return f ? { ...f, shortBy: b.shortBy, d } : null;
+    return f ? { ...f, shortBy: b.shortBy, d, name: BD[name] ? name : 'CBU-87' } : null;
   };
+  const cbuOpts = () =>
+    ['auto', ...Object.keys(BD)]
+      .map(
+        k =>
+          `<option value="${esc(k)}"${k === st.fz.cbu ? ' selected' : ''}>${k == 'auto' ? 'Auto (loadout)' : esc(k)}</option>`
+      )
+      .join('');
   function cbuFill() {
     const e = deps.root.querySelector('select[data-pick=cbu]');
-    if (e)
-      e.innerHTML = Object.keys(BD)
-        .map(k => `<option${k === st.fz.cbu ? ' selected' : ''}>${esc(k)}</option>`)
-        .join('');
+    if (e) e.innerHTML = cbuOpts();
   }
   function bombData() {
     if (bdAsk || !deps.bombs) return;
@@ -897,7 +921,15 @@ export function createWeaponsPage(deps) {
   function bombSel() {
     const mn = mav();
     if (mn) return { env: null, label: mn, loadout: true, msl: true };
-    if (st.fz.mode == 'c2') return { env: null, label: 'cluster bomb: lethality not calculated' };
+    if (st.fz.mode == 'c2') {
+      // C2: the burst of a cluster bomb; the WCMD keeps its kit (zone, azimuth)
+      const p2 = pickLoadBomb(deps.loadout ? deps.loadout(acOf()) : [], deps.bombTable && deps.bombTable(), null);
+      return {
+        env: null,
+        label: 'cluster bomb: lethality not calculated',
+        ...(p2 && p2.kind == 'wcmd' ? { kind: 'wcmd', bomb: p2.bomb, fallFn: fallFnFor(p2.bomb), loadout: true } : {}),
+      };
+    }
     const b = String(st.bomb || 'auto').startsWith('msl:') ? 'auto' : st.bomb || 'auto'; // a Maverick chosen on Pop-up: TOSS takes a bomb
     if (b == 'off') return { env: null, label: 'not calculated' };
     if (b != 'auto' && !b.startsWith('ld:'))
@@ -907,7 +939,7 @@ export function createWeaponsPage(deps) {
       names = [...new Set(L.map(w => w.name).filter(n => n && !/^(AIM|AA-|R-\d|ALQ|AN\/|TANK|.*tank)/i.test(n)))];
     return p
       ? {
-          env: p.kind == 'ff' && bombClass(p.name) ? envelope(p.lb) : null,
+          env: (p.kind == 'ff' || p.kind == 'jdam') && bombClass(p.name) ? envelope(p.lb) : null, // the JDAM of the 500 / 1000 / 2000 lb classes has the fragments of its class
           label:
             p.name +
             (p.lb ? ' (' + p.lb + ' lb)' : '') +
@@ -2389,7 +2421,7 @@ export function createWeaponsPage(deps) {
       vip = st.ref == 'vip' ? ctx.vipPos : null,
       ll = p => deps.ll(p.n, p.e),
       D0 = vrpMark(oa1Plan(r.draw || popupDraw(r, vip), r), r),
-      D =
+      Dp =
         vip && dist(vip, r.target) > 50 && !D0.marks.some(m => m[0] === vip)
           ? {
               ...D0,
@@ -2397,7 +2429,15 @@ export function createWeaponsPage(deps) {
               marks: [...D0.marks, [vip, 'VIP · reference', '#f0b040', 'big']],
             }
           : D0,
-      mid = (a, b) => ({ n: (a.n + b.n) / 2, e: (a.e + b.e) / 2 });
+      mid = (a, b) => ({ n: (a.n + b.n) / 2, e: (a.e + b.e) / 2 }),
+      azP = azOf(r),
+      D =
+        azP && azP.mode == 'az' // the fall of a weapon with an azimuth: the turn, then the last leg on the azimuth
+          ? {
+              ...Dp,
+              segs: Dp.segs.map(z => (z[0] == 'fall' ? ['fall', azP.pts.map(q => ({ n: q.y, e: q.x }))] : z)),
+            }
+          : Dp;
     WL.clearLayers();
     const geo = [
         r.target,
@@ -3338,6 +3378,42 @@ export function createWeaponsPage(deps) {
       v0 = fine ? hmN(cur()[f]) : cur()[f]; // headings: a number box beside the slider for exact values
     return `<div class="slr${fine ? ' fine' : ''}"><label>${label}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v0}" data-sl="${f}">${fine ? `<span class="wnumw"><input type="number" class="wnum" data-slnum="${f}" min="${a}" max="${b}" step="1" value="${v0}">°</span>` : `<em data-em="${f}">${isSpd(f) ? spdEm(f) : f == 'zonePos' ? zoneEm() : fmt(cur()[f], dec) + unit}</em>`}</div>`;
   };
+  // impact / attack azimuth (JDAM, JSOW, SDB, WCMD) and the EGEA of the JSOW-A: sliders of the weapon card (data-fz keys, not a DTC value)
+  const AZS = { az: [0, 360, 1], egea: [500, 2500, 100] };
+  const azOn = () => {
+    if (mav()) return false;
+    const k = bombSel().kind;
+    return k == 'jdam' || k == 'iam' || k == 'wcmd';
+  };
+  // the path of the weapon with its azimuth (core/azimuth.js): the reach is the longest release of the zone, or the glide range
+  const azOf = r => {
+    if (!r || !r.release || !r.target || !azOn() || !(+st.fz.az > 0)) return null;
+    const sel = bombSel(),
+      v = r.v || {},
+      spd = +v.releaseSpeed || 450;
+    let reach = Infinity;
+    if (r.zone) reach = r.zone.rMax;
+    else if (sel.fallFn && +v.releaseAltitude > 0) {
+      const g = sel.fallFn(+v.releaseAltitude, spd, 0, v.rangeModel);
+      if (g && g.range) reach = g.range;
+    }
+    return azPlan({ x: r.release.e, y: r.release.n }, { x: r.target.e, y: r.target.n }, toTrue(+st.fz.az), spd, reach);
+  };
+  const azRows = r => {
+    const a = azOf(r);
+    if (!a) return '';
+    const t = h3(st.fz.az) + '° magnetic';
+    return a.mode == 'direct'
+      ? `<span>AZIMUTH</span><b class="wbad">${t}<br>The weapon flies direct: ${a.why}</b>`
+      : `<span>AZIMUTH</span><b class="${a.over ? 'wbad' : ''}">${t}<br>path ${nm2(a.length)} · direct ${nm2(a.direct)}${a.over ? '<br>more than 60° from the target bearing: much range lost' : ''}</b>`;
+  };
+  const azEm = (k, v) => (k == 'egea' ? fmt(v) + ' ft' : v > 0 ? h3(v) + '°' : 'Direct');
+  const azSlider = (k, label, hide) => {
+    const [a, b, q] = AZS[k];
+    return `<div class="slr${k == 'egea' ? ' wegea' : ''}"${hide ? ' hidden' : ''}><label>${label}</label><input type="range" min="${a}" max="${b}" step="${q}" value="${st.fz[k]}" data-fz="${k}"><em data-fzem="${k}">${azEm(k, st.fz[k])}</em></div>`;
+  };
+  const azBlock = () =>
+    `<div class="wazb"${azOn() ? '' : ' hidden'}>${azSlider('az', 'Impact azimuth')}${azSlider('egea', 'EGEA burst alt.', !jsowA())}<p class="hint wnote">Azimuth: the heading of the last part of the flight, as set on the SMS (IMP AZ or ATK AZ). Direct: no azimuth. A turn of more than 60° takes much range.</p></div>`;
   const fzSlider = k => {
     const [a, b, q] = FZ[k],
       v = st.fz[k],
@@ -3427,12 +3503,13 @@ export function createWeaponsPage(deps) {
     let h =
       `<span>FUZE</span><b>${f.mode == 'c2' ? 'C2 (CBU)' : 'C1'}</b><span>FALL TIME</span><b>${f.tof.toFixed(1)} s</b>` +
       (gd ? `<span>GUIDED</span><b>${guidedNote()}</b>` : row('AD1', f.ad1) + (f.ad2 ? row('AD2', f.ad2) : ''));
-    const cb = f.burst && ctx && res ? cbuInfo(res) : null;
+    const cb = (f.burst || jsowA()) && ctx && res ? cbuInfo(res) : null;
     if (f.burst)
       h += `<span>BURST</span><b class="${f.burst.armedFirst ? '' : 'wbad'}">${fmt(f.burst.alt)} ft AGL<br>${f.burst.t.toFixed(1)} s after release<br>${fmt(f.burst.shortBy)} ft short of the impact point${f.burst.armedFirst ? '' : '<br>opens before it is armed'}</b>`;
+    if (jsowA()) h += `<span>EGEA</span><b>${fmt(st.fz.egea)} ft AGL</b>`;
     if (cb)
-      h += `<span>FOOTPRINT</span><b>${fmt(cb.diameter)} ft across (${nm2(cb.diameter)})<br>${Math.round(cb.effect * 100)}% effect<br>${st.fz.cbu}: full effect up to ${fmt(cb.d.lethalHeight)} ft AGL, none above ${fmt(cb.d.ineffectiveHeight)} ft AGL</b>`;
-    h += safetyRows(v);
+      h += `<span>FOOTPRINT</span><b>${fmt(cb.diameter)} ft across (${nm2(cb.diameter)})<br>${Math.round(cb.effect * 100)}% effect<br>${cb.name}: full effect up to ${fmt(cb.d.lethalHeight)} ft AGL, none above ${fmt(cb.d.ineffectiveHeight)} ft AGL</b>`;
+    h += azRows(res) + safetyRows(v);
     return `<div class="wcard"><h3>${dataT()} data, fuze and results</h3>${duo(turn, out)}<div class="kv wkv1 wsub">${h}</div></div>`;
   }
 
@@ -4152,11 +4229,8 @@ export function createWeaponsPage(deps) {
             st.fz.mode
           )}</div>
           <div class="wfz" data-m="c1"${st.fz.mode == 'c1' ? '' : ' hidden'}><p class="hint wguide"${guided() ? '' : ' hidden'}>${guidedNote()}</p><div class="wads"${guided() ? ' hidden' : ''}>${fzSlider('c1ad1', 'AD1')}${fzSlider('c1ad2', 'AD2')}</div></div>
-          <div class="wfz" data-m="c2"${st.fz.mode == 'c2' ? '' : ' hidden'}><div class="wrow"><label>Weapon</label><select data-pick="cbu">${Object.keys(
-            BD
-          )
-            .map(k => `<option${k === st.fz.cbu ? ' selected' : ''}>${esc(k)}</option>`)
-            .join('')}</select></div>${fzSlider('c2ad', 'AD1')}${fzSlider('c2ba', 'Burst alt.')}</div>
+          <div class="wfz" data-m="c2"${st.fz.mode == 'c2' ? '' : ' hidden'}><div class="wrow"><label>Weapon</label><select data-pick="cbu">${cbuOpts()}</select></div>${fzSlider('c2ad', 'AD1')}${fzSlider('c2ba', 'Burst alt.')}</div>
+          ${azBlock()}
           ${mav() ? '' : '<p class="hint wnote">Arming delay: seconds after release. AD1 is used with the NOSE fuze, AD2 with TAIL or NSTL. Burst altitude: ft above the target.</p>'}${mav() ? '</div>' : ''}</div>`;
       const PL = ctx.TA.filter(x => x.v.startsWith('ppt:')),
         pDef = PL.find(x => x.ringFt > 0);
@@ -4329,6 +4403,12 @@ export function createWeaponsPage(deps) {
     });
     root.querySelectorAll('.wads').forEach(e => {
       e.hidden = gd;
+    });
+    root.querySelectorAll('.wazb').forEach(e => {
+      e.hidden = !azOn();
+    });
+    root.querySelectorAll('.wegea').forEach(e => {
+      e.hidden = !jsowA();
     });
     if (!an) return;
     const mark = (sel, msg) => {
@@ -4660,8 +4740,11 @@ export function createWeaponsPage(deps) {
           const k = inp.dataset.fz;
           own();
           st.fz[k] = +inp.value;
-          root.querySelector(`[data-fzem="${k}"]`).textContent =
-            k == 'c2ba' ? fmt(st.fz[k]) + ' ft' : st.fz[k].toFixed(2) + ' s';
+          root.querySelector(`[data-fzem="${k}"]`).textContent = AZS[k]
+            ? azEm(k, st.fz[k])
+            : k == 'c2ba'
+              ? fmt(st.fz[k]) + ' ft'
+              : st.fz[k].toFixed(2) + ' s';
           upd();
         })
     );
