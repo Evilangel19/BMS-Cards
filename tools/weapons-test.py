@@ -1,5 +1,5 @@
 """Checks the Weapons page (pop-up calculator). Usage: python3 tools/weapons-test.py [screenshot_dir]"""
-import subprocess, sys, time, os
+import re, subprocess, sys, time, os
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fixtures import need
@@ -303,6 +303,7 @@ try:
         txt = pg.inner_text('#wpr')
         check('the card tells the lethality, the MRA and the guided escape', 'LETHALITY' in txt and 'radius 3 700 ft' in txt and 'BELOW it' in txt and 'ESCAPE' in txt and 'CHECK' in txt and 'INSIDE the lethal zone' in txt)
         mra = pg.evaluate("()=>{const t=document.querySelector('#wpr').innerText.match(/MRA\\s+([\\d ]+) ft AGL/);return t?+t[1].replace(/ /g,''):0}")
+        check('the MRA says AGL and, with the elevation of the target, MSL', re.search(r'MRA\s+[\d ]+ ft AGL( · [\d ]+ MSL)?\n', txt) is not None)
         setv('releaseAltitude', min(10000, (mra // 100 + 3) * 100)); pg.wait_for_timeout(600)
         check('above the MRA nothing is red and the escape path is clear', pg.locator('#wp .slr.bad').count() == 0 and 'clear of the lethal zone' in pg.inner_text('#wpr'))
         pg.select_option('select[data-pick=bomb]', '1000'); pg.wait_for_timeout(500)

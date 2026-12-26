@@ -137,7 +137,11 @@ export function scFrame(x, title, right) {
 export function scEnd(x) {
   x.restore();
 }
-/** the key box: 8 cells [label, value, red] */
+/** a cell for an altitude of the attack: MSL, the number to read on the HUD, and small under it the height above the target (Training Manual, pop-up: the
+ *  numbers of the diagram + the elevation of the target). Elevation not known: the height only. h: ft above the target; elev: ft MSL | null */
+export const mslKey = (label, h, elev, red = false) =>
+  elev == null ? [label + ' AGL', fmt(h), red] : [label + ' MSL', fmt(h + elev), red, fmt(h) + ' AGL'];
+/** the key box: 8 cells [label, value, red, small (a second value under the first)] */
 export function scKey(x, items) {
   line(
     x,
@@ -167,13 +171,16 @@ export function scKey(x, items) {
     ],
     { w: 0.5 }
   );
-  items.slice(0, 8).forEach(([l, v, red], i) => {
+  items.slice(0, 8).forEach(([l, v, red, sub], i) => {
     const a = 14 + (i % 4) * 111,
       b = i < 4 ? 52 : 104;
     txt(x, a, b, 11, String(l || ''), { c: red ? RED : GREY, w: 700 });
     const K = keyFit(x, v),
       o = { c: red ? RED : INK, w: 700 };
-    if (K.l2 == null) txt(x, a, b + 26, K.s, K.l1, o);
+    if (sub && K.l2 == null) {
+      txt(x, a, b + 18, K.s, K.l1, o);
+      txt(x, a, b + 32, 11, sub, { c: red ? RED : GREY });
+    } else if (K.l2 == null) txt(x, a, b + 26, K.s, K.l1, o);
     else {
       txt(x, a, b + 18, K.s, K.l1, o);
       txt(x, a, b + 31, K.s, K.l2, o);

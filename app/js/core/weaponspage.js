@@ -27,7 +27,7 @@ import {
 import { attackTrack, fragZone, deconflict, fromSplit } from './deconf.js';
 import { fragOutline } from './frag.js';
 import { drawAtkCard, ATC_W, ATC_H } from './atkcard.js';
-import { drawSmartAttack, SC_W, SC_H, planBox } from './smartcard.js';
+import { drawSmartAttack, SC_W, SC_H, planBox, mslKey } from './smartcard.js';
 import { drawSmartCombined } from './smartcombo.js';
 import { cloudCheck, windLevel, wxAtTarget } from './smartwx.js';
 import { chooseCards } from './tgdlg.js';
@@ -1898,6 +1898,8 @@ export function createWeaponsPage(deps) {
         mk[0][1],
         short(mk[1]) + (/\d/.test(mk[1]) && !/\d/.test(short(mk[1])) ? ' ' + String(mk[1]).replace(/^[^\d]*/, '') : ''),
       ]);
+    const elT = tgtElv(),
+      alt = (l, h, bad = false) => mslKey(l, h, elT, bad);
     const key =
       kind == 'popup'
         ? [
@@ -1906,9 +1908,9 @@ export function createWeaponsPage(deps) {
             ['ATK HDG', hm(v.attackHeading) + '°'],
             ['WPN', wpn],
             ['PUP', nmT(r.pup)],
-            ['APEX', fmt(v.apexAltitude)],
-            ['REL', fmt(v.releaseAltitude), red],
-            ['MRA', mra ? fmt(mra) : '--', true],
+            alt('APEX', v.apexAltitude),
+            alt('REL', v.releaseAltitude, red),
+            mra ? alt('MRA', mra, true) : ['MRA', '--', true],
           ]
         : kind == 'hadb'
           ? [
@@ -1916,10 +1918,10 @@ export function createWeaponsPage(deps) {
               ['TOT', tot || '--'],
               ['ATK HDG', hm(v.attackHeading) + '°'],
               ['WPN', wpn],
-              ['ROLL-IN', fmt(v.ingressAltitude)],
+              alt('ROLL-IN', v.ingressAltitude),
               ['DIVE', v.diveAngle + '°'],
-              ['REL', fmt(v.releaseAltitude), red],
-              mra ? ['MRA', fmt(mra), true] : ['SLANT', ((v.wheelRange || 0) / FT_NM).toFixed(1) + ' NM'],
+              alt('REL', v.releaseAltitude, red),
+              mra ? alt('MRA', mra, true) : ['SLANT', ((v.wheelRange || 0) / FT_NM).toFixed(1) + ' NM'],
             ]
           : [
               ['TGT', tgt],
@@ -1929,12 +1931,12 @@ export function createWeaponsPage(deps) {
               ['PUP', nmT(r.pup)],
               ['ANGLE', v.releaseAngle + '°'],
               ['REL', ((v.releaseRange || 0) / FT_NM).toFixed(1) + ' NM'],
-              ['MIN REL', fmt(v.minReleaseAltitude || v.releaseAltitude), true],
+              alt('MIN REL', v.minReleaseAltitude || v.releaseAltitude, true),
             ];
     const foot =
       kind == 'popup'
         ? [
-            ['INGRESS', 'PULL ' + c.ph, c.is + ' KCAS', c.ia + ' ft'],
+            ['INGRESS', 'PULL ' + c.ph, c.is + ' KCAS', c.ia + ' ft AGL'],
             [
               'ROLL-IN',
               'CLIMB ' + c.cl,
@@ -1945,7 +1947,7 @@ export function createWeaponsPage(deps) {
           ]
         : kind == 'hadb'
           ? [
-              ['INGRESS', 'HDG ' + c.ph, c.is + ' KCAS', c.ia + ' ft'],
+              ['INGRESS', 'HDG ' + c.ph, c.is + ' KCAS', c.ia + ' ft AGL'],
               [
                 'ROLL-IN',
                 'TURN ' + Math.round(v.turnAngle || 0) + '° ' + v.turnG + ' G',
@@ -1955,7 +1957,7 @@ export function createWeaponsPage(deps) {
               v.msl ? mslFoot(v, who) : ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', fz, stick],
             ]
           : [
-              ['INGRESS', 'HDG ' + c.ph, c.is + ' KCAS', c.ia + ' ft'],
+              ['INGRESS', 'HDG ' + c.ph, c.is + ' KCAS', c.ia + ' ft AGL'],
               [
                 'PULL-UP',
                 v.turnG + ' G to ' + v.releaseAngle + '°',
@@ -3596,7 +3598,7 @@ export function createWeaponsPage(deps) {
         tgtElev +
         k('INGRESS ALT', msl(v.ingressAltitude, T)) +
         k('RALT', msl(v.releaseAltitude, T)) +
-        `<span>MRA</span><b class="${r.an && r.an.below ? 'wbad' : ''}">${fmt(r.an && r.an.mra.value != null ? r.an.mra.value : 0)} ft AGL</b>` +
+        `<span>MRA</span><b class="${r.an && r.an.below ? 'wbad' : ''}">${msl(r.an && r.an.mra.value != null ? r.an.mra.value : 0, T)}</b>` +
         k('AOD', nm2(v.aod)) +
         k('RELEASE RNG', nm2(v.releaseRange)) +
         k('WHEEL RNG', nm2(v.wheelRange)) +
@@ -3618,7 +3620,7 @@ export function createWeaponsPage(deps) {
       kv =
         tgtElev +
         k('RALT', msl(v.releaseAltitude, T)) +
-        k('LOWEST RALT', fmt(v.minReleaseAltitude) + ' ft AGL') +
+        k('LOWEST RALT', msl(v.minReleaseAltitude, T)) +
         k('PULL-UP DIST', nm2(v.pullDistance)) +
         k('RELEASE RNG', nm2(v.releaseRange)) +
         k('BOMB TOF', v.timeOfFall.toFixed(1) + ' s') +
@@ -3639,7 +3641,7 @@ export function createWeaponsPage(deps) {
         k('PDWN', msl(v.pulldownAltitude, T)) +
         k('APEX', msl(v.apexAltitude, T)) +
         k('RALT', msl(v.releaseAltitude, T)) +
-        `<span>MRA</span><b class="${r.an && r.an.below ? 'wbad' : ''}">${fmt(r.an && r.an.mra.value != null ? r.an.mra.value : v.mra)} ft AGL</b>` +
+        `<span>MRA</span><b class="${r.an && r.an.below ? 'wbad' : ''}">${msl(r.an && r.an.mra.value != null ? r.an.mra.value : v.mra, T)}</b>` +
         k('AOD', nm2(v.aod)) +
         k('MAP', nm2(v.mapDistance)) +
         k('RADIUS', nm2(v.turnRadius)) +
