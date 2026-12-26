@@ -98,8 +98,8 @@ export function glideFall(b, alt, speedKt) {
 // gain = 'lift' marks the kit of the JDAM for the functions below (the CBU-103 / 104 / 105 give a number: they use `stretch`).
 // lam = 0 is the free fall of the pages, lam = 1 the full kit: drag, up and down change in a straight line with lam. The slider (pos 0 .. 100) is lam.
 // These numbers are the only estimates: change them here, not on the pages.
-// Level and dive (no measure yet): the stretch of the CBU-105 with `flat` = its mean longest k (1.4, the seven releases of the user, 2026-12-24), as in beta.47.
-export const JDAM_KIT = { gain: 'lift', drag: 0.025, up: 0.73, down: 0.54, flat: 1.4 };
+// Level and dive: the free fall stretched, `flat` = the longest k (>= 1.56: the GBU-38 of the user's ACMI reached 6.33 nm, 1.56 times the free fall, inside the envelope; Estimated), and `time` = the time of the fall over the free fall: 1.46-1.59 for ten level GBU-38 / GBU-31 releases at 14-21 kft whatever the range (0.75-1.56 times the free fall; user ACMI 2026-12-26), so the time is the same over the whole zone.
+export const JDAM_KIT = { gain: 'lift', drag: 0.025, up: 0.73, down: 0.54, flat: 1.6, time: 1.5 };
 const isLift = g => g === JDAM_KIT.gain;
 // The stretch of the CBU-105 kit (the seven releases of the user, 2026-12-24): x(s) = x_ff(s) x (1 + (k - 1) s^power), time x k^timeExp, the heights of the free fall.
 // Longest k: 1.1-1.8 times the free fall. timeExp: CBU-105 range 1.60 / 1.54 / 1.33 times the free fall, time 1.63 / 1.44 / 1.39 times.
@@ -157,8 +157,8 @@ function liftTop(alt, speedKt, diveDeg, model) {
 }
 
 // the free fall `ff` (bombFall, with a track) with its path stretched by k: {track, time}
-function stretch(ff, k) {
-  const tk = Math.pow(Math.max(1, k), STRETCH.timeExp),
+function stretch(ff, k, tf = 0) {
+  const tk = tf || Math.pow(Math.max(1, k), STRETCH.timeExp),
     T = ff.time;
   return {
     time: T * tk,
@@ -172,6 +172,7 @@ const goesBack = tr => tr.some((q, i) => i && q.x < tr[i - 1].x - 1e-6);
 
 // the zone of a release: the free fall and the shortest and longest range (ft). Same arguments as bombFall (the loft: diveDeg negative, physical).
 export function jdamZone(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
+  const tf = isLift(gain) ? JDAM_KIT.time : 0;
   // gain: 'lift' (the JDAM) or the longest k of a stretch kit
   const ff = bombFall(alt, speedKt, diveDeg, model, true);
   if (!ff || !(ff.range > 0)) return null;
@@ -193,6 +194,7 @@ export function jdamZone(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
     rFF: ff.range,
     rMin: hi * ff.range,
     rMax: gain * ff.range,
+    tf,
     lift: kit ? { alt, speedKt, diveDeg, model, top: liftTop(alt, speedKt, diveDeg, model) } : null,
   };
 }
@@ -212,8 +214,13 @@ function pathAt(z, k) {
       if (f && f.range < k * z.rFF) lo = m;
       else hi = m;
     }
-    st = liftFall(L.alt, L.speedKt, L.diveDeg, L.model, hi) || stretch(z.ff, 1);
-  } else st = stretch(z.ff, k);
+    st = liftFall(L.alt, L.speedKt, L.diveDeg, L.model, hi) || stretch(z.ff, 1, z.tf);
+  } else st = stretch(z.ff, k, z.tf);
+  if (z.tf && st.time < z.tf * z.ff.time) {
+    // the fall of a JDAM lasts about the same over the whole zone (see JDAM_KIT.time): a short kit path is slowed down to it
+    const f = (z.tf * z.ff.time) / st.time;
+    st = { time: st.time * f, track: st.track.map(q => ({ ...q, t: q.t * f })) };
+  }
   const n = st.track.length,
     a = st.track[Math.max(0, n - 2)],
     b = st.track[n - 1],

@@ -417,10 +417,11 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
         (dv < 0 ? apex(hi.track) > apex(ff.track) * 1.2 : Math.abs(apex(hi.track) - apex(ff.track)) < 1)
     );
     ck(
-      nm + ': the time is the free fall at the free fall point and below, longer with the range above',
-      Math.abs(mid.time - ff.time) < 1e-6 &&
-        Math.abs(lo.time - ff.time) < 1e-6 &&
-        (dv < 0 ? hi.time > ff.time * 1.5 : Math.abs(hi.time - JDAM_KIT.flat * ff.time) < 1e-6)
+      nm +
+        ': the time is the same over the zone, JDAM_KIT.time times the free fall (the GBU-38 of the ACMI); a loft kit lasts longer',
+      Math.abs(mid.time - JDAM_KIT.time * ff.time) < 1e-6 &&
+        Math.abs(lo.time - JDAM_KIT.time * ff.time) < 1e-6 &&
+        (dv < 0 ? hi.time >= JDAM_KIT.time * ff.time - 1e-6 : Math.abs(hi.time - JDAM_KIT.time * ff.time) < 1e-6)
     );
     ck(
       nm + ': it says it is an estimate and gives the impact speed',
@@ -453,7 +454,7 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
   );
   ck(
     'a steep, high loft can pass the impact speed of the DLZ',
-    jdamFall(8400, 500, -45, 'low_drag', 0).impactFps > 800
+    jdamFall(30000, 500, -60, 'low_drag', 100).impactFps > 1200
   );
   // the engines of the pages
   const fj = fallFnFor(jd);
@@ -575,6 +576,26 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     'GBU-12B/B /HE': null,
   };
   for (const [k, v] of Object.entries(o)) ck('cbuDatName ' + k, cbuDatName(k) === v);
+}
+
+// The GBU-38 and GBU-31 level releases of the user (ACMI, 2026-12-26), all on their target inside the envelope: the time of the fall is 1.46-1.59 times the free
+// fall whatever the range (0.75-1.56 times the free fall), so the time of the zone is the same everywhere and the zone reaches the 6.33 nm.
+{
+  const L = [
+    ['242', 21296, 706, 481, 18, 6.33, 63.0],
+    ['251', 21266, 219, 489, -432, 5.42, 61.4],
+    ['281', 14236, 243, 441, 1739, 3.33, 49.3],
+    ['298', 14424, 203, 449, 1839, 2.38, 48.1],
+    ['b7a', 15105, 218, 497, 164, 3.81, 48.9],
+  ];
+  for (const [id, msl, end, gs, vs, nm, t] of L) {
+    const agl = msl - end,
+      sp = Math.hypot(gs * 1.68781, vs / 60) / 1.68781,
+      z = jdamZone(agl, sp, 0, 'low_drag'),
+      mid = jdamFall(agl, sp, 0, 'low_drag', 0);
+    ck(id + ': the range of the game is inside the zone', nm * FT_NM >= z.rMin * 0.95 && nm * FT_NM <= z.rMax);
+    ck(id + ': the time of the zone is the time of the game (+-8%)', Math.abs(mid.time / t - 1) < 0.08);
+  }
 }
 console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
 process.exit(bad ? 1 : 0);
