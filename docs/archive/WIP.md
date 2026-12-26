@@ -8,11 +8,11 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-Beta.50: ROB of JSOW and SDB, impact option and spacing of JSOW and WCMD (user, 2026-12-26).
+none
 
 ## Cause and decisions
 
-TO 4.2.9.7.5.1-3, 4.2.12.2.4-5, 4.2.12.2.2 (WCMD azimuth: bearing from magnetic north, so the magnetic choice of beta.48 is right). ROB = the last leg on the azimuth is at least ROB long. Impact option: single, side by side, tandem; spacing 0-9999 ft, target in the middle. SDB ROB limits not in the TO: JSOW-C values, Estimated. Spacing default not in the TO: Estimated.
+none
 
 ## Results
 
@@ -20,8 +20,8 @@ none
 
 ## Done
 
-core/azimuth.js: `azPlan(..., rob)`, `robLimits`, `impactPoints` + tests (23 ok).
+none
 
 ## Next step
 
-Page: ROB slider (JSOW, SDB), impact option and spacing (JSOW, WCMD), two impact points and footprints on the map, row IMPACT; browser check; publish as beta.50.
+none
