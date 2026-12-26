@@ -99,11 +99,16 @@ export function glideFall(b, alt, speedKt) {
 // lam = 0 is the free fall of the pages, lam = 1 the full kit: drag, up and down change in a straight line with lam. The slider (pos 0 .. 100) is lam.
 // These numbers are the only estimates: change them here, not on the pages.
 // Level and dive: the free fall stretched, `flat` = the longest k (>= 1.56: the GBU-38 of the user's ACMI reached 6.33 nm, 1.56 times the free fall, inside the envelope; Estimated), and `time` = the time of the fall over the free fall: 1.46-1.59 for ten level GBU-38 / GBU-31 releases at 14-21 kft whatever the range (0.75-1.56 times the free fall; user ACMI 2026-12-26), so the time is the same over the whole zone.
-export const JDAM_KIT = { gain: 'lift', drag: 0.025, up: 0.73, down: 0.54, flat: 1.6, time: 1.5 };
+// The two numbers that every kit with a zone shares (JDAM, CBU-103 / 104 / 105), one place to update them with a new ACMI: the time of the fall over the free fall
+// (GBU-38 / GBU-31: 1.46-1.59 for 11 level releases; CBU-103: 1.43-1.53 for 8; the user's ACMI of 2026-12-26) and the shortest longest-release k (1.56 for the JDAM, 1.52 for
+// the CBU-103: a lower limit, not a maximum). The time does not depend on the range.
+export const KIT_TIME = 1.5,
+  KIT_FLAT = 1.6;
+export const JDAM_KIT = { gain: 'lift', drag: 0.025, up: 0.73, down: 0.54, flat: KIT_FLAT, time: KIT_TIME };
 const isLift = g => g === JDAM_KIT.gain;
 // The stretch of the CBU-105 kit (the seven releases of the user, 2026-12-24): x(s) = x_ff(s) x (1 + (k - 1) s^power), time x k^timeExp, the heights of the free fall.
 // Longest k: 1.1-1.8 times the free fall. timeExp: CBU-105 range 1.60 / 1.54 / 1.33 times the free fall, time 1.63 / 1.44 / 1.39 times.
-const STRETCH = { power: 2, timeExp: 1 };
+const STRETCH = { power: 2 };
 
 // a JDAM with the kit lam (0 .. 1), a point mass: {range, time, track}. Same arguments as bombFall (a loft: diveDeg negative).
 export function liftFall(alt, speedKt, diveDeg, model, lam) {
@@ -157,8 +162,8 @@ function liftTop(alt, speedKt, diveDeg, model) {
 }
 
 // the free fall `ff` (bombFall, with a track) with its path stretched by k: {track, time}
-function stretch(ff, k, tf = 0) {
-  const tk = tf || Math.pow(Math.max(1, k), STRETCH.timeExp),
+function stretch(ff, k, tf) {
+  const tk = tf,
     T = ff.time;
   return {
     time: T * tk,
@@ -172,7 +177,7 @@ const goesBack = tr => tr.some((q, i) => i && q.x < tr[i - 1].x - 1e-6);
 
 // the zone of a release: the free fall and the shortest and longest range (ft). Same arguments as bombFall (the loft: diveDeg negative, physical).
 export function jdamZone(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
-  const tf = isLift(gain) ? JDAM_KIT.time : 0;
+  const tf = KIT_TIME; // every kit: the same time over the whole zone
   // gain: 'lift' (the JDAM) or the longest k of a stretch kit
   const ff = bombFall(alt, speedKt, diveDeg, model, true);
   if (!ff || !(ff.range > 0)) return null;
@@ -267,7 +272,7 @@ export function jdamDive(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
   return { ...f, range: line, line, tooClose: true };
 }
 
-// The kit of a bomb with a zone: the longest release over the free fall (0 = no kit). JDAM: JDAM_KIT.gain. CBU-103 / 104 / 105: what the law measured on level
+// The kit of a bomb with a zone: the longest release over the free fall (0 = no kit). JDAM: JDAM_KIT.gain. CBU-103 / 104 / 105: what the law measured on level (KIT_FLAT at least)
 // releases (wcmdFall) gives over the free fall of the same release, 1 at least and 2.5 at most (outside the measured altitudes and speeds the law is an
 // extrapolation: wcmdOutside says it). A dive uses the gain of the level release at its altitude and speed, a loft the one at its apex (user, 2026-12-26).
 export function kitGain(b, alt, speedKt, diveDeg, model) {
@@ -281,7 +286,7 @@ export function kitGain(b, alt, speedKt, diveDeg, model) {
   }
   const w = wcmdFall(h, speedKt),
     ff = bombFall(h, speedKt, 0, model, true);
-  return w && ff && ff.range > 0 ? Math.max(1, Math.min(2.5, w.range / ff.range)) : 1.4; // 1.4: the mean of the seven CBU-105 releases
+  return w && ff && ff.range > 0 ? Math.max(KIT_FLAT, Math.min(2.5, w.range / ff.range)) : KIT_FLAT; // the law, at least the shortest longest-release of the kits (CBU-103 ACMI: 5.05 nm over a law of 4.64)
 }
 export const kitZone = (b, alt, speedKt, diveDeg, model) =>
   jdamZone(alt, speedKt, diveDeg, model, kitGain(b, alt, speedKt, diveDeg, model) || JDAM_KIT.gain);
