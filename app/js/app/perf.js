@@ -281,7 +281,10 @@ export async function perfCalc(i) {
     taxi,
     rpm: PA.milRpm(ac),
     ship,
-    refusal: rwy && !ship ? PA.refusal(ac, { W: gw, elev, dIsa, hw, power: TOPOWER, di, rwy }) : null,
+    refusal:
+      rwy && !ship
+        ? PA.refusalText(PA.refusal(ac, { W: gw, elev, dIsa, hw, power: TOPOWER, di, rwy }), { elev, dIsa, hw })
+        : null,
     climb,
     plan: fuelPlan(ac, f.wps, {
       empty: ew,
@@ -369,7 +372,7 @@ export async function perfFill(i) {
   put('trim', trimText(r.trim)); // empty with symmetric stores
   if (r.rpm) put('mp', r.rpm + '%');
   if (r.ship) put('ref', '---');
-  else if (r.refusal != null) put('ref', r.refusal >= 224.5 ? '225+' : Math.round(r.refusal));
+  else if (r.refusal != null) put('ref', r.refusal);
   if (r.climb) put('mc', r.climb.cas + '/.' + String(Math.round(r.climb.mach * 100)).padStart(2, '0'));
   {
     const pk = +F.fuel;

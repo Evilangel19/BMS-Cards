@@ -475,6 +475,15 @@ export function refusal(ac, o) {
   }
   return best / KT;
 }
+// the refusal speed as the pilot reads it on the HUD: the airspeed (the ground speed v of refusal() + the headwind) in KCAS. '225+' = more than the limit of
+// the tyres, which is a ground speed: with a headwind the number is higher. o: elev, dIsa, hw as for refusal()
+export function refusalText(v, o) {
+  if (v == null) return null;
+  if (!(v > 0)) return '0';
+  const over = v >= 224.5,
+    A = atmos(o.elev || 0, o.dIsa || 0);
+  return Math.round(hudKcas({ A }, Math.max(0, (over ? 225 : v) + (o.hw || 0)))) + (over ? '+' : '');
+}
 
 // climb at military power to an altitude with a constant CAS up to a Mach, then constant Mach. Energy method (the acceleration along the climb is counted).
 // -> {minutes, fuel (lb), nm}
