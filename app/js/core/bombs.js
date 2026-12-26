@@ -114,7 +114,7 @@ function stretch(ff, k) {
 const goesBack = tr => tr.some((q, i) => i && q.x < tr[i - 1].x - 1e-6);
 
 // the zone of a release: the free fall and the shortest and longest range (ft). Same arguments as bombFall (the loft: diveDeg negative, physical).
-export function jdamZone(alt, speedKt, diveDeg, model) {
+export function jdamZone(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
   const ff = bombFall(alt, speedKt, diveDeg, model, true);
   if (!ff || !(ff.range > 0)) return null;
   let lo = 0.1,
@@ -124,7 +124,7 @@ export function jdamZone(alt, speedKt, diveDeg, model) {
     if (goesBack(stretch(ff, m).track)) lo = m;
     else hi = m;
   }
-  return { ff, kMin: hi, kMax: JDAM_KIT.gain, rFF: ff.range, rMin: hi * ff.range, rMax: JDAM_KIT.gain * ff.range };
+  return { ff, kMin: hi, kMax: gain, rFF: ff.range, rMin: hi * ff.range, rMax: gain * ff.range };
 }
 
 // the path of a JDAM released with the length k of the zone (k = range over the free fall range), from its zone z
@@ -149,8 +149,8 @@ function pathAt(z, k) {
 
 // The fall of a JDAM released in a loft or a level pass: pos = the place in the zone, -100 the shortest release, 0 the free fall, +100 the longest.
 // {range ft, time s, angle deg (the impact), impactFps, track [{t, x, alt}], est: true, zone: {rMin, rFF, rMax, pos}}
-export function jdamFall(alt, speedKt, diveDeg, model, pos = 0) {
-  const z = jdamZone(alt, speedKt, diveDeg, model);
+export function jdamFall(alt, speedKt, diveDeg, model, pos = 0, gain = JDAM_KIT.gain) {
+  const z = jdamZone(alt, speedKt, diveDeg, model, gain);
   if (!z) return null;
   const p = Math.max(-100, Math.min(100, +pos || 0)) / 100,
     f = pathAt(z, p >= 0 ? 1 + p * (z.kMax - 1) : 1 + p * (1 - z.kMin));
@@ -161,8 +161,8 @@ export function jdamFall(alt, speedKt, diveDeg, model, pos = 0) {
 // The fall of a JDAM in a dive (Pop-up, HADB; diveDeg positive). The nose is on the target and the bomb is released on the dive line (AOD 0) while the line
 // is inside the zone; a longer line releases at the longest range (the AOD is the rest, as the beta.34 did with the glide); a shorter line is too close: released
 // on the line anyway, `tooClose` set (the shortest range is in `zone`). User, 2026-12-26 (the same zone as the loft).
-export function jdamDive(alt, speedKt, diveDeg, model) {
-  const z = jdamZone(alt, speedKt, diveDeg, model);
+export function jdamDive(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
+  const z = jdamZone(alt, speedKt, diveDeg, model, gain);
   if (!z || !(diveDeg > 0)) return null;
   const line = alt / Math.tan((diveDeg * Math.PI) / 180);
   if (line >= z.rMin) {
@@ -176,11 +176,30 @@ export function jdamDive(alt, speedKt, diveDeg, model) {
   return { ...f, range: line, line, tooClose: true };
 }
 
+// The kit of a bomb with a zone: the longest release over the free fall (0 = no kit). JDAM: JDAM_KIT.gain. CBU-103 / 104 / 105: what the law measured on level
+// releases (wcmdFall) gives over the free fall of the same release, 1 at least and 2.5 at most (outside the measured altitudes and speeds the law is an
+// extrapolation: wcmdOutside says it). A dive uses the gain of the level release at its altitude and speed, a loft the one at its apex (user, 2026-12-26).
+export function kitGain(b, alt, speedKt, diveDeg, model) {
+  const k = bombKind(b && b.name);
+  if (k == 'jdam') return JDAM_KIT.gain;
+  if (k != 'wcmd') return 0;
+  let h = alt;
+  if (diveDeg < 0) {
+    const lf = bombFall(alt, speedKt, diveDeg, model, true); // a loft: the kit works from the apex
+    if (lf) h = Math.max(...lf.track.map(q => q.alt));
+  }
+  const w = wcmdFall(h, speedKt),
+    ff = bombFall(h, speedKt, 0, model, true);
+  return w && ff && ff.range > 0 ? Math.max(1, Math.min(2.5, w.range / ff.range)) : JDAM_KIT.gain;
+}
+export const kitZone = (b, alt, speedKt, diveDeg, model) =>
+  jdamZone(alt, speedKt, diveDeg, model, kitGain(b, alt, speedKt, diveDeg, model) || JDAM_KIT.gain);
+
 // The fall of a bomb of the table: the glide for a JSOW and SDB, the zone for a JDAM (pos = the place in the zone), else the drag model of the pages (popup.js bombFall)
 export function fallOf(b, alt, speedKt, diveDeg, model, physical, pos) {
   const k = bombKind(b && b.name);
-  if (k == 'wcmd') return wcmdFall(alt, speedKt);
-  if (k == 'jdam') return jdamFall(alt, speedKt, diveDeg, model, pos);
+  if (k == 'jdam' || k == 'wcmd')
+    return jdamFall(alt, speedKt, diveDeg, model, pos, kitGain(b, alt, speedKt, diveDeg, model));
   if (k == 'iam') return glideFall(b, alt, speedKt);
   return bombFall(alt, speedKt, diveDeg, model, physical);
 }
@@ -200,7 +219,6 @@ export function guidedBlank(kind, s, loft = false) {
   } else if (kind == 'wcmd') {
     if (s.mach < 0.5 || s.mach > 1.5) r.push('speed outside Mach 0.5-1.5');
     r.push(...wcmdOutside(s.agl, s.tas));
-    if (loft || a(s.pitch) > 5) r.push('measured in level flight only');
   } else if (kind == 'jdam') {
     if (s.mach < 0.5 || s.mach > 1.5) r.push('speed outside Mach 0.5-1.5');
     if (a(s.bearing) > 60) r.push('target more than 60 deg off the nose');
@@ -220,8 +238,10 @@ export const fallFnFor = b =>
     (alt, speedKt, diveDeg, model, physical, pos) => fallOf(b, alt, speedKt, diveDeg, model, physical, pos),
     {
       glide: ['jdam', 'iam', 'wcmd'].includes(bombKind(b && b.name)),
-      zoned: bombKind(b && b.name) == 'jdam',
-      ...(bombKind(b && b.name) == 'jdam' ? { dive: jdamDive } : {}), // a JDAM in a dive (Pop-up, HADB): core/bombs.js jdamDive
+      zoned: ['jdam', 'wcmd'].includes(bombKind(b && b.name)),
+      ...(['jdam', 'wcmd'].includes(bombKind(b && b.name))
+        ? { dive: (alt, sp, dv, m) => jdamDive(alt, sp, dv, m, kitGain(b, alt, sp, dv, m)) } // in a dive (Pop-up, HADB): core/bombs.js jdamDive
+        : {}),
     }
   );
 

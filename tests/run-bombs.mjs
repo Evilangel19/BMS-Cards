@@ -16,6 +16,8 @@ import {
   fallFnFor,
   jdamFall,
   jdamZone,
+  kitZone,
+  kitGain,
   JDAM_KIT,
 } from '../app/js/core/bombs.js';
 import { parseBombTable } from '../app/js/bmsdata/bmsdata.js';
@@ -245,13 +247,13 @@ ck(
 );
 ck(
   'wcmd: fallOf and the envelope check',
-  fallOf({ name: 'CBU-105' }, 15000, 450, 0, 'low_drag', true).range === wcmdFall(15000, 450).range &&
+  Math.abs(fallOf({ name: 'CBU-105' }, 15000, 450, 0, 'low_drag', true, 100).range - wcmdFall(15000, 450).range) < 1 &&
     wcmdOutside(15000, 450).length === 0 &&
     wcmdOutside(2000, 450).length === 1 &&
     wcmdOutside(40000, 700).length === 2 &&
     guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: 0, mach: 0.7 }, false).length === 0 &&
     guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: 0, mach: 0.4 }, false).join().includes('Mach 0.5-1.5') &&
-    guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: -20, mach: 0.7 }, false).join().includes('level flight')
+    !guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: -20, mach: 0.7 }, true).join().includes('level flight')
 );
 // 1.5.0-beta.34: the glide is the longest distance, not the distance of each release. In a dive the nose is on the target (AOD 0) and the bomb flies along
 // the dive line; only when the line is longer than the glide the release waits for the glide (the AOD is the rest)
@@ -266,7 +268,7 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     [12000, 5],
   ]) {
     const r = computeHadb(T, V, { fallFn: f, releaseAltitude: alt, diveAngle: dive }),
-      max = f.zoned ? jdamZone(alt, 450, dive, 'low_drag').rMax : f(alt, 450, dive).range,
+      max = f.zoned ? kitZone({ name }, alt, 450, dive, 'low_drag').rMax : f(alt, 450, dive).range,
       L = line(alt, dive);
     ck(
       name +
@@ -473,6 +475,66 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     tB.zone && Math.abs(tB.zone.rMin - tA.zone.rMin) < 1 && rng(tA) >= tB.zone.rMin - 1 && rng(tC) <= tB.zone.rMax + 1
   );
   ck('TOSS: a bomb with no zone gives no zone', tD.zone === undefined || tD.zone === null);
+}
+// 1.5.0-beta.47: the CBU-103 / 104 / 105 with the kit in the loft and the dive: the same zone as the JDAM, the longest release is the law measured by the user
+{
+  const cb = { name: 'CBU-105/B' },
+    apexOf = tr => Math.max(...tr.map(q => q.alt));
+  ck(
+    'kit: a JDAM has the gain of the kit, a CBU-105 the one of the measured law, a laser bomb none',
+    kitGain({ name: 'GBU-31' }, 15000, 450, 0, 'low_drag') === JDAM_KIT.gain &&
+      kitGain(cb, 15000, 450, 0, 'low_drag') > 1.2 &&
+      kitGain({ name: 'GBU-12' }, 15000, 450, 0, 'low_drag') === 0
+  );
+  for (const [alt, sp] of [
+    [8000, 450],
+    [15000, 450],
+    [25000, 500],
+    [29000, 400],
+  ]) {
+    const z = kitZone(cb, alt, sp, 0, 'low_drag');
+    ck(
+      'CBU-105 level ' + alt + ' ft ' + sp + ' kt: the longest release is the measured law',
+      Math.abs(z.rMax - wcmdFall(alt, sp).range) < 1 && z.rMin < z.rFF && z.rFF < z.rMax
+    );
+  }
+  ck(
+    'CBU-105 level: the measured range at the slider +100, the free fall at 0',
+    Math.abs(fallOf(cb, 15000, 450, 0, 'low_drag', true, 100).range - wcmdFall(15000, 450).range) < 1 &&
+      Math.abs(fallOf(cb, 15000, 450, 0, 'low_drag', true, 0).range - bombFall(15000, 450, 0, 'low_drag', true).range) <
+        1
+  );
+  const lf = fallOf(cb, 4400, 500, -30, 'low_drag', true, 100),
+    ff = bombFall(4400, 500, -30, 'low_drag', true);
+  ck(
+    'CBU-105 loft 30 deg: the bomb climbs to the apex of the free fall and goes farther than it',
+    Math.abs(apexOf(lf.track) - apexOf(ff.track)) < 1 && lf.range > ff.range * 1.1 && lf.track[5].alt > lf.track[0].alt
+  );
+  ck(
+    'CBU-105: the zone is also in a dive, on the line inside it',
+    fallFnFor(cb).zoned === true &&
+      typeof fallFnFor(cb).dive === 'function' &&
+      fallFnFor(cb).dive(4000, 450, 30, 'low_drag').range > 0
+  );
+  const tg = { n: 0, e: 0 },
+    rf = { n: -150000, e: 0 },
+    tI = {
+      releaseAngle: 30,
+      ingressAltitude: 500,
+      ingressSpeed: 550,
+      releaseSpeed: 500,
+      releaseExtra: 0,
+      fallFn: fallFnFor(cb),
+    },
+    r = p => {
+      const t = computeToss(tg, rf, { ...tI, zonePos: p });
+      return Math.hypot(t.release.n, t.release.e);
+    };
+  ck('TOSS with a CBU-105: the slider moves the release inside the zone', r(-100) < r(0) && r(0) < r(100));
+  ck(
+    'guided limits of the kit: a loft or a dive is not blanked for the level flight any more',
+    guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: 30, mach: 0.7 }, true).length === 0
+  );
 }
 console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
 process.exit(bad ? 1 : 0);

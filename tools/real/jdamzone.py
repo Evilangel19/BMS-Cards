@@ -37,4 +37,15 @@ with Session('KoreaU2') as S:
     pos(100)
     check('a release too flat blanks the DLZ with its reason', hi[1] >= 20 or 'impact angle under 20' in pg.inner_text('#wp'))
     check('no error in the page', not errs)
+# the CBU-105 (kit) has the same zone (1.5.0-beta.47): the loadout of the page is replaced, the page is the same
+with Session('KoreaU2') as S:
+    pg = S.pg; errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    S.pick('Weasel 2')
+    pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'CBU-105/B',n:2}],loadKnown:()=>true})")
+    S.mode('toss'); pg.wait_for_timeout(800)
+    check('CBU-105: a zone slider on the TOSS', pg.locator('#wp input[data-sl=zonePos]').count() == 1)
+    pg.evaluate("v=>{const i=document.querySelector('#wp input[data-sl=zonePos]');i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}))}", -100); pg.wait_for_timeout(600); a = em(pg)
+    pg.evaluate("v=>{const i=document.querySelector('#wp input[data-sl=zonePos]');i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}))}", 100); pg.wait_for_timeout(600); b = em(pg)
+    check('CBU-105: the release moves with the slider', a[0] < b[0])
+    check('CBU-105: no error in the page', not errs)
 print('READY' if ok else 'FAILED'); sys.exit(0 if ok else 1)

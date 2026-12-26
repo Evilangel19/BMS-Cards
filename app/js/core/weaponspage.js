@@ -914,7 +914,7 @@ export function createWeaponsPage(deps) {
             (p.kind == 'cbu' ? ': cluster bomb, lethality not calculated' : '') +
             (p.kind == 'jdam' ? ': the release zone is an estimate' : '') +
             (p.kind == 'wcmd'
-              ? ': cluster bomb with a kit, lethality not calculated. The glide is an estimate (range ±' +
+              ? ': cluster bomb with a kit, lethality not calculated. The release zone is an estimate (level range ±' +
                 WCMD.errRange +
                 ' %)'
               : ''),
