@@ -8,20 +8,20 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-Beta.49: the JDAM kit follows the five GBU-31 lofts that the user measured in an ACMI (2026-12-26). Branch `wip-calcoli`.
+none
 
 ## Cause and decisions
 
-Beta.47 keeps the heights of the free fall: apex 13-17 kft and time 47-73 s. The game has apex 22-27 kft and time 106-124 s. The JDAM has lift. Decision: a point-mass kit (drag and lift) for the JDAM only. The CBU-105 keeps `stretch`. The slider keeps its meaning: -100 shortest (stretch), 0 free fall, +100 the kit at full.
+none
 
 ## Results
 
-Fit on 4f6, 508, 4fd (bank under 7 deg): drag x0.025 of the page law, lift 0.73 g in the climb, 0.54 g in the descent. Apex +-3%, range +-2%, time 12-18% short. The two turning releases (bank -50 deg) are not fit: the bomb curves.
+none
 
 ## Done
 
-Test of the measured releases. Lift kit in `bombs.js` (loft only). Legacy tests updated. Lint, format, typecheck, node suite (78 ok) and agrules browser test pass. Version bumped to beta.49. BETALOG and ARCHITECTURE written.
+none
 
 ## Next step
 
-The user tries the loft in the game. Then publish to dev (squash merge) with the user's OK.
+none
