@@ -92,6 +92,7 @@ const SL = [
   ['ingressSpeed', 'Ingress speed', ' kt', 0],
   ['releaseAngle', 'Release angle', '°', 0],
   ['releaseExtra', 'Extra climb', ' ft', 0],
+  ['zonePos', 'Release in zone', '', 0],
   ['angleOff', 'Angle off', '°', 0],
   ['oa1ToVip', 'OA1 to VIP', ' nm', 1],
   ['egressHeading', 'Egress heading', '°', 0],
@@ -911,6 +912,7 @@ export function createWeaponsPage(deps) {
             p.name +
             (p.lb ? ' (' + p.lb + ' lb)' : '') +
             (p.kind == 'cbu' ? ': cluster bomb, lethality not calculated' : '') +
+            (p.kind == 'jdam' ? ': the release zone of a loft is an estimate' : '') +
             (p.kind == 'wcmd'
               ? ': cluster bomb with a kit, lethality not calculated. The glide is an estimate (range ±' +
                 WCMD.errRange +
@@ -938,7 +940,7 @@ export function createWeaponsPage(deps) {
       toss = st.mode == 'toss',
       pitch = toss ? +v.releaseAngle || 0 : -(+v.diveAngle || 0),
       g = toss
-        ? sel.fallFn(alt, spd, -pitch)
+        ? sel.fallFn(alt, spd, -pitch, v.rangeModel, true, +v.zonePos || 0)
         : diveFall({ fallFn: sel.fallFn, releaseAltitude: alt, releaseSpeed: spd, diveAngle: +v.diveAngle || 0 });
     return {
       kind: sel.kind,
@@ -952,7 +954,7 @@ export function createWeaponsPage(deps) {
         bank: 0,
         bearing: 0,
         impactDeg: g ? g.angle : 90,
-        impactFps: spd * 1.68781,
+        impactFps: g && g.impactFps ? g.impactFps : spd * 1.68781, // the loft of a JDAM gives its own; the rest keeps the speed of the release
       },
     };
   };
@@ -1045,8 +1047,9 @@ export function createWeaponsPage(deps) {
     return '';
   }
   const guided = () => st.fz.mode == 'c1' && !!bombSel().guided; // a guided bomb of the loadout: the C1 arming delays are not set here
-  const GUIDED_NOTE =
-    'Guided bomb (JDAM, JSOW, SDB): set its arming delay and impact azimuth by hand on the SMS CNTL page, PROF 1-4. The fall here is an estimated glide.';
+  const guidedNote = () =>
+    'Guided bomb (JDAM, JSOW, SDB): set its arming delay and impact azimuth by hand on the SMS CNTL page, PROF 1-4. The fall here is ' +
+    (zoned() ? 'an estimate.' : 'an estimated glide.');
   const fzKeys = () => (st.fz.mode == 'c2' ? ['c2ad'] : ['c1ad1', 'c1ad2']);
   // the Mavericks of the load of the aircraft (Pop-up and HADB): [{name, n}]
   const mavsOf = () =>
@@ -3095,6 +3098,18 @@ export function createWeaponsPage(deps) {
       const e = deps.root.querySelector(`.slr em[data-em="${f}"]`);
       if (e) e.innerHTML = spdEm(f);
     });
+  // the slider of the zone of a JDAM (TOSS): under the value, the distance of the release from the target and the impact angle of the path
+  const zoned = () => st.mode == 'toss' && !mav() && !!fallIn().fallFn && !!fallIn().fallFn.zoned;
+  const zoneEm = () => {
+    const z = res && !res.error && res.zone,
+      p = Math.round(cur().zonePos || 0);
+    if (!z) return p + '';
+    return `${((res.release ? dist(res.release, res.target) : z.rFF) / FT_NM).toFixed(1)} nm<small>${Math.round(res.impact.deg)}° impact</small>`;
+  };
+  const zoneSync = () => {
+    const e = deps.root.querySelector('.slr em[data-em="zonePos"]');
+    if (e) e.innerHTML = zoneEm();
+  };
   // what the datacard shows in its Delivery section (OA1 / OA2 values come from the NAV OFFSETS rows)
   function cardInfo() {
     const r = res,
@@ -3318,7 +3333,7 @@ export function createWeaponsPage(deps) {
     const [a, b, s] = lim(f),
       fine = isHd(f),
       v0 = fine ? hmN(cur()[f]) : cur()[f]; // headings: a number box beside the slider for exact values
-    return `<div class="slr${fine ? ' fine' : ''}"><label>${label}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v0}" data-sl="${f}">${fine ? `<span class="wnumw"><input type="number" class="wnum" data-slnum="${f}" min="${a}" max="${b}" step="1" value="${v0}">°</span>` : `<em data-em="${f}">${isSpd(f) ? spdEm(f) : fmt(cur()[f], dec) + unit}</em>`}</div>`;
+    return `<div class="slr${fine ? ' fine' : ''}"><label>${label}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v0}" data-sl="${f}">${fine ? `<span class="wnumw"><input type="number" class="wnum" data-slnum="${f}" min="${a}" max="${b}" step="1" value="${v0}">°</span>` : `<em data-em="${f}">${isSpd(f) ? spdEm(f) : f == 'zonePos' ? zoneEm() : fmt(cur()[f], dec) + unit}</em>`}</div>`;
   };
   const fzSlider = k => {
     const [a, b, q] = FZ[k],
@@ -3408,7 +3423,7 @@ export function createWeaponsPage(deps) {
     const gd = f.mode != 'c2' && res && res.an && res.an.sel && res.an.sel.guided;
     let h =
       `<span>FUZE</span><b>${f.mode == 'c2' ? 'C2 (CBU)' : 'C1'}</b><span>FALL TIME</span><b>${f.tof.toFixed(1)} s</b>` +
-      (gd ? `<span>GUIDED</span><b>${GUIDED_NOTE}</b>` : row('AD1', f.ad1) + (f.ad2 ? row('AD2', f.ad2) : ''));
+      (gd ? `<span>GUIDED</span><b>${guidedNote()}</b>` : row('AD1', f.ad1) + (f.ad2 ? row('AD2', f.ad2) : ''));
     const cb = f.burst && ctx && res ? cbuInfo(res) : null;
     if (f.burst)
       h += `<span>BURST</span><b class="${f.burst.armedFirst ? '' : 'wbad'}">${fmt(f.burst.alt)} ft AGL<br>${f.burst.t.toFixed(1)} s after release<br>${fmt(f.burst.shortBy)} ft short of the impact point${f.burst.armedFirst ? '' : '<br>opens before it is armed'}</b>`;
@@ -3762,6 +3777,7 @@ export function createWeaponsPage(deps) {
     );
   function fillSync() {
     spdSync();
+    zoneSync();
     const f = /** @type {HTMLButtonElement|null} */ (deps.root && deps.root.querySelector('[data-roefill]'));
     if (!f) return;
     let same = true;
@@ -4132,7 +4148,7 @@ export function createWeaponsPage(deps) {
             ],
             st.fz.mode
           )}</div>
-          <div class="wfz" data-m="c1"${st.fz.mode == 'c1' ? '' : ' hidden'}><p class="hint wguide"${guided() ? '' : ' hidden'}>${GUIDED_NOTE}</p><div class="wads"${guided() ? ' hidden' : ''}>${fzSlider('c1ad1', 'AD1')}${fzSlider('c1ad2', 'AD2')}</div></div>
+          <div class="wfz" data-m="c1"${st.fz.mode == 'c1' ? '' : ' hidden'}><p class="hint wguide"${guided() ? '' : ' hidden'}>${guidedNote()}</p><div class="wads"${guided() ? ' hidden' : ''}>${fzSlider('c1ad1', 'AD1')}${fzSlider('c1ad2', 'AD2')}</div></div>
           <div class="wfz" data-m="c2"${st.fz.mode == 'c2' ? '' : ' hidden'}><div class="wrow"><label>Weapon</label><select data-pick="cbu">${Object.keys(
             BD
           )
@@ -4172,7 +4188,7 @@ export function createWeaponsPage(deps) {
           : `<div class="wcard"><h3>Release</h3>${sl(['diveAngle', 'releaseAltitude', 'releaseSpeed', 'timeOnFinal'])}<p class="hint wnote">High altitude dive bombing: roll in at the VIP, turn and dive onto the target. The ingress altitude is not chosen: release altitude, dive angle and tracking time give it. Speeds are true airspeed.</p></div>
         <div class="wcard"><h3>Ingress and turn</h3>${sl(['ingressSpeed', 'heading'])}${sideRow('Turn to target')}${sl(['angleOff'])}${gRow('Turn G')}${sl(['oa1ToVip'])}${oa1Row}<p class="hint wnote">The ingress heading is the attack heading turned away by the angle off. Fly over OA1 and the VIP, at the VIP turn in with the chosen G.</p></div>${egressCard}${weaponCard}`;
       else if (md == 'toss')
-        mid = `<div class="wcard"><h3>Release</h3>${sl(['releaseAngle', 'ingressAltitude', 'ingressSpeed', 'releaseSpeed', 'releaseExtra'])}<p class="hint wnote">Low altitude toss: level at the ingress altitude, at the VIP pull up to the release angle, release, turn away. The release altitude is the lowest the pull-up gives plus the extra climb. Speeds are true airspeed.</p></div>${matCard}
+        mid = `<div class="wcard"><h3>Release</h3>${sl(['releaseAngle', 'ingressAltitude', 'ingressSpeed', 'releaseSpeed', 'releaseExtra', ...(zoned() ? ['zonePos'] : [])])}<p class="hint wnote">Low altitude toss: level at the ingress altitude, at the VIP pull up to the release angle, release, turn away. The release altitude is the lowest the pull-up gives plus the extra climb. Speeds are true airspeed.${zoned() ? ' A JDAM has a zone of releases. Release in zone moves the release point: the left end is the shortest, the middle is the free fall point, the right end is the longest. The nearer the release, the steeper the impact. The zone is an estimate.' : ''}</p></div>${matCard}
         <div class="wcard"><h3>Line-up and turn</h3>${sl(['heading'])}${sideRow('Turn')}${sl(['angleOff'])}${gRow('Pull-up G')}${sl(['oa1ToVip'])}${oa1Row}<p class="hint wnote">Angle off 0 = no turn before the line-up (then there are no VRP and OA2). Otherwise the ingress comes in turned away by the angle off, VRP is where the turn starts and OA2 lines up with it. OA1 sits on the attack line before the VIP: it is the line-up point, fly toward it before the pull-up. OA2 exists only when the angle off is more than 0: it sits on the ingress leg before the turn. Both are cues to steer by, not mandatory.</p></div>${egressCard}${weaponCard}`;
       else
         mid = `<div class="wcard"><h3>Attack profile</h3>${
@@ -4602,6 +4618,7 @@ export function createWeaponsPage(deps) {
         oa2Vis();
         const em = root.querySelector(`[data-em="${f}"]`);
         if (em && isSpd(f)) em.innerHTML = spdEm(f);
+        else if (em && f == 'zonePos') em.innerHTML = zoneEm();
         else if (em) em.textContent = fmt(inp.value, x[3]) + x[2];
         const dd = (f == 'mAlt' || f == 'mRange') && root.querySelector('[data-em="diveDim"]');
         if (dd) {

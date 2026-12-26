@@ -14,6 +14,9 @@ import {
   pickLoadBomb,
   loadBombs,
   fallFnFor,
+  jdamFall,
+  jdamZone,
+  JDAM_KIT,
 } from '../app/js/core/bombs.js';
 import { parseBombTable } from '../app/js/bmsdata/bmsdata.js';
 import { bombFall, computePopup, diveFall, FT_NM } from '../app/js/core/popup.js';
@@ -302,6 +305,117 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     diveFall(m).range === bombFall(12000, 450, 30, 'low_drag').range &&
       diveFall({ ...m, fallFn: fallFnFor({ name: 'GBU-12' }) }).range === bombFall(12000, 450, 30, 'low_drag').range
   );
+}
+// 1.5.0-beta.45: the JDAM of the loft. A free fall (with its climb and apex) that the kit stretches or shortens, smoothly, towards the target.
+// The zone is the longest and the shortest release; the position in it is a slider (-100 shortest, 0 free fall, +100 longest).
+{
+  const apex = tr => Math.max(...tr.map(q => q.alt)),
+    mono = tr => tr.every((q, i) => !i || q.x >= tr[i - 1].x - 1e-6),
+    LV = [
+      ['level 10 000 ft', 10000, 480, 0],
+      ['level 20 000 ft', 20000, 480, 0],
+      ['level 30 000 ft', 30000, 480, 0],
+      ['loft 30 deg', 4400, 500, -30],
+      ['loft 45 deg', 8400, 500, -45],
+    ];
+  for (const [nm, alt, sp, dv] of LV) {
+    const ff = bombFall(alt, sp, dv, 'low_drag', true),
+      z = jdamZone(alt, sp, dv, 'low_drag'),
+      lo = jdamFall(alt, sp, dv, 'low_drag', -100),
+      mid = jdamFall(alt, sp, dv, 'low_drag', 0),
+      hi = jdamFall(alt, sp, dv, 'low_drag', 100);
+    ck(nm + ': the zone has a shortest, the free fall and a longest release', z.rMin < z.rFF && z.rFF < z.rMax);
+    ck(nm + ': the longest is the kit gain over the free fall', Math.abs(z.rMax - JDAM_KIT.gain * ff.range) < 1);
+    ck(
+      nm + ': slider 0 is the free fall, -100 and +100 are the ends of the zone',
+      Math.abs(mid.range - ff.range) < 1 && Math.abs(lo.range - z.rMin) < 1 && Math.abs(hi.range - z.rMax) < 1
+    );
+    ck(
+      nm + ': the path never goes back, from the release to the target',
+      mono(lo.track) && mono(mid.track) && mono(hi.track)
+    );
+    ck(
+      nm + ': the path ends on the target at the range',
+      Math.abs(hi.track.at(-1).x - hi.range) < 1 && hi.track.at(-1).alt < 1
+    );
+    ck(nm + ': the shortest release comes down vertical', lo.angle > 88);
+    ck(
+      nm + ': the free fall has the impact angle of the free fall',
+      Math.abs(
+        mid.angle -
+          (Math.atan2(ff.track.at(-2).alt - ff.track.at(-1).alt, ff.track.at(-1).x - ff.track.at(-2).x) * 180) / Math.PI
+      ) < 1
+    );
+    ck(nm + ': the longer the release, the flatter the impact', lo.angle > mid.angle && mid.angle > hi.angle);
+    ck(
+      nm + ': the apex of the climb is the one of the free fall',
+      Math.abs(apex(hi.track) - apex(ff.track)) < 1 && Math.abs(apex(lo.track) - apex(ff.track)) < 1
+    );
+    ck(
+      nm + ': the time is the free fall at the free fall point and below, longer with the range above',
+      Math.abs(mid.time - ff.time) < 1e-6 &&
+        Math.abs(lo.time - ff.time) < 1e-6 &&
+        Math.abs(hi.time - JDAM_KIT.gain * ff.time) < 1e-6
+    );
+    ck(
+      nm + ': it says it is an estimate and gives the impact speed',
+      hi.est === true && lo.impactFps > 0 && lo.zone.rMax === z.rMax
+    );
+  }
+  // the speed and the altitude count (the old glide had a range of 8.2 NM at 20 000 ft whatever the speed)
+  const s1 = jdamZone(20000, 350, 0, 'low_drag'),
+    s2 = jdamZone(20000, 550, 0, 'low_drag');
+  ck('level release: a faster release has a longer zone', s2.rFF > s1.rFF * 1.2 && s2.rMax > s1.rMax * 1.2);
+  ck(
+    'level release: a higher release has a longer zone',
+    jdamZone(30000, 480, 0, 'low_drag').rMax > jdamZone(10000, 480, 0, 'low_drag').rMax
+  );
+  // the loft: the bomb climbs after the release (the old glide fell from the release point)
+  const lf = jdamFall(4400, 500, -30, 'low_drag', 0);
+  ck(
+    'loft: the JDAM keeps climbing after the release and does not glide down from it',
+    apex(lf.track) > 4400 * 1.5 && lf.track[5].alt > lf.track[0].alt
+  );
+  ck(
+    'loft: the JDAM goes at least as far as a Mk-84 from the same release',
+    lf.range >= bombFall(4400, 500, -30, 'low_drag', true).range - 1
+  );
+  ck(
+    'loft: a loft at 15 deg is too flat at the longest release for the 20 deg of the DLZ',
+    guidedBlank('jdam', { ...ok, impactDeg: jdamFall(500, 500, -15, 'low_drag', 100).angle }, true)
+      .join()
+      .includes('impact angle')
+  );
+  ck(
+    'a steep, high loft can pass the impact speed of the DLZ',
+    jdamFall(8400, 500, -45, 'low_drag', 0).impactFps > 800
+  );
+  // the engines of the pages
+  const fj = fallFnFor(jd);
+  ck(
+    'fallFnFor: a JDAM has a zone, a laser bomb and a JSOW have none',
+    fj.zoned === true && !fallFnFor(by['Mk-82']).zoned && !fallFnFor(js).zoned
+  );
+  ck(
+    'fallOf: the TOSS (physical) uses the zone, a dive keeps the glide',
+    fallOf(jd, 4400, 500, -30, 'low_drag', true, 100).range === jdamFall(4400, 500, -30, 'low_drag', 100).range &&
+      fallOf(jd, 20000, 450, 0).range === glideFall(jd, 20000, 450).range
+  );
+  const tg = { n: 0, e: 0 },
+    rf = { n: -150000, e: 0 },
+    tI = { releaseAngle: 30, ingressAltitude: 500, ingressSpeed: 550, releaseSpeed: 500, releaseExtra: 0 },
+    tA = computeToss(tg, rf, { ...tI, fallFn: fj, zonePos: -100 }),
+    tB = computeToss(tg, rf, { ...tI, fallFn: fj, zonePos: 0 }),
+    tC = computeToss(tg, rf, { ...tI, fallFn: fj, zonePos: 100 }),
+    tD = computeToss(tg, rf, tI);
+  const rng = t => Math.hypot(t.release.n - tg.n, t.release.e - tg.e);
+  ck('TOSS: the longer the release in the zone, the farther from the target', rng(tA) < rng(tB) && rng(tB) < rng(tC));
+  ck('TOSS: at the free fall point the JDAM is released where a Mk-84 is', Math.abs(rng(tB) - rng(tD)) < 5);
+  ck(
+    'TOSS: the zone is in the result, the release inside it',
+    tB.zone && Math.abs(tB.zone.rMin - tA.zone.rMin) < 1 && rng(tA) >= tB.zone.rMin - 1 && rng(tC) <= tB.zone.rMax + 1
+  );
+  ck('TOSS: a bomb with no zone gives no zone', tD.zone === undefined || tD.zone === null);
 }
 console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
 process.exit(bad ? 1 : 0);

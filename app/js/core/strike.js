@@ -60,6 +60,7 @@ export const TOSS_DEFAULTS = {
   ingressSpeed: 500,
   releaseSpeed: 480,
   releaseExtra: 0,
+  zonePos: 0, // the place of the release in the zone of a guided bomb (-100 the shortest, 0 the free fall, 100 the longest; core/bombs.js jdamFall)
   angleOff: 0,
 };
 export const HADB_LIMITS = {
@@ -78,6 +79,7 @@ export const TOSS_LIMITS = {
   ingressSpeed: [300, 650, 5],
   releaseSpeed: [300, 650, 5],
   releaseExtra: [0, 3000, 100],
+  zonePos: [-100, 100, 1],
   angleOff: [0, 90, 5],
   turnG: [3, 5, 1],
   stickSpacing: [0, 1000, 25],
@@ -306,7 +308,7 @@ export function computeToss(target, ref, inp) {
     xs = v.releaseExtra / Math.tan(Ar),
     relAlt = v.ingressAltitude + ha + v.releaseExtra,
     relAltMin = v.ingressAltitude + ha;
-  const fall = (v.fallFn || bombFall)(relAlt, v.releaseSpeed, -v.releaseAngle, v.rangeModel, true);
+  const fall = (v.fallFn || bombFall)(relAlt, v.releaseSpeed, -v.releaseAngle, v.rangeModel, true, v.zonePos);
   if (!fall || !(fall.range > 0)) return { error: 'Could not compute bomb range.' };
   const gsFps = v.releaseSpeed * Math.cos(Ar) * FT_KT,
     relRange = fall.range + (v.stickMode === 'mid' ? stickLen / 2 : 0);
@@ -386,6 +388,8 @@ export function computeToss(target, ref, inp) {
     fuze: tl.fuze,
     impacts: tl.impacts,
     kind: 'toss',
+    zone: fall.zone || null,
+    impact: fall.angle === undefined ? null : { deg: fall.angle, fps: fall.impactFps },
     hasTurn: !!vrp,
     draw: {
       segs: [
