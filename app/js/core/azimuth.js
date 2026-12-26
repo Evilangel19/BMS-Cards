@@ -70,16 +70,19 @@ export function dubins(p0, h0, p1, h1, R) {
 /**
  * The path of a weapon with an azimuth. rel, tgt {x, y} ft; az deg true (0 or less = none); speedKt of the release; reach = the longest path of the weapon (ft, Infinity when not known).
  * Returns {mode: 'none' | 'az' | 'direct', offset (deg, + the azimuth is to the right of the bearing), over (the offset is over 60 deg), pts, length, direct (ft), why}.
+ * rob (ft, JSOW and SDB): the last leg on the azimuth is at least ROB long (TO 4.2.9.7.5.3: the weapon is on the azimuth at or beyond the ROB from the target): the path goes to a point ROB before the target.
  * 'direct': the weapon cannot do the turn (no path, or longer than its reach): it flies direct to the target (Training Manual 15.2).
  */
-export function azPlan(rel, tgt, az, speedKt, reach = Infinity) {
+export function azPlan(rel, tgt, az, speedKt, reach = Infinity, rob = 0) {
   const direct = Math.hypot(tgt.x - rel.x, tgt.y - rel.y);
   if (!(az > 0)) return { mode: 'none', offset: 0, over: false, pts: [rel, tgt], length: direct, direct };
   const b = brg(rel, tgt),
     off = ((az - b + 540) % 360) - 180,
     over = Math.abs(off) > AZ_TURN.maxOffset,
     out = { offset: off, over, direct };
-  const d = dubins(rel, b, tgt, az, azRadius(speedKt));
+  const roP = rob > 0 ? { x: tgt.x - Math.sin(rad(az)) * rob, y: tgt.y - Math.cos(rad(az)) * rob } : null,
+    d0 = dubins(rel, b, roP || tgt, az, azRadius(speedKt)),
+    d = d0 && roP ? { ...d0, length: d0.length + rob, pts: [...d0.pts, tgt] } : d0;
   if (!d)
     return { ...out, mode: 'direct', pts: [rel, tgt], length: direct, why: 'the turn does not fit before the target' };
   if (d.length > reach)
@@ -91,4 +94,28 @@ export function azPlan(rel, tgt, az, speedKt, reach = Infinity) {
       why: 'the turn is longer than the weapon can fly',
     };
   return { ...out, mode: 'az', pts: d.pts, length: d.length, turn: d.turn };
+}
+
+/** ROB limits [min, max, default] in NM by weapon (TO 4.2.9.7.5.3: JSOW-A 4-9 NM, default 4.0; JSOW-C / B 2.5-9, default 2.5). The SDB has a ROB but the TO gives no limits: the JSOW-C values, ESTIMATED. */
+export const robLimits = name => (/154A|JSOW-A/i.test(String(name || '')) ? [4, 9, 4] : [2.5, 9, 2.5]);
+
+/**
+ * The impact points of a ripple of two JSOW or WCMD (TO 4.2.9.7.5.1, 4.2.9.7.5.2, 4.2.12.2.4; Training Manual 15.2): the target is the middle of the two points.
+ * option 'single' | 'tandem' (short then long, along the attack axis) | 'side' (left then right of the axis); spacing ft between the centres; axis = heading deg of the attack axis.
+ */
+export function impactPoints(tgt, axis, option, spacing) {
+  const h = (spacing || 0) / 2,
+    u = { x: Math.sin(rad(axis)), y: Math.cos(rad(axis)) },
+    r = right(axis);
+  if (option == 'tandem')
+    return [
+      { x: tgt.x - u.x * h, y: tgt.y - u.y * h },
+      { x: tgt.x + u.x * h, y: tgt.y + u.y * h },
+    ];
+  if (option == 'side')
+    return [
+      { x: tgt.x - r.x * h, y: tgt.y - r.y * h },
+      { x: tgt.x + r.x * h, y: tgt.y + r.y * h },
+    ];
+  return [{ x: tgt.x, y: tgt.y }];
 }
