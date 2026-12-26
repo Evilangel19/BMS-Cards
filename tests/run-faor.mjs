@@ -187,10 +187,7 @@ ok(
   'a block from outside is checked',
   cleanFaor({ wpn: 'nope' }) === null && cleanFaor({ ...fa, commit: 1e9 }).commit == 200
 );
-ok(
-  'altitude blocks: 25-35K, 3.7-6.2K',
-  altBlock([25000, 35000]) == '25-35K' && altBlock([3700, 6200]) == '3.7-6.2K'
-);
+ok('altitude blocks: 25-35K, 3.7-6.2K', altBlock([25000, 35000]) == '25-35K' && altBlock([3700, 6200]) == '3.7-6.2K');
 const sel = cleanSel({
   ...emptySel(),
   roe: { ws: 'hold', id: ['vid'], commit: 'n20', abort: ['bingo'], extra: [], restr: [] },
