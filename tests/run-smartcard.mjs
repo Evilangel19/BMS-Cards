@@ -639,15 +639,16 @@ ok(
   ok('...under it the attack and the weapon, each on its row, not cut (1.5.0-beta.30)', rows.every(has), T);
 }
 // 1.5.0-beta.43: the altitudes of the key box, MSL and small the height above the target
+const MK = (...a) => mslKey(...a).map(z => (typeof z == 'string' ? z.replace(/\s/g, ' ') : z)); // the thin space of the thousands
 ok(
   'KOTAR (Training Manual): 3 800 ft over a target at 2 570 ft = 6 370 MSL',
-  JSON.stringify(mslKey('PDWN', 3800, 2570)) == '["PDWN MSL","6 370",false,"3 800 AGL"]'
+  JSON.stringify(MK('PDWN', 3800, 2570)) == '["PDWN MSL","6 370",false,"3 800 AGL"]'
 );
-ok('...the MRA in red', mslKey('MRA', 2100, 2570, true)[1] == '4 670' && mslKey('MRA', 2100, 2570, true)[2] === true);
-ok('elevation not known: the height only', JSON.stringify(mslKey('REL', 2500, null)) == '["REL AGL","2 500",false]');
+ok('...the MRA in red', MK('MRA', 2100, 2570, true)[1] == '4 670' && MK('MRA', 2100, 2570, true)[2] === true);
+ok('elevation not known: the height only', JSON.stringify(MK('REL', 2500, null)) == '["REL AGL","2 500",false]');
 ok(
   'a target at sea level: both, the same number',
-  mslKey('REL', 2500, 0)[1] == '2 500' && mslKey('REL', 2500, 0)[3] == '2 500 AGL'
+  MK('REL', 2500, 0)[1] == '2 500' && MK('REL', 2500, 0)[3] == '2 500 AGL'
 );
 if (process.env.DBG) console.log(T);
 console.log((bad ? 'FAIL' : 'OK') + ' - ' + n + ' checks' + (bad ? ', ' + bad + ' failed' : ''));

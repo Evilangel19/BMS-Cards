@@ -1,5 +1,5 @@
 """Checks the Weapons page (pop-up calculator). Usage: python3 tools/weapons-test.py [screenshot_dir]"""
-import subprocess, sys, time, os
+import re, subprocess, sys, time, os
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fixtures import need

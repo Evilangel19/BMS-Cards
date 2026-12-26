@@ -8,11 +8,11 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-Beta 43, the last of the altitudes: MRA in MSL too on the A-G page; the Smart attack card in MSL, the height above the target small (AGL). The side view stays above the target.
+none
 
 ## Cause and decisions
 
-A key cell of the Smart card takes a fourth value, small under the number. Elevation not known: AGL only, as before.
+none
 
 ## Results
 
@@ -20,8 +20,8 @@ none
 
 ## Done
 
-41 and 42 published.
+none
 
 ## Next step
 
-Code, tests weapons / smartcard / wpgroups / mav, pictures of Cowboy 6, Weasel 2, a target at sea level.
+none
