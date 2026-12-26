@@ -165,6 +165,22 @@ const ll = (x, y) => [y / 100, x / 100],
     'floor = AAA + 1000 rounded up to 500',
     A.floor == Math.ceil((AAA_FT + 1000) / 500) * 500 && A.ceil == A.floor + 10000
   );
+  // 1.5.0-beta.42: the ceiling of a gun is over the gun, the floor over the sea
+  const gun = { x: 40, y: 40, rng: 5, kind: 'aaa', name: 'ZSU-23-4' },
+    AE = boxAlts([gun, { ...gun, el: 2300 }], K.poly);
+  ck('floor: the guns on a hill of 2 300 ft (' + AE.floor + ')', AE.aaa == 18700 && AE.floor == 20000);
+  const cx = floor =>
+    checks({ kind: 'AI', box: K.poly, threats: [gun, { ...gun, el: 2300 }], floor, ceil: 40000, agWpn: true }).map(
+      c => c[0]
+    );
+  ck(
+    'check: 17 500 ft is not over the guns on the hill',
+    cx(17500).some(t => t.startsWith('1 AAA / SHORAD reach 18700'))
+  );
+  ck(
+    'check: 20 000 ft is',
+    cx(20000).some(t => /under the floor \(estimated 18700 ft MSL\)/.test(t))
+  );
   ck('no AAA: floor 5000', boxAlts([], K.poly).floor == 5000);
 }
 

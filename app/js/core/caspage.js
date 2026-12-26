@@ -5,7 +5,7 @@
 // map. The JTAC of BMS gives no hold, no remarks and no restrictions (BMS Training Manual 27.3): the page plans them, and the CAS brief card has room
 // for the 9-line of the JTAC. Display > CAS on the Map page.
 // deps: {esc, toast, confirm, ctx() -> X, combo, isEdit, toggleEdit, autoUsed, toLL, attach, detach, snap, kbAdd, cyclePlan, planMode,
-//   fuel() -> Promise<{extra lb, rate lb/min} | null>, elev(p {x, y} km) -> Promise<ft | null>, roeSet(block), autoFront(), addPpt, ppts, pagePpt}
+//   fuel() -> Promise<{extra lb, rate lb/min} | null>, elev(p {x, y} km) -> Promise<ft | null>, gunElev(points km) -> Promise<ft[] | null>, roeSet(block), autoFront(), addPpt, ppts, pagePpt}
 // X: {ok, why, mis, kind, me {key, name, n, ac, tag, pkg}, route [{n, x, y, ft, act, arr, dep}], cas [indices], win [ms, ms], now, tgt {name, cat,
 //   veh, x, y, spotted, spot} | null, jtac {id, name, cat, x, y} | null, friends [{id, name, cat, x, y}], enemies [{name, cat, veh, x, y, spot}],
 //   threats [{name, x, y, rng (km), kind}], flot, ag [text], gun text, tgp text, lgb}
@@ -31,7 +31,8 @@ import {
   CROSS_DEG,
 } from './cas.js';
 import { mslHtml } from './airspeed.js';
-import { KM_NM, AAA_FT, BUFFER_FT, kft } from './interdiction.js';
+import { gunElev } from './gunelev.js';
+import { KM_NM, BUFFER_FT, kft, topOf } from './interdiction.js';
 import { pptAct, pptCls, pptLook } from './pageppt.js';
 import { mapKeep } from './mapkeep.js';
 import { SC_W, SC_H } from './smartcard.js';
@@ -108,6 +109,7 @@ export function createCasPage(deps) {
     P = null, // the plan
     FU = {}, // the fuel of each flight: {extra, rate} | null
     EL = { k: '', v: null }, // the elevation of the Echo (ft)
+    roeKey = '', // the flight whose block of the ROE this page wrote
     M = null,
     pend = null,
     failed = false,
@@ -121,6 +123,7 @@ export function createCasPage(deps) {
   } catch (e) {
     /* none */
   }
+  const GE = gunElev(() => deps.gunElev);
   const save = () => {
     try {
       sessionStorage.setItem('cas1', JSON.stringify(st));
@@ -135,6 +138,7 @@ export function createCasPage(deps) {
     X = deps.ctx();
     P = null;
     if (!X || !X.ok) return;
+    GE.apply(X.threats);
     const raw = st.f[X.me.key] || {};
     S = {
       ...cleanChoices(raw),
@@ -214,7 +218,7 @@ export function createCasPage(deps) {
   // the threats seen near the plan: the ones whose ring covers the Echo, the IP or the hold first, then the nearest; one line a kind and place
   const thrRows = () => {
     const cov = t =>
-      (t.kind == 'sam' || P.floor < AAA_FT + BUFFER_FT) && [P.E, P.IP, P.END].some(p => nm(t, p) <= t.rng / KM_NM);
+      (t.kind == 'sam' || P.floor < topOf(t) + BUFFER_FT) && [P.E, P.IP, P.END].some(p => nm(t, p) <= t.rng / KM_NM);
     const seen = new Set();
     return X.threats
       .map(t => ({ ...t, d: nm(P.E, t), b: brg(P.E, t), cv: cov(t) }))
@@ -1136,7 +1140,21 @@ export function createCasPage(deps) {
   const roeBlock = () => ({ kind: 'CAS', lo: P.lo, hi: P.hi, floor: P.floor });
   function roeNow() {
     compute();
-    if (X && X.ok && deps.roeSet) deps.roeSet(roeBlock());
+    if (X && X.ok && deps.roeSet) {
+      roeKey = deps.roeSet(roeBlock()) === false ? '' : X.me.key;
+      guns();
+    }
+  }
+  // the elevation of the guns: the floor over them, and the block of the ROE again when it was written with another floor
+  async function guns() {
+    if (!X || !X.ok) return;
+    const k = X.me.key;
+    if (!(await GE.load(X.threats)) || !X || !X.ok || X.me.key != k) return;
+    const f0 = P.floor;
+    compute();
+    if (!X || !X.ok || P.floor == f0) return;
+    if (roeKey == k) deps.roeSet(roeBlock());
+    if (shown && !DRAG) update();
   }
 
   // ---- the async parts: the fuel (the playtime), the elevation of the Echo (line 4)
@@ -1151,6 +1169,7 @@ export function createCasPage(deps) {
         })
         .catch(() => {});
     }
+    guns();
     const k = ekey();
     if (EL.k != k && deps.elev) {
       EL = { k, v: null };
@@ -1639,6 +1658,7 @@ export function createCasPage(deps) {
   async function ready(pic = true) {
     compute();
     if (!X || !X.ok) return false;
+    await guns();
     await comboLoad();
     CL = classicData();
     if (pic) {
@@ -1753,6 +1773,7 @@ export function createCasPage(deps) {
       if (o.ctx) deps.ctx = o.ctx;
       if ('fuel' in o) FU = o.fuel;
       if ('elev' in o) deps.elev = o.elev;
+      if ('gunElev' in o) deps.gunElev = o.gunElev;
       EL = { k: '', v: null };
     },
   };

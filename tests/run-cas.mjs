@@ -223,6 +223,17 @@ ck(
   'the floor 12 000 under the AAA: a red line for the attack',
   P.checks.some(c => c[1] === true && /ZSU-23-4 .*the attack under 17,400 ft is in it/.test(c[0]))
 );
+// 1.5.0-beta.42: the same gun on a hill of 2 300 ft
+P = casPlan(base({ threats: [{ ...aaa, el: 2300 }] }), S0({}), mag);
+ck(
+  'AAA on a hill: floor 20 000, block 21 000 (' + P.floor + ', ' + P.block + ')',
+  P.floor == 20000 && P.block == 21000 && P.overAAA
+);
+P = casPlan(base({ threats: [{ ...aaa, el: 2300 }] }), S0({ floor: 17500 }), mag);
+ck(
+  '...17 500 ft is not over it: red',
+  P.bad.floor && P.checks.some(c => c[1] === true && /the attack under 19,700 ft/.test(c[0]))
+);
 P = casPlan(base(), S0({ block: 10000, floor: 12000 }), mag);
 ck(
   'the block under the floor: a red line',
