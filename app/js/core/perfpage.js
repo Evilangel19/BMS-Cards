@@ -6,6 +6,7 @@ import { resolveAcName } from '../bmsdata/bmsdata.js';
 import { fuelPlan, climbAltitude, climbScheduleOf } from './fuelplan.js';
 import { isStovl } from './flight.js';
 import { rollTrim } from './trim.js';
+import { mslHtml } from './airspeed.js';
 
 const MODES = [
   ['field', 'Take-off & landing'],
@@ -136,12 +137,14 @@ export function createPerfPage(deps) {
     return !!r && +v < r.min;
   };
   const slider = f => {
-    const [l, u, a, b, s] = SL[f],
+    const [l, , a, b, s] = SL[f],
       v = f == 'mach' && !st.mach ? '' : V(f);
-    return `<div class="slr${overMax(f, v) ? ' bad' : ''}"><label>${l}<span data-max="${f}">${maxLab(f, v)}</span>${isAuto(f) ? ' <small class="hint" title="From the flight chosen in the Datacard: move the slider to set your own value">auto</small>' : ''}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v === '' ? 0.8 : v}" data-sl="${f}"><em data-em="${f}">${fmtV(f, v === '' ? bestMach() : v)}${u}</em></div>`;
+    return `<div class="slr${overMax(f, v) ? ' bad' : ''}"><label>${l}<span data-max="${f}">${maxLab(f, v)}</span>${isAuto(f) ? ' <small class="hint" title="From the flight chosen in the Datacard: move the slider to set your own value">auto</small>' : ''}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v === '' ? 0.8 : v}" data-sl="${f}"><em data-em="${f}">${emHtml(f, v === '' ? bestMach() : v)}</em></div>`;
   };
   const fmtV = (f, v) =>
     f == 'mach' ? (+v).toFixed(2) : f == 'g' ? (+v).toFixed(1) : f == 'slope' ? (+v).toFixed(1) : fmt(v);
+  // the value beside a slider; the altitudes over the sea say it
+  const emHtml = (f, v) => (f == 'alt' || f == 'elev' ? mslHtml(fmtV(f, v) + SL[f][1]) : fmtV(f, v) + SL[f][1]);
   const seg = (f, opts, c) =>
     `<span class="seg">${opts.map(([v, l]) => `<button type="button" class="${String(c) === String(v) ? 'on' : ''}" data-set="${f}" data-v="${v}">${l}</button>`).join('')}</span>`;
   const tile = (a, b, s) =>
@@ -1042,7 +1045,7 @@ export function createPerfPage(deps) {
             }
           }
           const em = root.querySelector(`[data-em="${f}"]`);
-          if (em) em.textContent = fmtV(f, i.value) + SL[f][1];
+          if (em) em.innerHTML = emHtml(f, i.value);
           if (f == 'fuel' || f == 'lfuel' || f == 'lres') {
             i.closest('.slr').classList.toggle('bad', overMax(f, i.value));
             const mx = root.querySelector(`[data-max="${f}"]`);

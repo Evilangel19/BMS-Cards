@@ -10,7 +10,7 @@
 // X: {ok, why, me {key, name, n, ac, pkgNo, tag}, wps, task {n, x, y, t0}, ships [{id, x, y, name, cat, rng, low, det, detAir, spotted, boat, d, grp}],
 //   friends [{x, y, name}] (the friendly ships),
 //   weapons [{id, name, n, rngKm, kind: 'asm' | 'mav' | 'bomb'}], radar (NM), target (ship id)}
-import { kcas, spdHtml } from './airspeed.js';
+import { kcas, spdHtml, mslHtml } from './airspeed.js';
 import { oaHeld } from './pageppt.js';
 import {
   tasmoPlan,
@@ -760,7 +760,7 @@ export function createTasmoPage(deps) {
   function alts() {
     if (!P)
       return `<h3>Altitude · speed</h3><div class="kv">${kv('CRUISE', fmt(G.cruise) + ' ft · ' + kcas(G.gs, G.cruise) + ' KCAS')}${kv('RADAR HORIZON', horizonNm(G.cruise).toFixed(0) + ' NM at the cruise')}</div>`;
-    return `<h3>Altitude · speed</h3>${slr('alt', 'Launch altitude', [200, 35000, 100], S.alt, fmt(S.alt) + ' ft', slBad('alt'))}${slr('dist', 'Launch distance', [5, Math.max(10, Math.ceil(G.rmax + 10)), 1], S.dist, S.dist + ' NM', bad())}${slr('kt', 'Launch speed', [250, 700, 10], G.kt, slTxt('kt'), slBad('kt'))}<div class="kv" id="tsalkv">${altKv()}</div>`;
+    return `<h3>Altitude · speed</h3>${slr('alt', 'Launch altitude', [200, 35000, 100], S.alt, mslHtml(fmt(S.alt) + ' ft'), slBad('alt'))}${slr('dist', 'Launch distance', [5, Math.max(10, Math.ceil(G.rmax + 10)), 1], S.dist, S.dist + ' NM', bad())}${slr('kt', 'Launch speed', [250, 700, 10], G.kt, slTxt('kt'), slBad('kt'))}<div class="kv" id="tsalkv">${altKv()}</div>`;
   }
   const bad = () => P.reach < 0 || P.samRed || S.dist < nearest();
   // the angle of the descent from the descent point to the launch (°), or null without one
@@ -772,7 +772,7 @@ export function createTasmoPage(deps) {
   // the sliders: their text and when they are red (the checks of the Dash-34 alerts)
   const slTxt = k =>
     k == 'alt'
-      ? fmt(S.alt) + ' ft'
+      ? mslHtml(fmt(S.alt) + ' ft')
       : k == 'dist'
         ? S.dist + ' NM'
         : k == 'kt'

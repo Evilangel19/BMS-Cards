@@ -13,3 +13,5 @@ export function kcasOf(tas, altFt) {
 export const kcas = (tas, altFt) => Math.round(kcasOf(tas, altFt));
 /** the value beside a speed slider: the TAS it moves and, under it, the KCAS of the cards (HTML) */
 export const spdHtml = (tas, altFt) => `${Math.round(+tas || 0)} KTAS<small>${kcas(tas, altFt)} KCAS</small>`;
+/** the value beside an altitude slider, with its reference under it: MSL, as the HUD (Dash-34 BMS 2.1.7.6.17) (HTML). txt: the number with ' ft' */
+export const mslHtml = txt => `${txt}<small>MSL</small>`;

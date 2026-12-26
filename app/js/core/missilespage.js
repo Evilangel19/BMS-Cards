@@ -2,7 +2,7 @@
 // from the BMS Misdata tables (missiledata.js; three missiles are built in). deps: {root, esc, points(), ll(n, e), attach(el), detach(), missiles() -> {name: data}}
 import D0 from '../data/index.js';
 import { mapKeep } from './mapkeep.js';
-import { spdHtml } from './airspeed.js';
+import { spdHtml, mslHtml } from './airspeed.js';
 import { timeline, CLASSES, STD, mslName, toKt, toMach } from './bvrtimeline.js';
 import { bvrShot, harmShot, marShot, HARM_SUB, NM } from './airmissile.js';
 import { bearing, project } from './popup.js';
@@ -309,14 +309,18 @@ export function createMissilesPage(deps) {
     st.mode == 'bvr' && SPEED[f] && bvrU() == 'mach' ? 'Mach ' + Number(v).toFixed(2) : fmt(v) + SL[f][1];
   // the same beside the slider: a true airspeed has the KCAS of its altitude under it
   const shtml = (f, v) =>
-    SPEED[f] && !(st.mode == 'bvr' && bvrU() == 'mach') ? spdHtml(v, cur()[SPEED[f]]) : stxt(f, v);
+    f == 'alt' || f == 'tgtAlt'
+      ? mslHtml(stxt(f, v))
+      : SPEED[f] && !(st.mode == 'bvr' && bvrU() == 'mach')
+        ? spdHtml(v, cur()[SPEED[f]])
+        : stxt(f, v);
   const magH = () => Math.round(toMag(cur().heading)) || 360, // the heading box and slider: magnetic; the plan keeps true
     trueH = m => Math.round(toTrue(+m) * 10) / 10 || 360;
   const slider = f => {
     const [l, u, a, b, s] = sdef(f),
       v = f == 'heading' ? magH() : cur()[f];
     if (st.mode == 'bvr' && !sliders())
-      return `<div class="wrow"><label>${l}</label><span class="wnumw"><input type="number" class="wnum" data-num="${f}" min="${a}" max="${b}" step="${s}" value="${v}">${u.trim()}</span></div>`;
+      return `<div class="wrow"><label>${l}</label><span class="wnumw"><input type="number" class="wnum" data-num="${f}" min="${a}" max="${b}" step="${s}" value="${v}">${u.trim()}${u == ' ft' ? ' MSL' : ''}</span></div>`;
     const num =
       f == 'heading'
         ? `<span class="wnumw"><input type="number" class="wnum" data-num="${f}" min="${a}" max="${b}" step="1" value="${v}">°</span>`
@@ -419,7 +423,7 @@ export function createMissilesPage(deps) {
   // a field of the timeline card: [label, unit, min, max, step, decimals]. alt and spd are yours (std) or an enemy's (en), the speed is in the unit of the card
   const tdef = k =>
     k == 'alt'
-      ? ['Altitude (ft)', ' ft', 0, 50000, 1000, 0]
+      ? ['Altitude', ' ft', 0, 50000, 1000, 0]
       : k == 'spd'
         ? ['Speed', tlU() == 'mach' ? ' Mach' : ' KTAS', ...TLS[tlU()]]
         : k == 'tNotch'
@@ -434,7 +438,8 @@ export function createMissilesPage(deps) {
           : fmt(v) + ' KTAS'
         : v + ' s';
   // the same beside the slider: a true airspeed has the KCAS of its altitude under it
-  const thtml = (k, v, alt) => (k == 'spd' && tlU() == 'kt' ? spdHtml(v, alt) : ttxt(k, v));
+  const thtml = (k, v, alt) =>
+    k == 'alt' ? mslHtml(ttxt(k, v)) : k == 'spd' && tlU() == 'kt' ? spdHtml(v, alt) : ttxt(k, v);
   const f1 = v => (v == null ? '—' : (Math.round(v * 10) / 10).toString());
   // yours and the enemy's conditions for the model (it works in Mach); an enemy without its own altitude and speed flies like you
   const tlStd = () => {
@@ -579,7 +584,7 @@ export function createMissilesPage(deps) {
     const [l, u, a, b, s] = tdef(k);
     return sliders()
       ? `<div class="slr"><label>${l}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v}" data-tls="${id}"><em data-tle="${id}">${thtml(k, v, alt)}</em></div>`
-      : `<div class="wrow"><label>${l}</label><span class="wnumw"><input type="number" class="wnum" data-tlb="${id}" min="${a}" max="${b}" step="${s}" value="${v}">${u.trim()}</span></div>`;
+      : `<div class="wrow"><label>${l}</label><span class="wnumw"><input type="number" class="wnum" data-tlb="${id}" min="${a}" max="${b}" step="${s}" value="${v}">${u.trim()}${u == ' ft' ? ' MSL' : ''}</span></div>`;
   }
   // the arrow of a row (its hint) and the head of its block say whether the enemy has its own altitude and speed
   const exTitle = i => {
@@ -618,7 +623,7 @@ export function createMissilesPage(deps) {
     const { R, sel } = tlData();
     if (sel < 0) return '';
     const r = R[sel],
-      cd = o => `${fmt(o.alt)} ft, Mach ${o.mach.toFixed(2)} (${fmt(o.kt)} KTAS)`;
+      cd = o => `${fmt(o.alt)} ft MSL, Mach ${o.mach.toFixed(2)} (${fmt(o.kt)} KTAS)`;
     return `<div class="wcard" id="msch2"><h3>BVR timeline · scheme · ${esc(r.cls)}</h3><p class="hint wcond">${r.msl ? esc(mslName(r.msl)) : 'Threat Guide'} · enemy ${cd(r.en)} · you ${cd(r.me)} · closure ${fmt(r.vc)} KTAS</p>${scheme(r)}</div>`;
   }
   function chart(r) {

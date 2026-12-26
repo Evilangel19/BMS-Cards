@@ -9,7 +9,7 @@
 //   roeSet(block), addPpt, ppts, pagePpt}
 // X: {ok, why, mis, me {key, name, n, ac, tag}, kind 'AI' | 'BAI' | 'SCAR', sd [{n, x, y, arr}], entry {x, y}, now (ms), tot (ms),
 //   units [{id, name, cat, gk, x, y, wps, spotted, spot (the time last spotted)}], friends [{x, y}], threats [{x, y, rng, kind, name}], flot [{x, y}] | null, ag [text], lrc (kt) | null}
-import { kcas, spdHtml } from './airspeed.js';
+import { kcas, spdHtml, mslHtml } from './airspeed.js';
 import D0 from '../data/index.js';
 import { toLL as kmLL, fromLL as kmXY } from './mapdata.js';
 import { toMag } from './magvar.js';
@@ -674,8 +674,8 @@ export function createIntPage(deps) {
     `<span class="seg${cls ? ' ' + cls : ''}">${opts.map(([v, l, t]) => `<button type="button" class="${String(c) === String(v) ? 'on' : ''}" data-inset="${k}" data-v="${v}"${t ? ` title="${esc(t)}"` : ''}>${l}</button>`).join('')}</span>`;
   const row = (l, c, off) => `<div class="wrow${off ? ' woff' : ''}"><label>${l}</label>${c}</div>`;
   const SL = {
-    floor: ['Floor', [1000, 40000, 500], v => fmt(v) + ' ft'],
-    ceil: ['Ceiling', [3000, 50000, 500], v => fmt(v) + ' ft'],
+    floor: ['Floor', [1000, 40000, 500], v => mslHtml(fmt(v) + ' ft')],
+    ceil: ['Ceiling', [3000, 50000, 500], v => mslHtml(fmt(v) + ' ft')],
     sp: ['Leg spacing', [2, 8, 0.1], v => v.toFixed(1) + ' NM'], // 1.4.0-beta.96 (user): 2-8 NM (was 2-5)
     leg: ['Leg length', [2, 16, 0.5], v => v.toFixed(1) + ' NM'], // 2-16 NM (was 2-11)
     kt: ['Search speed', [300, 480, 10], v => spdHtml(v, (S.floor + S.ceil) / 2)],

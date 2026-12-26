@@ -30,6 +30,7 @@ import {
   BLOCK_FT,
   CROSS_DEG,
 } from './cas.js';
+import { mslHtml } from './airspeed.js';
 import { KM_NM, AAA_FT, BUFFER_FT, kft } from './interdiction.js';
 import { pptAct, pptCls, pptLook } from './pageppt.js';
 import { mapKeep } from './mapkeep.js';
@@ -670,7 +671,12 @@ export function createCasPage(deps) {
     ],
     dist: ['Distance', [5, 40, 1], () => Math.round(P.dist), v => v + ' NM' + (S.dist == null ? ' A' : '')],
     leg: ['Leg', [4, 15, 1], () => S.leg, v => v + ' NM'],
-    block: ['Block from', [5000, 35000, 1000], () => P.block, v => fmt(v) + ' ft' + (S.block == null ? ' A' : '')],
+    block: [
+      'Block from',
+      [5000, 35000, 1000],
+      () => P.block,
+      v => mslHtml(fmt(v) + ' ft' + (S.block == null ? ' A' : '')),
+    ],
     fah: [
       'Final attack hdg',
       [0, 359, 1],
@@ -678,7 +684,12 @@ export function createCasPage(deps) {
       v => pad3(v) + '°' + (S.fah == null ? ' A' : ''),
     ],
     cone: ['Cone', [10, 90, 5], () => S.cone, v => v + '°'],
-    floor: ['Minimum alt.', [1000, 25000, 500], () => P.floor, v => fmt(v) + ' ft' + (S.floor == null ? ' A' : '')],
+    floor: [
+      'Minimum alt.',
+      [1000, 25000, 500],
+      () => P.floor,
+      v => mslHtml(fmt(v) + ' ft' + (S.floor == null ? ' A' : '')),
+    ],
   };
   const slBad = k =>
     ((k == 'dist' || k == 'rad' || k == 'leg') && P.bad.ip) ||
@@ -899,7 +910,7 @@ export function createCasPage(deps) {
         v = SL[k][2]();
       if (i !== act) i.value = String(v);
       const em = q(`[data-cse="${k}"]`);
-      if (em) em.textContent = SL[k][3](i === act ? +i.value : v);
+      if (em) em.innerHTML = SL[k][3](i === act ? +i.value : v);
       const r = i.closest('.slr');
       if (r) {
         r.classList.toggle('bad', !!slBad(k));
