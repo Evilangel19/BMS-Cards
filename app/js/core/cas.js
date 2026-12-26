@@ -17,7 +17,7 @@
 // - Dash-34 BMS 2.2.3.5 and 4.2.2.2.1.2.2: OA1 / OA2 = a true bearing, a range and an elevation from a steerpoint, two for each steerpoint (the PPT
 //   too, from the DEST page). The DTC (callsign.ini) keeps them only for the steerpoints 1-24 of the flight plan: on a PPT they are typed on board
 //   (user, 2026-12-21).
-import { KM_NM, AAA_FT, BUFFER_FT, kft } from './interdiction.js';
+import { KM_NM, BUFFER_FT, kft, topOf } from './interdiction.js';
 
 export const JTAC_NM = 30, // the JTAC of BMS answers within 30 NM (Comms & Nav Book 2.2.3)
   FRONT_NM = 10, // AUTO final attack heading parallel to the FLOT when it passes within 10 NM of the Echo (estimated)
@@ -205,11 +205,13 @@ export function casPlan(X, S, mag) {
   // the altitudes: the floor over the AAA seen whose ring covers the Echo (the ceiling of A-G > Interdiction, estimated), the block over it and
   // not under the CAS altitude of the ATO
   const aaaE = X.threats.filter(t => t.kind == 'aaa' && nm(t, E) <= rngNm(t));
-  const floorA = Math.max(FLOOR_MIN, aaaE.length ? Math.ceil((AAA_FT + BUFFER_FT) / 500) * 500 : 0),
+  const topE = aaaE.reduce((m, t) => Math.max(m, topOf(t)), -BUFFER_FT),
+    clear = (alt, t) => alt >= topOf(t) + BUFFER_FT; // over the guns of t, with their elevation
+  const floorA = Math.max(FLOOR_MIN, Math.ceil((topE + BUFFER_FT) / 500) * 500),
     floor = S.floor != null ? S.floor : floorA;
   const blockA = Math.max(Math.ceil((floor + 500) / 1000) * 1000, Math.floor((st0.ft || 15000) / 1000) * 1000),
     block = S.block != null ? S.block : blockA,
-    overAAA = block >= AAA_FT + BUFFER_FT;
+    overAAA = aaaE.length > 0 && aaaE.every(t => clear(block, t));
   // the friendly side: an IP nearer to a friendly unit than to an enemy unit seen. The FLOT of BMS is a line through the friendly units nearest to
   // the enemy, not a border (PSI Bear Trap 26: friendly units 15-25 NM behind the enemy)
   const near0 = (L, p) => L.reduce((m, u) => Math.min(m, nm(u, p)), Infinity),
@@ -286,10 +288,7 @@ export function casPlan(X, S, mag) {
     tB = tA == 'R' ? 'L' : 'R',
     hits = pts =>
       X.threats.filter(
-        t =>
-          (t.kind == 'sam' || floor < AAA_FT + BUFFER_FT) &&
-          nm(t, E) > rngNm(t) &&
-          sample(pts).some(p => nm(t, p) <= rngNm(t))
+        t => (t.kind == 'sam' || !clear(floor, t)) && nm(t, E) > rngNm(t) && sample(pts).some(p => nm(t, p) <= rngNm(t))
       );
   let egT = S.egT != 'auto' ? S.egT : tA;
   if (S.egT == 'auto' && hits(egressPath(E, fahT, tA, dest)).length && !hits(egressPath(E, fahT, tB, dest)).length)
@@ -314,8 +313,8 @@ export function casPlan(X, S, mag) {
       // the egress back to an IP in the ring: told by the IP
       if (!inE && !(S.egTo != 'rt' && nm(t, IP) <= r) && sample(eg).some(p => nm(t, p) <= r)) parts.push('the egress');
     } else {
-      if (inE && floor < AAA_FT + BUFFER_FT) parts.push('the attack under ' + fmt(AAA_FT + BUFFER_FT) + ' ft');
-      if ((nm(t, IP) <= r || nm(t, END) <= r) && !overAAA) parts.push('the hold');
+      if (inE && !clear(floor, t)) parts.push('the attack under ' + fmt(topOf(t) + BUFFER_FT) + ' ft');
+      if ((nm(t, IP) <= r || nm(t, END) <= r) && !clear(block, t)) parts.push('the hold');
     }
     if (parts.length) R.push({ t, parts, d: nm(t, E) });
     if (parts.includes('the IP') || parts.includes('the hold')) bad.ip = true;
@@ -374,7 +373,7 @@ export function casPlan(X, S, mag) {
   if (echo == 'drag') C.push([`The Echo moved on the map: ${nm(E, st0).toFixed(1)} NM from STPT ${st0.n}.`, false]);
   if (aaaE.length)
     C.push([
-      `AAA seen near the Echo: minimum altitude ${fmt(floorA)} ft (AAA up to ${fmt(AAA_FT)} ft, estimated).`,
+      `AAA seen near the Echo: minimum altitude ${fmt(floorA)} ft (AAA up to ${fmt(topE)} ft MSL, estimated).`,
       false,
     ]);
   if (!C.some(c => c[1] === true))

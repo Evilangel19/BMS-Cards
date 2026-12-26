@@ -297,6 +297,8 @@ export function killBox(sd, size, ll, xy, org) {
     mid,
   };
 }
+/** the ceiling of an AAA or SHORAD over the sea: over the gun + the elevation of the gun (t.el, ft MSL; not known: 0) */
+export const topOf = t => (t.ceil || AAA_FT) + (t.el || 0);
 /** the default floor and ceiling of the box: 1 000 ft over the highest AAA / SHORAD in it, then 10 000 ft (rounded to 500 ft) */
 // The AUTO kill box (beta.93, shared by the Interdiction page and the datacard): the three sizes, each with the number of points (the units) in it.
 // The sizes with no unit are left out when a bigger one has units (user, beta.90). AUTO: the smallest box left that holds the S&D steerpoints a
@@ -316,7 +318,7 @@ export function autoBox(sd, ll, xy, pts) {
 export function boxAlts(threats, poly) {
   const top = threats
     .filter(t => t.kind == 'aaa' && (inPoly(t, poly) || toLine(t, poly) <= t.rng))
-    .reduce((m, t) => Math.max(m, t.ceil || AAA_FT), 0);
+    .reduce((m, t) => Math.max(m, topOf(t)), 0);
   const floor = Math.max(5000, Math.ceil((top + BUFFER_FT) / 500) * 500);
   return { floor, ceil: floor + BLOCK_FT, aaa: top };
 }
@@ -599,7 +601,7 @@ export function thin(pts, n) {
 
 // ---- the checks: [[text, true (red) | 'y' (yellow) | false (grey)]]
 /**
- * o {kind 'AI' | 'BAI' | 'SCAR', datum, box (km poly), open, flot (km line | null), threats [{x, y, rng, kind 'aaa' | 'sam', name, ceil}], floor, ceil,
+ * o {kind 'AI' | 'BAI' | 'SCAR', datum, box (km poly), open, flot (km line | null), threats [{x, y, rng, kind 'aaa' | 'sam', name, ceil, el (ft MSL)}], floor, ceil,
  *   playMin | null, patMin, base (ft MSL) | null, age (min), sdKm (the datum to the S&D steerpoint), agWpn (bool)}
  */
 export function checks(o) {
@@ -612,22 +614,20 @@ export function checks(o) {
     ]);
   if (d && !inPoly(d.p, o.box)) C.push(['The datum is outside the kill box.', true]);
   const aaa = o.threats.filter(t => t.kind == 'aaa' && (inPoly(t, o.box) || toLine(t, o.box) <= t.rng));
-  const hi = aaa.filter(t => (t.ceil || AAA_FT) > o.floor);
+  const top = aaa.reduce((m, t) => Math.max(m, topOf(t)), 0),
+    hi = aaa.filter(t => topOf(t) > o.floor);
   // the AAA and SHORAD on the box under the floor: said, not red (user, beta.91: on the drawing, not in the checks)
   if (aaa.length && !hi.length)
     C.push([
       [...new Set(aaa.map(t => t.name))].join(', ') +
         ' on the kill box: under the floor (estimated ' +
-        Math.round(AAA_FT / 100) * 100 +
-        ' ft).',
+        Math.round(top / 100) * 100 +
+        ' ft MSL).',
       'y',
     ]);
   if (hi.length)
     C.push([
-      hi.length +
-        ' AAA / SHORAD reach ' +
-        Math.round((hi[0].ceil || AAA_FT) / 100) * 100 +
-        ' ft: over the floor of the box.',
+      hi.length + ' AAA / SHORAD reach ' + Math.round(top / 100) * 100 + ' ft MSL: over the floor of the box.',
       true,
     ]);
   const sam = o.threats.filter(t => t.kind == 'sam' && (inPoly(t, o.box) || toLine(t, o.box) <= t.rng));

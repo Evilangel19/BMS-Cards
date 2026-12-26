@@ -6,10 +6,11 @@
 // already). Intel Estimated: the units the command expects inside the box at the TOT, seen or not (unknown: yellow, dashed). The cards: Smart
 // Interdiction and the classic card with the map; Zoom Grid | Pattern for the page and the cards. Display > Interdiction on the Map page.
 // deps: {esc, toast, confirm, ctx() -> X, toLL, attach, detach, snap, kbAdd, cyclePlan, planMode, fuel(key) -> Promise<{extra lb, rate lb/min, kt} | null>, wxBase() -> Promise<ft | null>, dtcLines(F, name), dtcSame(F), autoPpt(), autoFront(),
-//   roeSet(block), addPpt, ppts, pagePpt}
+//   roeSet(block), addPpt, ppts, pagePpt, gunElev(points km) -> Promise<ft[] | null>}
 // X: {ok, why, mis, me {key, name, n, ac, tag}, kind 'AI' | 'BAI' | 'SCAR', sd [{n, x, y, arr}], entry {x, y}, now (ms), tot (ms),
 //   units [{id, name, cat, gk, x, y, wps, spotted, spot (the time last spotted)}], friends [{x, y}], threats [{x, y, rng, kind, name}], flot [{x, y}] | null, ag [text], lrc (kt) | null}
 import { kcas, spdHtml, mslHtml } from './airspeed.js';
+import { gunElev } from './gunelev.js';
 import D0 from '../data/index.js';
 import { toLL as kmLL, fromLL as kmXY } from './mapdata.js';
 import { toMag } from './magvar.js';
@@ -130,6 +131,7 @@ export function createIntPage(deps) {
     PAT = null, // the pattern
     SPL = null, // the split
     FU = {}, // the fuel of each flight: {extra, rate, kt} | null
+    roeKey = '', // the flight whose block of the ROE this page wrote
     WXB = undefined,
     M = null,
     pend = null,
@@ -145,6 +147,7 @@ export function createIntPage(deps) {
   } catch (e) {
     /* none */
   }
+  const GE = gunElev(() => deps.gunElev);
   const save = () => {
     try {
       sessionStorage.setItem('int2', JSON.stringify(st));
@@ -156,6 +159,7 @@ export function createIntPage(deps) {
   // ---- the numbers
   function compute() {
     X = deps.ctx();
+    if (X && X.ok) GE.apply(X.threats);
     U = [];
     OU = [];
     T = DT = K = A = PAT = SPL = null;
@@ -1200,7 +1204,21 @@ export function createIntPage(deps) {
   });
   function roeNow() {
     compute();
-    if (X && X.ok && deps.roeSet) deps.roeSet(roeBlock());
+    if (X && X.ok && deps.roeSet) {
+      roeKey = deps.roeSet(roeBlock()) === false ? '' : X.me.key;
+      guns();
+    }
+  }
+  // the elevation of the guns: the floor over them, and the block of the ROE again when it was written with another floor
+  async function guns() {
+    if (!X || !X.ok) return;
+    const k = X.me.key;
+    if (!(await GE.load(X.threats)) || !X || !X.ok || X.me.key != k) return;
+    const f0 = S.floor;
+    compute();
+    if (!X || !X.ok || S.floor == f0) return;
+    if (roeKey == k) deps.roeSet(roeBlock());
+    if (shown) update();
   }
 
   // ---- the async parts: the fuel (the playtime), the cloud base
@@ -1215,6 +1233,7 @@ export function createIntPage(deps) {
         })
         .catch(() => {});
     }
+    guns();
     if (WXB === undefined && deps.wxBase) {
       WXB = null;
       Promise.resolve(deps.wxBase())
@@ -1693,6 +1712,7 @@ export function createIntPage(deps) {
   async function ready(pic = true) {
     compute();
     if (!X || !X.ok) return false;
+    await guns();
     await comboLoad();
     CL = classicData();
     if (pic) {
@@ -1820,6 +1840,8 @@ export function createIntPage(deps) {
       if (o.ctx) deps.ctx = o.ctx;
       if ('fuel' in o) FU = o.fuel;
       if ('base' in o) WXB = o.base;
+      if ('gunElev' in o) deps.gunElev = o.gunElev;
+      if (o.roeSet) deps.roeSet = o.roeSet;
     },
   };
 }

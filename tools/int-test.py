@@ -196,6 +196,12 @@ try:
         check('Map > Display: Interdiction in A-G', 'Interdiction' in dsp)
         check('Display > Interdiction draws (overlay)', pg.evaluate("()=>{const L=window.L,g=L.layerGroup();return __app.intPage.overlay({L,map:{createPane:()=>({style:{}}),_inR:L.canvas()},WL:g})&&g.getLayers().length>5}"))
         check('AUTO > KILL BOX in the DTC editing', pg.locator('#mpdkb').count() == 1)
+        # the guns on a hill (1.5.0-beta.42): the terrain is read after the plan; the slider, the minimum altitude and the block written on the card follow
+        pg.evaluate(SETUP, {}); pg.click('[data-t=wp]'); pg.wait_for_timeout(300); pg.click('#wp [data-mode=int]'); pg.wait_for_timeout(600)
+        r = pg.evaluate("""async()=>{const g=__app.intPage,w=[],wait=n=>new Promise(r=>setTimeout(r,n)),fl=()=>g.plan().S.floor;const f0=fl();let go;const pr=new Promise(r=>go=r);
+          g._test({gunElev:async L=>{await pr;return L.map(()=>2300)},roeSet:b=>{w.push(b.floor);return true}});g.roeNow();await wait(50);const a=[fl(),w.slice()];go();await wait(200);
+          const o=[f0,a,fl(),w,document.querySelector('#wp [data-ine=floor]').innerText];g._test({gunElev:null,roeSet:()=>false});return o}""")
+        check('the guns on a hill of 2 300 ft: 17 500 ft, then 20 000 on the page and in the ROE block %s' % r, r[0] == 17500 and r[1] == [17500, [17500]] and r[2] == 20000 and r[3] == [17500, 20000] and r[4].startswith('20,000 ft'))
         check('no error on the page: %s' % errs[:3], not errs)
     print('ALL OK' if ok else 'SOME FAILED'); sys.exit(0 if ok else 1)
 finally:

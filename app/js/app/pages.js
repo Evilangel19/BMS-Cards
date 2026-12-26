@@ -1154,6 +1154,16 @@ function tasmoCtx() {
 // estimate of the command), the friendly units (an open or closed kill box), the threats our side spotted, the FLOT, its A-G weapons
 const AG_RX =
   /AGM-|GBU|CBU|JDAM|JSOW|Mk-?\s?\d|MK-?\d|BLU|Rockeye|LAU|Hydra|Zuni|BL\s?755|BLG|Durandal|KAB|FAB|OFAB|RBK|Kh-|S-5|S-8|S-13|S-24|S-25|B-8|UB-|SUU|Maverick|Paveway/i;
+// the height of the BMS terrain (ft MSL) at points in km, for the guns seen (core/gunelev.js); null without the BMS folder
+const gunElevKm = async pts => {
+  const t = await terrain();
+  return t
+    ? heightsOf(
+        t,
+        pts.map(p => ({ n: p.y * FT_KM, e: p.x * FT_KM }))
+      )
+    : null;
+};
 function intCtx() {
   if (!ST.C) return { ok: false, why: 'Open a campaign: Interdiction plans an AI, BAI or SCAR flight of its ATO.' };
   const x = ST.CL && ST.CL[+(document.getElementById('fsel') || {}).value || 0],
@@ -2027,6 +2037,7 @@ export async function init9() {
       toast: appToast,
       confirm: m => confirm(m),
       ctx: intCtx,
+      gunElev: gunElevKm,
       combo: () => comboBase(), // the Smart mission (beta.94)
       isEdit: () => mapV.isEdit(),
       toggleEdit: () => mapV.toggleEdit(),
@@ -2072,6 +2083,7 @@ export async function init9() {
       toast: appToast,
       confirm: m => confirm(m),
       ctx: casCtx,
+      gunElev: gunElevKm,
       combo: () => comboBase(), // the Smart mission
       isEdit: () => mapV.isEdit(),
       toggleEdit: () => mapV.toggleEdit(),
