@@ -90,24 +90,81 @@ export function glideFall(b, alt, speedKt) {
   return { range, time, angle: (Math.atan2(alt, range) * 180) / Math.PI, track, est: true };
 }
 
-// ESTIMATED loft of the JDAM (user, 2026-12-26: a generic engine that the user's releases refine later; no file of BMS holds it). The bomb starts as the free fall of
-// the pages (popup.js bombFall: it has the climb and the apex of a loft) and the kit stretches or shortens the path, smoothly, towards the target:
-// x(s) = x_ff(s) x (1 + (k - 1) s^power), s = time / free fall time, the same heights. k is the length of the release over the one of the free fall.
-// gain = the longest k: the kit of the CBU-105 gives 1.1-1.8 times the free fall, 1.4 on average (the seven releases of the user, 2026-12-24; the JDAM has no
-// measure yet). The shortest k is the smallest one where the path never goes back: the bomb comes down vertical (the hypothesis: a bomb near the target falls steep).
-// timeExp: the time of the fall grows with the range above the free fall (CBU-105: range 1.60 / 1.54 / 1.33 times the free fall, time 1.63 / 1.44 / 1.39 times).
+// ESTIMATED loft of the JDAM. No file of BMS holds it (the flight model is in the program). Source: the five GBU-31 lofts of the user's ACMI (2026-12-26): the bomb
+// climbs 49-58 s to 22-27 kft MSL and lands 106-124 s after the release, 6.1-7.4 nm away. A bomb that falls free climbs to 13-17 kft and lands in 47-73 s, so the
+// JDAM has lift. The kit is a point mass with the drag law of the pages (popup.js) and a lift at right angles to the speed. Fit on the three releases with a
+// bank under 7 deg (4f6, 508, 4fd): drag x0.025, lift 0.73 g in the climb, 0.54 g in the descent. Apex +-3%, range +-2%, time 12-18% short. The two releases with a
+// bank of 50 deg are not in the fit: the bomb turns. It is calibrated for lofts of 28-42 deg from 8 000-13 500 ft; a level pass and a dive are Estimated.
+// gain = 'lift' marks the kit of the JDAM for the functions below (the CBU-103 / 104 / 105 give a number: they use `stretch`).
+// lam = 0 is the free fall of the pages, lam = 1 the full kit: drag, up and down change in a straight line with lam. The slider (pos 0 .. 100) is lam.
 // These numbers are the only estimates: change them here, not on the pages.
-export const JDAM_KIT = { gain: 1.4, power: 2, timeExp: 1 };
+// Level and dive (no measure yet): the stretch of the CBU-105 with `flat` = its mean longest k (1.4, the seven releases of the user, 2026-12-24), as in beta.47.
+export const JDAM_KIT = { gain: 'lift', drag: 0.025, up: 0.73, down: 0.54, flat: 1.4 };
+const isLift = g => g === JDAM_KIT.gain;
+// The stretch of the CBU-105 kit (the seven releases of the user, 2026-12-24): x(s) = x_ff(s) x (1 + (k - 1) s^power), time x k^timeExp, the heights of the free fall.
+// Longest k: 1.1-1.8 times the free fall. timeExp: CBU-105 range 1.60 / 1.54 / 1.33 times the free fall, time 1.63 / 1.44 / 1.39 times.
+const STRETCH = { power: 2, timeExp: 1 };
+
+// a JDAM with the kit lam (0 .. 1), a point mass: {range, time, track}. Same arguments as bombFall (a loft: diveDeg negative).
+export function liftFall(alt, speedKt, diveDeg, model, lam) {
+  const dt = 0.05,
+    g = 32.177,
+    c = ((model === 'high_drag' ? 140 : 0.165 * 140) / (500 * FT_KT) ** 2) * (1 + lam * (JDAM_KIT.drag - 1)),
+    a = (diveDeg * Math.PI) / 180;
+  let vx = Math.cos(a) * speedKt * FT_KT,
+    vz = -Math.sin(a) * speedKt * FT_KT,
+    x = 0,
+    h = alt,
+    t = 0;
+  const track = [{ t: 0, x: 0, alt }];
+  for (let n = 0; n < 20000; n++) {
+    const sp = Math.hypot(vx, vz) || 1,
+      k = c * Math.exp(-Math.max(0, h) / 26000) * sp,
+      l = lam * (vz > 0 ? JDAM_KIT.up : JDAM_KIT.down) * g,
+      ax = -k * vx - (l * vz) / sp,
+      az = -g - k * vz + (l * vx) / sp,
+      nx = x + vx * dt + 0.5 * ax * dt * dt,
+      nz = h + vz * dt + 0.5 * az * dt * dt;
+    vx += ax * dt;
+    vz += az * dt;
+    if (vx < 0) vx = 0; // a guided bomb does not go back
+    if (nz <= 0 && vz < 0) {
+      const f = h / (h - nz || 1),
+        end = { t: t + f * dt, x: x + (nx - x) * f, alt: 0 };
+      track.push(end);
+      return { range: end.x, time: end.t, track };
+    }
+    x = Math.max(x, nx);
+    h = nz;
+    t += dt;
+    if (n % 4 == 3) track.push({ t, x, alt: h });
+  }
+  return null;
+}
+
+// the kit lam where the range stops growing (a loft: it peaks near 0.9, a stronger kit climbs more and lands shorter): 0 .. 1
+function liftTop(alt, speedKt, diveDeg, model) {
+  let best = 0,
+    top = 1;
+  for (let i = 0; i <= 10; i++) {
+    const f = liftFall(alt, speedKt, diveDeg, model, i / 10);
+    if (f && f.range > best + 1e-6) {
+      best = f.range;
+      top = i / 10;
+    }
+  }
+  return top;
+}
 
 // the free fall `ff` (bombFall, with a track) with its path stretched by k: {track, time}
 function stretch(ff, k) {
-  const tk = Math.pow(Math.max(1, k), JDAM_KIT.timeExp),
+  const tk = Math.pow(Math.max(1, k), STRETCH.timeExp),
     T = ff.time;
   return {
     time: T * tk,
     track: ff.track.map(q => {
       const u = q.t / T;
-      return { t: u * T * tk, x: q.x * (1 + (k - 1) * Math.pow(u, JDAM_KIT.power)), alt: q.alt };
+      return { t: u * T * tk, x: q.x * (1 + (k - 1) * Math.pow(u, STRETCH.power)), alt: q.alt };
     }),
   };
 }
@@ -115,8 +172,13 @@ const goesBack = tr => tr.some((q, i) => i && q.x < tr[i - 1].x - 1e-6);
 
 // the zone of a release: the free fall and the shortest and longest range (ft). Same arguments as bombFall (the loft: diveDeg negative, physical).
 export function jdamZone(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
+  // gain: 'lift' (the JDAM) or the longest k of a stretch kit
   const ff = bombFall(alt, speedKt, diveDeg, model, true);
   if (!ff || !(ff.range > 0)) return null;
+  const kit = isLift(gain) && diveDeg < 0 ? liftFall(alt, speedKt, diveDeg, model, 1) : null; // only a loft has the kit of the ACMI
+  if (isLift(gain) && diveDeg < 0 && !kit) return null;
+  if (kit) gain = Math.max(1, kit.range / ff.range);
+  else if (isLift(gain)) gain = JDAM_KIT.flat;
   let lo = 0.1,
     hi = 1;
   for (let i = 0; i < 40; i++) {
@@ -124,13 +186,35 @@ export function jdamZone(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
     if (goesBack(stretch(ff, m).track)) lo = m;
     else hi = m;
   }
-  return { ff, kMin: hi, kMax: gain, rFF: ff.range, rMin: hi * ff.range, rMax: gain * ff.range };
+  return {
+    ff,
+    kMin: hi,
+    kMax: gain,
+    rFF: ff.range,
+    rMin: hi * ff.range,
+    rMax: gain * ff.range,
+    lift: kit ? { alt, speedKt, diveDeg, model, top: liftTop(alt, speedKt, diveDeg, model) } : null,
+  };
 }
 
 // the path of a JDAM released with the length k of the zone (k = range over the free fall range), from its zone z
 function pathAt(z, k) {
-  const st = stretch(z.ff, k),
-    n = st.track.length,
+  let st;
+  if (z.lift && k > 1) {
+    // the lam of the kit that goes k times the free fall (the range grows with lam up to L.top; the longest release is the full kit, lam 1)
+    const L = z.lift;
+    let lo = 0,
+      hi = k >= z.kMax - 1e-9 ? 1 : L.top;
+    if (hi == 1 && k >= z.kMax - 1e-9) lo = 1;
+    for (let i = 0; i < 24; i++) {
+      const m = (lo + hi) / 2,
+        f = liftFall(L.alt, L.speedKt, L.diveDeg, L.model, m);
+      if (f && f.range < k * z.rFF) lo = m;
+      else hi = m;
+    }
+    st = liftFall(L.alt, L.speedKt, L.diveDeg, L.model, hi) || stretch(z.ff, 1);
+  } else st = stretch(z.ff, k);
+  const n = st.track.length,
     a = st.track[Math.max(0, n - 2)],
     b = st.track[n - 1],
     dx = b.x - a.x,
@@ -190,7 +274,7 @@ export function kitGain(b, alt, speedKt, diveDeg, model) {
   }
   const w = wcmdFall(h, speedKt),
     ff = bombFall(h, speedKt, 0, model, true);
-  return w && ff && ff.range > 0 ? Math.max(1, Math.min(2.5, w.range / ff.range)) : JDAM_KIT.gain;
+  return w && ff && ff.range > 0 ? Math.max(1, Math.min(2.5, w.range / ff.range)) : 1.4; // 1.4: the mean of the seven CBU-105 releases
 }
 export const kitZone = (b, alt, speedKt, diveDeg, model) =>
   jdamZone(alt, speedKt, diveDeg, model, kitGain(b, alt, speedKt, diveDeg, model) || JDAM_KIT.gain);

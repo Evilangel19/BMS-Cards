@@ -20,6 +20,7 @@ import {
   kitZone,
   kitGain,
   JDAM_KIT,
+  liftFall,
 } from '../app/js/core/bombs.js';
 import { parseBombTable } from '../app/js/bmsdata/bmsdata.js';
 import { bombFall, computePopup, diveFall, FT_NM } from '../app/js/core/popup.js';
@@ -385,7 +386,10 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
       mid = jdamFall(alt, sp, dv, 'low_drag', 0),
       hi = jdamFall(alt, sp, dv, 'low_drag', 100);
     ck(nm + ': the zone has a shortest, the free fall and a longest release', z.rMin < z.rFF && z.rFF < z.rMax);
-    ck(nm + ': the longest is the kit gain over the free fall', Math.abs(z.rMax - JDAM_KIT.gain * ff.range) < 1);
+    ck(
+      nm + ': the longest is the full kit of a loft, the flat gain over the free fall for a level release or a dive',
+      Math.abs(z.rMax - (dv < 0 ? liftFall(alt, sp, dv, 'low_drag', 1).range : JDAM_KIT.flat * ff.range)) < 1
+    );
     ck(
       nm + ': slider 0 is the free fall, -100 and +100 are the ends of the zone',
       Math.abs(mid.range - ff.range) < 1 && Math.abs(lo.range - z.rMin) < 1 && Math.abs(hi.range - z.rMax) < 1
@@ -408,14 +412,15 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     );
     ck(nm + ': the longer the release, the flatter the impact', lo.angle > mid.angle && mid.angle > hi.angle);
     ck(
-      nm + ': the apex of the climb is the one of the free fall',
-      Math.abs(apex(hi.track) - apex(ff.track)) < 1 && Math.abs(apex(lo.track) - apex(ff.track)) < 1
+      nm + ': the apex of the climb is the one of the free fall, higher with the kit of a loft',
+      Math.abs(apex(lo.track) - apex(ff.track)) < 1 &&
+        (dv < 0 ? apex(hi.track) > apex(ff.track) * 1.2 : Math.abs(apex(hi.track) - apex(ff.track)) < 1)
     );
     ck(
       nm + ': the time is the free fall at the free fall point and below, longer with the range above',
       Math.abs(mid.time - ff.time) < 1e-6 &&
         Math.abs(lo.time - ff.time) < 1e-6 &&
-        Math.abs(hi.time - JDAM_KIT.gain * ff.time) < 1e-6
+        (dv < 0 ? hi.time > ff.time * 1.5 : Math.abs(hi.time - JDAM_KIT.flat * ff.time) < 1e-6)
     );
     ck(
       nm + ': it says it is an estimate and gives the impact speed',
@@ -441,8 +446,8 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     lf.range >= bombFall(4400, 500, -30, 'low_drag', true).range - 1
   );
   ck(
-    'loft: a loft at 15 deg is too flat at the longest release for the 20 deg of the DLZ',
-    guidedBlank('jdam', { ...ok, impactDeg: jdamFall(500, 500, -15, 'low_drag', 100).angle }, true)
+    'loft: a loft at 8 deg is too flat at the longest release for the 20 deg of the DLZ',
+    guidedBlank('jdam', { ...ok, impactDeg: jdamFall(500, 500, -8, 'low_drag', 100).angle }, true)
       .join()
       .includes('impact angle')
   );
@@ -536,6 +541,24 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     'guided limits of the kit: a loft or a dive is not blanked for the level flight any more',
     guidedBlank('wcmd', { agl: 15000, tas: 450, pitch: 30, mach: 0.7 }, true).length === 0
   );
+}
+
+// The five GBU-31 loft releases of the user (ACMI, 2026-12-26). Inputs: AGL = release alt - end alt, TAS = total speed (GS and VS), dive = -flight path angle.
+// Output of the game: apex (ft MSL), time of the apex, time and range at the impact. Bank of 50 deg turns the bomb away: those are not in the test.
+{
+  const M = [
+    { id: '4f6', msl: 8087, end: 101, tas: 590, fpa: 38.0, apex: 22457, ta: 54.4, T: 114.9, nm: 7.37 },
+    { id: '508', msl: 11241, end: 219, tas: 586, fpa: 40.1, apex: 26768, ta: 57.6, T: 123.9, nm: 6.65 },
+  ];
+  for (const m of M) {
+    const f = jdamFall(m.msl - m.end, m.tas, -m.fpa, 'low_drag', 100),
+      top = f.track.reduce((a, q) => (q.alt > a.alt ? q : a), f.track[0]),
+      msl = top.alt + m.end;
+    ck(m.id + ': the longest JDAM loft reaches the apex of the game (+-6%)', Math.abs(msl / m.apex - 1) < 0.06);
+    ck(m.id + ': the longest JDAM loft is as long as in the game (+-8%)', Math.abs(f.range / FT_NM / m.nm - 1) < 0.08);
+    ck(m.id + ': the longest JDAM loft takes as long as in the game (+-20%)', Math.abs(f.time / m.T - 1) < 0.2);
+    ck(m.id + ': the apex comes at the time of the game (+-15%)', Math.abs(top.t / m.ta - 1) < 0.15);
+  }
 }
 // beta.48: the Bombdata file of a weapon (the chain WCD - CT - SWD - BombTypes.lst of BMS 4.38)
 {
