@@ -227,7 +227,7 @@ export function createAarPage(deps) {
             PU.n +
             ' in time, or the fuel or the station of the tanker is too short.'
           : plan < PU.lo - 1000 || !R.gs || R.gs > PUSH_KT + 1
-            ? 'Too early: from STPT ' + PU.n + ' you cannot reach the ARIP at ' + PUSH_KT + ' kt.'
+            ? 'Too early: from STPT ' + PU.n + ' you cannot reach the ARIP at ' + PUSH_KT + ' kt GS.'
             : FU && flightEnd() > T.t1
               ? 'Too late: the flight is not done before the tanker goes off station at ' + hm(T.t1) + '.'
               : FU && FU.fArct < ARRIVE
@@ -524,7 +524,7 @@ export function createAarPage(deps) {
             )
             .join(
               ''
-            )}</select></div>${slr('at', 'Join time', [PU.min, PU.max, 60000], PU.at, R ? hm(R.arct) : hm(PU.at), !!PU.why, PU.max <= PU.min, 'The station of the tanker. Red: the refuelling does not work at this time.')}<p class="hint wbad" data-arwhy${PU.why ? '' : ' hidden'}>${esc(PU.why || '')}</p><p class="hint wnote" data-arok>${okTxt()}</p><p class="hint wnote">${X.k > 0 ? 'BMS gives the Refuel steerpoint ' + (X.k + 1) + ' no time.' : X.me.name + ' has no Refuel steerpoint.'} Choose the steerpoint and the join time. You fly to the ARIP at ${PUSH_KT} kt. When you are early, you hold at the steerpoint. The slider shows the ARCT.</p>`
+            )}</select></div>${slr('at', 'Join time', [PU.min, PU.max, 60000], PU.at, R ? hm(R.arct) : hm(PU.at), !!PU.why, PU.max <= PU.min, 'The station of the tanker. Red: the refuelling does not work at this time.')}<p class="hint wbad" data-arwhy${PU.why ? '' : ' hidden'}>${esc(PU.why || '')}</p><p class="hint wnote" data-arok>${okTxt()}</p><p class="hint wnote">${X.k > 0 ? 'BMS gives the Refuel steerpoint ' + (X.k + 1) + ' no time.' : X.me.name + ' has no Refuel steerpoint.'} Choose the steerpoint and the join time. You fly to the ARIP at ${PUSH_KT} kt GS. When you are early, you hold at the steerpoint. The slider shows the ARCT.</p>`
         : ''
     }<div class="wrow"><label>Rendezvous</label>${seg(
       'mode',

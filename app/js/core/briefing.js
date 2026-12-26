@@ -1784,7 +1784,7 @@ class Room {
     ed.className = 'bred';
     ed.innerHTML =
       o.k == 'trk'
-        ? `<label>Callsign / name<input data-f="cs" value="${e(o.cs)}" placeholder="${o.side == 'hostile' ? 'BANDIT' : o.side == 'unknown' ? 'BOGEY' : 'Viper 2'}"></label><label>FL<input class="s" data-f="fl" value="${o.fl}"></label><label>Speed kt<input class="s" data-f="spd" value="${o.spd}"></label><button class="btn g gn">OK</button>`
+        ? `<label>Callsign / name<input data-f="cs" value="${e(o.cs)}" placeholder="${o.side == 'hostile' ? 'BANDIT' : o.side == 'unknown' ? 'BOGEY' : 'Viper 2'}"></label><label>FL<input class="s" data-f="fl" value="${o.fl}"></label><label>Speed kt GS<input class="s" data-f="spd" value="${o.spd}"></label><button class="btn g gn">OK</button>`
         : `<label>${o.k == 'ring' ? 'System (the range is added)' : 'Label'}<input data-f="lab" value="${e(o.lab || '')}" placeholder="${{ orbit: 'CAP Viper 2 · FL250', hold: 'HOLD A · FL200', ring: 'SA-6', pt: 'IP CHARLIE', tgt: 'TGT bridge', bull: 'BULLSEYE', ab: 'Osan' }[o.k] || 'optional'}" style="width:150px"></label><button class="btn g gn">OK</button>`;
     ed.style.left = Math.max(6, Math.min(pt.x + 18, this.wrap.clientWidth - 330)) + 'px';
     ed.style.top = Math.max(6, Math.min(pt.y + 10, this.wrap.clientHeight - 70)) + 'px';

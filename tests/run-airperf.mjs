@@ -288,6 +288,33 @@ ok(
   );
   ok(Math.abs(high.vtd - s.vtd) < 2 && Math.abs(hot.vtd - s.vtd) < 2, 'the touchdown too');
 }
+// 1.5.0-beta.40: the refusal speed as the HUD shows it: the ground speed + the headwind, in KCAS
+{
+  const o = { W: 42000, rwy: 9000, di: 200, power: 'ab' },
+    txt = z => P.refusalText(P.refusal(ac, { ...o, ...z }), { ...o, ...z }),
+    gs = z => P.refusal(ac, { ...o, ...z });
+  ok(
+    gs({}) < 224 && +txt({}) == Math.round(gs({})),
+    'refusal, sea level and no wind: KCAS = the ground speed (' + txt({}) + ')'
+  );
+  ok(
+    Math.abs(+txt({ rwy: 7000, hw: 15 }) - gs({ rwy: 7000, hw: 15 }) - 15) < 1,
+    '15 kt of headwind: the HUD shows 15 kt more'
+  );
+  ok(Math.abs(+txt({ hw: -10 }) - gs({ hw: -10 }) + 10) < 1, '10 kt of tailwind: 10 kt less');
+  ok(
+    +txt({ elev: 4000, rwy: 8000 }) < gs({ elev: 4000, rwy: 8000 }) - 5,
+    'a high field: the KCAS is less than the ground speed'
+  );
+  ok(
+    txt({ W: 28000, rwy: 14000 }) == '225+' && txt({ W: 28000, rwy: 14000, hw: 10 }) == '235+',
+    'the limit of the tyres is a ground speed: 225+, 235+ with 10 kt'
+  );
+  ok(
+    P.refusalText(0, { ...o, hw: 20 }) == '0' && P.refusalText(null, o) === null,
+    'no abort possible: 0, also with wind; no runway length: nothing'
+  );
+}
 const r9 = P.refusal(ac, { W: 33000, rwy: 9000, di: 20, power: 'ab' }),
   r5 = P.refusal(ac, { W: 33000, rwy: 5000, di: 20, power: 'ab' }),
   r1 = P.refusal(ac, { W: 33000, rwy: 2500, di: 20, power: 'ab' });
