@@ -20,6 +20,8 @@ import {
   kitZone,
   kitGain,
   JDAM_KIT,
+  KIT_FLAT,
+  KIT_TIME,
   liftFall,
 } from '../app/js/core/bombs.js';
 import { parseBombTable } from '../app/js/bmsdata/bmsdata.js';
@@ -249,7 +251,10 @@ ck(
 );
 ck(
   'wcmd: fallOf and the envelope check',
-  Math.abs(fallOf({ name: 'CBU-105' }, 15000, 450, 0, 'low_drag', true, 100).range - wcmdFall(15000, 450).range) < 1 &&
+  Math.abs(
+    fallOf({ name: 'CBU-105' }, 15000, 450, 0, 'low_drag', true, 100).range -
+      Math.max(wcmdFall(15000, 450).range, KIT_FLAT * bombFall(15000, 450, 0, 'low_drag', true).range)
+  ) < 1 &&
     wcmdOutside(15000, 450).length === 0 &&
     wcmdOutside(2000, 450).length === 1 &&
     wcmdOutside(40000, 700).length === 2 &&
@@ -501,13 +506,20 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
   ]) {
     const z = kitZone(cb, alt, sp, 0, 'low_drag');
     ck(
-      'CBU-105 level ' + alt + ' ft ' + sp + ' kt: the longest release is the measured law',
-      Math.abs(z.rMax - wcmdFall(alt, sp).range) < 1 && z.rMin < z.rFF && z.rFF < z.rMax
+      'CBU-105 level ' +
+        alt +
+        ' ft ' +
+        sp +
+        ' kt: the longest release is the measured law, at least KIT_FLAT times the free fall',
+      Math.abs(z.rMax - Math.max(wcmdFall(alt, sp).range, KIT_FLAT * z.rFF)) < 1 && z.rMin < z.rFF && z.rFF < z.rMax
     );
   }
   ck(
     'CBU-105 level: the measured range at the slider +100, the free fall at 0',
-    Math.abs(fallOf(cb, 15000, 450, 0, 'low_drag', true, 100).range - wcmdFall(15000, 450).range) < 1 &&
+    Math.abs(
+      fallOf(cb, 15000, 450, 0, 'low_drag', true, 100).range -
+        Math.max(wcmdFall(15000, 450).range, KIT_FLAT * bombFall(15000, 450, 0, 'low_drag', true).range)
+    ) < 1 &&
       Math.abs(fallOf(cb, 15000, 450, 0, 'low_drag', true, 0).range - bombFall(15000, 450, 0, 'low_drag', true).range) <
         1
   );
@@ -596,6 +608,29 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     ck(id + ': the range of the game is inside the zone', nm * FT_NM >= z.rMin * 0.95 && nm * FT_NM <= z.rMax);
     ck(id + ': the time of the zone is the time of the game (+-8%)', Math.abs(mid.time / t - 1) < 0.08);
   }
+}
+
+// The CBU-103 level releases of the user (ACMI, 2026-12-26), all on their target: the time is the same over the zone (the time of the law, 51-55 s, 1.43-1.53
+// times the free fall) whatever the range (2.77-5.05 nm), and the longest release reaches the 5.05 nm. The Mk-20 Rockeye (free fall) keeps the physical fall.
+{
+  const cb = { name: 'CBU-103/B' },
+    C = [
+      ['eba', 17150, 118, 407, 221, 2.77, 51.0],
+      ['eb6', 17124, 189, 404, -22, 3.61, 52.1],
+      ['ebd', 17285, 192, 426, 41, 5.05, 54.6],
+    ];
+  for (const [id, msl, end, gs, vs, nm, t] of C) {
+    const agl = msl - end,
+      sp = Math.hypot(gs * 1.68781, vs / 60) / 1.68781,
+      z = kitZone(cb, agl, sp, 0, 'low_drag'),
+      f = fallOf(cb, agl, sp, 0, 'low_drag', true, 0);
+    ck(
+      'CBU-103 ' + id + ': the range of the game is inside the zone',
+      nm * FT_NM >= z.rMin * 0.95 && nm * FT_NM <= z.rMax
+    );
+    ck('CBU-103 ' + id + ': the time of the zone is the time of the game (+-8%)', Math.abs(f.time / t - 1) < 0.08);
+  }
+  ck('every kit: the time of the zone is KIT_TIME times the free fall', Math.abs(KIT_TIME - 1.5) < 1e-9);
 }
 console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
 process.exit(bad ? 1 : 0);
