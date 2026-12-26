@@ -82,7 +82,7 @@ try:
         r2 = rows()
         check('the enemy of row 1 at 35 000 ft and Mach 1.20: closure is your speed + its speed, only that row changes', near(r2[0]['en']['alt'], 35000, 0) and near(r2[0]['en']['mach'], 1.2, 0.001) and near(r2[0]['vc'], r2[0]['me']['kt'] + r2[0]['en']['kt'], 1e-6) and r2[0]['vc'] > r0[0]['vc'] + 100 and r2[1:] == r0[1:])
         check('the row says it: its arrow is marked, the block says "Its own altitude and speed" with a Like you button', pg.locator('#mstl .wex.ov').count() == 1 and pg.locator('#mstl [data-tllike="0"]').count() == 1 and 'own altitude and speed' in pg.locator('#mstl .wen.open').first.inner_text().lower())
-        check('the scheme tells the conditions it is drawn for', re.search(r'enemy 35.000 ft, Mach 1\.20', pg.inner_text('#msch')) is not None and re.search(r'you 25.000 ft, Mach 0\.90', pg.inner_text('#msch')) is not None)
+        check('the scheme tells the conditions it is drawn for', re.search(r'enemy 35.000 ft MSL, Mach 1\.20', pg.inner_text('#msch')) is not None and re.search(r'you 25.000 ft MSL, Mach 0\.90', pg.inner_text('#msch')) is not None)
         check('the datacard asks the page for a class and gets the numbers of its row (the conditions of its enemy included)', near(pg.evaluate("()=>__app.msPage.calc('Su-27').vc"), r2[0]['vc'], 1e-6) and near(pg.evaluate("()=>__app.msPage.calc('J-20').vc"), 2 * r0[0]['me']['kt'], 1e-6))
         pg.click('#mstl [data-tlopen="1"]'); pg.wait_for_timeout(200)
         slide('#mstl input[data-tls="std.alt"]', 15000)
