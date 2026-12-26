@@ -19,6 +19,8 @@
 //   expanding square: from the datum, legs of 1, 1, 2, 2, 3, 3... spacings; for an old estimate in a small area;
 //   parallel track: lanes across the box at one spacing; no intel. The flight comes in on the near side and goes out on the far side.
 
+import { kft, kBlock } from './alt.js';
+export { kft };
 export const KM_NM = 1.852,
   FT_KM = 3280.84;
 // the defaults and the limits of the page (ESTIMATED unless a source is named)
@@ -662,13 +664,9 @@ export function checks(o) {
 }
 
 // ---- the A-G block of the ROE
-/** an altitude in thousands of feet: 12K, 17.5K */
-export const kft = v =>
-  (Math.round(v / 100) % 10 ? (Math.round(v / 100) / 10).toFixed(1) : String(Math.round(v / 1000))) + 'K';
 /** the lines of the block: o {name, open, floor, ceil, kind} */
 export function roeLines(o, long) {
-  const k = kft;
-  const box = 'KILL BOX ' + o.name + ' BLUE ' + (o.open ? 'OPEN' : 'CLOSED') + ' ' + k(o.floor) + '-' + k(o.ceil);
+  const box = 'KILL BOX ' + o.name + ' BLUE ' + (o.open ? 'OPEN' : 'CLOSED') + ' BLOCK ' + kBlock([o.floor, o.ceil]);
   return long
     ? [
         'Kill box ' +

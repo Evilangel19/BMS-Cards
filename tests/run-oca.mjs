@@ -205,7 +205,7 @@ ok(
 );
 ok(
   'its lines: no tactic (no lead, no position)',
-  faorLines(b, false).join('|') == 'WPN FREE|COMMIT 40NM|STOP 30NM FROM PKG|BLOCK FL250-350|TGT AREA 30NM'
+  faorLines(b, false).join('|') == 'WPN FREE|COMMIT 40NM|STOP 30NM FROM PKG|BLOCK 25-35K|TGT AREA 30NM'
 );
 ok('escort lines', faorLines(cleanFaor(ocaRoe(det, 'ESCORT', 'FS-2A')), false).includes('STAY WITH THE PACKAGE'));
 const sel = cleanSel({

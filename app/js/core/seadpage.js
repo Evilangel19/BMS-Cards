@@ -12,6 +12,7 @@
 // deps: {esc, toast, confirm, ctx() -> {ok, why} | {ok, me, flights, sams, seat, harms, hts, refs}, harm() -> Promise<{m, v}>, toLL(x, y), attach(el),
 //   detach(), cyclePlan(), planMode(), layerOn(k), pal(), dtc: {harm(), setHarm(t, n, code)}, ppt([{x, y, rng, name}]) -> Promise<string>, snap(scale),
 //   kbAdd(blob, name)}
+import { kft } from './alt.js';
 import { otherLook, cardDark } from './cardink.js';
 import { pickAll } from './tgdlg.js';
 import {
@@ -1472,7 +1473,7 @@ export function createSeadPage(deps) {
     const D = smartData(),
       B = COMBO || {},
       cruise = Math.max(0, ...X.me.f.wps.map(w => Math.abs(w.z || 0) * 10)),
-      fl = 'FL' + String(Math.round(cruise / 1000) * 10).padStart(3, '0'),
+      fl = kft(Math.round(cruise / 1000) * 1000),
       W = B.wx ? wxAtTarget(B.wx, cruise || 20000) : null,
       check = !W
         ? null

@@ -8,6 +8,8 @@
 //        dtcLines ({parts, sit, sitName, key}, name) -> {msg, bad}, timeline () -> Promise<rows>, combo () -> Promise<base>, kbAdd, snap (scale)}
 // X: {ok, why, me {key, name, mission, kind, n, ac, pkgNo, tag}, cap [{x, y, n, arr, dep}], enemy [{x, y, name}], bull {x, y} | null, mates [{name, anchor}],
 //     targets [{x, y, name}], joker, bingo, aa (the A-A loadout, text)}
+import { kft } from './alt.js';
+import { mslHtml } from './airspeed.js';
 import {
   PROFILES,
   RANGE,
@@ -186,8 +188,8 @@ export function createFaorPage(deps) {
     stop: v => v + ' NM',
     drop: v => v + ' NM',
     stn: v => v + ' min',
-    a0: v => altTxt(v),
-    a1: v => altTxt(v),
+    a0: v => mslHtml(altTxt(v)),
+    a1: v => mslHtml(altTxt(v)),
   };
   function build() {
     if (!X || !X.ok) {
@@ -252,7 +254,7 @@ export function createFaorPage(deps) {
     const be = X.bull ? h3(toMag(bearing(X.bull, G.anchor))) + '/' + Math.round(distNm(X.bull, G.anchor)) : '--',
       msa = MSA.k == msaKey() ? MSA.v : null;
     q('#fadt').innerHTML =
-      `<h3>Data</h3><div class="kv">${kv('FEZ', S.w + ' × ' + S.d + ' NM · ' + esc(altBlock(S.alt)))}${kv('WPN', S.wpn.toUpperCase())}${kv('ANCHOR', 'BE ' + be)}${kv('MSA FEZ', msa == null ? '--' : altTxt(msa))}${kv('JOKER / BINGO', esc((X.joker || '--') + ' / ' + (X.bingo || '--')))}${kv('MAR / DOR', TL ? Math.round(TL.mar) + ' / ' + Math.round(TL.dor) + ' NM · ' + esc(TL.cls) : '--')}${kv('A-A', esc(X.aa || '--'))}${kv('HARDWALL', HW ? esc(HW.name) + ' · ' + Math.round(HW.gap) + ' NM' : 'no CAP within 80 NM', HW && HW.gap < 5 ? 'wbad' : '')}</div><p class="hint wnote">MAR / DOR: the worst row of the Timeline. The anchor: the middle of the CAP points, from the bullseye of the campaign.</p>`;
+      `<h3>Data</h3><div class="kv">${kv('FEZ', S.w + ' × ' + S.d + ' NM · BLOCK ' + esc(altBlock(S.alt)))}${kv('WPN', S.wpn.toUpperCase())}${kv('ANCHOR', 'BE ' + be)}${kv('MSA FEZ', msa == null ? '--' : altTxt(msa))}${kv('JOKER / BINGO', esc((X.joker || '--') + ' / ' + (X.bingo || '--')))}${kv('MAR / DOR', TL ? Math.round(TL.mar) + ' / ' + Math.round(TL.dor) + ' NM · ' + esc(TL.cls) : '--')}${kv('A-A', esc(X.aa || '--'))}${kv('HARDWALL', HW ? esc(HW.name) + ' · ' + Math.round(HW.gap) + ' NM' : 'no CAP within 80 NM', HW && HW.gap < 5 ? 'wbad' : '')}</div><p class="hint wnote">MAR / DOR: the worst row of the Timeline. The anchor: the middle of the CAP points, from the bullseye of the campaign.</p>`;
     q('#fawn').innerHTML =
       `<h3>Checks</h3>${W.length ? W.map(([t, red]) => `<div class="${red ? 'wbad' : 'hint'}">${esc(t)}</div>`).join('') : '<div class="sdok">No problem found.</div>'}`;
     const roe = roeNow(),
@@ -381,7 +383,7 @@ export function createFaorPage(deps) {
           ],
         },
       },
-      { t: 'label', p: f, text: 'FEZ ' + altBlock(S.alt), col: COL.fez, ink: false },
+      { t: 'label', p: f, text: 'FEZ BLOCK ' + altBlock(S.alt), col: COL.fez, ink: false },
     ];
   }
   const layers = (L, map, WL) => drawLeaflet(L, map._faR, WL, deps.toLL, spec(), esc, lightMap(map));
@@ -633,7 +635,7 @@ export function createFaorPage(deps) {
         ['A-A', armShort(X.aa) || '--'],
       ],
       calls: [
-        '"' + cs + ', ON STATION, ' + be(G.anchor) + ', ' + altBlock(S.alt) + '"',
+        '"' + cs + ', ON STATION, ' + be(G.anchor) + ', BLOCK ' + altBlock(S.alt).slice(0, -1) + '"',
         '"' + cs + ', COMMITTING" · ' + 'a hostile group inside ' + S.commit + ' NM toward ' + h3(toMag(G.brg)) + '°',
         '"' + cs + ', OFF STATION" · at ' + (c1 && (c1.dep || c1.arr) ? hm(c1.dep || c1.arr) : '--') + ' or at JOKER',
       ],
@@ -679,10 +681,10 @@ export function createFaorPage(deps) {
         : W0.base == null
           ? { label: 'NO CLOUD OVER THE FAOR ✓' }
           : S.alt[0] > W0.top
-            ? { label: 'FEZ ' + blk + ' ABOVE THE TOPS ✓' }
+            ? { label: 'FEZ BLOCK ' + blk + ' ABOVE THE TOPS ✓' }
             : S.alt[1] < W0.base
-              ? { label: 'FEZ ' + blk + ' UNDER THE BASE' }
-              : { label: 'FEZ ' + blk + ' IN CLOUD', bad: true };
+              ? { label: 'FEZ BLOCK ' + blk + ' UNDER THE BASE' }
+              : { label: 'FEZ BLOCK ' + blk + ' IN CLOUD', bad: true };
     return {
       title: 'MISSION · ' + X.me.kind,
       right: D.right,
@@ -693,7 +695,7 @@ export function createFaorPage(deps) {
         plan: D.plan,
         lines: [
           'FEZ ' + S.w + '×' + S.d + ' NM',
-          blk + ' · ' + S.wpn.toUpperCase(),
+          'BLOCK ' + blk + ' · ' + S.wpn.toUpperCase(),
           'COMMIT ' + S.commit + ' NM',
           ['STOP ' + S.stop + ' NM', true],
           'DROP ' + S.drop + ' NM',
@@ -706,7 +708,7 @@ export function createFaorPage(deps) {
       tgt: null,
       sam: null,
       wx: W0,
-      windLabel: 'WIND ' + altTxt(mid),
+      windLabel: 'WIND ' + kft(mid),
       check,
       roe: B.roe || null,
       wxLabel: 'WEATHER AT CAP',

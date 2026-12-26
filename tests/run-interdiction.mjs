@@ -271,7 +271,10 @@ const ll = (x, y) => [y / 100, x / 100],
 // the ROE block and the missions
 {
   const L = roeLines({ name: '618LL', open: true, floor: 12000, ceil: 25000, kind: 'BAI' }, false);
-  ck('ROE: KILL BOX 618LL BLUE OPEN 12K-25K ' + L[0], L[0] == 'KILL BOX 618LL BLUE OPEN 12K-25K' && L.length == 3);
+  ck(
+    'ROE: KILL BOX 618LL BLUE OPEN BLOCK 12-25K ' + L[0],
+    L[0] == 'KILL BOX 618LL BLUE OPEN BLOCK 12-25K' && L.length == 3
+  );
   ck('ROE AI: no FLOT line', roeLines({ name: 'X', open: false, floor: 1, ceil: 2, kind: 'AI' }, true).length == 2);
   ck(
     'missions',
@@ -371,7 +374,7 @@ const ll = (x, y) => [y / 100, x / 100],
   ck('INT block kept', b && b.box == '618LL2' && b.floor == 17500 && b.bai);
   ck(
     'INT short lines ' + agLines(b, false)[0],
-    agLines(b, false)[0] == 'KILL BOX 618LL2 BLUE CLOSED 17.5K-27.5K' && agLines(b, false).length == 3
+    agLines(b, false)[0] == 'KILL BOX 618LL2 BLUE CLOSED BLOCK 17.5-27.5K' && agLines(b, false).length == 3
   );
   ck('INT datacard box', agBox(b).length == 2 && /KB 618LL2 CLSD/.test(agBox(b)[0]));
 }

@@ -5,6 +5,7 @@
 // (OA1 from the target steerpoint, written to the DTC; the anchor as a PPT). Buttons that ask before they write: HARM tables, Auto PPT, Add card.
 // deps: {esc, toast, confirm, ctx() -> {ok, why} | {ok, me, sams, target, seat, harms, hts}, harm(), toLL, attach, detach, cyclePlan, planMode, layerOn,
 //   pal, dtc: {harm(), setHarm(t, n, code), has(sec), setOA(key, value)}, ppt([{x, y, rng, name}]), addPpt({x, y, name}), planLines(mode, {x, y}), pptTypes(), snap, kbAdd}
+import { kft } from './alt.js';
 import { oaHeld } from './pageppt.js';
 import { otherLook, cardDark } from './cardink.js';
 import { pickAll } from './tgdlg.js';
@@ -1834,9 +1835,8 @@ export function createDeadPage(deps) {
         (P.oa && P.oa.oa1
           ? 'OA1 ' + h3(P.oa.oa1.brg) + '° ' + P.oa.oa1.nm.toFixed(0) + ' NM from STPT ' + P.oa.n + ' · '
           : '') +
-        'FL' +
-        Math.round(P.alt / 100) +
-        ' ' +
+        kft(P.alt) +
+        ' MSL ' +
         P.kcas +
         ' KCAS',
     };
@@ -1854,7 +1854,7 @@ export function createDeadPage(deps) {
     const D = inPair(X.seat != null ? X.seat : 0, smartData), // the pair of the player chosen (a 4-ship: its element may fly its own plan)
       B = COMBO || {},
       cruise = Math.max(0, ...X.me.f.wps.map(w => Math.abs(w.z || 0) * 10)),
-      fl = 'FL' + String(Math.round(cruise / 1000) * 10).padStart(3, '0'),
+      fl = kft(Math.round(cruise / 1000) * 1000),
       W = B.wx ? wxAtTarget(B.wx, cruise || 20000) : null,
       check = !W
         ? null

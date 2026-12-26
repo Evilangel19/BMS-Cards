@@ -144,7 +144,10 @@ export function createPerfPage(deps) {
   const fmtV = (f, v) =>
     f == 'mach' ? (+v).toFixed(2) : f == 'g' ? (+v).toFixed(1) : f == 'slope' ? (+v).toFixed(1) : fmt(v);
   // the value beside a slider; the altitudes over the sea say it
-  const emHtml = (f, v) => (f == 'alt' || f == 'elev' ? mslHtml(fmtV(f, v) + SL[f][1]) : fmtV(f, v) + SL[f][1]);
+  const emHtml = (f, v) =>
+    f == 'alt' || f == 'elev'
+      ? mslHtml(fmtV(f, v) + SL[f][1])
+      : fmtV(f, v) + SL[f][1] + (f == 'ohalt' ? '<small>AGL</small>' : ''); // over the field: the datacard adds its elevation
   const seg = (f, opts, c) =>
     `<span class="seg">${opts.map(([v, l]) => `<button type="button" class="${String(c) === String(v) ? 'on' : ''}" data-set="${f}" data-v="${v}">${l}</button>`).join('')}</span>`;
   const tile = (a, b, s) =>

@@ -48,6 +48,8 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 - The altitude sliders of **HARM**, **TASMO**, **Interdiction**, **CAS**, **A-A > Timeline** and **Performance** say MSL. The altitudes do not change.
 - **Interdiction** and **CAS**: the floor and the minimum altitude include the elevation of the AAA that is seen. Before, the ceiling of the guns was counted from the sea: with guns on a hill the margin was too small.
 - **Smart attack card** (Pop-up, HADB, TOSS): the altitudes of the table are in MSL, to read on the HUD, and small above the target (AGL). The side view does not change. On the page, the MRA and the lowest release altitude are in MSL too.
+- **DCA**, **OCA**, **SEAD** and **DEAD**: the altitudes are in thousands of feet and not in flight levels. Two altitudes are a BLOCK (BLOCK 25-35K), also in **Interdiction**. Flight levels stay in **AAR**, from 14,000 ft (7,000 ft in the Balkans).
+- Fixed: the **Overhead altitude** (1,500 ft) is above the field, but the datacard wrote it as MSL. The datacard now adds the elevation of the landing airfield.
 - **Squadron > Members**: a yellow label shows the pilots whose program is older than yours ("older than 1.5" for 1.4 and before).
 - Fixed: a pilot with an old version (1.3 or before) could make the others lose the rules of the Smart ROE / SOP card of the squadron. With 1.5 they stay, and a pilot who lost them gets them back. A pilot with 1.4 or before can still lose them.
 - **Squadron > Me**: new pictures of the six medals and of the ten officer ranks. They look like the real ones, with the correct colors of the ribbons.

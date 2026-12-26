@@ -6,6 +6,8 @@
 // deps: as core/faorpage.js; ctx () -> X: {ok, why, me {key, name, mission, kind, n, ac, pkgNo, tag}, base {x, y, name}, t0 (take-off, ms),
 //   ic {x, y, n, arr} | null (the Intercept steerpoint), tgt {name, ac, gone, st {x, y, t, hdg, gs, alt} | null} | null, enemy [{x, y, name}] (the axis),
 //   abs [{x, y, name}] (enemy airbases), radars [{x, y, rng km}] (friendly), awacs, bull, joker, bingo, aa}
+import { kft } from './alt.js';
+import { mslHtml } from './airspeed.js';
 import { kcas, spdHtml } from './airspeed.js';
 import { threatBrg, bearing, distNm, altTxt, KM_NM, faorLines } from './faor.js';
 import {
@@ -160,7 +162,7 @@ export function createQraPage(deps) {
     vt: v => v + ' kt GS',
     vi: v => spdHtml(v, S.ang),
     tc: v => v + ' min',
-    ang: v => altTxt(v),
+    ang: v => mslHtml(altTxt(v)),
     commit: v => v + ' NM',
     disp: v => v + ' NM',
   };
@@ -609,7 +611,7 @@ export function createQraPage(deps) {
                 X.tgt && X.tgt.st ? h3(toMag(X.tgt.st.hdg)) + '° · ' + spdTgt() + ' · ' + altTxt(X.tgt.st.alt) : '--',
               ],
             ]),
-        ['ANGELS', altTxt(S.ang)],
+        ['ANGELS', String(Math.round(S.ang / 1000))],
         ['WPN', S.wpn.toUpperCase()],
         ['ID', id, id == 'none' && S.wpn == 'free'],
         ...(vid() ? [['VID', 'stern conversion · ' + S.disp + ' NM']] : []),
@@ -684,7 +686,7 @@ export function createQraPage(deps) {
       tgt: null,
       sam: null,
       wx: W0,
-      windLabel: 'WIND ' + altTxt(S.ang),
+      windLabel: 'WIND ' + kft(S.ang),
       check,
       roe: B.roe || null,
       wxLabel: 'WEATHER',
