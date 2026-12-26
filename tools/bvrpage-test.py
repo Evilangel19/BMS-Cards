@@ -59,7 +59,7 @@ try:
         pg.click('#mstl [data-unit=tl][data-v=kt]'); pg.wait_for_timeout(300)
         rk = rows()
         two = lambda sel: pg.locator(sel).inner_text().split('\n')
-        check('timeline in KTAS: the KCAS under it: %s' % two('#mstl em[data-tle="std.spd"]'), two('#mstl em[data-tle="std.spd"]') == ['542 KTAS', '384 KCAS'] and two('#mstl em[data-tle="std.alt"]') == ['25 000 ft'])
+        check('timeline in KTAS: the KCAS under it: %s' % two('#mstl em[data-tle="std.spd"]'), two('#mstl em[data-tle="std.spd"]') == ['542 KTAS', '384 KCAS'] and two('#mstl em[data-tle="std.alt"]') == ['25 000 ft', 'MSL'])
         check('timeline in kt: the speed reads 542 KTAS, the table does not move (0.1 nm)', pg.locator('#mstl em[data-tle="std.spd"]').inner_text().startswith('542 KTAS') and pg.locator('#mstl [data-unit=tl].on').all_inner_texts() == ['KTAS'] and all(near(a['mar'], b['mar'], 0.1) and near(a['dor'], b['dor'], 0.2) for a, b in zip(rk, r0) if a))
         k0 = two('#mstl em[data-tle="std.spd"]')[1]; slide('#mstl input[data-tls="std.alt"]', 10000); k1 = two('#mstl em[data-tle="std.spd"]')
         check('a lower altitude: the same KTAS, more KCAS, also for the enemies that fly like you: %s' % k1, k1[0] == '542 KTAS' and int(k1[1].split()[0]) > int(k0.split()[0]) + 80 and pg.evaluate("()=>[...document.querySelectorAll('#mstl [data-tle^=\"en.\"][data-tle$=\".spd\"]')].every(e=>e.textContent==document.querySelector('#mstl [data-tle=\"std.spd\"]').textContent)"))

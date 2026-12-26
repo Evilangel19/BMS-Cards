@@ -27,6 +27,7 @@ try:
         check('the A-G tab has Pop-up, HADB, TOSS, Interdiction, CAS, HARM, TASMO and Target; the Apply button is hidden on HARM', pg.locator('#wp .wtabs button[data-mode]').all_inner_texts() == ['Pop-up', 'HADB', 'TOSS', 'Interdiction', 'CAS', 'HARM', 'TASMO', 'Target'] and not pg.is_visible('#wpapply'))
         sp = lambda: pg.locator('#wp em[data-em=speed]').inner_text().split('\n')
         def sl(f, v): pg.evaluate("([f,v])=>{const e=document.querySelector('#wp input[data-sl='+f+']');e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}", [f, str(v)]); pg.wait_for_timeout(150)
+        check('HARM: the altitudes say MSL', all(pg.locator('#wp em[data-em=%s]' % k).inner_text().endswith('ft\nMSL') for k in ('alt', 'tgtAlt')))
         a0 = pg.input_value('#wp input[data-sl=alt]'); s0 = sp(); sl('alt', 30000); s1 = sp(); sl('alt', a0)
         check('HARM: Launch speed in KTAS with the KCAS under it, that follows the altitude: %s %s' % (s0, s1), s0[0].endswith(' KTAS') and s0[1].endswith(' KCAS') and s1[0] == s0[0] and s1[1] != s0[1])
         has_ppt = pg.locator('select[data-pick=em] option').count() > 0 and 'no PPT' not in pg.locator('select[data-pick=em] option').first.inner_text()

@@ -467,7 +467,7 @@ export function createDeadPage(deps) {
       q('#ddalt'),
       P.rating.ok && !P.slow
         ? `<p class="hint">${Math.round(P.alt).toLocaleString('en-US')} ft · ${P.kcas} KCAS: optimal.</p>`
-        : `<div class="ddnote" data-fx="alt"><b>${Math.round(P.alt).toLocaleString('en-US')} ft: ${P.rating.r}${P.rating.ok ? '' : ', not optimal'}.</b> Optimal: above 30 000 ft, or 50–300 ft AGL. ${P.kcas} KCAS ${P.slow ? '<b>slow: ' + P.slowK + ' KCAS or more</b>' : '✓ (' + P.slowK + ' KCAS or more)'}</div>`
+        : `<div class="ddnote" data-fx="alt"><b>${Math.round(P.alt).toLocaleString('en-US')} ft MSL: ${P.rating.r}${P.rating.ok ? '' : ', not optimal'}.</b> Optimal: above 30 000 ft, or 50–300 ft AGL. ${P.kcas} KCAS ${P.slow ? '<b>slow: ' + P.slowK + ' KCAS or more</b>' : '✓ (' + P.slowK + ' KCAS or more)'}</div>`
     );
     put(
       q('#ddst'),
@@ -508,7 +508,7 @@ export function createDeadPage(deps) {
       const z = P.seats.find(w => w.role == 'shooter' && mine(w.i)) || P.seats.find(w => w.role == 'shooter');
       if (!z) return '<h3>Shot</h3><p class="hint">No shooter.</p>';
       const mg = P.dL - P.R;
-      return `<h3>Shot · ${esc(seatName(z.i))}</h3><div class="kv">${kv('MISSILE', esc((H && H.m && H.m.name) || 'AGM-88') + ' · ' + mode().toUpperCase() + (mode() == 'pos' ? ' ' + sub() : ''))}${kv('LAUNCH', hms(z.tl) + ' · ' + P.dL.toFixed(1) + ' nm · ' + Math.round(P.alt).toLocaleString('en-US') + ' ft · ' + P.kcas + ' KCAS', mine(z.i) ? 'sdme' : '')}${kv('RANGE', 'HARM ' + P.rTh.toFixed(1) + ' nm', P.dL <= P.rTh ? '' : 'wbad')}${kv('FLIGHT TIME', z.tof + ' s')}${kv('IMPACT', hms(z.imp) + (z.imp > P.tIn ? ' · you inside the WEZ (the SAM on)' : ' · <span class="sdw">before you are inside the WEZ</span>'))}${kv('YOUR MARGIN', (mg >= 0 ? '+' : '−') + Math.abs(mg).toFixed(1) + ' nm ' + (mg >= 0 ? 'outside' : 'INSIDE') + ' the WEZ · +' + (P.dL - P.Recm).toFixed(1) + ' nm (ECM on)', mg < 0 ? 'wbad' : '')}</div><p class="hint wnote">The missile of the HARM page; aimed at the SAM, from the altitude and speed of your flight plan on the way in.</p>`;
+      return `<h3>Shot · ${esc(seatName(z.i))}</h3><div class="kv">${kv('MISSILE', esc((H && H.m && H.m.name) || 'AGM-88') + ' · ' + mode().toUpperCase() + (mode() == 'pos' ? ' ' + sub() : ''))}${kv('LAUNCH', hms(z.tl) + ' · ' + P.dL.toFixed(1) + ' nm · ' + Math.round(P.alt).toLocaleString('en-US') + ' ft MSL · ' + P.kcas + ' KCAS', mine(z.i) ? 'sdme' : '')}${kv('RANGE', 'HARM ' + P.rTh.toFixed(1) + ' nm', P.dL <= P.rTh ? '' : 'wbad')}${kv('FLIGHT TIME', z.tof + ' s')}${kv('IMPACT', hms(z.imp) + (z.imp > P.tIn ? ' · you inside the WEZ (the SAM on)' : ' · <span class="sdw">before you are inside the WEZ</span>'))}${kv('YOUR MARGIN', (mg >= 0 ? '+' : '−') + Math.abs(mg).toFixed(1) + ' nm ' + (mg >= 0 ? 'outside' : 'INSIDE') + ' the WEZ · +' + (P.dL - P.Recm).toFixed(1) + ' nm (ECM on)', mg < 0 ? 'wbad' : '')}</div><p class="hint wnote">The missile of the HARM page; aimed at the SAM, from the altitude and speed of your flight plan on the way in.</p>`;
     }
     const k = P.seats.find(w => w.role == 'killer'),
       km = k && mine(k.i);

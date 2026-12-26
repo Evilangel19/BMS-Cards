@@ -8,15 +8,15 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-none
+Altitudes, AGL or MSL (approved 2026-12-26; the reasons are in STATO). 41: "MSL" under the altitudes of the sliders. 42: the elevation of the guns in the minimum altitude of Interdiction and CAS. 43, last: MRA in MSL too, the Smart attack card in MSL with the height above the target small.
 
 ## Cause and decisions
 
-none
+`mslHtml` (core/airspeed.js) beside `spdHtml`: the small line under the value (the column is 66 px).
 
 ## Results
 
-none
+Flight levels: tactical documents use thousands of feet MSL (ANGELS), FL only for transit and AAR.
 
 ## Done
 
@@ -24,4 +24,4 @@ none
 
 ## Next step
 
-none
+41: tests bvrpage, missiles, int, cas, tasmo, perf, dead, sead; pictures; publish.
