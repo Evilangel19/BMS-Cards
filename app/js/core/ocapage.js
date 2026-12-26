@@ -7,6 +7,8 @@
 // deps: as the DCA page (core/faorpage.js), without msa.
 // X: {ok, why, me {key, name, mission, kind, n, ac, pkgNo, tag, w (its timed route)}, prot [{name, w (timed route), tgt {x, y, n, t}}], main (the protected
 //     flight the plan follows), sams [{x, y, r (km), name}], bull, joker, bingo, aa}
+import { kft } from './alt.js';
+import { mslHtml } from './airspeed.js';
 import {
   ocaDefaults,
   cleanOca,
@@ -296,8 +298,8 @@ export function createOcaPage(deps) {
     commit: v => v + ' NM',
     stop: v => v + ' NM',
     ta: v => v + ' NM',
-    a0: v => altTxt(v),
-    a1: v => altTxt(v),
+    a0: v => mslHtml(altTxt(v)),
+    a1: v => mslHtml(altTxt(v)),
   };
   const valOf = k => (k == 'a0' ? S.alt[0] : k == 'a1' ? S.alt[1] : k == 'cur' ? (now() - WIN.t0) / 60000 : S[k]);
   function build() {
@@ -416,7 +418,7 @@ export function createOcaPage(deps) {
     Object.keys(val).forEach(k => {
       const e = q(`[data-oce="${k}"]`),
         v = valOf(k);
-      if (e) e.textContent = val[k](v);
+      if (e) e.innerHTML = val[k](v);
       const i = /** @type {HTMLInputElement|null} */ (q(`[data-oc="${k}"]`));
       if (i && document.activeElement !== i) i.value = String(v);
     });
@@ -804,7 +806,7 @@ export function createOcaPage(deps) {
         plan: D.plan,
         lines: [
           code() + ' · +' + S.lead + ' MIN',
-          blk + ' · ' + S.wpn.toUpperCase(),
+          'BLOCK ' + blk + ' · ' + S.wpn.toUpperCase(),
           'COMMIT ' + S.commit + ' NM',
           ['STOP ' + S.stop + ' NM FROM PKG', true],
           'TGT AREA ' + S.ta + ' NM',
@@ -818,7 +820,7 @@ export function createOcaPage(deps) {
       tgt: null,
       sam: null,
       wx: W0,
-      windLabel: 'WIND ' + altTxt(mid),
+      windLabel: 'WIND ' + kft(mid),
       wxLabel: 'WEATHER AT TGT',
       check,
       roe: B.roe || null,

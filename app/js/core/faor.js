@@ -7,6 +7,7 @@
 // The minimums of BMS (its mission success rules, Airgoons and the forum): a CAP must reach its first CAP point on time and stay on station for the
 // patrol time; the time away from the CAP points (about 20-30 NM, not documented) does not count; DCA / HAVCAP / RESCAP: the asset must live; TARCAP:
 // the strikers must live. Pure functions, no DOM.
+import { kBlock } from './alt.js';
 export const KM_NM = 1.852;
 export const HW_BUF = 5; // NM: the buffer of a hardwall
 export const STN_NM = 20, // NM from the CAP points: further away, the time may not count as on station (BMS, about 20-30 NM, not documented)
@@ -91,12 +92,9 @@ export const angDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 // bearing (true) from a to b, km points
 export const bearing = (a, b) => n360((Math.atan2(b.x - a.x, b.y - a.y) * 180) / Math.PI);
 export const distNm = (a, b) => Math.hypot(b.x - a.x, b.y - a.y) / KM_NM;
-// "FL250" from 18 000 ft up, else "6 500 ft"
-export const altTxt = ft =>
-  ft >= 18000
-    ? 'FL' + String(Math.round(ft / 1000) * 10).padStart(3, '0')
-    : Math.round(ft).toLocaleString('en-US').replace(/,/g, ' ') + ' ft';
-export const altBlock = a => altTxt(a[0]) + '-' + altTxt(a[1]).replace(/^FL/, a[0] >= 18000 ? '' : 'FL');
+// one altitude in feet, two as a block: "25-35K", to write after BLOCK (no flight levels in the tactical phase: core/alt.js)
+export const altTxt = ft => Math.round(ft).toLocaleString('en-US').replace(/,/g, ' ') + ' ft';
+export const altBlock = kBlock;
 
 // the time planned on station (min): from the arrival at the first CAP point to the departure from the last one
 export function plannedMin(cap) {
@@ -340,7 +338,7 @@ export function faorBox(f) {
       ? 'SCRAMBLE LINE ' + f.rs + 'NM'
       : 'VECTOR ' + String(f.vec % 360 || 360).padStart(3, '0') + ' ANGELS ' + Math.round(f.alt[0] / 1000);
   if (isOca(f)) return 'STOP ' + f.stop + 'NM FROM ' + (f.pos == 'FS-1D' ? 'ROUTE' : 'PKG');
-  return 'STOP ' + f.stop + 'NM · FEZ ' + altBlock(f.alt);
+  return 'STOP ' + f.stop + 'NM · FEZ BLOCK ' + altBlock(f.alt);
 }
 // its lines: short (the card, the ROE box) or long (the ROE page, the ROE card)
 export function faorLines(f, long) {
@@ -403,7 +401,7 @@ export function faorLines(f, long) {
         'COMMIT ' + f.commit + 'NM',
         'STOP ' + f.stop + 'NM',
         'DROP ' + f.drop + 'NM',
-        'FEZ ' + altBlock(f.alt),
+        'FEZ BLOCK ' + altBlock(f.alt),
         ...(f.hw ? ['HARDWALL ' + f.hw.toUpperCase()] : []),
         'NO FIRE OUTSIDE FEZ',
       ];

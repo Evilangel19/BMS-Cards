@@ -9,6 +9,7 @@
 //   roeSet(block), addPpt, ppts, pagePpt, gunElev(points km) -> Promise<ft[] | null>}
 // X: {ok, why, mis, me {key, name, n, ac, tag}, kind 'AI' | 'BAI' | 'SCAR', sd [{n, x, y, arr}], entry {x, y}, now (ms), tot (ms),
 //   units [{id, name, cat, gk, x, y, wps, spotted, spot (the time last spotted)}], friends [{x, y}], threats [{x, y, rng, kind, name}], flot [{x, y}] | null, ag [text], lrc (kt) | null}
+import { kBlock } from './alt.js';
 import { kcas, spdHtml, mslHtml } from './airspeed.js';
 import { gunElev } from './gunelev.js';
 import D0 from '../data/index.js';
@@ -489,7 +490,7 @@ export function createIntPage(deps) {
     out.push({
       t: 'label',
       p: { x: K.poly[0].x, y: K.poly[0].y + 0.9 }, // a little over the top edge, not on its line
-      text: K.name + ' ' + (open() ? 'OPEN' : 'CLOSED') + ' ' + kft(S.floor) + '-' + kft(S.ceil),
+      text: K.name + ' ' + (open() ? 'OPEN' : 'CLOSED') + ' BLOCK ' + kBlock([S.floor, S.ceil]),
       col: COL.box,
       ink: false, // the Smart card has the name and the block in its title and key
     });
@@ -968,12 +969,7 @@ export function createIntPage(deps) {
       (PAT.km / KM_NM).toFixed(0) + ' NM · ' + Math.round(patMin()) + ' min at ' + srchKcas() + ' KCAS',
       playMin() != null && patMin() > playMin() ? 'wbad' : ''
     )}${kv('END', hm(endT()))}${kv(X.kind == 'SCAR' ? 'SECTOR ORDER' : 'KEYPADS', esc(patKps().join(' → ')))}${
-      SPL
-        ? kv(
-            'ELEMENTS',
-            'lead ' + kft(SPL[0].lo) + '-' + kft(SPL[0].hi) + ' · 2nd ' + kft(SPL[1].lo) + '-' + kft(SPL[1].hi)
-          )
-        : ''
+      SPL ? kv('ELEMENTS', 'lead ' + kBlock([SPL[0].lo, SPL[0].hi]) + ' · 2nd ' + kBlock([SPL[1].lo, SPL[1].hi])) : ''
     }</div>`;
   }
   // the spotted SAMs over the way in (the route to the first S&D steerpoint) and the way out (from the last one)
@@ -1032,7 +1028,7 @@ export function createIntPage(deps) {
     if (X.kind == 'SCAR')
       return `<h3>Target handoff · SCAR</h3><p class="inbr">1 KEYPAD ${esc(kp)}<br>2 TARGET ${esc(desc)}<br>3 MARK __<br>4 THREATS ${esc(
         thr
-      )}<br>5 BLOCK ${kft(S.floor)}-${kft(S.ceil)}<br>6 AXIS ${h3(axis)}<br>7 TIME ${hm(X.tot)}</p><p class="hint">Say it in this order to pass a target you found.</p>`;
+      )}<br>5 BLOCK ${kBlock([S.floor, S.ceil])}<br>6 AXIS ${h3(axis)}<br>7 TIME ${hm(X.tot)}</p><p class="hint">Say it in this order to pass a target you found.</p>`;
     return `<h3>Target brief</h3><p class="inbr">${esc(kp)} · MARK __ · ${esc(desc)}<br>${esc(thr)} · ${kft(S.floor)}-${kft(
       S.ceil
     )} · AXIS ${h3(axis)} · ${hm(X.tot)}</p><p class="hint">Keypad · markpoint · description, then threats · block · attack axis · time.</p>`;
@@ -1516,7 +1512,7 @@ export function createIntPage(deps) {
       right: X.me.tag,
       key: [
         ['BOX', (open() ? 'OPEN' : 'CLOSED') + ' ' + { q: "15'", r: "15'×30'", c: "30'" }[K.size], !open()],
-        ['BLOCK', kft(S.floor) + '-' + kft(S.ceil)],
+        ['BLOCK', kBlock([S.floor, S.ceil])],
         ['DATUM', T ? kpFull(DT.p) : '--'], // with its cell, always (user, beta.92)
         ['TOT', hm(X.tot)],
         ['PATTERN', PNAME[PAT.kind].toUpperCase()],
@@ -1551,9 +1547,7 @@ export function createIntPage(deps) {
             PNAME[PAT.kind].toUpperCase() + ' · ' + S.sp.toFixed(1) + ' × ' + S.leg.toFixed(1) + ' NM',
             srchKcas() + ' KCAS · ' + (PAT.km / KM_NM).toFixed(0) + ' NM · ' + Math.round(patMin()) + ' MIN',
             'KP ' + kpLine(),
-            ...(SPL
-              ? ['LEAD ' + kft(SPL[0].lo) + '-' + kft(SPL[0].hi) + ' · 2ND ' + kft(SPL[1].lo) + '-' + kft(SPL[1].hi)]
-              : []),
+            ...(SPL ? ['LEAD ' + kBlock([SPL[0].lo, SPL[0].hi]) + ' · 2ND ' + kBlock([SPL[1].lo, SPL[1].hi])] : []),
           ],
         ],
         ['PPT', [pptText().toUpperCase()]],
@@ -1578,7 +1572,7 @@ export function createIntPage(deps) {
       title: X.me.name + ' · ' + X.me.n + '× ' + X.me.ac,
       sub: 'TOT ' + hm(X.tot) + ' · STPT ' + X.sd.map(s => s.n).join(', ') + ' · INTEL AS OF ' + hm(X.now),
       box: [
-        ['BOX', K.name, kft(S.floor) + '-' + kft(S.ceil) + ' ft'],
+        ['BOX', K.name, kBlock([S.floor, S.ceil]) + ' ft'],
         [
           'DATUM',
           T ? kpFull(DT.p) : '--',
@@ -1601,8 +1595,8 @@ export function createIntPage(deps) {
         ['LENGTH', (PAT.km / KM_NM).toFixed(0) + ' NM · ' + Math.round(PAT.legs) + ' legs'],
         ...(SPL
           ? [
-              ['LEAD', kft(SPL[0].lo) + '-' + kft(SPL[0].hi)],
-              ['2ND', kft(SPL[1].lo) + '-' + kft(SPL[1].hi)],
+              ['LEAD', kBlock([SPL[0].lo, SPL[0].hi])],
+              ['2ND', kBlock([SPL[1].lo, SPL[1].hi])],
             ]
           : []),
         ['PPT', pptText()],

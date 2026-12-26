@@ -138,7 +138,7 @@ ok(
 );
 ok(
   'the FEZ floor under the MSA',
-  W.some(t => /FEZ floor FL250 under the MSA FL270/.test(t))
+  W.some(t => /FEZ floor 25 000 ft under the MSA 27 000 ft/.test(t))
 );
 ok(
   'WPN FREE without ID, BUGOUT without BINGO',
@@ -188,8 +188,8 @@ ok(
   cleanFaor({ wpn: 'nope' }) === null && cleanFaor({ ...fa, commit: 1e9 }).commit == 200
 );
 ok(
-  'altitude blocks: FL250-350, 3 700 ft-6 200 ft',
-  altBlock([25000, 35000]) == 'FL250-350' && altBlock([3700, 6200]) == '3 700 ft-6 200 ft'
+  'altitude blocks: 25-35K, 3.7-6.2K',
+  altBlock([25000, 35000]) == '25-35K' && altBlock([3700, 6200]) == '3.7-6.2K'
 );
 const sel = cleanSel({
   ...emptySel(),
@@ -224,7 +224,7 @@ ok(
 ok(
   'the short lines: FEZ WPN, COMMIT, STOP, DROP, the block, HARDWALL, NO FIRE OUTSIDE FEZ',
   faorLines(fa, false).join('|') ==
-    'FEZ WPN TIGHT|COMMIT 35NM|STOP 20NM|DROP 15NM|FEZ FL250-350|HARDWALL VIPER 2|NO FIRE OUTSIDE FEZ'
+    'FEZ WPN TIGHT|COMMIT 35NM|STOP 20NM|DROP 15NM|FEZ BLOCK 25-35K|HARDWALL VIPER 2|NO FIRE OUTSIDE FEZ'
 );
 ok('a preset never keeps a FAOR block', cleanPresets([{ name: 'X', sel }])[0].sel.faor === null);
 ok(

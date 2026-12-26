@@ -1,3 +1,4 @@
+import { overheadMsl } from '../core/alt.js';
 import { loadPrefs, readBytes, savePrefs } from '../platform/desktop.js';
 import { parseObjectives, phdPath, pdxPath } from '../core/targets.js';
 import { runwayLengths, parseRunways, describeRunways, ilsOrder } from '../bmsdata/runways.js';
@@ -330,7 +331,7 @@ export async function perfFill(i) {
           LD.push({ j, e: e !== '' && !isNaN(+e) ? Math.round(+e) : null });
           if (!direct) {
             put(`fp${j}_4`, '- / ' + PERFP.ohspd);
-            put(`fp${j}_5`, String(PERFP.ohalt));
+            put(`fp${j}_5`, String(overheadMsl(PERFP.ohalt, LD[q].e))); // over the field, to read on the altimeter
           } else {
             put(`fp${j}_4`, ''); // the speed comes with the flight model (below); without it the cell stays empty
             put(`fp${j}_5`, LD[q].e == null ? '' : String(LD[q].e));

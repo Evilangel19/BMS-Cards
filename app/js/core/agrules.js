@@ -4,6 +4,7 @@
 // 200 ms); the minimum acceptable release altitude is core/lethal.js. AFMAN 11-2F-16 Vol 3 (April 2026): 6.6 a pop-up is aborted under 350 KCAS (300
 // KCAS above 10 000 ft AGL); 6.5 no climbing or diving delivery under a ceiling of 2 000 ft AGL (1 500 ft for a level one); 6.7 the target positively
 // identified before the release, at night one more cue than the eyes.
+import { kBlock } from './alt.js';
 import { roeLines, kft } from './interdiction.js';
 import { roeLines as casLines } from './cas.js';
 import { TERR_MIN_FT } from './terrclear.js';
@@ -184,7 +185,7 @@ export function agBox(b) {
   if (!b) return [];
   if (b.kind == 'INT')
     return [
-      'KB ' + b.box + ' ' + (b.open ? 'OPEN' : 'CLSD') + ' ' + kft(b.floor).slice(0, -1) + '-' + kft(b.ceil),
+      'KB ' + b.box + ' ' + (b.open ? 'OPEN' : 'CLSD') + ' ' + kBlock([b.floor, b.ceil]),
       'PID BEF RLS' + (b.bai ? ' · NO RLS OWN SIDE FLOT' : ''),
     ];
   if (b.kind == 'CAS') {

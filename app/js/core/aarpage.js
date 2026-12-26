@@ -5,9 +5,10 @@
 // with the calls by their names, the map (the lent Leaflet map), the cards (Smart AAR, classic with the map), Display > AAR on the Map page, OA1 / OA2 of the
 // Refuel steerpoint in the DTC. One list of shapes for the map and the cards (core/aakit.js).
 // The page draws inside the Performance page (core/perfpage.js): left() is its card in the left column, mount() the middle and the right columns.
-// deps: {esc, toast, confirm, ctx() -> X, cyclePlan, planMode, fuel(wps) -> {plan, need(k), loaded, joker, cap (the tanks full)} | null, toLL, attach, detach, snap, kbAdd, dtc {open, has, setOA}, sop()}
+// deps: {esc, toast, confirm, ctx() -> X, cyclePlan, planMode, fuel(wps) -> {plan, need(k), loaded, joker, cap (the tanks full)} | null, toLL, attach, detach, snap, kbAdd, dtc {open, has, setOA}, sop(), trans() -> ft (the transition altitude)}
 // X: {ok, why, me {key, name, n, ac, pkgNo, tag}, wps (the waypoints of the flight), k (index of its Refuel steerpoint), tankers [{name, type, tcn, uhf, win,
 //     wps}], sop [{id, o, txt}] (the Tanker topics of its SOP)}
+import { flOf as flightLevel } from './alt.js';
 import {
   trackOf,
   racetrack,
@@ -53,11 +54,11 @@ const PUSH_KT = 420, // to the ARIP from the push steerpoint when the Refuel ste
   ARRIVE = 1000; // the least fuel at the join (lb): as the tanker arrival of the fuel plan
 const MODE = { golf: 'RV GOLF', echo: 'RV ECHO', head: 'RV HEAD-ON' };
 const fmt = v => (v == null || !isFinite(v) ? '--' : Math.round(v).toLocaleString('en-US'));
-const flOf = a => (a >= 18000 ? 'FL' + String(Math.round(a / 100)).padStart(3, '0') : fmt(a) + ' ft');
 const kLb = v => (v == null || !isFinite(v) ? '--' : (Math.round(v / 100) / 10).toFixed(1));
 
 export function createAarPage(deps) {
   const { esc } = deps;
+  const flOf = ft => flightLevel(ft, deps.trans ? deps.trans() : 14000); // a flight level from the transition altitude of the theater
   let st = { f: {} },
     X = null, // the context of the flight
     S = null, // the choices for it

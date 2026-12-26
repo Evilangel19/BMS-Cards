@@ -1,3 +1,4 @@
+import { transAlt } from '../core/alt.js';
 import { runwayNumber } from '../core/targets.js';
 import { toMag } from '../core/magvar.js';
 import { createMap } from '../core/mapview.js';
@@ -2559,6 +2560,7 @@ export async function init11() {
     toast: appToast,
     confirm: m => confirm(m),
     ctx: aarCtx,
+    trans: () => transAlt(ST.TH ? ST.TH.name : ''),
     cyclePlan: () => mapV.cyclePlan(),
     planMode: () => mapV.planMode(),
     fuel: w => (pfPage ? pfPage.fuelFor(w) : null),
