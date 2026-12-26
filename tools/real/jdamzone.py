@@ -1,4 +1,4 @@
-"""The zone of a JDAM in the TOSS (1.5.0-beta.45) on a real flight: the slider Release in zone is there only for a JDAM in a TOSS, it moves the release between the
+"""The zone of a JDAM in the TOSS (1.5.0-beta.45, the dives 1.5.0-beta.46) on a real flight: the slider Release in zone is there only for a JDAM in a TOSS, it moves the release between the
 shortest and the longest release, the impact angle follows, and the DLZ check turns red when the impact is too flat.
 python3 tools/real/jdamzone.py [OUT_DIR]   (needs the real install: tools/real/setup.py)"""
 import os, sys
@@ -18,7 +18,10 @@ with Session('KoreaU2') as S:
     pg = S.pg; errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     S.pick('Weasel 2')            # a flight with GBU-31
     S.mode('popup')
-    check('no zone slider on the Pop-up (the dives keep the glide for now)', pg.locator('#wp input[data-sl=zonePos]').count() == 0)
+    check('no zone slider on the Pop-up (the release is on the dive line)', pg.locator('#wp input[data-sl=zonePos]').count() == 0)
+    check('Pop-up: the fall of the JDAM is an estimate of the zone, the flat impact of the default 15 deg dive blanks the DLZ', 'The fall here is an estimate' in pg.inner_text('#wpr') and 'impact angle under 20' in pg.inner_text('#wp'))
+    S.mode('hadb')
+    check('HADB: the same zone, no error', 'The fall here is an estimate' in pg.inner_text('#wpr') and not errs)
     S.mode('toss')
     check('a zone slider on the TOSS with a JDAM', pg.locator('#wp input[data-sl=zonePos]').count() == 1)
     pos = lambda v: (pg.evaluate("v=>{const i=document.querySelector('#wp input[data-sl=zonePos]');i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}))}", v), pg.wait_for_timeout(700))

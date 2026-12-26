@@ -912,7 +912,7 @@ export function createWeaponsPage(deps) {
             p.name +
             (p.lb ? ' (' + p.lb + ' lb)' : '') +
             (p.kind == 'cbu' ? ': cluster bomb, lethality not calculated' : '') +
-            (p.kind == 'jdam' ? ': the release zone of a loft is an estimate' : '') +
+            (p.kind == 'jdam' ? ': the release zone is an estimate' : '') +
             (p.kind == 'wcmd'
               ? ': cluster bomb with a kit, lethality not calculated. The glide is an estimate (range ±' +
                 WCMD.errRange +
@@ -954,7 +954,9 @@ export function createWeaponsPage(deps) {
         bank: 0,
         bearing: 0,
         impactDeg: g ? g.angle : 90,
-        impactFps: g && g.impactFps ? g.impactFps : spd * 1.68781, // the loft of a JDAM gives its own; the rest keeps the speed of the release
+        impactFps: g && g.impactFps ? g.impactFps : spd * 1.68781,
+        tooClose: !!(g && g.tooClose),
+        rMin: g && g.zone ? g.zone.rMin : 0, // the loft of a JDAM gives its own; the rest keeps the speed of the release
       },
     };
   };
@@ -1049,7 +1051,7 @@ export function createWeaponsPage(deps) {
   const guided = () => st.fz.mode == 'c1' && !!bombSel().guided; // a guided bomb of the loadout: the C1 arming delays are not set here
   const guidedNote = () =>
     'Guided bomb (JDAM, JSOW, SDB): set its arming delay and impact azimuth by hand on the SMS CNTL page, PROF 1-4. The fall here is ' +
-    (zoned() ? 'an estimate.' : 'an estimated glide.');
+    (jdamSel() ? 'an estimate.' : 'an estimated glide.');
   const fzKeys = () => (st.fz.mode == 'c2' ? ['c2ad'] : ['c1ad1', 'c1ad2']);
   // the Mavericks of the load of the aircraft (Pop-up and HADB): [{name, n}]
   const mavsOf = () =>
@@ -3099,7 +3101,8 @@ export function createWeaponsPage(deps) {
       if (e) e.innerHTML = spdEm(f);
     });
   // the slider of the zone of a JDAM (TOSS): under the value, the distance of the release from the target and the impact angle of the path
-  const zoned = () => st.mode == 'toss' && !mav() && !!fallIn().fallFn && !!fallIn().fallFn.zoned;
+  const jdamSel = () => !mav() && !!fallIn().fallFn && !!fallIn().fallFn.zoned; // a JDAM chosen
+  const zoned = () => st.mode == 'toss' && jdamSel(); // the slider of the zone: the toss only
   const zoneEm = () => {
     const z = res && !res.error && res.zone,
       p = Math.round(cur().zonePos || 0);

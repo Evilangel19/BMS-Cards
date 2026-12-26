@@ -127,14 +127,9 @@ export function jdamZone(alt, speedKt, diveDeg, model) {
   return { ff, kMin: hi, kMax: JDAM_KIT.gain, rFF: ff.range, rMin: hi * ff.range, rMax: JDAM_KIT.gain * ff.range };
 }
 
-// The fall of a JDAM released in a loft or a level pass: pos = the place in the zone, -100 the shortest release, 0 the free fall, +100 the longest.
-// {range ft, time s, angle deg (the impact), impactFps, track [{t, x, alt}], est: true, zone: {rMin, rFF, rMax, pos}}
-export function jdamFall(alt, speedKt, diveDeg, model, pos = 0) {
-  const z = jdamZone(alt, speedKt, diveDeg, model);
-  if (!z) return null;
-  const p = Math.max(-100, Math.min(100, +pos || 0)) / 100,
-    k = p >= 0 ? 1 + p * (z.kMax - 1) : 1 + p * (1 - z.kMin),
-    st = stretch(z.ff, k),
+// the path of a JDAM released with the length k of the zone (k = range over the free fall range), from its zone z
+function pathAt(z, k) {
+  const st = stretch(z.ff, k),
     n = st.track.length,
     a = st.track[Math.max(0, n - 2)],
     b = st.track[n - 1],
@@ -148,17 +143,45 @@ export function jdamFall(alt, speedKt, diveDeg, model, pos = 0) {
     impactFps: dt > 0 ? Math.hypot(dx, dz) / dt : 0,
     track: st.track,
     est: true,
-    zone: { rMin: z.rMin, rFF: z.rFF, rMax: z.rMax, pos: p * 100 },
+    zone: { rMin: z.rMin, rFF: z.rFF, rMax: z.rMax, pos: 0 },
   };
 }
 
-// The fall of a bomb of the table: the glide for a JSOW and SDB, the zone of the loft for a JDAM released in a toss (`physical`; pos = the place in the zone),
-// the glide for a JDAM in a dive (until the dives have the zone), else the drag model of the pages (popup.js bombFall)
+// The fall of a JDAM released in a loft or a level pass: pos = the place in the zone, -100 the shortest release, 0 the free fall, +100 the longest.
+// {range ft, time s, angle deg (the impact), impactFps, track [{t, x, alt}], est: true, zone: {rMin, rFF, rMax, pos}}
+export function jdamFall(alt, speedKt, diveDeg, model, pos = 0) {
+  const z = jdamZone(alt, speedKt, diveDeg, model);
+  if (!z) return null;
+  const p = Math.max(-100, Math.min(100, +pos || 0)) / 100,
+    f = pathAt(z, p >= 0 ? 1 + p * (z.kMax - 1) : 1 + p * (1 - z.kMin));
+  f.zone.pos = p * 100;
+  return f;
+}
+
+// The fall of a JDAM in a dive (Pop-up, HADB; diveDeg positive). The nose is on the target and the bomb is released on the dive line (AOD 0) while the line
+// is inside the zone; a longer line releases at the longest range (the AOD is the rest, as the beta.34 did with the glide); a shorter line is too close: released
+// on the line anyway, `tooClose` set (the shortest range is in `zone`). User, 2026-12-26 (the same zone as the loft).
+export function jdamDive(alt, speedKt, diveDeg, model) {
+  const z = jdamZone(alt, speedKt, diveDeg, model);
+  if (!z || !(diveDeg > 0)) return null;
+  const line = alt / Math.tan((diveDeg * Math.PI) / 180);
+  if (line >= z.rMin) {
+    const f = pathAt(z, Math.min(line, z.rMax) / z.rFF);
+    f.line = line;
+    return f;
+  }
+  const f = pathAt(z, z.kMin),
+    q = line / f.range;
+  f.track = f.track.map(p => ({ ...p, x: p.x * q }));
+  return { ...f, range: line, line, tooClose: true };
+}
+
+// The fall of a bomb of the table: the glide for a JSOW and SDB, the zone for a JDAM (pos = the place in the zone), else the drag model of the pages (popup.js bombFall)
 export function fallOf(b, alt, speedKt, diveDeg, model, physical, pos) {
   const k = bombKind(b && b.name);
   if (k == 'wcmd') return wcmdFall(alt, speedKt);
-  if (k == 'jdam' && physical) return jdamFall(alt, speedKt, diveDeg, model, pos);
-  if (k == 'jdam' || k == 'iam') return glideFall(b, alt, speedKt);
+  if (k == 'jdam') return jdamFall(alt, speedKt, diveDeg, model, pos);
+  if (k == 'iam') return glideFall(b, alt, speedKt);
   return bombFall(alt, speedKt, diveDeg, model, physical);
 }
 
@@ -184,19 +207,21 @@ export function guidedBlank(kind, s, loft = false) {
     if (a(s.pitch) > 60) r.push('pitch above 60 deg');
     if (s.impactDeg < 20) r.push('impact angle under 20 deg');
     if (s.impactFps > 1200) r.push('impact speed above 1 200 ft/s');
+    if (s.tooClose) r.push('target closer than the shortest release (' + ((s.rMin || 0) / FT_NM).toFixed(1) + ' nm)');
   }
   return r;
 }
 
 // The fall of the bomb for the engines of the pages (inputs `fallFn`): the same arguments as bombFall
 // `glide`: the bomb is guided to its target and `range` is the longest distance it can go (see diveFall of popup.js).
-// `zoned`: a toss has a zone of releases and the sixth argument is the place in it (-100 .. 100, see jdamFall).
+// `zoned`: a JDAM has a zone of releases and the sixth argument is the place in it (-100 .. 100, see jdamFall).
 export const fallFnFor = b =>
   Object.assign(
     (alt, speedKt, diveDeg, model, physical, pos) => fallOf(b, alt, speedKt, diveDeg, model, physical, pos),
     {
       glide: ['jdam', 'iam', 'wcmd'].includes(bombKind(b && b.name)),
       zoned: bombKind(b && b.name) == 'jdam',
+      ...(bombKind(b && b.name) == 'jdam' ? { dive: jdamDive } : {}), // a JDAM in a dive (Pop-up, HADB): core/bombs.js jdamDive
     }
   );
 

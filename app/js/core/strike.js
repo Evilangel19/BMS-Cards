@@ -238,6 +238,8 @@ export function computeHadb(target, ref, inp) {
         [mid2(endTurn, release), 'Attack ' + hm(attack) + '°'],
       ],
     },
+    zone: fall.zone || null,
+    tooClose: !!fall.tooClose,
     vert,
     v: {
       ...v,

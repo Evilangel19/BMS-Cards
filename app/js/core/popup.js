@@ -255,6 +255,7 @@ export function fuzeData(fall, v) {
 // one, not the one of each release. The nose is on the target and the bomb flies along the dive line (AOD 0, as the Maverick); when the line is longer than the
 // glide, the release waits for the glide (user, 1.5.0-beta.34). The time is the one of the glide, for the length of the path.
 export function diveFall(v) {
+  if (v.fallFn && v.fallFn.dive) return v.fallFn.dive(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
   const f = (v.fallFn || bombFall)(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
   if (!f || !v.fallFn || !v.fallFn.glide) return f;
   const h = v.releaseAltitude,
@@ -386,6 +387,8 @@ export function computePopup(target, ref, inp) {
     arc,
     impacts,
     offsets: { pup: off(r, pup), vrp: off(target, vrp), oa: off(r, oa), oa2: oa2 ? off(r, oa2) : null },
+    zone: fall.zone || null,
+    tooClose: !!fall.tooClose,
     v: {
       ...v,
       ripplePulses: pulses,

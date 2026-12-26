@@ -266,7 +266,7 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     [12000, 5],
   ]) {
     const r = computeHadb(T, V, { fallFn: f, releaseAltitude: alt, diveAngle: dive }),
-      max = f(alt, 450, dive).range,
+      max = f.zoned ? jdamZone(alt, 450, dive, 'low_drag').rMax : f(alt, 450, dive).range,
       L = line(alt, dive);
     ck(
       name +
@@ -288,16 +288,73 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
   ck(name + ' Pop-up 30: no error ' + (pu.error || ''), !pu.error && pu.v.aod >= 0);
 }
 {
+  // 1.5.0-beta.46: a JDAM in a dive has the zone of the loft (physical drag): on the dive line when the line is in the zone, at the longest release when the
+  // line is longer (the AOD is the rest), and a warning when the line is shorter than the shortest release (the target is too close)
   const f = fallFnFor({ name: 'GBU-31' }),
-    a = diveFall({ fallFn: f, releaseAltitude: 12000, releaseSpeed: 450, diveAngle: 30 }),
-    path = Math.hypot(12000, 12000 / Math.tan(Math.PI / 6)),
+    N = FT_NM,
+    dv = (alt, dive) =>
+      diveFall({ fallFn: f, releaseAltitude: alt, releaseSpeed: 450, diveAngle: dive, rangeModel: 'low_drag' }),
+    zn = (alt, dive) => jdamZone(alt, 450, dive, 'low_drag'),
+    ln = (alt, dive) => alt / Math.tan((dive * Math.PI) / 180);
+  ck('diveFall: a JDAM has a dive of its own (fallFn.dive)', typeof f.dive === 'function' && f.zoned === true);
+  // 4000 ft at 30: the line (1.14 NM) is inside the zone
+  const a = dv(4000, 30),
+    za = zn(4000, 30),
     last = a.track[a.track.length - 1];
   ck(
-    'JDAM along the dive line: the angle of the dive, the time of its path, the track ends on the target',
-    Math.abs(a.angle - 30) < 0.01 &&
-      Math.abs(a.time - path / (450 * 1.68781)) < 0.1 &&
+    'JDAM, line inside the zone: released on the line (AOD 0), the track ends on the target, no warning',
+    za.rMin <= ln(4000, 30) &&
+      ln(4000, 30) <= za.rMax &&
+      Math.abs(a.range - ln(4000, 30)) < 1 &&
       Math.abs(last.x - a.range) < 1 &&
-      last.alt < 1
+      last.alt < 1 &&
+      !a.tooClose &&
+      a.est === true &&
+      a.angle > 0 &&
+      a.impactFps > 0
+  );
+  // 12000 ft at 30: the line is longer than the longest release
+  const b = dv(12000, 30),
+    zb = zn(12000, 30);
+  ck(
+    'JDAM, line longer than the zone: released at the longest range',
+    ln(12000, 30) > zb.rMax && Math.abs(b.range - zb.rMax) < 1 && !b.tooClose
+  );
+  // a dive with the nose on the target never ends shorter than the shortest release: the bomb falls short of its line (drag), so the warning of a target too
+  // close stays in the engine as a guard and is not met in a dive of the pages
+  let tooClose = 0,
+    cells = 0;
+  for (const alt of [500, 1000, 2000, 4000, 8000, 16000, 30000])
+    for (const dive of [3, 5, 10, 15, 20, 30, 45, 60, 80]) {
+      const d = dv(alt, dive),
+        z = zn(alt, dive);
+      cells++;
+      if (d.tooClose || d.range < z.rMin - 1) tooClose++;
+    }
+  ck(
+    'JDAM in a dive: no cell of the grid of the pages is shorter than the shortest release (' + cells + ' cells)',
+    tooClose === 0
+  );
+  ck(
+    'the warning gives the DLZ reason, the zone the shortest range',
+    guidedBlank('jdam', { ...ok, tooClose: true, rMin: 2.5 * N })
+      .join()
+      .includes('closer than the shortest release')
+  );
+  const pu = computePopup({ n: 0, e: 0 }, { n: -20000, e: 0 }, { fallFn: f, diveAngle: 30, releaseAltitude: 4000 });
+  ck(
+    'Pop-up: the zone is in the result, AOD 0 inside it',
+    !pu.error && Math.abs(pu.v.aod) < 1e-6 && pu.zone && pu.zone.rMin < pu.zone.rMax
+  );
+  const hb = computeHadb({ n: 0, e: 0 }, { n: -20000, e: 0 }, { fallFn: f, diveAngle: 30, releaseAltitude: 12000 });
+  ck(
+    'HADB: at the longest release the AOD is the rest of the line',
+    !hb.error && hb.v.aod > 0 && Math.abs(hb.v.aod - (ln(12000, 30) - zb.rMax)) < 1
+  );
+  ck(
+    'fallOf: a JDAM has the zone also without the toss flag',
+    fallOf(jd, 4000, 450, 30, 'low_drag').zone !== undefined &&
+      fallOf(jd, 4000, 450, 30, 'low_drag').range === jdamFall(4000, 450, 30, 'low_drag', 0).range
   );
   const m = { releaseAltitude: 12000, releaseSpeed: 450, diveAngle: 30, rangeModel: 'low_drag' };
   ck(
@@ -397,9 +454,9 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     fj.zoned === true && !fallFnFor(by['Mk-82']).zoned && !fallFnFor(js).zoned
   );
   ck(
-    'fallOf: the TOSS (physical) uses the zone, a dive keeps the glide',
+    'fallOf: a JDAM uses the zone, the place in it from the sixth argument',
     fallOf(jd, 4400, 500, -30, 'low_drag', true, 100).range === jdamFall(4400, 500, -30, 'low_drag', 100).range &&
-      fallOf(jd, 20000, 450, 0).range === glideFall(jd, 20000, 450).range
+      fallOf(jd, 20000, 450, 0).range === jdamFall(20000, 450, 0, undefined, 0).range
   );
   const tg = { n: 0, e: 0 },
     rf = { n: -150000, e: 0 },
