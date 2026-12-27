@@ -10,6 +10,8 @@ import { roeLines as casLines } from './cas.js';
 import { TERR_MIN_FT } from './terrclear.js';
 import { guidedBlank } from './bombs.js';
 import { kcasOf } from './airspeed.js';
+import { gunChecks } from './gun.js';
+import { rocketChecks } from './rocket.js';
 export const POPUP_KCAS = 350,
   POPUP_KCAS_HIGH = 300,
   HIGH_AGL = 10000,
@@ -35,6 +37,14 @@ export function agChecks(o) {
       flags.releaseSpeed = m;
       list.push(m);
     }
+  }
+  // the gun (core/gun.js): the limits of the strafe pass on the sliders of the dive, the open fire and the speed
+  if (o.gun && (o.mode == 'popup' || o.mode == 'hadb')) {
+    const g = o.rocket
+      ? rocketChecks({ dive: v.diveAngle, alt: v.releaseAltitude, tas: v.releaseSpeed })
+      : gunChecks({ dive: v.diveAngle, alt: v.releaseAltitude, tas: v.releaseSpeed, elev });
+    for (const k of Object.keys(g.flags)) if (!flags[k]) flags[k] = g.flags[k];
+    list.push(...g.list);
   }
   const n = +v.ripplePulses || 1,
     sp = +v.stickSpacing || 0;
