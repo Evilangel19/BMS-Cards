@@ -16,8 +16,11 @@ FT = 3280.84
 pt = lambda x, y: '%.6f, %.6f, 0.000000' % (y * FT, x * FT)
 AGB = ['Profile1_C1_AD1=400', 'Profile1_C1_AD2=600', 'Profile1_C2_AD=150', 'Profile1_C2_BA=500', 'Profile1_Fuze=0', 'Profile1_Submode=8',
        'Profile1_Release_Pulse=0', 'Profile1_Release_Spacing=0', 'Profile1_SGL/PAIR=0']
-INI = '\r\n'.join(['[STPT]'] + ['target_%d=%s, 0' % (i, pt(500 + i * 10, 500 + i * 10)) for i in range(3)] +
-                  ['ppt_%d=0.000000, 0.000000, 0.000000, 0.000000,' % i for i in range(15)] + ['[FCC_AGB]'] + AGB + [''])
+# an SA-6 (PPT 56, ring 2 NM) 2 NM west of the airbase, under the run-in from 09
+SAM = 'ppt_0=%.6f, %.6f, 0.000000, %.6f, sa6' % (500 * FT, (500 - 3.7) * FT, 2 * 6076.12)
+NAV = ['Modesel=vip', 'VRP=1,0,0,0', 'VRPPUP=1,90,5000,0', 'VIP=1,0,0,0', 'VIPPUP=0,0,0,0', 'OA1-1=0,0,0', 'OA2-1=0,0,0']
+INI = '\r\n'.join(['[STPT]'] + ['target_%d=%s, 0' % (i, pt(500 + i * 10, 500 + i * 10)) for i in range(3)] + [SAM] +
+                  ['ppt_%d=0.000000, 0.000000, 0.000000, 0.000000,' % i for i in range(1, 15)] + ['[FCC_AGB]'] + AGB + ['[NAV OFFSETS]'] + NAV + [''])
 # a made-up airbase at the steerpoint (x, y km): a runway 8 200 x 150 ft east-west in 4 sections (THR 09, Section, Section, THR 27), a taxiway
 # parallel 600 ft north whose feature takes no damage (as "Taxiways" in BMS 4.38)
 AIR = """async (x, y) => {
@@ -65,6 +68,12 @@ try:
         txt = pg.inner_text('#wpr')
         check('results: the section, its hits, the DTC lines', 'Section 1' in txt and '12 of 1 bomb' in txt and '12 pulses · single' in txt and 'Impact spacing' in txt)
         check('the BLU-107 inside the TO: no red line, the fall Estimated', not any(c[1] for c in s['checks']) and any('Estimated' in c[0] for c in s['checks']))
+        pg.wait_for_timeout(800)
+        check('the map is on the page with the legend of the path', pg.locator('#wp #wph .leaflet-container').count() == 1 and 'Run-in' in pg.inner_text('#wp [data-skleg]'))
+        s = sk()
+        check('beta.64: the SA-6 ring on the run-in at 500 ft, under its floor (550 ft): amber', any('sa6' in c[0] and 'ingress' in c[0] and 'lowest' in c[0] and not c[1] for c in s['checks']))
+        check('the aim (Section 1) is 1 025 ft from STPT 1: amber line', any('1 025 ft from STPT 1' in c[0] and not c[1] for c in s['checks']))
+        check('beta.64: NAV OFFSETS of the attack: VRP, OA1, OA2', all(k in pg.inner_text('#wpr') for k in ('TGT → VRP', 'OA1 · STPT 1', 'OA2 · STPT 1')))
         check('the runway pattern is drawn (the Target picture under it)', pg.locator('#wp canvas.skcv').count() == 1 and pg.evaluate("()=>{const c=document.querySelector('#wp canvas.skcv'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<d.length;i+=4000)if(d[i]!=11||d[i+1]!=16)n++;return n>200}"))
         if shots: pg.screenshot(path=shots + '/strike-blu107.png', full_page=True)
         # a hand change of the spacing stays; a move of the profile makes it again
@@ -88,6 +97,8 @@ try:
         s = sk()
         check('Mk-82 SE: 6 on Section 2, 6 direct hits needed (333 x 30 %)', s['hits'] and s['hits'][0]['label'] == 'Section 2' and s['hits'][0]['n'] == 6 and s['hits'][0]['need'] == 6)
         check('Mk-82 SE: the fragments of the 500 lb class are checked', s['fragMra'] is not None and 'fragments clear' in pg.inner_text('#wpr').lower())
+        pg.locator('input[data-sl=releaseAltitude]').evaluate("e=>{e.value=1000;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(500)
+        check('at 1 000 ft the SA-6 ring on the run-in is red', any('sa6' in c[0] and c[1] for c in sk()['checks']))
         pg.locator('input[data-sl=releaseAltitude]').evaluate("e=>{e.value=200;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(500)
         s = sk()
         check('Mk-82 SE at 200 ft: the fragments line is red when it is under the class altitude', (s['fragMra'] or 0) <= 200 or any('fragments' in c[0] and c[1] for c in s['checks']))
@@ -102,14 +113,20 @@ try:
         check('no high drag bomb: the page points to Pop-up, HADB and TOSS', sk().get('none') and 'Use Pop-up, HADB or TOSS' in pg.inner_text('#wp .wpl'))
         # Apply: the bomb profile, no NAV OFFSETS
         pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'BLU-107/B',n:12}]})")
-        pg.evaluate("()=>__app.wpPage.setState({mode:'strike',bomb:'auto',strike:{aim:1,angle:0,fromB:false,releaseAltitude:500,releaseSpeed:520,akey:''}})"); pg.wait_for_timeout(800)
+        pg.evaluate("()=>__app.wpPage.setState({mode:'strike',bomb:'auto',ref:'vrp',strike:{aim:1,angle:0,fromB:false,releaseAltitude:500,releaseSpeed:520,akey:''}})"); pg.wait_for_timeout(800)
         check('Apply is on while the DTC does not hold the stick', 'nil' not in (pg.get_attribute('#wpapply', 'class') or '').split())
         pg.click('#wpapply'); pg.wait_for_timeout(800)
         ln = lambda k: pg.evaluate("k=>{const l=__app.lines.find(l=>l.k==k);return l?l.v:null}", k)
         a100 = str(round(AD * 100))
         check('Apply writes the bomb profile: 12 pulses (11), 170 ft, the arming delays', ln('Profile1_Release_Pulse') == '11' and ln('Profile1_Release_Spacing') == '170' and ln('Profile1_C1_AD1') == a100 and ln('Profile1_C1_AD2') == a100)
+        vrp, oa1, oa2 = ln('VRP').split(','), ln('OA1-1').split(','), ln('OA2-1').split(',')
+        check('Apply writes the VRP of STPT 1 (run-in to the west, 270), OA1 and OA2, VRP mode, the PUP row at zero', vrp[0] == '1' and abs(float(vrp[1]) - 270) < 2 and float(vrp[2]) > 30000 and float(oa1[1]) > 1000 and float(oa2[1]) > 10000 and ln('Modesel') == 'vrp' and ln('VRPPUP') == '0,0,0,0')
         check('after Apply the button is dimmed', 'nil' in (pg.get_attribute('#wpapply', 'class') or '').split())
-        check('no NAV OFFSETS written', not pg.evaluate("()=>__app.lines.some(l=>l.s=='NAV OFFSETS')"))
+        # a VIP: the line from the VIP to the aim sets the run
+        pg.evaluate("()=>__app.wpPage.setState({mode:'strike',ref:'vip',refPt:'r:2',strike:{aim:1,angle:0,fromB:false,releaseAltitude:500,releaseSpeed:520,akey:''}})"); pg.wait_for_timeout(800)
+        s = sk()
+        check('VIP to the north-east: the run comes from the VIP (heading about 225), angle and Run from locked', abs(s['hdg'] - 225) < 10 and pg.locator('input[data-sk=angle]').is_disabled() and pg.locator('[data-skrun]').first.is_disabled())
+        if shots: pg.screenshot(path=shots + '/strike-vip.png', full_page=True)
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup'})"); pg.wait_for_timeout(500)
         check('Pop-up opens with the stick of Strike', pg.input_value('input[data-num=ripplePulses]') == '12')
         check('no page errors', not errs)

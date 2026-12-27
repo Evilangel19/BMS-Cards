@@ -14,6 +14,11 @@ import {
   autoSettings,
   strikeChecks,
   dtcRows,
+  vipHeading,
+  strikePath,
+  pathPoints,
+  threatsOn,
+  pathChecks,
 } from '../app/js/core/rwyatk.js';
 let n = 0,
   bad = 0;
@@ -180,6 +185,53 @@ ck(
   dtcRows({ prof: 1, sub: 'CCRP', ftype: 'NSTL', ad1: 0.55, ad2: 0.55, pulses: 12, pair: false, sp: 180 })
     .map(r => r[1])
     .join('|') == '1 · CCRP · NSTL|AD1 0.55 s · AD2 0.55 s|12 pulses · single|180 ft'
+);
+
+// beta.64: the path
+const bs = stick(L[1], 90, 6, 300, false, false),
+  P1 = strikePath({
+    aim: L[1],
+    bombs: bs,
+    hdg: 90,
+    fallRange: 3000,
+    runIn: 6 * 6076,
+    vip: null,
+    egHdg: 180,
+    egRange: 30000,
+    oa2Mode: 'egress',
+  });
+ck('release: the fall range before the first impact', near(P1.rel.e, bs[0].e - 3000) && near(P1.rel.n, 0));
+ck('VRP: the run-in before the release', near(P1.start.e, P1.rel.e - 6 * 6076));
+ck('egress: from the last release on its heading', near(P1.oa2.n, -30000) && near(P1.oa2.e, P1.relLast.e));
+const vh = vipHeading(L[1], { n: -20000, e: -1025 });
+ck('a VIP south of Section 1: heading 000, 90° to the runway', near(vh.hdg, 0, 1e-6) && vh.angle == 90);
+const vw = vipHeading(L[1], { n: 0, e: 20000 });
+ck(
+  'a VIP east of the runway: run from 27 (heading 270), angle 0',
+  near(vw.hdg, 270, 1e-6) && vw.angle == 0 && vw.fromB
+);
+const pp = pathPoints(P1, k => (k == 'escape' ? 2000 : 500));
+ck(
+  'path points every 330 ft, no fall, the egress at its altitude',
+  pp.length > 100 && pp.every(p => p.k != 'fall') && pp.some(p => p.k == 'escape' && p.alt == 2000)
+);
+const T = threatsOn(
+  P1,
+  [
+    { name: 'SA-6', n: 3000, e: -20000, ringFt: 5000, min: 550 },
+    { name: 'SA-2', n: 50000, e: 50000, ringFt: 10000, min: 300 },
+    { name: 'ZSU', n: -20000, e: P1.relLast.e + 1000, ringFt: 8000, min: 0 },
+  ],
+  k => (k == 'escape' ? 2000 : 500)
+);
+ck(
+  'threats: the SA-6 on the ingress under its floor, the ZSU on the egress, not the SA-2',
+  T.length == 2 && T[0].name == 'SA-6' && T[0].k == 'ingress' && T[0].under && T[1].k == 'escape' && !T[1].under
+);
+const PC = pathChecks({ threats: T, aimFt: 1200, stpt: 7 });
+ck(
+  'threat lines: amber under the floor, red inside; the aim far from the STPT',
+  !PC[0][1] && PC[1][1] && /1 200 ft from STPT 7/.test(PC[2][0])
 );
 console.log(`${n - bad}/${n} rwyatk checks passed`);
 process.exit(bad ? 1 : 0);
