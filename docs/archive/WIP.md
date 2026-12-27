@@ -16,7 +16,7 @@ Beta.58: a JDAM or CBU kit in a dive falls as long as a free fall bomb (the MRA 
 
 ## Results
 
-Test saved first: 5 checks fail on beta.57 (time of 4 dives = 1.6 x free fall).
+Test saved first: 5 checks fail on beta.57 (time of 4 dives = 1.6 x free fall). Fix: diveTime in core/bombs.js; run-bombs 257 ok, node suite 90 ok, lint, typecheck, format ok. Side effect: agrules-test fails on the JDAM at 520 kt, dive 30 check (no blanked line): the free fall impact speed is 1531 ft/s at 4000 ft (1238 at 2000 ft), above the DLZ limit of 1200 ft/s, so the page blanks the DLZ in ordinary dives. Waiting for the user: keep, or no speed limit in a dive.
 
 ## Done
 
@@ -24,4 +24,4 @@ Test in `tests/run-bombs.mjs`.
 
 ## Next step
 
-Change `tf` in `jdamZone`, run the checks, BETALOG, ARCHITECTURE, STATO, publish.
+Decide the 1200 ft/s limit in a dive (question to the user), fix agrules-test or the check, browser test of Pop-up / HADB, BETALOG, ARCHITECTURE, STATO, publish.

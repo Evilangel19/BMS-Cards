@@ -189,6 +189,10 @@ export const levelGain = (alt, speedKt = LEVEL_GAIN.vRef) =>
   );
 // The time of a level release or a dive over the free fall (vacuum in the vertical): KIT_TIME up to 14 kft, then 0.02 more per kft (ten level releases at 4.7-35 kft: 1.59 .. 2.05, error under 6 %).
 export const kitTime = alt => KIT_TIME + 0.02 * Math.max(0, (alt - 14000) / 1000);
+// The time of a release over the free fall, level or in a dive. The kit time was measured on level releases only. In a dive the bomb keeps the free fall time, so the MRA is not lower than the one of a Mk-84
+// (user, 2026-12-27; no ACMI of a dive). A shallow dive goes from the level time (0 deg) to the free fall (DIVE_FREE deg, Estimated) without a jump.
+export const DIVE_FREE = 10;
+export const diveTime = (alt, diveDeg) => 1 + (kitTime(alt) - 1) * Math.max(0, 1 - Math.max(0, diveDeg) / DIVE_FREE);
 const isLift = g => g === JDAM_KIT.gain || (g && typeof g === 'object' && g.up > 0);
 // The stretch of the CBU-105 kit (the seven releases of the user, 2026-12-24): x(s) = x_ff(s) x (1 + (k - 1) s^power), time x k^timeExp, the heights of the free fall.
 const STRETCH = { power: 2 };
@@ -260,7 +264,7 @@ const goesBack = tr => tr.some((q, i) => i && q.x < tr[i - 1].x - 1e-6);
 
 // the zone of a release: the free fall and the shortest and longest range (ft). Same arguments as bombFall (the loft: diveDeg negative, physical).
 export function jdamZone(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
-  const tf = diveDeg < 0 ? KIT_TIME : kitTime(alt); // every kit: the same time over the whole zone (level and dive: KIT_TIME up to 20 kft, longer above; a loft is the path of the kit)
+  const tf = diveDeg < 0 ? KIT_TIME : diveTime(alt, diveDeg); // every kit: the same time over the whole zone (level: kitTime; a dive: the free fall; a loft is the path of the kit)
   // gain: 'lift' (the JDAM) or the longest k of a stretch kit
   const ff = bombFall(alt, speedKt, diveDeg, model, true);
   if (!ff || !(ff.range > 0)) return null;
