@@ -8,12 +8,11 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-beta.65: A-G > Strike, the split of the flight (as Pop-up: up to four members, one for each runway section) and the cards, each card for its seat (beta.64 is on dev).
+beta.66: A-G > Strike, the cards: classic and Smart for each seat (the member's own drawing clear, the others faded), with the terrain, the routes, the map (ingress, runway, sections, impacts, egress), the times, OA, headings, speeds. beta.65 is on dev.
 
 ## Cause and decisions
 
-- User (2026-12-27, 21:18-21:30): the flight splits as in Pop-up, up to four members, one for each runway section; each member has its own full profile. The members cross the airbase in trail, abreast or cross (two different directions in and out, the paths cross; the user sends a picture as an example). Cards for each seat: classic and Smart Strike, with the terrain, the routes and the map (ingress, runway, sections, impacts, egress), the member's own drawing clear and the others faded; the times and the values the pilot needs (OA, headings, speeds...). The cards ask for the seat as the attack cards do.
-- Proposal: beta.65 = the split and the formations (page, map, checks of the fragments between members); beta.66 = the cards. A preview first (complex page).
+none
 
 ## Results
 
