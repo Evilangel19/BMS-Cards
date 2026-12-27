@@ -8,20 +8,20 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-none
+Beta.58: a JDAM or CBU kit in a dive falls as long as a free fall bomb (the MRA was too low: kit time 1.6 over the free fall, measured on level releases only).
 
 ## Cause and decisions
 
-none
+`jdamZone` used `kitTime(alt)` for every release that is not a loft. Decision (user, 2026-12-27, option A): in a dive the time is the free fall time. Level keeps the measured time. A shallow dive blends from the kit time (0 deg) to the free fall (10 deg, Estimated, no ACMI of a dive).
 
 ## Results
 
-none
+Test saved first: 5 checks fail on beta.57 (time of 4 dives = 1.6 x free fall).
 
 ## Done
 
-none
+Test in `tests/run-bombs.mjs`.
 
 ## Next step
 
-none
+Change `tf` in `jdamZone`, run the checks, BETALOG, ARCHITECTURE, STATO, publish.

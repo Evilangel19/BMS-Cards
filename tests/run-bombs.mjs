@@ -18,6 +18,7 @@ import {
   fallFnFor,
   jdamFall,
   jdamZone,
+  jdamDive,
   kitZone,
   kitGain,
   JDAM_KIT,
@@ -834,6 +835,23 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
         (!ap || Math.abs(top / ap - 1) < 0.03)
     );
   }
+}
+// A JDAM or CBU kit in a dive falls as long as a free fall bomb (beta.58). The time of the kit was measured on level releases only: a dive keeps the free fall time, so the MRA is not lower than the one of a Mk-84 (user, 2026-12-27).
+{
+  for (const [alt, sp, dv] of [
+    [4000, 450, 30],
+    [2000, 450, 15],
+    [12000, 450, 45],
+    [15000, 480, 45],
+  ]) {
+    const ff = bombFall(alt, sp, dv, 'low_drag', true),
+      d = jdamDive(alt, sp, dv, 'low_drag');
+    ck('kit dive ' + alt + ' ft, ' + dv + ' deg: time = free fall (+-3 %)', d && Math.abs(d.time / ff.time - 1) < 0.03);
+  }
+  const l0 = jdamZone(10000, 480, 0, 'low_drag'),
+    l5 = jdamZone(10000, 480, 5, 'low_drag');
+  ck('level release keeps the kit time', Math.abs(l0.tf - kitTime(10000)) < 1e-9);
+  ck('a shallow dive: the time goes from the kit time to the free fall time, no jump', l5.tf < l0.tf && l5.tf > 1);
 }
 console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
 process.exit(bad ? 1 : 0);
