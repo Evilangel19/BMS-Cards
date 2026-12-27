@@ -155,6 +155,14 @@ try:
         check('Apply names the member of the seat (#2)', '(#2)' in pg.inner_text('#wpapply'))
         pg.click('#wpapply'); pg.wait_for_timeout(900)
         check('Apply shows #2 and writes its OA1', sk()['who'] == 1 and ln('OA1-1') and float(ln('OA1-1').split(',')[1]) > 1000)
+        # beta.66: the cards of each seat
+        cards = pg.evaluate("async()=>(await __app.wpPage._skCards()).map(c=>({role:c.role,kind:c.kind,png:c.png}))")
+        check('cards: a classic and a Smart Strike card for each of the 4 members', len([c for c in cards if c['kind'] == 'std']) == 4 and len([c for c in cards if c['kind'] == 'smart']) == 4)
+        if shots:
+            import base64
+            for c in cards[:1] + [c for c in cards if c['kind'] == 'smart'][:2]:
+                open(shots + '/card-%s-%s.png' % (c['kind'], ''.join(ch for ch in c['role'] if ch.isalnum())[:20]), 'wb').write(base64.b64decode(c['png'].split(',')[1]))
+        check('the Add card button is on for Strike', not pg.locator('#wp [data-tabcard]').is_disabled())
         check('no page errors', not errs)
         if errs: print(errs[:3])
         b.close()
