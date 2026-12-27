@@ -19,6 +19,10 @@ import {
   pathPoints,
   threatsOn,
   pathChecks,
+  formMember,
+  memberTot,
+  pathTimes,
+  splitChecks,
 } from '../app/js/core/rwyatk.js';
 let n = 0,
   bad = 0;
@@ -232,6 +236,54 @@ const PC = pathChecks({ threats: T, aimFt: 1200, stpt: 7 });
 ck(
   'threat lines: amber under the floor, red inside; the aim far from the STPT',
   !PC[0][1] && PC[1][1] && /1 200 ft from STPT 7/.test(PC[2][0])
+);
+
+// beta.65: the split flight
+const SEC = [0, 1, 2, 3],
+  ld = { aim: 1, angle: 0, fromB: false };
+ck(
+  'trail: the next sections, the same run',
+  JSON.stringify([1, 2, 3].map(k => formMember('trail', k, ld, SEC))) ==
+    JSON.stringify([
+      { aim: 2, angle: 0, fromB: false },
+      { aim: 3, angle: 0, fromB: false },
+      { aim: 0, angle: 0, fromB: false },
+    ])
+);
+ck(
+  'abreast: 30° at least, one pass',
+  formMember('abreast', 1, ld, SEC).angle == 30 && memberTot('abreast', 3, 20) == 0
+);
+ck(
+  'cross: other angles and ends',
+  formMember('cross', 1, ld, SEC).angle == 45 &&
+    formMember('cross', 1, ld, SEC).fromB === true &&
+    memberTot('cross', 2, 15) == 30
+);
+const pt = pathTimes(P1, 520 * 1.68781, 10, () => 500);
+ck(
+  'path times: before the release on the ingress, after it on the egress',
+  pt[0].t < 10 &&
+    pt[pt.length - 1].t > 10 &&
+    pt.every((p, i) => !i || p.k != pt[i - 1].k || (p.k == 'ingress' ? p.t >= pt[i - 1].t : p.t >= pt[i - 1].t))
+);
+// two members on the same track 10 s apart: the second flies over the impacts of the first while the fragments fly
+const fr = (r, z, t) => r < 3000 && z < 3000 && t < 26,
+  A1 = { name: '#1', pts: pt, imp: bs.map((b, i) => ({ n: b.n, e: b.e, t: 17 + i })), frag: fr },
+  A2 = { name: '#2', pts: pathTimes(P1, 520 * 1.68781, 20, () => 500), imp: [], frag: fr },
+  A3 = { name: '#3', pts: pathTimes(P1, 520 * 1.68781, 60, () => 500), imp: [], frag: fr };
+const SC = splitChecks([A1, A2, A3]).map(c => c[0]);
+ck(
+  '#2 10 s behind flies into the fragments of #1; #3 50 s behind does not',
+  SC.some(t => /^#2 flies into the fragments of #1/.test(t)) && !SC.some(t => /^#3 flies/.test(t))
+);
+const SC2 = splitChecks([
+  { ...A1, frag: null },
+  { ...A2, pts: pathTimes(P1, 520 * 1.68781, 11, () => 500) },
+]).map(c => c[0]);
+ck(
+  'two members 1 s apart on the same path: same place, same time',
+  SC2.some(t => /same place at the same time/.test(t))
 );
 console.log(`${n - bad}/${n} rwyatk checks passed`);
 process.exit(bad ? 1 : 0);

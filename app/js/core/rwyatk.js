@@ -419,3 +419,79 @@ export function pathChecks({ threats, aimFt, stpt }) {
     C.push([`The aim is ${ftx(aimFt)} ft from STPT ${stpt}. Move the steerpoint or designate the aim.`, false]);
   return C;
 }
+
+// ---- beta.65: THE SPLIT FLIGHT (user, 2026-12-27): up to four members, each its own profile and section, in trail, abreast or cross (the paths of
+// the members cross over the airbase, from different directions). Times are seconds from the first impact of #1; each member has its TOT, its first
+// impact (`tot`, from the formation and the gap). ESTIMATED: the ground speed is the release speed (KTAS, no wind) on every leg.
+export const FORMS = ['trail', 'abreast', 'cross'];
+// the default profile of member k (1-3) made from the lead's for a formation: its section (the next sections of the same runway), its angle and end,
+// its gap. sec: the aim indexes of the sections of the lead's runway, in order; lead: {aim, angle, fromB}
+export function formMember(form, k, lead, sec) {
+  const i = Math.max(0, sec.indexOf(lead.aim)),
+    aim = sec.length ? sec[(i + k) % sec.length] : lead.aim;
+  if (form == 'abreast') return { aim, angle: Math.max(30, lead.angle), fromB: lead.fromB };
+  if (form == 'cross') {
+    // the picture of the user: four runs from both sides at different angles, crossing over the runway
+    const A = [lead.angle, 45, 25, 60],
+      B = [lead.fromB, !lead.fromB, lead.fromB, !lead.fromB];
+    return { aim, angle: A[k] ?? 30, fromB: B[k] ?? lead.fromB };
+  }
+  return { aim, angle: lead.angle, fromB: lead.fromB };
+}
+// the TOT of member k: abreast all together, trail and cross one gap after the other
+export const memberTot = (form, k, gap) => (form == 'abreast' ? 0 : k * (+gap || 0));
+// the points of a path with their time: the aircraft at the first release at tRel, gs ft/s; the ingress before it, the attack run and the egress after
+// -> [{n, e, t, alt, k}]
+export function pathTimes(path, gsFps, tRel, alt, step = 330) {
+  const P = pathPoints(path, alt, step),
+    rel = path.rel,
+    out = [];
+  let acc = 0,
+    prev = null;
+  for (const p of P) {
+    if (p.k == 'ingress') {
+      out.push({ ...p, t: tRel - Math.hypot(rel.n - p.n, rel.e - p.e) / gsFps });
+      continue;
+    }
+    if (!prev || prev.k == 'ingress') {
+      acc = Math.hypot(p.n - rel.n, p.e - rel.e);
+      prev = p;
+    } else {
+      acc += Math.hypot(p.n - prev.n, p.e - prev.e);
+      prev = p;
+    }
+    out.push({ ...p, t: tRel + acc / gsFps });
+  }
+  return out;
+}
+// THE CHECKS BETWEEN THE MEMBERS: M [{name, pts (pathTimes), imp: [{n, e, t}] (the impacts with their time), frag (inFrags of the bomb, or null)}]
+// -> [[text, red]]: a member in the fragments of a bomb of another (as lethal.js: r from the impact, z above it, t after it), two members at the same
+// place at the same time (500 ft, 3 s, ESTIMATED)
+export function splitChecks(M) {
+  const C = [];
+  for (const a of M)
+    for (const b of M) {
+      if (a === b || !b.frag) continue;
+      let hit = null;
+      for (const p of a.pts) {
+        for (const q of b.imp) {
+          const dt = p.t - q.t;
+          if (dt < 0 || dt > 60) continue;
+          if (b.frag(Math.hypot(p.n - q.n, p.e - q.e), p.alt, dt)) {
+            hit = Math.round(dt);
+            break;
+          }
+        }
+        if (hit != null) break;
+      }
+      if (hit != null) C.push([`${a.name} flies into the fragments of ${b.name}, ${hit} s after an impact.`, true]);
+    }
+  for (let i = 0; i < M.length; i++)
+    for (let j = i + 1; j < M.length; j++) {
+      const a = M[i],
+        b = M[j];
+      const near = a.pts.some(p => b.pts.some(q => Math.abs(p.t - q.t) < 3 && Math.hypot(p.n - q.n, p.e - q.e) < 500));
+      if (near) C.push([`${a.name} and ${b.name} are at the same place at the same time.`, true]);
+    }
+  return C;
+}
