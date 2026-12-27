@@ -32,3 +32,8 @@ Probe of the files, comparison of the orange tabs, preview.
 ## Next step
 
 Agree the final list with the user (sliders, red checks, DTC lines, cards), then `core/strike.js` (pure: geometry, craters, strip, checks, DTC lines) with `tests/run-strike.mjs`, then the page.
+
+## Update 2026-12-27 (layout and spacing)
+- Layout (user): left column = Attack profile (renamed from Attack), then Weapon settings, then DTC lines; centre = Map (as the other pages), then Runway pattern; right = Results, then Checks.
+- Spacing (user): the stick covers the whole runway section along the axis and uses all the bombs on board. Rule (Estimated): Pulses = all bombs (Auto, or pairs if Pair); spacing = section length / (bombs - 1) / cos(angle), floor = ground speed x 60 ms (rack), cap 999 ft (TO). Attack angle slider 0-90, default 0 (along the runway). Aim point slider is an offset from the runway centre (Ripple centre) or from the threshold (First bomb). Check: "The stick does not cover the whole runway" when the cap stops it. AD auto stays 10% of the fall time, 0.10-0.80 s.
+- Note: at an angle, only the bombs that cross the runway fall on it (the check "bombs fall outside the runway" shows it).
