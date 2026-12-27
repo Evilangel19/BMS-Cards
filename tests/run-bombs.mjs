@@ -22,6 +22,8 @@ import {
   kitGain,
   JDAM_KIT,
   KIT_TIME,
+  kitTime,
+  levelGain,
   liftFall,
 } from '../app/js/core/bombs.js';
 import { parseBombTable } from '../app/js/bmsdata/bmsdata.js';
@@ -348,15 +350,15 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     zn = (alt, dive) => jdamZone(alt, 450, dive, 'low_drag'),
     ln = (alt, dive) => alt / Math.tan((dive * Math.PI) / 180);
   ck('diveFall: a JDAM has a dive of its own (fallFn.dive)', typeof f.dive === 'function' && f.zoned === true);
-  // 4000 ft at 30: the line (1.14 NM) is inside the zone
-  const a = dv(4000, 30),
-    za = zn(4000, 30),
+  // 4000 ft at 33: the line (1.01 NM) is inside the zone
+  const a = dv(4000, 33),
+    za = zn(4000, 33),
     last = a.track[a.track.length - 1];
   ck(
     'JDAM, line inside the zone: released on the line (AOD 0), the track ends on the target, no warning',
-    za.rMin <= ln(4000, 30) &&
-      ln(4000, 30) <= za.rMax &&
-      Math.abs(a.range - ln(4000, 30)) < 1 &&
+    za.rMin <= ln(4000, 33) &&
+      ln(4000, 33) <= za.rMax &&
+      Math.abs(a.range - ln(4000, 33)) < 1 &&
       Math.abs(last.x - a.range) < 1 &&
       last.alt < 1 &&
       !a.tooClose &&
@@ -435,7 +437,7 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     ck(nm + ': the zone has a shortest, the free fall and a longest release', z.rMin < z.rFF && z.rFF < z.rMax);
     ck(
       nm + ': the longest is the full kit of a loft, the flat gain over the free fall for a level release or a dive',
-      Math.abs(z.rMax - (dv < 0 ? liftFall(alt, sp, dv, 'low_drag', 1).range : JDAM_KIT.flat * ff.range)) < 1
+      Math.abs(z.rMax - (dv < 0 ? liftFall(alt, sp, dv, 'low_drag', 1).range : levelGain(alt) * ff.range)) < 1
     );
     ck(
       nm + ': slider 0 is the free fall, -100 and +100 are the ends of the zone',
@@ -465,10 +467,10 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     );
     ck(
       nm +
-        ': the time is the same over the zone, JDAM_KIT.time times the free fall (the GBU-38 of the ACMI); a loft kit lasts longer',
-      Math.abs(mid.time - JDAM_KIT.time * ff.time) < 1e-6 &&
-        Math.abs(lo.time - JDAM_KIT.time * ff.time) < 1e-6 &&
-        (dv < 0 ? hi.time >= JDAM_KIT.time * ff.time - 1e-6 : Math.abs(hi.time - JDAM_KIT.time * ff.time) < 1e-6)
+        ': the time is the same over the zone, KIT_TIME times the free fall (more than 20 kft: kitTime); a loft kit lasts longer',
+      Math.abs(mid.time - (dv < 0 ? KIT_TIME : kitTime(alt)) * ff.time) < 1e-6 &&
+        Math.abs(lo.time - (dv < 0 ? KIT_TIME : kitTime(alt)) * ff.time) < 1e-6 &&
+        (dv < 0 ? hi.time >= KIT_TIME * ff.time - 1e-6 : Math.abs(hi.time - kitTime(alt) * ff.time) < 1e-6)
     );
     ck(
       nm + ': it says it is an estimate and gives the impact speed',
@@ -561,8 +563,8 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
   const lf = fallOf(cb, 4400, 500, -30, 'low_drag', true, 100),
     ff = bombFall(4400, 500, -30, 'low_drag', true);
   ck(
-    'CBU-105 loft 30 deg: the bomb climbs to the apex of the free fall and goes farther than it',
-    Math.abs(apexOf(lf.track) - apexOf(ff.track)) < 1 && lf.range > ff.range * 1.1 && lf.track[5].alt > lf.track[0].alt
+    'CBU-105 loft 30 deg: the bomb climbs higher than the free fall and goes farther than it (kit of a loft)',
+    apexOf(lf.track) > apexOf(ff.track) && lf.range > ff.range * 1.1 && lf.track[5].alt > lf.track[0].alt
   );
   ck(
     'CBU-105: the zone is also in a dive, on the line inside it',
@@ -640,7 +642,7 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
       sp = Math.hypot(gs * 1.68781, vs / 60) / 1.68781,
       z = jdamZone(agl, sp, 0, 'low_drag'),
       mid = jdamFall(agl, sp, 0, 'low_drag', 0);
-    ck(id + ': the range of the game is inside the zone', nm * FT_NM >= z.rMin * 0.95 && nm * FT_NM <= z.rMax);
+    ck(id + ': the range of the game is inside the zone', nm * FT_NM >= z.rMin * 0.95 && nm * FT_NM <= z.rMax * 1.05); // the gain is +-3 % of the max-range releases, the speed counts
     ck(id + ': the time of the zone is the time of the game (+-8%)', Math.abs(mid.time / t - 1) < 0.08);
   }
 }
@@ -667,6 +669,72 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     ck('CBU-103 ' + id + ': the time of the zone is the time of the game (+-8%)', Math.abs(f.time / t - 1) < 0.08);
   }
   ck('every kit: the time of the zone is KIT_TIME times the free fall', Math.abs(KIT_TIME - 1.5) < 1e-9);
+}
+
+// 1.5.0-beta.54: the releases of the user at the longest range (ACMI 2026-12-26 / 27, Satan61): level GBU-38 and CBU-105, lofts of the GBU-38 and the CBU-105.
+{
+  const gb = { name: 'GBU-38/B /HE', lb: 500 },
+    cb = { name: 'CBU-105/B' },
+    NM = FT_NM;
+  // [AGL ft, TAS kt, range NM, time s]
+  for (const [a, v, r, t] of [
+    [4718, 364, 2.11, 27.3],
+    [14374, 452, 4.63, 48.4],
+    [20367, 429, 5.36, 61.5],
+    [30512, 452, 7.48, 84.9],
+    [35049, 546, 10.17, 94.9],
+  ]) {
+    const z = kitZone(gb, a, v, 0, 'low_drag'),
+      h = fallOf(gb, a, v, 0, 'low_drag', true, 100);
+    ck(
+      'GBU-38 level ' + a + ' ft: the longest release is the range of the game (+-6 %)',
+      Math.abs(z.rMax / NM / r - 1) < 0.06
+    );
+    ck('GBU-38 level ' + a + ' ft: the time is the time of the game (+-10 %)', Math.abs(h.time / t - 1) < 0.1);
+  }
+  for (const [a, v, r, t] of [
+    [10239, 483, 4.32, 40.7],
+    [18783, 410, 5.21, 59.3],
+    [32307, 532, 10.47, 92.1],
+  ]) {
+    const h = fallOf(cb, a, v, 0, 'low_drag', true, 100);
+    ck(
+      'CBU-105 level ' + a + ' ft: the longest release is the range of the game (+-5 %)',
+      Math.abs(h.range / NM / r - 1) < 0.05
+    );
+    ck('CBU-105 level ' + a + ' ft: the time is the time of the game (+-8 %)', Math.abs(h.time / t - 1) < 0.08);
+  }
+  // [AGL ft, TAS kt, flight path deg, range NM, time s, apex ft above the target]
+  for (const [a, v, g, r, t, ap] of [
+    [6667, 496, 30.6, 5.62, 79.9, 13690],
+    [5704, 514, 32.6, 5.89, 82.9, 13857],
+    [1361, 499, 36.7, 4.86, 73.3, 9805],
+  ]) {
+    const h = fallOf(gb, a, v, -g, 'low_drag', true, 100);
+    ck(
+      'GBU-38 loft ' + a + ' ft: range +-12 %, time +-12 %, apex +-5 %',
+      Math.abs(h.range / NM / r - 1) < 0.12 &&
+        Math.abs(h.time / t - 1) < 0.12 &&
+        Math.abs(Math.max(...h.track.map(q => q.alt)) / ap - 1) < 0.05
+    );
+  }
+  const hc = fallOf(cb, 989, 532, -27.2, 'low_drag', true, 100);
+  ck(
+    'CBU-105 loft 989 ft: range +-8 %, time +-10 % (one release)',
+    Math.abs(hc.range / NM / 4.91 - 1) < 0.08 && Math.abs(hc.time / 60.7 - 1) < 0.1
+  );
+  ck(
+    'GBU-38 and GBU-31 have their own loft kit',
+    kitGain(gb, 5000, 450, -30, 'low_drag') === 'lift500' &&
+      kitGain({ name: 'GBU-31(v)1/B /HE', lb: 2000 }, 5000, 450, -30, 'low_drag') === 'lift'
+  );
+  ck(
+    'the gain of a level release grows with the altitude',
+    levelGain(35000) > levelGain(15000) &&
+      levelGain(5000) < levelGain(20000) &&
+      kitTime(35000) > kitTime(20000) &&
+      kitTime(10000) === KIT_TIME
+  );
 }
 console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
 process.exit(bad ? 1 : 0);
