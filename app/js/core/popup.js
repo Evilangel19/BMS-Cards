@@ -72,12 +72,14 @@ export const offsetRow = (a, b) => {
 }; // bearings run 1-360 (north is 360)
 
 // Bomb fall with a simple drag model, integrated in 0.1 s steps; returns ground range (ft) and time of fall (s).
-// physical = true (TOSS): quadratic drag on the whole velocity, scaled by the air density at the bomb's altitude (scale height 26 000 ft), the same drag at sea level as the
-// low / high drag model has at 500 kt. A lofted bomb keeps its forward speed in thin air and does not fall straight down after a few seconds.
+// physical = true (TOSS): the fall is free in the vertical (vacuum, g only) and the drag slows only the horizontal speed: dvx/dt = -c * density * |vx| * vx, density = exp(-MSL altitude / 26 000 ft).
+// Source: ACMI of GBU-12 and Mk-20 releases: the times of fall equal sqrt(2h/g) within 2 % and the apex of a ballistic loft equals the vacuum one within 2 % (claude/ACMI-GBU12-BALLISTICA);
+// c = 1.138e-5 1/ft (low drag) fits the ranges of two ballistic GBU-12 (+4 %, -3 %) and seven Mk-20 dives (-4 % .. +1 %). High drag keeps the same ratio to low drag as before.
+export const BOMB_DRAG = 1.138e-5;
 function bombFallPhysical(releaseAlt, speedKt, diveDeg, model) {
   const dt = 0.05,
-    c = (model === 'high_drag' ? 140 : 0.165 * 140) / (500 * FT_KT) ** 2,
-    g = 32.177,
+    c = (model === 'high_drag' ? 1 / 0.165 : 1) * BOMB_DRAG,
+    g = 32.174,
     a = rad(diveDeg);
   let vx = Math.cos(a) * speedKt * FT_KT,
     vz = -Math.sin(a) * speedKt * FT_KT,
@@ -87,10 +89,9 @@ function bombFallPhysical(releaseAlt, speedKt, diveDeg, model) {
     n = 0;
   const track = [{ t: 0, x: 0, alt: releaseAlt }];
   while (n++ < 20000) {
-    const sp = Math.hypot(vx, vz),
-      k = c * Math.exp(-Math.max(0, alt) / 26000) * sp;
+    const k = c * Math.exp(-Math.max(0, alt) / 26000) * Math.abs(vx);
     const ax = -k * vx,
-      az = -g - k * vz,
+      az = -g,
       nx = x + vx * dt + 0.5 * ax * dt * dt,
       nz = alt + vz * dt + 0.5 * az * dt * dt;
     vx += ax * dt;
