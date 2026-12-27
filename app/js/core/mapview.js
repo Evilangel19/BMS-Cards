@@ -883,7 +883,7 @@ export function createMap(host, deps) {
         add(
           'Units in view',
           (SIDE_WORD[sd] || 'Neutral') + ' ' + (GLYPH_WORD[g] || g),
-          icon(m.mk).replace(/<g class="ec">[\s\S]*?<\/g>/g, '')
+          icon(m.mk).replace(/<g class="ec bde">[\s\S]*?<\/g>/g, '')
         );
         if (isBrigade(m))
           add(

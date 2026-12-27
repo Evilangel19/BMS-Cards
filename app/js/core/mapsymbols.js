@@ -86,7 +86,7 @@ const inner = p =>
   (p.t ? `<text y="${p.t[2]}" text-anchor="middle" class="t" style="font-size:${p.t[1]}px">${p.t[0]}</text>` : '');
 // the marks outside the frame, a line with a dark edge: the staff of a headquarters, the X of a brigade (a battalion has no mark, user)
 const STAFF = { friend: 'M2 18V25', hostile: 'M2 14V31', neutral: 'M4 22V29', unknown: 'M2 14V31' },
-  mark = d => `<g class="ec"><path d="${d}" class="k"/><path d="${d}"/></g>`;
+  mark = (d, c = '') => `<g class="ec${c}"><path d="${d}" class="k"/><path d="${d}"/></g>`;
 export const BRIGADE = 'M11.8-5.6L16.2-1.2M16.2-5.6L11.8-1.2';
 export const CAT_GLYPH = {
   Armored: 'armor',
@@ -131,7 +131,7 @@ export const glyphOf = (cat, sea = false) => CAT_GLYPH[cat] || (sea ? 'mv' : 'un
 export function unitSymbol(cat, side, { sea = false, brigade = false } = {}) {
   const gk = glyphOf(cat, sea),
     [h, cy, frame] = frameOf(gk, side),
-    marks = (gk == 'hq' ? mark(STAFF[side] || STAFF.neutral) : '') + (brigade ? mark(BRIGADE) : '');
+    marks = (gk == 'hq' ? mark(STAFF[side] || STAFF.neutral) : '') + (brigade ? mark(BRIGADE, ' bde') : '');
   return {
     w: 28,
     h,
@@ -181,11 +181,18 @@ export function symbolSvg(gk, side, px = 28) {
     pad = gk == 'hq' ? 6 : 0, // room for the staff, the same above: the frame stays in the middle
     h = h0 + 2 * pad,
     k = px / 28;
-  const st = `<style>.fr{fill:#0d1b2ad9;stroke:${col};stroke-width:1.6}.gl *{fill:none;stroke:${col};stroke-width:1.4;stroke-linejoin:round}.gl .f,.gl .t{fill:${col};stroke:none}.t{font:700 8.5px system-ui,sans-serif}.ec *{fill:none;stroke:${col};stroke-width:1.6}</style>`;
+  // the colours in the attributes, not in a <style>: a style of one picture would colour the others of the page
+  const fr = `class="fr" fill="#0d1b2ad9" stroke="${col}" stroke-width="1.6"`,
+    sign = inner(unitSign(gk, side))
+      .replace('class="f"', `class="f" fill="${col}" stroke="none"`)
+      .replace(
+        'class="t"',
+        `class="t" fill="${col}" stroke="none" font-family="system-ui,sans-serif" font-weight="700"`
+      );
   return {
     w: 28 * k,
     h: h * k,
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${28 * k}" height="${h * k}" viewBox="0 ${-pad} 28 ${h}">${st}${pad ? `<path d="${STAFF[side] || STAFF.neutral}" class="fr"/>` : ''}<path d="${frame}" class="fr"/><g transform="translate(14 ${cy})" class="gl">${inner(unitSign(gk, side))}</g></svg>`,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${28 * k}" height="${h * k}" viewBox="0 ${-pad} 28 ${h}">${pad ? `<path d="${STAFF[side] || STAFF.neutral}" ${fr}/>` : ''}<path d="${frame}" ${fr}/><g transform="translate(14 ${cy})" class="gl" fill="none" stroke="${col}" stroke-width="1.4" stroke-linejoin="round">${sign}</g></svg>`,
   };
 }
 // the airbase icon of the map as a picture (colour written in it)

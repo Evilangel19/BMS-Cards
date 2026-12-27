@@ -12,9 +12,9 @@ export const LEG_SECS = [
   'In flight',
   'Display',
 ];
-// the most items a section shows (the units can be many: the most frequent first)
+// the most items a section shows; the units are all there, the most frequent first (1.5.0-beta.59: the signs have no letters, so the legend has to say them all)
 export const LEG_MAX = 8;
-// the units: more items than this make a long section (class lg2); every section stays in one column of the panel
+// the units: more items than this make a long section (class lg2), which goes on in the next columns of the panel; the others stay in one column
 export const LEG_COL = 4;
 // the words for the inner sign of a unit symbol (core/mapsymbols.js, keys of its glyphs)
 export const GLYPH_WORD = {
@@ -64,7 +64,8 @@ export function legendSections(items) {
   return LEG_SECS.filter(s => by.has(s)).map(s => {
     const L = [...by.get(s).values()];
     if (s == 'Units in view') L.sort((a, b) => b.n - a.n || a.at - b.at);
-    return { sec: s, items: L.slice(0, LEG_MAX), more: Math.max(0, L.length - LEG_MAX) };
+    const max = s == 'Units in view' ? Infinity : LEG_MAX;
+    return { sec: s, items: L.slice(0, max), more: Math.max(0, L.length - max) };
   });
 }
 

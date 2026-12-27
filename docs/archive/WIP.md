@@ -19,12 +19,12 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Results
 
-none
+Legend: all the units, no "+ n more" (no letters any more). The colours of `symbolSvg` are attributes: its <style> coloured the other frames of the briefing palette.
 
 ## Done
 
-`core/mapsymbols.js` (one source of paths), map, legend, briefing, TacRef, Interdiction / CAS, A-G > Target; node tests.
+`core/mapsymbols.js` (one source of paths), map, legend, briefing, TacRef, Interdiction / CAS, A-G > Target; node tests, briefing test, pictures of Bear Trap (56 units in one place).
 
 ## Next step
 
-Screenshots of a crowded place to the user; publish on dev only after the ok.
+The user looks at the pictures; publish on dev only after the ok.
