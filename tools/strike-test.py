@@ -1,0 +1,117 @@
+"""A-G > Strike (1.5.0-beta.63) in the browser: the aim list (runway sections first, then the taxiways), the automatic weapon settings shared with
+Pop-up, HADB and TOSS, the direct hits of each section, the checks, the orange tab of another mission, the page for a loadout with no high drag bomb,
+Apply to the DTC (the bomb profile only). Made-up steerpoints and a made-up airbase, no BMS file.
+Usage: python3 tools/strike-test.py [screenshot_dir]"""
+import os, subprocess, sys, time
+HERE = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(HERE)
+sys.path.insert(0, HERE); import dialogs
+from playwright.sync_api import sync_playwright
+PORT = 8985
+shots = sys.argv[1] if len(sys.argv) > 1 else None
+srv = subprocess.Popen([sys.executable, R + '/tools/serve.py', str(PORT), '--directory', R], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
+ok = True
+def check(n, c):
+    global ok; ok &= bool(c); print('OK  ' if c else 'FAIL', n)
+FT = 3280.84
+pt = lambda x, y: '%.6f, %.6f, 0.000000' % (y * FT, x * FT)
+AGB = ['Profile1_C1_AD1=400', 'Profile1_C1_AD2=600', 'Profile1_C2_AD=150', 'Profile1_C2_BA=500', 'Profile1_Fuze=0', 'Profile1_Submode=8',
+       'Profile1_Release_Pulse=0', 'Profile1_Release_Spacing=0', 'Profile1_SGL/PAIR=0']
+INI = '\r\n'.join(['[STPT]'] + ['target_%d=%s, 0' % (i, pt(500 + i * 10, 500 + i * 10)) for i in range(3)] +
+                  ['ppt_%d=0.000000, 0.000000, 0.000000, 0.000000,' % i for i in range(15)] + ['[FCC_AGB]'] + AGB + [''])
+# a made-up airbase at the steerpoint (x, y km): a runway 8 200 x 150 ft east-west in 4 sections (THR 09, Section, Section, THR 27), a taxiway
+# parallel 600 ft north whose feature takes no damage (as "Taxiways" in BMS 4.38)
+AIR = """async (x, y) => {
+  const K = 3280.84, k = f => f / K, DAM = {1: 50, 2: 30, 3: 200};
+  const sec = (name, e) => ({name, hp: 500, dam: DAM, x: x + k(e), y, h: 0, st: 0, value: 25});
+  return {
+    name: 'Test AB', id: 4242, c: [x, y],
+    air: {
+      rwy: [{c: [[x + k(-4100), y + k(-75)], [x + k(4100), y + k(-75)], [x + k(4100), y + k(75)], [x + k(-4100), y + k(75)]],
+             ends: [{n: 9, dir: 90}, {n: 27, dir: 270}]}],
+      taxi: [[[x + k(-3000), y + k(600)], [x, y + k(600)], [x + k(3000), y + k(600)]]],
+      park: [],
+    },
+    feats: [sec('Runway THR 09', -3075), sec('Runway Section', -1025), sec('Runway Section', 1025), sec('Runway THR 27', 3075),
+            {name: 'Taxiways', hp: 300, dam: {1: 0, 2: 0, 3: 0}, x, y: y + k(600), h: 0, st: 0, value: 0},
+            {name: 'Control Tower', hp: 300, dam: DAM, x: x + k(500), y: y + k(1500), h: 0, st: 0, value: 10}],
+    around: [], wood: [],
+  };
+}"""
+TABLE = "()=>[{name:'BLU-107/B',str:434,dt:3},{name:'Mk-82 SE',str:333,dt:2},{name:'Mk-84',str:465,dt:2}]"
+try:
+    with sync_playwright() as p:
+        b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1600, 'height': 1100}, reduced_motion='reduce'); errs = []
+        dialogs.install(pg); pg.on('dialog', lambda d: d.accept())
+        pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.goto('http://localhost:%d/app/index.html' % PORT); pg.wait_for_timeout(1200)
+        pg.evaluate("t=>__app.parse(t)", INI); pg.wait_for_timeout(300)
+        pg.click('[data-t=wp]'); pg.wait_for_timeout(300)
+        pg.evaluate("([air, tab])=>__app.wpPage._test({loadout:()=>[{name:'BLU-107/B',n:12}],loadKnown:()=>true,misFit:()=>true,bombTable:eval(tab),rwyAt:eval('('+air+')')})", [AIR, TABLE])
+        pg.evaluate("()=>__app.wpPage.setState({mode:'strike',tgt:'r:1',strike:{aim:1,angle:0,fromB:false,releaseAltitude:500,releaseSpeed:520,akey:''}})"); pg.wait_for_timeout(900)
+        sk = lambda: pg.evaluate("()=>__app.wpPage._sk()")
+        tabs = pg.locator('#wp .wtabs [data-mode]').evaluate_all("l=>l.map(b=>b.dataset.mode)")
+        check('the Strike tab comes before Target', 'strike' in tabs and tabs.index('strike') == tabs.index('tgt') - 1)
+        s = sk()
+        check('aim list: the runway sections first, then the taxiway', s.get('aims') == ['THR 09', 'Section 1', 'Section 2', 'THR 27', 'Taxiway 1'])
+        check('the aim is Section 1, the run along the runway from 09 (090)', s['aim'] == 'Section 1' and abs(s['hdg'] - 90) < 0.01)
+        AD = round(min(0.8, max(0.1, round(s['fallT'] * 0.1 / 0.05) * 0.05)), 2)
+        check('automatic weapon settings: 12 pulses, 170 ft (2 050 / 12), AD 10 %% of the fall (%.2f s)' % AD, s['st']['ripplePulses'] == 12 and s['st']['stickSpacing'] == 170 and abs(s['fz']['ad1'] - AD) < 1e-9 and abs(s['fz']['ad2'] - AD) < 1e-9)
+        check('the same stick goes to Pop-up and TOSS', s['pop']['p'] == 12 and s['pop']['sp'] == 170 and s['pop']['toss'] == 170)
+        check('the Weapon settings card shows them', pg.input_value('input[data-num=ripplePulses]') == '12' and pg.input_value('input[data-sl=stickSpacing]') == '170' and '%.2f s' % AD in pg.inner_text('[data-fzem=c1ad1]'))
+        check('12 bombs on Section 1, 1 needed (BLU-107: 434 x 200 %)', s['hits'] == [{'k': 1, 'label': 'Section 1', 'n': 12, 'need': 1, 'immune': False}] and s['off'] == 0)
+        txt = pg.inner_text('#wpr')
+        check('results: the section, its hits, the DTC lines', 'Section 1' in txt and '12 of 1 bomb' in txt and '12 pulses · single' in txt and 'Impact spacing' in txt)
+        check('the BLU-107 inside the TO: no red line, the fall Estimated', not any(c[1] for c in s['checks']) and any('Estimated' in c[0] for c in s['checks']))
+        check('the runway pattern is drawn (the Target picture under it)', pg.locator('#wp canvas.skcv').count() == 1 and pg.evaluate("()=>{const c=document.querySelector('#wp canvas.skcv'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<d.length;i+=4000)if(d[i]!=11||d[i+1]!=16)n++;return n>200}"))
+        if shots: pg.screenshot(path=shots + '/strike-blu107.png', full_page=True)
+        # a hand change of the spacing stays; a move of the profile makes it again
+        pg.locator('input[data-sl=stickSpacing]').evaluate("e=>{e.value=300;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(400)
+        check('a spacing set by hand stays', sk()['st']['stickSpacing'] == 300)
+        pg.locator('input[data-sk=angle]').evaluate("e=>{e.value=30;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(500)
+        s = sk()
+        check('the Attack angle sets the spacing again: 30° inside the width (the rack floor, 60 ft)', s['st']['angle'] == 30 and s['st']['stickSpacing'] == 60 and pg.input_value('input[data-sl=stickSpacing]') == '60')
+        check('at 30° the stick does not cover the section (amber line)', any('does not cover' in c[0] and not c[1] for c in s['checks']))
+        # the taxiway: no damage in BMS
+        pg.locator('input[data-sk=angle]').evaluate("e=>{e.value=0;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(300)
+        pg.locator('input[data-sk=aim]').evaluate("e=>{e.value=4;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(500)
+        s = sk()
+        check('the aim slider snaps to the taxiway', s['aim'] == 'Taxiway 1' and pg.inner_text('[data-skem=aim]') == 'Taxiway 1')
+        check('the taxiway takes no damage: an amber line and the results say so', any('no damage' in c[0] for c in s['checks']) and 'no damage in BMS' in pg.inner_text('#wpr'))
+        pg.click('[data-skrun="1"]'); pg.wait_for_timeout(400)
+        check('Run from the other end: heading 270', abs(sk()['hdg'] - 270) < 0.01)
+        # a Snakeye: 6 hits a section, the fragments of the 500 lb class
+        pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'Mk-82 SE',n:6}]})")
+        pg.evaluate("()=>__app.wpPage.setState({mode:'strike',bomb:'auto',strike:{aim:2,angle:0,fromB:false,releaseAltitude:500,releaseSpeed:520,akey:''}})"); pg.wait_for_timeout(800)
+        s = sk()
+        check('Mk-82 SE: 6 on Section 2, 6 direct hits needed (333 x 30 %)', s['hits'] and s['hits'][0]['label'] == 'Section 2' and s['hits'][0]['n'] == 6 and s['hits'][0]['need'] == 6)
+        check('Mk-82 SE: the fragments of the 500 lb class are checked', s['fragMra'] is not None and 'fragments clear' in pg.inner_text('#wpr').lower())
+        pg.locator('input[data-sl=releaseAltitude]').evaluate("e=>{e.value=200;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(500)
+        s = sk()
+        check('Mk-82 SE at 200 ft: the fragments line is red when it is under the class altitude', (s['fragMra'] or 0) <= 200 or any('fragments' in c[0] and c[1] for c in s['checks']))
+        if shots: pg.screenshot(path=shots + '/strike-mk82se.png', full_page=True)
+        # another mission: the tab and the card orange
+        pg.evaluate("()=>__app.wpPage._test({misFit:k=>k!='strike'})"); pg.wait_for_timeout(500)
+        tw = pg.evaluate("()=>{const b=document.querySelector('#wp .wtabs [data-mode=strike]');return [b.classList.contains('warn'),b.title]}")
+        check('another mission: the Strike tab is orange with its reason', tw[0] and tw[1] == 'The flight is not a Strike flight.')
+        # no high drag bomb: the page points to the attack pages
+        pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'Mk-84',n:2}],misFit:()=>true})")
+        pg.evaluate("()=>__app.wpPage.setState({mode:'strike',bomb:'auto'})"); pg.wait_for_timeout(600)
+        check('no high drag bomb: the page points to Pop-up, HADB and TOSS', sk().get('none') and 'Use Pop-up, HADB or TOSS' in pg.inner_text('#wp .wpl'))
+        # Apply: the bomb profile, no NAV OFFSETS
+        pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'BLU-107/B',n:12}]})")
+        pg.evaluate("()=>__app.wpPage.setState({mode:'strike',bomb:'auto',strike:{aim:1,angle:0,fromB:false,releaseAltitude:500,releaseSpeed:520,akey:''}})"); pg.wait_for_timeout(800)
+        check('Apply is on while the DTC does not hold the stick', 'nil' not in (pg.get_attribute('#wpapply', 'class') or '').split())
+        pg.click('#wpapply'); pg.wait_for_timeout(800)
+        ln = lambda k: pg.evaluate("k=>{const l=__app.lines.find(l=>l.k==k);return l?l.v:null}", k)
+        a100 = str(round(AD * 100))
+        check('Apply writes the bomb profile: 12 pulses (11), 170 ft, the arming delays', ln('Profile1_Release_Pulse') == '11' and ln('Profile1_Release_Spacing') == '170' and ln('Profile1_C1_AD1') == a100 and ln('Profile1_C1_AD2') == a100)
+        check('after Apply the button is dimmed', 'nil' in (pg.get_attribute('#wpapply', 'class') or '').split())
+        check('no NAV OFFSETS written', not pg.evaluate("()=>__app.lines.some(l=>l.s=='NAV OFFSETS')"))
+        pg.evaluate("()=>__app.wpPage.setState({mode:'popup'})"); pg.wait_for_timeout(500)
+        check('Pop-up opens with the stick of Strike', pg.input_value('input[data-num=ripplePulses]') == '12')
+        check('no page errors', not errs)
+        if errs: print(errs[:3])
+        b.close()
+finally:
+    srv.terminate()
+print('ALL OK' if ok else 'SOME FAILED'); sys.exit(0 if ok else 1)

@@ -110,7 +110,10 @@ ck(
 const hdg = attackHeading(L[1], 0, false);
 ck('attack heading along the axis', near(hdg, 90, 1e-6) && near(attackHeading(L[1], 30, true), 300, 1e-6));
 const A = autoSettings({ aim: L[1], angle: 0, bombs: 12, pair: false, speedKt: 520, fallT: 5.6 });
-ck('auto: 12 pulses, spacing 2 050 / 11 rounded down', A.pulses == 12 && A.sp == 180 && !A.short);
+ck(
+  'auto: 12 pulses, spacing 2 050 / 12 rounded down (each bomb in the middle of its share)',
+  A.pulses == 12 && A.sp == 170 && !A.short
+);
 ck('auto: AD 10 % of the fall, 0.55 s', near(A.ad, 0.55, 1e-9));
 const S = stick(L[1], hdg, A.pulses, A.sp, false, false);
 const H = hitsOf(L, S);

@@ -912,8 +912,12 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     T2 = parseBombTable(x2),
     names = T2.map(b => b.name);
   ck(
-    'table: BGL, BLG-66, SBU, Al Tariq and GCS-1 are in, the anti-runway bombs and the PGM-1 are not',
-    names.length === 9 && !names.includes('BAP-100') && !names.includes('BetAB-500ShP') && !names.includes('PGM-1 500')
+    'table: BGL, BLG-66, SBU, Al Tariq, GCS-1 and (1.5.0-beta.63, A-G > Strike) the anti-runway bombs are in, the PGM-1 is not',
+    names.length === 11 && names.includes('BAP-100') && names.includes('BetAB-500ShP') && !names.includes('PGM-1 500')
+  );
+  ck(
+    'the anti-runway bombs stay out of Pop-up, HADB and TOSS (kind other) and carry their Strength and DamageType',
+    bombKind('BAP-100') == 'other' && bombKind('BetAB-500ShP') == 'other' && T2.every(b => 'str' in b && 'dt' in b)
   );
   ck(
     'kinds: BGL, BLG-66, SBU, Al Tariq fall free, GCS-1 is a JDAM',

@@ -12,7 +12,25 @@ import { analyse, envelope, isGuided, maneuvers, bombClass, fragClass, PULL_G, P
 import { kcas, spdHtml } from './airspeed.js';
 import { pickLoadBomb, loadBombs, fallFnFor, machOf, WCMD } from './bombs.js';
 import {
+  isHighDrag,
+  isRocket,
+  directHits,
+  runwaysOf,
+  taxiwaysOf,
+  aimList,
+  attackHeading,
+  stick,
+  onAim,
+  hitsOf,
+  autoSettings,
+  strikeChecks,
+  dtcRows,
+  SP_MAX,
+} from './rwyatk.js';
+import { planPicture, rotBox, toUV, geoWidth } from './tgtdraw.js';
+import {
   computePopup,
+  bombFall,
   diveFall,
   popupSide,
   DEFAULTS,
@@ -78,6 +96,7 @@ const MODES = [
   ['cas', 'CAS'], // 1.5.0-beta.3
   ['harm', 'HARM'],
   ['tasmo', 'TASMO'],
+  ['strike', 'Strike'], // 1.5.0-beta.63: runways and high drag bombs (core/rwyatk.js)
   ['tgt', 'Target'],
 ];
 const ATK = ['popup', 'hadb', 'toss']; // the modes that plan an attack (HARM, TASMO and Target are pages of their own under the same tabs)
@@ -162,6 +181,20 @@ export function createWeaponsPage(deps) {
     // the boresight point of the Maverick (Pop-up / HADB): off, OA1 on a route steerpoint, or a PPT named Boresight; from the steerpoint stpt, a bearing and a range
     bs: { mode: 'off', stpt: 0, brg: 0, nm: 0 },
     toss: { ...TOSS_DEFAULTS },
+    // A-G > Strike: the Attack profile (aim = index in the aim list, angle to the axis, run from end B, release altitude AGL and speed KTAS) and the
+    // stick of the Weapon settings card; akey = the profile the automatic weapon settings were made for (skCompute)
+    strike: {
+      aim: 1,
+      angle: 0,
+      fromB: false,
+      releaseAltitude: 500,
+      releaseSpeed: 520,
+      ripplePulses: 1,
+      stickSpacing: 0,
+      releaseMode: 'single',
+      stickMode: 'mid',
+      akey: '',
+    },
     mat: { on: 0, ppt: '', samMax: 30000, samMin: 500 },
     map: { on: true, op: 80 },
     fz: {
@@ -193,6 +226,7 @@ export function createWeaponsPage(deps) {
         inp: g('inp'),
         hadb: g('hadb'),
         toss: g('toss'),
+        strike: g('strike'),
         map: g('map'),
         mat: g('mat'),
         fz: g('fz'),
@@ -235,7 +269,8 @@ export function createWeaponsPage(deps) {
     GRU = '', // the line of the ground the checks were made with
     WXB = null; // el: terrain elevations (ft MSL) of the points of the drawing, from HeightMap.raw when the BMS folder is known
 
-  const cur = () => (st.mode == 'hadb' ? st.hadb : st.mode == 'toss' ? st.toss : st.inp);
+  const cur = () =>
+    st.mode == 'hadb' ? st.hadb : st.mode == 'toss' ? st.toss : st.mode == 'strike' ? st.strike : st.inp;
   const ENG = m => (m == 'hadb' ? computeHadb : m == 'toss' ? computeToss : computePopup);
   // a bomb of the loadout of any kind (general purpose, guided, cluster, practice), for Auto; the classes of lethal.js and the usual names
   const BOMB_RE =
@@ -480,7 +515,13 @@ export function createWeaponsPage(deps) {
   };
   const lim = f =>
     (st.mode == 'toss' && st.mat.on && f == 'ingressAltitude' ? [50, 50000, 250] : null) ||
-    (st.mode == 'hadb' ? HADB_LIMITS[f] : st.mode == 'toss' ? TOSS_LIMITS[f] : null) ||
+    (st.mode == 'hadb'
+      ? HADB_LIMITS[f]
+      : st.mode == 'toss'
+        ? TOSS_LIMITS[f]
+        : st.mode == 'strike'
+          ? SK_LIMITS[f]
+          : null) ||
     LIMITS[f];
   const exists = (s, k) => deps.lines().some(l => l.s == s && l.k === k);
 
@@ -1068,6 +1109,10 @@ export function createWeaponsPage(deps) {
       const tw = loadCheck('toss');
       return tw && /^No /.test(tw) ? 'No bomb in the loadout: practice only.' : '';
     }
+    if (k == 'strike') {
+      if (deps.misFit && !deps.misFit('strike')) return 'The flight is not a Strike flight.';
+      return '';
+    }
     if ((k == 'harm' || k == 'tasmo') && deps.misFit && !deps.misFit(k))
       return k == 'harm' ? 'The flight is not a SEAD or DEAD flight.' : 'The flight is not a TASMO flight.';
     // Interdiction: orange when the flight is not an AI, BAI or SCAR flight, or has no A-G weapon (1.4.0-beta.86)
@@ -1194,6 +1239,17 @@ export function createWeaponsPage(deps) {
       if (g.split && g.who == 'elem' && g.egr == 'shared') shareEgress(st.mode);
     }
     if (!st.fz.loaded) fzLoad();
+    if (st.mode == 'strike') {
+      // A-G > Strike: no attack engine, its own calculation (core/rwyatk.js)
+      FFC = null;
+      ctx = gather();
+      res = null;
+      GP = null;
+      GRU = '';
+      AGC = { flags: {}, list: [] };
+      skCompute();
+      return;
+    }
     FFC = null;
     ctx = gather();
     res = null;
@@ -3232,6 +3288,7 @@ export function createWeaponsPage(deps) {
   }
 
   async function apply() {
+    if (st.mode == 'strike') return skApply();
     // the DTC is the one of the seat chosen on the Datacard: its group's set is shown, then written
     const tw = applyWho(),
       am = st.inMode;
@@ -3304,6 +3361,7 @@ export function createWeaponsPage(deps) {
   }
   // does Apply have anything to write? (the rows and settings it would write, compared with the DTC)
   function pending() {
+    if (st.mode == 'strike') return skPending();
     if (!res || res.error || !ctx || !ctx.sp) return false;
     const nav = deps.lines().some(l => l.s == 'NAV OFFSETS');
     if (!nav && st.src == 'dtc') return false;
@@ -3367,6 +3425,457 @@ export function createWeaponsPage(deps) {
       deps.clearBtn.classList.toggle('nil', !n);
     }
   };
+
+  // ---------- A-G > STRIKE (1.5.0-beta.63): a runway or a taxiway with a stick of high drag bombs (core/rwyatk.js) ----------
+  // The target comes from the Target STPT list; the airbase at it from deps.rwyAt (app/pages.js: the objective features of the Target page, with the
+  // hit points and the damage of the FCD). The Weapon settings card is the one of the attack pages: its Pulses, Spacing, Release and the arming delays
+  // are set by the Attack profile (autoSettings) each time the profile changes, and the same values go to Pop-up, HADB and TOSS (user, 2026-12-27);
+  // a change by hand stays until the next change of the profile. Apply to the DTC writes the bomb profile (fzWrite), no NAV OFFSETS.
+  // Cards (beta.65), map, threats, ingress and egress (beta.64): not yet.
+  const SK_LIMITS = {
+    releaseAltitude: [100, 1500, 50], // the low level of a runway attack (TO 4.2.13.1: 200-1 000 ft AGL for the BLU-107)
+    releaseSpeed: [350, 650, 10],
+    stickSpacing: [0, SP_MAX, 10], // TO: the impact spacing of the SMS is 0-999 ft
+  };
+  const SK_PULSES = 24; // the Pulses box of the page takes 1-24
+  let RWY = { key: '', data: null, busy: false }, // the airbase at the target
+    SK = null, // the strike computed (skCompute)
+    SKSIG = ''; // what the left column was built for: built again when it changes (another weapon, airbase, aim list, mission)
+  const skSig = () =>
+    [
+      SK && SK.w ? SK.w.name + '×' + SK.w.n : '',
+      (SK && SK.w && SK.w.all.map(x => x.name).join(',')) || '',
+      RWY.busy ? 'busy' : RWY.data ? RWY.data.id : '',
+      (SK && SK.L && SK.L.length) || 0,
+      SK && SK.aim ? SK.aim.kind + SK.aim.r : '', // the names of the two ends of Run from
+      tabWarn('strike'),
+    ].join('|');
+  const SKPIC = new Map(); // the picture of an airbase (planPicture of the Target page): key -> {c, geo}
+  // the high drag bomb of the loadout: the one chosen in the Weapon list (ld:NAME), else the one with the most bombs; with its Strength and DamageType
+  function skWeapon() {
+    const L = (deps.loadout ? deps.loadout(acOf()) : []).filter(w => isHighDrag(w.name)),
+      want = String(st.bomb || '').startsWith('ld:') ? String(st.bomb).slice(3) : null,
+      w = L.find(x => x.name == want) || [...L].sort((a, b) => (b.n || 1) - (a.n || 1))[0];
+    if (!w) return null;
+    const t = ((deps.bombTable && deps.bombTable()) || []).find(b => b.name == w.name);
+    return { name: w.name, n: w.n || 1, str: t ? t.str || 0 : 0, dt: t ? t.dt || 0 : 0, all: L };
+  }
+  function skLoad() {
+    if (!ctx || !ctx.t || !deps.rwyAt) return;
+    const key = Math.round(ctx.t.n) + ',' + Math.round(ctx.t.e);
+    if (RWY.key === key) return;
+    RWY = { key, data: null, busy: true };
+    Promise.resolve(deps.rwyAt(ctx.t.e / FT_KM, ctx.t.n / FT_KM))
+      .then(d => {
+        if (RWY.key !== key) return;
+        RWY = { key, data: d || null, busy: false };
+        if (st.mode == 'strike') draw(false);
+      })
+      .catch(() => {
+        if (RWY.key !== key) return;
+        RWY = { key, data: null, busy: false };
+        if (st.mode == 'strike') draw(false);
+      });
+  }
+  function skCompute() {
+    skLoad();
+    const s = st.strike,
+      w = skWeapon(),
+      d = RWY.data;
+    SK = { w, d, busy: RWY.busy };
+    if (!w || !d || !d.air) return;
+    const rw = runwaysOf(d.air, d.feats || []),
+      tx = taxiwaysOf(d.air, d.feats || [], rw),
+      L = aimList(rw, tx);
+    if (!L.length) return;
+    s.aim = Math.min(L.length - 1, Math.max(0, Math.round(+s.aim || 0)));
+    const aim = L[s.aim],
+      hdg = attackHeading(aim, s.angle, s.fromB),
+      fall = bombFall(s.releaseAltitude, s.releaseSpeed, 0, 'high_drag'),
+      fallT = fall ? fall.time : 0,
+      pair = s.releaseMode == 'pair';
+    // the automatic weapon settings: once for each profile (the aim, the run, the release, the weapon, single / pair)
+    const akey = [d.id, s.aim, s.angle, s.fromB, s.releaseAltitude, s.releaseSpeed, w.name, w.n, s.releaseMode].join(
+      '|'
+    );
+    if (s.akey !== akey) {
+      const A = autoSettings({
+        aim,
+        angle: s.angle,
+        bombs: Math.min(w.n, pair ? 2 * SK_PULSES : SK_PULSES),
+        pair,
+        speedKt: s.releaseSpeed,
+        fallT,
+      });
+      s.ripplePulses = A.pulses;
+      s.stickSpacing = A.sp;
+      st.fz.c1ad1 = st.fz.c1ad2 = A.ad;
+      // the same stick on the other attack pages (user, 2026-12-27)
+      [st.inp, st.hadb, st.toss].forEach(o =>
+        Object.assign(o, { ripplePulses: A.pulses, stickSpacing: A.sp, releaseMode: s.releaseMode })
+      );
+      s.akey = akey;
+      s.short = A.short;
+      save();
+    }
+    const bombs = stick(aim, hdg, s.ripplePulses, s.stickSpacing, pair, s.stickMode == 'start'),
+      H = hitsOf(L, bombs),
+      hits = H.hit.map(h => ({
+        k: h.k,
+        label: L[h.k].label,
+        n: h.n,
+        need: directHits(L[h.k].hp, w.str, w.dt, L[h.k].dam),
+        immune: !!L[h.k].immune,
+      }));
+    // the fragments: the classes of the general purpose bombs (lethal.js), not the drogue and rocket bombs (user, 2026-12-27)
+    const fc = isRocket(w.name) ? null : fragClass(w.name);
+    let fragMra = null;
+    if (fc) {
+      const an = analyse(
+        {
+          kind: 'popup',
+          v: {
+            releaseAltitude: s.releaseAltitude,
+            releaseSpeed: s.releaseSpeed,
+            diveAngle: 0,
+            rangeModel: 'high_drag',
+            ripplePulses: s.ripplePulses,
+            stickSpacing: s.stickSpacing,
+            stickMode: s.stickMode,
+            releaseMode: s.releaseMode,
+            timeOfFall: fallT,
+          },
+        },
+        envelope(fc.lb),
+        []
+      );
+      fragMra = an && an.mra ? an.mra.frag : null;
+    }
+    const tE = tgtElv(),
+      base = WXB != null ? WXB - (tE || 0) : null,
+      ad = st.fz.ftype == 'NOSE' ? st.fz.c1ad1 : st.fz.c1ad2;
+    const short = s.akey === akey && s.short && s.ripplePulses > 1 && s.stickSpacing >= SP_MAX - 9;
+    SK = {
+      ...SK,
+      rw,
+      tx,
+      L,
+      aim,
+      hdg,
+      fall,
+      fallT,
+      bombs,
+      hits,
+      off: H.off,
+      fc,
+      fragMra,
+      checks: strikeChecks({
+        weapon: w.name,
+        alt: s.releaseAltitude,
+        kt: s.releaseSpeed,
+        ad,
+        fallT,
+        sp: s.stickSpacing,
+        pulses: s.ripplePulses,
+        offRwy: H.off,
+        hits,
+        short: !!s.short || short,
+        base,
+        fragMra,
+      }),
+    };
+  }
+  // the Weapon list of the page: the high drag bombs of the loadout
+  const skSelRow = () => {
+    const w = SK && SK.w,
+      L = (w && w.all) || [];
+    return `<div class="wrow"><label>Weapon</label><select data-pick="bomb" title="The high drag bombs of the loadout">${
+      L.length
+        ? L.map(
+            x =>
+              `<option value="ld:${esc(x.name)}"${w && w.name == x.name ? ' selected' : ''}>${esc(x.name)} × ${x.n || 1}</option>`
+          ).join('')
+        : '<option value="auto">No high drag bomb</option>'
+    }</select></div>`;
+  };
+  // the left column: the target, the Attack profile, the Weapon settings card
+  function skLeft(weaponCard, tOpts) {
+    SKSIG = skSig();
+    const s = st.strike,
+      L = (SK && SK.L) || [],
+      a = SK && SK.aim,
+      r = a && a.kind == 'rwy' ? SK.rw[a.r] : SK && SK.rw && SK.rw[0],
+      tgt = `<div class="wcard"><h3>Target</h3><div class="wrow"><label>Target STPT</label><select data-pick="tgt">${tOpts || '<option>none set</option>'}</select></div><p class="hint wnote" data-skbase>${esc(skBaseText())}</p></div>`;
+    if (!SK || !SK.w || !L.length)
+      return tgt + `<div class="wcard"><h3>Strike</h3><p class="hint">${esc(skNone())}</p></div>`;
+    const ends = r ? r.ends : ['A', 'B'];
+    return `${tgt}<div class="wcard"><h3>Attack profile</h3>
+      <div class="slr"><label>Aim</label><input type="range" min="0" max="${L.length - 1}" step="1" value="${s.aim}" data-sk="aim"><em data-skem="aim">${esc(a ? a.label : '')}</em></div>
+      <div class="wrow"><label>Run from</label><span class="seg"><button type="button" class="${s.fromB ? '' : 'on'}" data-skrun="0">${esc(a && a.kind == 'taxi' ? 'End A' : 'RWY ' + ends[0])}</button><button type="button" class="${s.fromB ? 'on' : ''}" data-skrun="1">${esc(a && a.kind == 'taxi' ? 'End B' : 'RWY ' + ends[1])}</button></span></div>
+      <div class="slr"><label>Attack angle</label><input type="range" min="0" max="90" step="1" value="${s.angle}" data-sk="angle"><em data-skem="angle">${s.angle}°</em></div>
+      ${slider('releaseAltitude', 'Release alt. AGL', ' ft', 0)}${slider('releaseSpeed', 'Release speed', ' kt', 0)}
+      <p class="hint wnote">Aim: the runway sections first, then the taxiways. Attack angle: 0° is along the runway. The release altitude is AGL, as the radar altimeter shows it. The profile sets Pulses, Spacing and the arming delays of the Weapon settings, also for Pop-up, HADB and TOSS. You can change them after.</p></div>${weaponCard}`;
+  }
+  const skBaseText = () =>
+    RWY.busy
+      ? 'Reading the airbase…'
+      : RWY.data
+        ? RWY.data.name +
+          ' · ' +
+          ((SK && SK.rw && SK.rw.length) || 0) +
+          ' runway' +
+          (SK && SK.rw && SK.rw.length == 1 ? '' : 's')
+        : deps.rwyAt
+          ? 'No airbase with a runway within 2 km of this steerpoint.'
+          : 'The airbase needs the BMS folder (Settings).';
+  const skNone = () =>
+    !(SK && SK.w)
+      ? 'This page is for high drag bombs. The loadout has no high drag bomb. Use Pop-up, HADB or TOSS for this attack.'
+      : RWY.busy
+        ? 'Reading the airbase…'
+        : 'Choose a Target STPT on an airbase with a runway.';
+  // the panel: the left column, the map (beta.64) and the runway pattern, the results
+  const skPanel = (tabs, left) =>
+    `${tabs}<div class="wpg"><div class="wpl">${left}</div><div class="wpc"><div class="wcard"><h3>Map</h3><p class="hint">The map with the threats, the ingress and the egress comes in a next version.</p></div><div class="wcard"><div class="wh"><h3>Runway pattern</h3><span class="hint" data-skhint></span></div><canvas class="skcv" width="2160" height="1040" role="img" aria-label="The runway, its sections and the impacts of the stick"></canvas><div class="wleg"><span><i class="skdot" style="background:#ff3b30"></i>bomb on the aim</span><span><i class="skdot" style="background:#9aa3ad"></i>bomb off the runway</span><span><i class="skdot" style="background:#38d6f2"></i>aim</span><span><i class="skdot" style="background:#5b8def"></i>attack line</span></div></div></div><div class="wpr" id="wpr"></div></div>`;
+  // the picture of the airbase (the Target page's planPicture), the runway of the aim across it, end A on the left
+  function skPic() {
+    const d = SK.d,
+      r = SK.aim.kind == 'rwy' ? SK.rw[SK.aim.r] : SK.rw[0],
+      key = d.id + '|' + SK.rw.indexOf(r);
+    if (SKPIC.has(key)) return SKPIC.get(key);
+    const top = ((Math.atan2(r.u.e, r.u.n) * 180) / Math.PI + 270) % 360,
+      w = (r.len * 1.3) / FT_KM,
+      box = rotBox(r.o.e / FT_KM, r.o.n / FT_KM, w, (w * 1040) / 2160, top),
+      p = planPicture(d.feats || [], d.c, d.id || 1, [], null, box, d.air, d.around || [], d.wood || []);
+    SKPIC.set(key, p);
+    return p;
+  }
+  function skDraw(cv) {
+    const g = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d')),
+      W = cv.width,
+      H = cv.height;
+    g.fillStyle = '#0b1015';
+    g.fillRect(0, 0, W, H);
+    if (!SK || !SK.aim) return;
+    let p;
+    try {
+      p = skPic();
+    } catch (e) {
+      return;
+    }
+    g.drawImage(p.c, 0, 0, W, H);
+    const P = q => {
+        const [u, v] = toUV(p.geo, q.e / FT_KM, q.n / FT_KM);
+        return [u * W, v * H];
+      },
+      mpx = W / (geoWidth(p.geo) * 1000) / 3.28084, // px per ft
+      at = (q, s, t) => ({ n: q.o.n + q.u.n * s - q.u.e * t, e: q.o.e + q.u.e * s + q.u.n * t });
+    // the sections: a line across the runway between two, the name over it
+    g.lineWidth = 3;
+    g.font = '600 26px system-ui, sans-serif';
+    g.textAlign = 'center';
+    SK.rw.forEach((r, ri) =>
+      r.secs.forEach((q, si) => {
+        if (si) {
+          const [x1, y1] = P(at(r, q.a, -r.wid / 2)),
+            [x2, y2] = P(at(r, q.a, r.wid / 2));
+          g.strokeStyle = 'rgba(11,16,21,.85)';
+          g.beginPath();
+          g.moveTo(x1, y1);
+          g.lineTo(x2, y2);
+          g.stroke();
+        }
+        const L = SK.L.findIndex(x => x.kind == 'rwy' && x.r == ri && x.s == si),
+          [x, y] = P(at(r, (q.a + q.b) / 2, -r.wid / 2 - 70));
+        g.fillStyle = 'rgba(11,16,21,.72)';
+        const t = SK.L[L] ? SK.L[L].label.replace(/^RWY [^·]*· /, '') : '';
+        g.fillRect(x - g.measureText(t).width / 2 - 6, y - 22, g.measureText(t).width + 12, 30);
+        g.fillStyle = '#e6edf3';
+        g.fillText(t, x, y);
+      })
+    );
+    // the aim: its outline
+    const A = SK.aim,
+      c = [
+        at(A, -A.len / 2, -A.wid / 2),
+        at(A, A.len / 2, -A.wid / 2),
+        at(A, A.len / 2, A.wid / 2),
+        at(A, -A.len / 2, A.wid / 2),
+      ].map(P);
+    g.strokeStyle = '#38d6f2';
+    g.lineWidth = 5;
+    g.beginPath();
+    c.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.closePath();
+    g.stroke();
+    // the attack line through the stick, from 3 000 ft before the first bomb
+    const h = { n: Math.cos((SK.hdg * Math.PI) / 180), e: Math.sin((SK.hdg * Math.PI) / 180) },
+      b0 = SK.bombs[0],
+      b1 = SK.bombs[SK.bombs.length - 1],
+      [lx0, ly0] = P({ n: b0.n - h.n * 3000, e: b0.e - h.e * 3000 }),
+      [lx1, ly1] = P({ n: b1.n + h.n * 800, e: b1.e + h.e * 800 });
+    g.strokeStyle = '#5b8def';
+    g.lineWidth = 4;
+    g.setLineDash([18, 12]);
+    g.beginPath();
+    g.moveTo(lx0, ly0);
+    g.lineTo(lx1, ly1);
+    g.stroke();
+    g.setLineDash([]);
+    // the bombs: red on an aim, grey off it
+    const rr = Math.max(6, 12 * mpx);
+    for (const b of SK.bombs) {
+      const [x, y] = P(b),
+        on = SK.L.some(q => onAim(q, b));
+      g.fillStyle = 'rgba(0,0,0,.5)';
+      g.beginPath();
+      g.arc(x + 2, y + 2, rr, 0, 7);
+      g.fill();
+      g.fillStyle = on ? '#ff3b30' : '#9aa3ad';
+      g.beginPath();
+      g.arc(x, y, rr, 0, 7);
+      g.fill();
+    }
+  }
+  function skResults() {
+    if (!SK || !SK.aim) return '';
+    const s = st.strike,
+      T = el && el.tgt,
+      tiles = [
+        ['Attack heading', hm(SK.hdg) + '°'],
+        ['Release before the aim', fmt(SK.fall ? SK.fall.range : 0) + ' ft'],
+        ['Fall', SK.fallT.toFixed(1) + ' s' + (isRocket(SK.w.name) ? ' · Estimated' : '')],
+        ['Stick', fmt((s.ripplePulses - 1) * s.stickSpacing) + ' ft'],
+      ];
+    if (SK.fc) tiles.push(['Fragments clear', SK.fragMra != null ? msl(SK.fragMra, T) : 'n/a']);
+    const rows = SK.hits.length
+      ? SK.hits
+          .map(
+            h =>
+              `<tr><td>${esc(h.label)}</td><td class="${h.immune || (h.need && h.n < h.need) ? 'wamb' : ''}">${h.immune ? h.n + ' · no damage in BMS' : h.need ? h.n + ' of ' + h.need + ' bomb' + (h.need > 1 ? 's' : '') : h.n + ' bomb' + (h.n > 1 ? 's' : '')}</td></tr>`
+          )
+          .join('')
+      : '<tr><td>No aim hit</td><td class="wamb">0</td></tr>';
+    const C = SK.checks || [];
+    return `<div class="wpt">${tiles.map(([a, b]) => `<div class="tile"><span>${a}</span><b>${b}</b></div>`).join('')}</div>
+      <div class="wcard"><h3>Results</h3><table class="dt"><tr><th>Aim hit</th><th>Direct hits</th></tr>${rows}</table><p class="hint wnote">Direct hits needed: the hit points of the section against the damage of one bomb (BMS files). A bomb that falls near a section is not counted.</p></div>
+      <div class="wcard"><h3>Checks</h3>${C.length ? C.map(([t, red]) => `<div class="${red ? 'wbad' : 'wamb'}">${esc(t)}</div>`).join('') : '<div class="hint">All checks are good.</div>'}</div>
+      <div class="wcard"><h3>DTC lines</h3><table class="dt">${dtcRows({
+        prof: st.fz.prof,
+        sub: st.fz.sub,
+        ftype: st.fz.ftype,
+        ad1: st.fz.c1ad1,
+        ad2: st.fz.c1ad2,
+        pulses: s.ripplePulses,
+        pair: s.releaseMode == 'pair',
+        sp: s.stickSpacing,
+      })
+        .map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`)
+        .join(
+          ''
+        )}</table><p class="hint wnote">${doneText() || 'Apply to the DTC (top right) writes these values into bomb profile ' + st.fz.prof + '.'}</p></div>`;
+  }
+  // after each calculation: the values the profile set into the Weapon settings card, the pictures and the results
+  function skPaint(root) {
+    if (skSig() !== SKSIG) return draw(false);
+    skWire(root);
+    const s = st.strike;
+    const set = (q, v, t) => {
+      const e = /** @type {HTMLInputElement|null} */ (root.querySelector(q));
+      if (e && document.activeElement !== e) e.value = String(v);
+      if (t != null) {
+        const m = root.querySelector(
+          q.replace(/input\[data-(\w+)=/, '[data-$1em=').replace('[data-slem=', '[data-em=')
+        );
+        if (m) m.textContent = t;
+      }
+    };
+    // the Attack profile too: a state set from outside (a mission opened, the tests) keeps the left column
+    set('input[data-sk=aim]', s.aim);
+    set('input[data-sk=angle]', s.angle, s.angle + '°');
+    root
+      .querySelectorAll('[data-skrun]')
+      .forEach(b => b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.skrun == (s.fromB ? '1' : '0')));
+    set('input[data-sl=releaseAltitude]', s.releaseAltitude, fmt(s.releaseAltitude) + ' ft');
+    set('input[data-sl=releaseSpeed]', s.releaseSpeed);
+    set('input[data-num=ripplePulses]', s.ripplePulses);
+    set('input[data-sl=stickSpacing]', s.stickSpacing, fmt(s.stickSpacing) + ' ft');
+    ['c1ad1', 'c1ad2'].forEach(k => set(`input[data-fz=${k}]`, st.fz[k], st.fz[k].toFixed(2) + ' s'));
+    root
+      .querySelectorAll('[data-set=releaseMode]')
+      .forEach(b => b.classList.toggle('on', b.dataset.v == s.releaseMode));
+    const bt = root.querySelector('[data-skbase]');
+    if (bt) bt.textContent = skBaseText();
+    const em = root.querySelector('[data-skem=aim]');
+    if (em && SK && SK.aim) em.textContent = SK.aim.label;
+    const cv = /** @type {HTMLCanvasElement|null} */ (root.querySelector('.skcv'));
+    if (cv) skDraw(cv);
+    const hi = root.querySelector('[data-skhint]');
+    if (hi) hi.textContent = SK && SK.aim ? 'heading ' + hm(SK.hdg) + '° · ' + SK.aim.label : '';
+    const rv = root.querySelector('#wpr');
+    if (rv) rv.innerHTML = skResults();
+    spdSync();
+  }
+  function skWire(root) {
+    const upd = () => {
+      if (!updRaf)
+        updRaf = requestAnimationFrame(() => {
+          updRaf = 0;
+          save();
+          draw(true);
+        });
+    };
+    root.querySelectorAll('input[data-sk]').forEach(inp => {
+      /** @type {HTMLInputElement} */ (inp).oninput = () => {
+        const f = /** @type {HTMLInputElement} */ (inp).dataset.sk,
+          v = +(/** @type {HTMLInputElement} */ (inp).value);
+        st.strike[f] = v;
+        const em = root.querySelector(`[data-skem="${f}"]`);
+        if (em) em.textContent = f == 'aim' ? (SK && SK.L && SK.L[v] ? SK.L[v].label : '') : v + '°';
+        st.applied = st.cleared = null;
+        upd();
+      };
+    });
+    root.querySelectorAll('[data-skrun]').forEach(b => {
+      /** @type {HTMLElement} */ (b).onclick = () => {
+        st.strike.fromB = /** @type {HTMLElement} */ (b).dataset.skrun == '1';
+        b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+        st.applied = st.cleared = null;
+        upd();
+      };
+    });
+  }
+  // Apply to the DTC: the bomb profile (fuze, arming delays, stick); the datacard is not touched
+  async function skApply() {
+    if (!SK || !SK.aim) return;
+    if (!deps.lines().some(l => l.s == 'FCC_AGB')) {
+      await deps.alert(
+        deps.lines().length ? 'This DTC has no A-G bomb section (FCC_AGB).' : 'No DTC: open one first.',
+        'bad'
+      );
+      return;
+    }
+    if (!(await deps.confirm('Write the fuze, arming delays and stick settings of bomb profile ' + st.fz.prof + '?')))
+      return;
+    st.applied = ['Profile ' + st.fz.prof + ' (fuze, stick)', ...fzWrite()];
+    save();
+    draw(true);
+    if (deps.applied) deps.applied();
+  }
+  function skPending() {
+    if (!SK || !SK.aim || !deps.lines().some(l => l.s == 'FCC_AGB')) return false;
+    const w = [];
+    dry = w;
+    try {
+      fzWrite();
+    } catch (e) {
+      return true;
+    } finally {
+      dry = null;
+    }
+    const nz = v => String(v).replace(/\s+/g, '');
+    return w.some(([sec, k, v]) => !exists(sec, k) || nz(deps.G(sec, k, '')) !== nz(v));
+  }
 
   // ---------- page ----------
   const seg = (f, opts, cur) =>
@@ -4307,7 +4816,8 @@ export function createWeaponsPage(deps) {
         )
         .join('')}</span></div>`;
       let mid;
-      if (md == 'hadb')
+      if (md == 'strike') mid = skLeft(weaponCard.replace(selRow, skSelRow()), tOpts);
+      else if (md == 'hadb')
         mid = mav()
           ? `<div class="wcard"><h3>Launch</h3>${diveDim()}${sl(['mAlt', 'mRange', 'releaseSpeed'])}${slider('timeOnFinal', 'Lock time', ' s', 0)}<p class="hint wnote">The Maverick from a high altitude dive: roll in at the VIP, dive on the line to the target, lock, launch at the slant range. The dive angle comes from the launch altitude and range. Speeds are true airspeed.</p></div>
         <div class="wcard"><h3>Ingress and turn</h3>${sl(['ingressSpeed', 'heading'])}${sideRow('Turn to target')}${sl(['angleOff'])}${gRow('Turn G')}${sl(['oa1ToVip'])}${oa1Row}</div>${egressCard}${weaponCard}`
@@ -4337,7 +4847,10 @@ export function createWeaponsPage(deps) {
           )}</div>${slider('heading', 'Heading', '°', 0)}
           ${oa1Row}
           <p class="hint wnote">${mav() ? 'Lock time: seconds after rolling out on the dive line to lock and launch (bank under 30°). The dive angle comes from the launch altitude and range.' : 'Tracking time: seconds to aim after rolling out of the turn, until release.'} Heading, attack run: the heading of the dive over the target; climb: the heading flown up from the PUP (the attack run is then that heading turned by the angle off).</p></div>${egressCard}${weaponCard}`;
-      root.innerHTML = `${tabs}<div class="wpg"><div class="wpl">${refCard}${tipNotes(mid)}</div>
+      root.innerHTML =
+        md == 'strike'
+          ? skPanel(tabs, tipNotes(mid))
+          : `${tabs}<div class="wpg"><div class="wpl">${refCard}${tipNotes(mid)}</div>
         <div class="wpc wstick"><div class="wcard" id="wpmc"><div class="wh"><h3>Horizontal envelope</h3><button class="btn g${deps.isEdit && deps.isEdit() ? ' on' : ''}" type="button" data-edit title="Edit points: the DTC points of the map (PPT, targets, lines) can be dragged only when this is on. Off by default, so a point is not moved by mistake.">Edit points: ${deps.isEdit && deps.isEdit() ? 'On' : 'Off'}</button><span style="flex:1"></span><button class="btn g" type="button" data-fit>Fit view</button><button class="btn g" type="button" style="min-width:104px" data-planonly title="Map filters: as chosen on the Map page, none, only the flight plan, or the flight plan with the PPT rings. Press to change.">All filters</button></div>
           <div class="wrow wmap"><label>Map layer</label>${seg(
             'mapon',
@@ -4365,6 +4878,10 @@ export function createWeaponsPage(deps) {
         eg: !!root.querySelector('.wegb'),
       };
       wire(root);
+    }
+    if (st.mode == 'strike') {
+      skPaint(root);
+      return;
     }
     stickPlace();
     const rv = root.querySelector('#wpr');
@@ -5252,13 +5769,41 @@ export function createWeaponsPage(deps) {
     },
     // the tests (tools/agrules-test.py): the A-G block, the night and the weather made up
     _test: o => {
-      ['roeAg', 'night', 'wxBase', 'loadout', 'loadKnown', 'misFit', 'fplan', 'mis', 'addPpt'].forEach(
-        k => o[k] && (deps[k] = o[k])
-      );
+      [
+        'roeAg',
+        'night',
+        'wxBase',
+        'loadout',
+        'loadKnown',
+        'misFit',
+        'fplan',
+        'mis',
+        'addPpt',
+        'bombTable',
+        'rwyAt',
+      ].forEach(k => o[k] && (deps[k] = o[k]));
       if (o.mis) MIS = undefined;
+      if (o.rwyAt) ((RWY = { key: '', data: null, busy: false }), SKPIC.clear());
       WXB = wxFor = null;
       refresh();
     },
+    // A-G > Strike for the tests (tools/strike-test.py): the calculation shown
+    _sk: () =>
+      SK && SK.aim
+        ? {
+            aims: SK.L.map(q => q.label),
+            aim: SK.aim.label,
+            hdg: SK.hdg,
+            hits: SK.hits,
+            off: SK.off,
+            checks: SK.checks,
+            fragMra: SK.fragMra,
+            st: { ...st.strike },
+            fallT: SK.fallT,
+            fz: { ad1: st.fz.c1ad1, ad2: st.fz.c1ad2 },
+            pop: { p: st.inp.ripplePulses, sp: st.inp.stickSpacing, toss: st.toss.stickSpacing },
+          }
+        : { none: true, w: SK && SK.w ? SK.w.name : null },
     spec,
     attack,
     apply,

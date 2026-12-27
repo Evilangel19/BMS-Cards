@@ -273,15 +273,15 @@ export function hitsOf(L, bombs) {
 }
 
 // THE AUTOMATIC WEAPON SETTINGS of the Attack profile (user, 2026-12-27; ESTIMATED): all the bombs on board, the stick covers the aim along its axis
-// and, at an angle, stays inside 90 % of its width; never under the rack interval (rounded up to 10 ft), never over 999 ft (rounded down to 10 ft).
+// (each bomb in the middle of its equal share of the aim, so no bomb falls on the line between two sections) and, at an angle, stays inside 90 % of
+// its width; never under the rack interval (rounded up to 10 ft), never over 999 ft (rounded down to 10 ft).
 // The arming delay is 10 % of the fall time, 0.10-0.80 s (TO 4.2.13.1), in steps of 0.05 s.
 export function autoSettings({ aim, angle, bombs, pair, speedKt, fallT }) {
   const pulses = Math.max(1, pair ? Math.floor(bombs / 2) : bombs),
-    steps = Math.max(1, pulses - 1),
     c = Math.max(Math.abs(Math.cos(rad(angle))), 0.05),
     tn = Math.abs(Math.tan(rad(angle))),
     along = tn > 1e-6 ? Math.min(aim.len, (aim.wid * 0.9) / tn) : aim.len,
-    raw = along / steps / c,
+    raw = along / pulses / c,
     floor = Math.ceil((speedKt * KT_FPS * RACK_MS) / 10000) * 10,
     sp = pulses > 1 ? Math.min(990, Math.max(floor, Math.floor(raw / 10) * 10)) : 0,
     ad = Math.min(0.8, Math.max(0.1, Math.round(((fallT || 0) * 0.1) / 0.05) * 0.05));
