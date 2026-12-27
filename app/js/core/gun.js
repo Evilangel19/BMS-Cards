@@ -10,6 +10,9 @@
 import { kcasOf } from './airspeed.js';
 
 export const FT_KT = 1.68781,
+  ROUNDS_S = 100, // the M61A1: 6 000 rounds a minute (TO 1F-16CMAM-34-1-1 BMS 4.2.3; BulletRoundsPerSec 100 in the WCD)
+  IN_RANGE_M56 = 4000, // the default in-range value of the SMS with the M-56 and with the PGU-28 (TO 4.2.2.1.1)
+  IN_RANGE_PGU28 = 12000,
   LOW_MAX_DIVE = 15, // the low angle strafe: a planned dive of 15° or less (AFMAN 11-2F-16 V1 5.5.1.2)
   FOUL_FT = 2000, // the foul line of the low angle strafe, in ft of slant range (V1 5.5.1.2; V3 6.3.3)
   MIN_REC_LOW = 75, // ft AGL (V1 5.5.1.2)
@@ -18,7 +21,8 @@ export const FT_KT = 1.68781,
   KCAS_MAX_LOW = 450, // low angle strafe: 420-450 KCAS at most (MCH 11-F16 V5 5.9.2)
   RANGE_LOW = 4000, // the in-range cue of the M56 and the usual open fire of the low angle strafe, slant range (TO 4.2.2.1.1; V5 5.9)
   RANGE_HIGH = 6200, // the usual open fire of the high angle strafe, slant range (MCH 11-F16 V5 5.9.3)
-  TRACK_S = 2, // about 2 s of tracking and fire in a pass (MCH 11-F16 V5 5.9.4)
+  TRACK_S = 1, // the least fire window of a pass: one second, a burst of 1-2 s (TO 4.3.2.3.1.1); about 2 s is the most of a pass (MCH 11-F16 V5 5.9.4). ESTIMATED
+  RANGE_TOL = 1.1, // the open-fire ranges are "about" 4 000 and 6 200 ft (MCH 11-F16 V5 5.9): 10 % over them is still the usual one. ESTIMATED
   PULL_G = 5, // the recovery (V1; MCH 11-F16 V5 5.13)
   ONSET_S = 1; // the time to reach the g of the pull-up (TO 2.1.9.1.2.3)
 
@@ -38,7 +42,7 @@ const ft = x => Math.round(x).toLocaleString('en-US').replace(/,/g, ' ');
 
 /**
  * The checks of the pass. o: {dive (°), alt (ft AGL: the open fire), tas (KTAS), elev (ft MSL of the target)}
- * @returns {{flags: Record<string, string>, list: string[], slant: number, kind: 'low' | 'high', minRec: number, window: number}}
+ * @returns {{flags: Record<string, string>, list: string[], slant: number, kind: 'low' | 'high', minRec: number, window: number, loss: number}}
  *   flags: slider -> text (the slider turns red); list: the red lines of the page; window: the seconds of fire between the open fire and the recovery
  */
 export function gunChecks(o) {
@@ -65,14 +69,32 @@ export function gunChecks(o) {
     const altFoul = FOUL_FT * s;
     window = (slant - FOUL_FT) / vFps;
     if (slant <= FOUL_FT)
-      red('releaseAltitude', 'Open fire at ' + ft(slant) + ' ft slant range: inside the foul line of ' + ft(FOUL_FT) + ' ft. Raise Release alt.');
+      red(
+        'releaseAltitude',
+        'Open fire at ' +
+          ft(slant) +
+          ' ft slant range: inside the foul line of ' +
+          ft(FOUL_FT) +
+          ' ft. Raise Release alt.'
+      );
     else if (window < TRACK_S)
       red(
         'releaseAltitude',
-        'Open fire at ' + ft(slant) + ' ft slant range: ' + window.toFixed(1) + ' s of fire before the foul line. Raise Release alt.'
+        'Open fire at ' +
+          ft(slant) +
+          ' ft slant range: ' +
+          window.toFixed(1) +
+          ' s of fire before the foul line. Raise Release alt.'
       );
-    else if (slant > RANGE_LOW)
-      red('releaseAltitude', 'Open fire at ' + ft(slant) + ' ft slant range: the in-range cue shows at ' + ft(RANGE_LOW) + ' ft. Lower Release alt.');
+    else if (slant > RANGE_LOW * RANGE_TOL)
+      red(
+        'releaseAltitude',
+        'Open fire at ' +
+          ft(slant) +
+          ' ft slant range: the in-range cue shows at ' +
+          ft(RANGE_LOW) +
+          ' ft. Lower Release alt.'
+      );
     if (altFoul - loss < MIN_REC_LOW)
       red(
         'diveAngle',
@@ -88,7 +110,10 @@ export function gunChecks(o) {
       );
     const cas = kcasOf(tas, alt + (+o.elev || 0));
     if (cas > KCAS_MAX_LOW)
-      red('releaseSpeed', 'Low angle strafe at ' + Math.round(cas) + ' KCAS: fly 420-' + KCAS_MAX_LOW + ' KCAS. Lower Release speed.');
+      red(
+        'releaseSpeed',
+        'Low angle strafe at ' + Math.round(cas) + ' KCAS: fly 420-' + KCAS_MAX_LOW + ' KCAS. Lower Release speed.'
+      );
   } else {
     // the recovery starts at the minimum altitude plus the pull-out; the fire is between the open fire and that altitude
     const altRec = minRec + loss;
@@ -96,15 +121,34 @@ export function gunChecks(o) {
     if (alt <= altRec)
       red(
         'releaseAltitude',
-        'Release alt. ' + ft(alt) + ' ft AGL: the pull-out needs ' + ft(altRec) + ' ft to stay above ' + ft(minRec) + ' ft AGL. Raise Release alt.'
+        'Release alt. ' +
+          ft(alt) +
+          ' ft AGL: the pull-out needs ' +
+          ft(altRec) +
+          ' ft to stay above ' +
+          ft(minRec) +
+          ' ft AGL. Raise Release alt.'
       );
     else if (window < TRACK_S)
       red(
         'releaseAltitude',
-        'Open fire at ' + ft(alt) + ' ft AGL: ' + window.toFixed(1) + ' s of fire before the recovery at ' + ft(altRec) + ' ft. Raise Release alt.'
+        'Open fire at ' +
+          ft(alt) +
+          ' ft AGL: ' +
+          window.toFixed(1) +
+          ' s of fire before the recovery at ' +
+          ft(altRec) +
+          ' ft. Raise Release alt.'
       );
-    else if (slant > RANGE_HIGH)
-      red('releaseAltitude', 'Open fire at ' + ft(slant) + ' ft slant range: the usual open fire is ' + ft(RANGE_HIGH) + ' ft. Lower Release alt.');
+    else if (slant > RANGE_HIGH * RANGE_TOL)
+      red(
+        'releaseAltitude',
+        'Open fire at ' +
+          ft(slant) +
+          ' ft slant range: the usual open fire is ' +
+          ft(RANGE_HIGH) +
+          ' ft. Lower Release alt.'
+      );
   }
-  return { flags, list, slant, kind, minRec, window };
+  return { flags, list, slant, kind, minRec, window, loss };
 }

@@ -24,10 +24,13 @@ ok('usual low angle pass: no red', r.list.length == 0 && r.kind == 'low');
 ok('the window is about 2.7 s', near(r.window, (4000 - FOUL_FT) / (440 * 1.68781), 0.01));
 // inside the foul line
 r = gunChecks({ dive: 10, alt: 300, tas: 500, elev: 0 });
-ok('open fire inside the foul line: Release alt. red', !!r.flags.releaseAltitude && /foul line/.test(r.flags.releaseAltitude));
-// less than 2 s of fire
+ok(
+  'open fire inside the foul line: Release alt. red',
+  !!r.flags.releaseAltitude && /foul line/.test(r.flags.releaseAltitude)
+);
+// less than 1 s of fire
 r = gunChecks({ dive: 10, alt: 2400 * Math.sin((10 * Math.PI) / 180), tas: 500, elev: 0 });
-ok('2 400 ft slant: under 2 s of fire, red', !!r.flags.releaseAltitude && /s of fire/.test(r.flags.releaseAltitude));
+ok('2 400 ft slant: under 1 s of fire, red', !!r.flags.releaseAltitude && /s of fire/.test(r.flags.releaseAltitude));
 // too far for the in-range cue
 r = gunChecks({ dive: 10, alt: 6000 * Math.sin((10 * Math.PI) / 180), tas: 500, elev: 0 });
 ok('6 000 ft slant: beyond the in-range cue', !!r.flags.releaseAltitude && /in-range/.test(r.flags.releaseAltitude));
@@ -45,7 +48,10 @@ ok('10° dive: the recovery is above 75 ft', !r.flags.diveAngle);
 // high angle strafe, 30°: 4 000-3 500 ft AGL open fire is the usual one (V5 5.9.3)
 r = gunChecks({ dive: 30, alt: 3600, tas: 400, elev: 0 });
 ok('30°, 3 600 ft AGL: high angle, minimum 1 000 ft', r.kind == 'high' && r.minRec == 1000);
-ok('30°, 3 600 ft AGL: about 7 200 ft slant range, red (the usual is 6 200)', !!r.flags.releaseAltitude && r.slant > 7000);
+ok(
+  '30°, 3 600 ft AGL: about 7 200 ft slant range, red (the usual is 6 200)',
+  !!r.flags.releaseAltitude && r.slant > 7000
+);
 r = gunChecks({ dive: 30, alt: 3000, tas: 400, elev: 0 });
 ok('30°, 3 000 ft AGL: 6 000 ft slant range, a window of fire', r.list.length == 0 && r.window > 2);
 r = gunChecks({ dive: 30, alt: 1500, tas: 400, elev: 0 });
