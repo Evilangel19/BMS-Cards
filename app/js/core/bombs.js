@@ -163,21 +163,22 @@ export function glideFall(b, alt, speedKt) {
 export const KIT_TIME = 1.5,
   KIT_FLAT = 1.6;
 export const JDAM_KIT = { gain: 'lift', drag: 0.025, up: 0.73, down: 0.54, flat: KIT_FLAT, time: KIT_TIME };
-// The lift kits of the loft by class (the kit sentinel `gain` is the key). 'lift': GBU-31 / 32 (2 000 lb), fit on five lofts (above). 'lift500': GBU-38 (500 lb), fit on three
-// lofts of the ACMI of 2026-12-27 (6.7 / 5.7 / 1.4 kft AGL, path 31-37 deg): apex +-3 %, range +-10 %, time -8 %. 'liftcbu': CBU-103 / 104 / 105, ONE loft (1.0 kft AGL, 27 deg):
-// range -5 %, time -6 %: Estimated until there are more. A lighter bomb has more drag in the fit.
-export const LIFTS = {
-  lift: JDAM_KIT,
-  lift500: { drag: 0.21, up: 0.7, down: 0.43 },
-  liftcbu: { drag: 0.4, up: 0.67, down: 0.34 },
-};
+// The lift kit of the loft of every bomb with a kit (JDAM, CBU-103 / 104 / 105), one pattern from the WCD (beta.55). The lift is the same for all: 0.72 g up, 0.55 g down.
+// The drag of the kit over the free fall drag of the pages grows with Drag / Weight of the WCD: drag = 0.059 x (1000 x Drag / Weight - 4.67), 0.01 at least. One fit on six lofts of
+// the ACMI (2 GBU-31, 3 GBU-38, 1 CBU-105): the same error as three kits fitted one by one (GBU-31 0.015, GBU-38 0.37, CBU-105 0.92). Estimated: one CBU-105 loft only.
+// The kit of the GBU-31 of the first fit (JDAM_KIT: 0.025 / 0.73 / 0.54) is the one for a bomb with no Drag / Weight in the table.
+export const LIFT = { up: 0.724, down: 0.546, slope: 0.059, base: 4.67, min: 0.01 };
+export const liftKitOf = b =>
+  b && b.drag > 0 && b.lb > 0
+    ? { drag: Math.max(LIFT.min, LIFT.slope * ((1000 * b.drag) / b.lb - LIFT.base)), up: LIFT.up, down: LIFT.down }
+    : JDAM_KIT;
 // Level and dive: the longest release over the free fall grows with the altitude above the target (GBU-38, five max-range releases 4.7-35 kft AGL: 1.34 / 1.44 / 1.47 / 1.58 / 1.68),
 // the time over the free fall from 20 kft up (1.5 at and under 20 kft; 1.74 at 30 kft; 1.80 at 35 kft).
 export const LEVEL_GAIN = { base: 1.28, perKft: 0.011, min: 1.25, max: 1.75 };
 export const levelGain = alt =>
   Math.max(LEVEL_GAIN.min, Math.min(LEVEL_GAIN.max, LEVEL_GAIN.base + (LEVEL_GAIN.perKft * alt) / 1000));
 export const kitTime = alt => KIT_TIME + 0.02 * Math.max(0, (alt - 20000) / 1000);
-const isLift = g => typeof g === 'string' && g in LIFTS;
+const isLift = g => g === JDAM_KIT.gain || (g && typeof g === 'object' && g.up > 0);
 // The stretch of the CBU-105 kit (the seven releases of the user, 2026-12-24): x(s) = x_ff(s) x (1 + (k - 1) s^power), time x k^timeExp, the heights of the free fall.
 // Longest k: 1.1-1.8 times the free fall. timeExp: CBU-105 range 1.60 / 1.54 / 1.33 times the free fall, time 1.63 / 1.44 / 1.39 times.
 const STRETCH = { power: 2 };
@@ -253,7 +254,7 @@ export function jdamZone(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
   // gain: 'lift' (the JDAM) or the longest k of a stretch kit
   const ff = bombFall(alt, speedKt, diveDeg, model, true);
   if (!ff || !(ff.range > 0)) return null;
-  const lk = isLift(gain) ? LIFTS[gain] : null,
+  const lk = isLift(gain) ? (gain === JDAM_KIT.gain ? JDAM_KIT : gain) : null,
     kit = lk && diveDeg < 0 ? liftFall(alt, speedKt, diveDeg, model, 1, lk) : null; // only a loft has the kit of the ACMI
   if (lk && diveDeg < 0 && !kit) return null;
   if (kit) gain = Math.max(1, kit.range / ff.range);
@@ -350,9 +351,9 @@ export function jdamDive(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
 // extrapolation: wcmdOutside says it). A dive uses the gain of the level release at its altitude and speed, a loft the one at its apex (user, 2026-12-26).
 export function kitGain(b, alt, speedKt, diveDeg, model) {
   const k = bombKind(b && b.name);
-  if (k == 'jdam') return b && b.lb > 0 && b.lb < 750 ? 'lift500' : JDAM_KIT.gain; // GBU-38 (500 lb) has its own loft
+  if (k == 'jdam') return liftKitOf(b); // the kit of the loft from the WCD; a level release or a dive uses levelGain
   if (k != 'wcmd') return 0;
-  if (diveDeg < 0) return 'liftcbu'; // a loft: the kit of the CBU (one ACMI release)
+  if (diveDeg < 0) return liftKitOf(b); // a loft: the same pattern as the JDAM
   const h = alt;
   const w = wcmdFall(h, speedKt),
     ff = bombFall(h, speedKt, 0, model, true);

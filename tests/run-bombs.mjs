@@ -22,6 +22,7 @@ import {
   kitGain,
   JDAM_KIT,
   KIT_TIME,
+  LIFT,
   kitTime,
   levelGain,
   liftFall,
@@ -513,7 +514,8 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
   );
   ck(
     'fallOf: a JDAM uses the zone, the place in it from the sixth argument',
-    fallOf(jd, 4400, 500, -30, 'low_drag', true, 100).range === jdamFall(4400, 500, -30, 'low_drag', 100).range &&
+    fallOf(jd, 4400, 500, -30, 'low_drag', true, 100).range ===
+      jdamFall(4400, 500, -30, 'low_drag', 100, kitGain(jd, 4400, 500, -30, 'low_drag')).range &&
       fallOf(jd, 20000, 450, 0).range === jdamFall(20000, 450, 0, undefined, 0).range
   );
   const tg = { n: 0, e: 0 },
@@ -538,7 +540,7 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     apexOf = tr => Math.max(...tr.map(q => q.alt));
   ck(
     'kit: a JDAM has the gain of the kit, a CBU-105 the one of the measured law, a laser bomb none',
-    kitGain({ name: 'GBU-31' }, 15000, 450, 0, 'low_drag') === JDAM_KIT.gain &&
+    kitGain({ name: 'GBU-31' }, 15000, 450, 0, 'low_drag') === JDAM_KIT &&
       kitGain(cb, 15000, 450, 0, 'low_drag') > 1.2 &&
       kitGain({ name: 'GBU-12' }, 15000, 450, 0, 'low_drag') === 0
   );
@@ -673,8 +675,8 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
 
 // 1.5.0-beta.54: the releases of the user at the longest range (ACMI 2026-12-26 / 27, Satan61): level GBU-38 and CBU-105, lofts of the GBU-38 and the CBU-105.
 {
-  const gb = { name: 'GBU-38/B /HE', lb: 500 },
-    cb = { name: 'CBU-105/B' },
+  const gb = { name: 'GBU-38/B /HE', lb: 550, drag: 6 },
+    cb = { name: 'CBU-105/B', lb: 992, drag: 20 },
     NM = FT_NM;
   // [AGL ft, TAS kt, range NM, time s]
   for (const [a, v, r, t] of [
@@ -724,9 +726,13 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     Math.abs(hc.range / NM / 4.91 - 1) < 0.08 && Math.abs(hc.time / 60.7 - 1) < 0.1
   );
   ck(
-    'GBU-38 and GBU-31 have their own loft kit',
-    kitGain(gb, 5000, 450, -30, 'low_drag') === 'lift500' &&
-      kitGain({ name: 'GBU-31(v)1/B /HE', lb: 2000 }, 5000, 450, -30, 'low_drag') === 'lift'
+    'the loft kit follows Drag / Weight of the WCD: the same lift, more drag for a bomb with more Drag / Weight',
+    (() => {
+      const k31 = kitGain({ name: 'GBU-31(v)1/B /HE', lb: 2036, drag: 10 }, 5000, 450, -30, 'low_drag'),
+        k38 = kitGain(gb, 5000, 450, -30, 'low_drag'),
+        kc = kitGain(cb, 5000, 450, -30, 'low_drag');
+      return k31.up === k38.up && k38.up === kc.up && k31.drag < k38.drag && k38.drag < kc.drag && k31.drag >= LIFT.min;
+    })()
   );
   ck(
     'the gain of a level release grows with the altitude',
