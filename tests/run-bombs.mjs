@@ -810,5 +810,30 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     );
   }
 }
+// beta.57: Mk-82 and Mk-84 at the longest range, no change of the coefficient (ACMI 2026-12-27, Satan61): four level or dive releases and four lofts.
+{
+  // [AGL ft, GS kt, VS fpm, range NM, time s, apex ft above the release (0: not a loft)]
+  for (const [a, gs, vs, r, t, ap] of [
+    [16839, 544, -39, 4.5, 32.4, 0],
+    [14781, 490, 103, 3.79, 30.4, 0],
+    [6693, 479, 81, 2.57, 20.4, 0],
+    [3119, 566, -15588, 1.24, 8.0, 0],
+    [1583, 470, 20300, 3.06, 24.9, 3344],
+    [1029, 467, 19168, 2.76, 22.6, 2579],
+    [1266, 443, 19537, 2.71, 23.4, 2881],
+    [8969, 404, 7281, 2.85, 27.4, 9164],
+  ]) {
+    const vx = gs * 1.68781,
+      vz = vs / 60,
+      f = bombFall(a, Math.hypot(vx, vz) / 1.68781, (-Math.atan2(vz, vx) * 180) / Math.PI, 'low_drag', true),
+      top = Math.max(...f.track.map(q => q.alt));
+    ck(
+      'Mk-82 / Mk-84 ' + a + ' ft, ' + vs + ' fpm: range +-5 %, time +-3 %' + (ap ? ', apex +-3 %' : ''),
+      Math.abs(f.range / FT_NM / r - 1) < 0.05 &&
+        Math.abs(f.time / t - 1) < 0.03 &&
+        (!ap || Math.abs(top / ap - 1) < 0.03)
+    );
+  }
+}
 console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
 process.exit(bad ? 1 : 0);
