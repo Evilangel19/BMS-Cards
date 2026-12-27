@@ -761,7 +761,8 @@ export function scTerrain(x, G, box, L, lbox, ingress, mark = false) {
 }
 
 // ---- the plan view: P {segs: [[phase, [{n, e}...]]...], marks: [[{n, e}, label, shape]...], target {n, e}, grid {n0, n1, e0, e1, nx, ny, h}, ingress,
-//      refs: [{k, n, e, label}], scale: true}; box in units; the view fitted to the segments (north up)
+//      refs: [{k, n, e, label}], scale: true, under: [{pts, c, w, dash, close, fill}] (drawn under the attack), dots: [{n, e, r, c}]}; box in units; the
+//      view fitted to the segments (north up)
 export function scPlan(x, P, box) {
   const [bx, by, bw, bh] = box,
     G = P.grid,
@@ -799,6 +800,15 @@ export function scPlan(x, P, box) {
     refSymbol(x, r.k, a, b);
     L.block(a, b, 10);
   });
+  // under the attack (A-G > Strike, 1.5.0-beta.66): the runway and its sections, the paths of the other members faded; the impacts as small dots
+  (P.under || []).forEach(u =>
+    line(
+      x,
+      u.pts.filter(p => p && isFinite(p.n)).map(p => [PX(p), PY(p)]),
+      { c: u.c || '#9a9a9a', w: u.w ?? 1.5, dash: u.dash, close: u.close, fill: u.fill }
+    )
+  );
+  (P.dots || []).forEach(d => d && isFinite(d.n) && dot(x, PX(d), PY(d), d.r || 2.5, d.c || RED));
   // the attack: a white edge under the lines (they read over the contours)
   for (const [k, pts] of P.segs) {
     const Q = pts.filter(p => p && isFinite(p.n)).map(p => [PX(p), PY(p)]);
@@ -899,14 +909,22 @@ export const fmt = v => (v == null || !isFinite(v) ? '--' : Math.round(v).toLoca
 // ---- the cards
 /** the reference of the altitudes of a side view, for its heading: none when the target is at sea level (the two are the same) or has no elevation */
 export const aboveTgt = elev => (elev ? ' · FT ABOVE TGT (ELEV ' + fmt(elev) + ')' : '');
-/** an attack card (Pop-up, HADB, TOSS): A {title, right, key, side, plan, foot, last, lastRed} */
+/** the box of the plan of an attack card without the side view */
+export const SC_PLAN_TALL = [12, 170, 436, 426];
+/** an attack card (Pop-up, HADB, TOSS): A {title, right, key, side, plan, foot, last, lastRed, noSide} */
 export function drawSmartAttack(x, A) {
   scFrame(x, A.title, A.right);
   scKey(x, A.key);
-  scSec(x, 146, 'SIDE' + aboveTgt(A.side.elev));
-  scSide(x, A.side, [24, 166, 416, 134]);
-  scSec(x, 326, 'PLAN' + (A.plan.elev ? ' · GROUND FT MSL' : ''));
-  scPlan(x, A.plan, [12, 350, 436, 246]);
+  if (A.noSide) {
+    // a level attack (A-G > Strike): no side view, the plan takes its place (SC_PLAN_TALL)
+    scSec(x, 146, 'PLAN' + (A.plan.elev ? ' · GROUND FT MSL' : ''));
+    scPlan(x, A.plan, SC_PLAN_TALL);
+  } else {
+    scSec(x, 146, 'SIDE' + aboveTgt(A.side.elev));
+    scSide(x, A.side, [24, 166, 416, 134]);
+    scSec(x, 326, 'PLAN' + (A.plan.elev ? ' · GROUND FT MSL' : ''));
+    scPlan(x, A.plan, [12, 350, 436, 246]);
+  }
   scFoot(x, 602, A.foot, A.last, A.lastRed);
   scEnd(x);
 }

@@ -192,7 +192,7 @@ export function parseWeaponData(wcdXml) {
 // drag: Drag (an index of the game, no scale known), guid: Guidance flags (8 laser, 2 inertial / GPS, 16 TV), range: Range (NM; for the glide weapons the
 // maximum range, for the others 0-2), blast: BlastRadius (ft)}
 const BOMB_NAME =
-  /^(Mk-?(8[1-4]|20|77)\b|GBU|CBU|AGM-?154|BLU|M-?117|BDU|RBK|ZAB|FAB|OFAB|KAB|ODAB|BL ?755|SUU|Durandal|Rockeye|BGL|BLG|SBU|GCS|Al Tariq)/i;
+  /^(Mk-?(8[1-4]|20|77)\b|GBU|CBU|AGM-?154|BLU|M-?117|BDU|RBK|ZAB|FAB|OFAB|KAB|ODAB|BL ?755|SUU|Durandal|Rockeye|BGL|BLG|SBU|GCS|Al Tariq|BAP|BetAB)/i;
 export function parseBombTable(wcdXml) {
   const o = [];
   for (const m of blocks(wcdXml, 'WCD')) {
@@ -207,6 +207,8 @@ export function parseBombTable(wcdXml) {
       guid: +tag(m[2], 'Guidance') || 0,
       range: +tag(m[2], 'Range') || 0,
       blast: +tag(m[2], 'BlastRadius') || 0,
+      str: +tag(m[2], 'Strength') || 0, // A-G > Strike: the damage of a hit, Strength x Dam_% of the DamageType of the feature (FCD)
+      dt: +tag(m[2], 'DamageType') || 0, // 1 penetration, 2 high explosive, 3 heave ...
     });
   }
   return o;

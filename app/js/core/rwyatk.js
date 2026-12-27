@@ -1,0 +1,497 @@
+// @ts-check
+// A-G > Strike (1.5.0-beta.63): the attack of a runway or a taxiway with a stick of high drag bombs. Pure functions, no DOM.
+// The BMS files (Falcon4_FCD.xml, FED, PHD / PDX of 102 airbases, BMS 4.38): a runway is cut into features of 500 hit points ("Runway Section",
+// "Section", "Long Section", "Runway THR nn", "TDZ", "Stopway"); the usual runway has 4 equal parts (THR, Section, Section, THR) of about 2 000 ft.
+// BMS counts a runway as not operational when one of them is destroyed (core/objstatus.js). The size of a feature is in its 3D model, not in the
+// files: a section is ESTIMATED as the stretch of the runway between the midpoints to its neighbours, as wide as the runway (PHD corners).
+// The damage of a hit: the Strength of the weapon (WCD) times the Dam_% of its DamageType (FCD: 1 penetration, 2 high explosive, 3 heave). The
+// page counts direct hits only (user, 2026-12-27): how BMS spreads the BlastRadius over a long feature is not known (to test in the game).
+// Coordinates: BMS {n, e} in ft; air and features come in km (x east, y north), as the Target page has them (app/pages.js objFeatures).
+
+const ftx = v => Math.round(v).toLocaleString('en-US').replace(/,/g, ' '); // 1 200 ft, as the pages write it
+const FT_KM = 3280.84,
+  KT_FPS = 1.68781,
+  rad = d => (d * Math.PI) / 180,
+  deg = r => (r * 180) / Math.PI;
+export const RACK_MS = 60; // the least release interval of the racks (TO 1F-16CM-34-1-1 BMS; core/agrules.js)
+export const SP_MAX = 999; // the largest impact spacing of the DTC / SMS (TO)
+export const TAXI_FT = 75; // a taxiway about 23 m wide (as the Target picture draws it, core/tgtdraw.js); ESTIMATED
+// TO 1F-16CMAM-34-1-1 BMS 4.2.13.1, BLU-107: release 200-1 000 ft AGL, above 500 kt, arming delay under 1.0 s, 0.10-0.80 s in practice
+export const BLU107 = { altMin: 200, altMax: 1000, kt: 500, adMax: 1, adLo: 0.1, adHi: 0.8 };
+// AFMAN 11-2F-16 Vol 3 6.5: a level delivery needs a ceiling of 1 500 ft AGL
+export const CEIL_LEVEL = 1500;
+
+// the high drag bombs of the WCD (user, 2026-12-27: the page is for them only): Snakeye (SE), ballute (AIR), the runway bombs with a drogue and a
+// rocket (BLU-107 Durandal, BAP-100, BetAB-500ShP)
+const HD = /(^|[\s/])(SE|AIR)(\s|$)|SNAKEYE|BALLUTE|BLU-?107|DURANDAL|BAP-?100|BETAB/i;
+export const isHighDrag = name => HD.test(String(name || ''));
+// the drogue and rocket bombs: their fall is the high drag model, ESTIMATED (no ACMI yet); no fragment class
+export const isRocket = name => /BLU-?107|DURANDAL|BAP-?100|BETAB/i.test(String(name || ''));
+
+// the direct hits that destroy a feature: hp / (strength x Dam_% of the damage type); null when the files do not give them
+// dam: {1: penetration %, 2: high explosive %, 3: heave %} of the feature (FCD)
+export function directHits(hp, str, dtype, dam) {
+  const p = dam ? +dam[dtype] : NaN;
+  if (!(hp > 0) || !(str > 0) || !(p > 0)) return null;
+  return Math.max(1, Math.ceil(hp / ((str * p) / 100) - 1e-9));
+}
+
+const KM = q => ({ n: q[1] * FT_KM, e: q[0] * FT_KM });
+const sub = (a, b) => ({ n: a.n - b.n, e: a.e - b.e });
+const dot = (a, b) => a.n * b.n + a.e * b.e;
+// a true bearing (deg) of a unit vector {n, e}
+const brgOf = u => (deg(Math.atan2(u.e, u.n)) + 360) % 360;
+const SEC_RE = /runway|section|stopway|tdz|thr\b/i,
+  SEC_OUT = /qfu|white|light|sign|marking|edge/i;
+
+// the runways of an airbase with their sections: air.rwy [{c: [[x, y] km x4], ends: [{n, dir}]}], feats [{name, x, y, hp, dam}]
+// -> [{c (corners ft), o (centre), u (unit vector along, from end A), len, wid, ends: [nameA, nameB], secs: [{a, b, name, hp, dam}]}]
+export function runwaysOf(air, feats = []) {
+  const out = [];
+  for (const r of (air && air.rwy) || []) {
+    if (!r.c || r.c.length != 4) continue;
+    const c = r.c.map(KM),
+      o = { n: c.reduce((s, p) => s + p.n, 0) / 4, e: c.reduce((s, p) => s + p.e, 0) / 4 },
+      s1 = sub(c[1], c[0]),
+      s2 = sub(c[2], c[1]),
+      l1 = Math.hypot(s1.n, s1.e),
+      l2 = Math.hypot(s2.n, s2.e),
+      long = l1 >= l2 ? s1 : s2,
+      len = Math.max(l1, l2),
+      wid = Math.min(l1, l2);
+    if (!(len > 0)) continue;
+    let u = { n: long.n / len, e: long.e / len };
+    // end A is the end with the lower runway number (07 of 07 / 25), as the pilot names the runway
+    const ends = (r.ends || []).map(x => ({ n: +x.n || 0, dir: +x.dir || 0 })).sort((p, q) => p.n - q.n);
+    if (ends.length) {
+      // the landing heading of end A points along u from end A to end B
+      const d = rad(ends[0].dir),
+        h = { n: Math.cos(d), e: Math.sin(d) };
+      if (dot(h, u) < 0) u = { n: -u.n, e: -u.e };
+    } else if (brgOf(u) >= 180) u = { n: -u.n, e: -u.e };
+    const v = { n: -u.e, e: u.n },
+      along = p => dot(sub(p, o), u),
+      across = p => dot(sub(p, o), v);
+    const F = feats
+      .filter(f => SEC_RE.test(f.name || '') && !SEC_OUT.test(f.name || '') && +f.hp >= 200)
+      .map(f => ({ f, p: KM([f.x, f.y]) }))
+      .filter(q => Math.abs(across(q.p)) <= wid / 2 + 60 && Math.abs(along(q.p)) <= len / 2 + 300)
+      .map(q => ({ s: along(q.p), name: q.f.name, hp: +q.f.hp, dam: q.f.dam || null }))
+      .sort((p, q) => p.s - q.s)
+      // two features at the same place (the big bases have pairs): one section
+      .filter((q, i, A) => !i || q.s - A[i - 1].s > 60);
+    const secs = F.length
+      ? F.map((q, i) => ({
+          a: i ? (F[i - 1].s + q.s) / 2 : -len / 2,
+          b: i < F.length - 1 ? (q.s + F[i + 1].s) / 2 : len / 2,
+          name: q.name,
+          hp: q.hp,
+          dam: q.dam,
+        }))
+      : [{ a: -len / 2, b: len / 2, name: 'Runway', hp: 0, dam: null }];
+    const nm = i => (ends[i] ? String(ends[i].n).padStart(2, '0') : i ? 'B' : 'A');
+    out.push({ c, o, u, len, wid, ends: [nm(0), nm(1)], secs });
+  }
+  return out;
+}
+
+// the straight runs of the taxi network (air.taxi: lines of [x, y] km) of at least `min` ft, the longest first -> [{p0, p1, o, u, len, wid, hp, dam}].
+// The hit points: the taxiway feature nearest to the run (within 400 ft: "Taxiway extension", "Taxiway Curve", "Taxiway DPRK" have 300 HP and the
+// damage of a runway section), else the feature "Taxiways" of the airbase. BMS 4.38: "Taxiways" (most airbases) takes 0 % of every kind of damage,
+// so its taxiways cannot be cut (`immune`).
+export function taxiwaysOf(air, feats = [], rw = [], min = 500) {
+  const TF = feats.filter(f => /taxiway/i.test(f.name || '') && !/sign|light/i.test(f.name || '') && +f.hp > 0),
+    gen = TF.find(f => /taxiways/i.test(f.name || '')) || TF[0] || null,
+    near = (p0, p1) => {
+      let best = null,
+        bd = 400;
+      for (const f of TF) {
+        if (f === gen) continue;
+        const p = KM([f.x, f.y]),
+          d = segDist(p0, p1, p);
+        if (d < bd) {
+          bd = d;
+          best = f;
+        }
+      }
+      return best || gen;
+    },
+    out = [];
+  const onRwy = p =>
+    rw.some(
+      r =>
+        Math.abs(dot(sub(p, r.o), r.u)) < r.len / 2 && Math.abs(dot(sub(p, r.o), { n: -r.u.e, e: r.u.n })) < r.wid / 2
+    );
+  for (const l of (air && air.taxi) || []) {
+    const P = l.map(KM);
+    let i0 = 0;
+    // a run goes on while the line turns less than 12°
+    for (let i = 1; i <= P.length; i++) {
+      const bend =
+        i < P.length - 1
+          ? Math.abs(((brgOf(norm(sub(P[i + 1], P[i]))) - brgOf(norm(sub(P[i], P[i - 1]))) + 540) % 360) - 180)
+          : 999;
+      if (i == P.length || bend > 12) {
+        const p0 = P[i0],
+          p1 = P[Math.min(i, P.length - 1)],
+          d = sub(p1, p0),
+          len = Math.hypot(d.n, d.e),
+          o = { n: (p0.n + p1.n) / 2, e: (p0.e + p1.e) / 2 };
+        if (len >= min && !onRwy(o)) {
+          const tf = near(p0, p1);
+          out.push({
+            p0,
+            p1,
+            o,
+            u: { n: d.n / len, e: d.e / len },
+            len,
+            wid: TAXI_FT,
+            hp: tf ? +tf.hp : 0,
+            dam: tf ? tf.dam : null,
+            immune: !!(tf && tf.dam && ![1, 2, 3].some(k => +tf.dam[k] > 0)),
+          });
+        }
+        i0 = i;
+      }
+    }
+  }
+  // the same run comes under each runway end: once
+  const uniq = out.filter(
+    (t, k) =>
+      !out.some((q, j) => j < k && Math.hypot(q.o.n - t.o.n, q.o.e - t.o.e) < 80 && Math.abs(q.len - t.len) < 80)
+  );
+  return uniq.sort((p, q) => q.len - p.len);
+}
+function norm(d) {
+  const l = Math.hypot(d.n, d.e) || 1;
+  return { n: d.n / l, e: d.e / l };
+}
+function segDist(a, b, p) {
+  const d = sub(b, a),
+    L = dot(d, d) || 1,
+    t = Math.max(0, Math.min(1, dot(sub(p, a), d) / L));
+  return Math.hypot(p.n - a.n - d.n * t, p.e - a.e - d.e * t);
+}
+
+// the aim points the slider snaps to: every runway section first (user, 2026-12-27: runways first), then the taxiway runs
+// -> [{kind: 'rwy' | 'taxi', r (runway index), s (section index), label, o (middle), u (axis), len, wid, a, b (along the axis from o), hp, dam}]
+export function aimList(rw, tx, maxTaxi = 8) {
+  const L = [];
+  rw.forEach((r, ri) =>
+    r.secs.forEach((q, si) => {
+      const mid = (q.a + q.b) / 2;
+      L.push({
+        kind: 'rwy',
+        r: ri,
+        s: si,
+        label: (rw.length > 1 ? rwyName(rw, ri) + ' · ' : '') + secName(r, si),
+        o: { n: r.o.n + r.u.n * mid, e: r.o.e + r.u.e * mid },
+        u: r.u,
+        len: q.b - q.a,
+        wid: r.wid,
+        hp: q.hp,
+        dam: q.dam,
+      });
+    })
+  );
+  tx.slice(0, maxTaxi).forEach((t, k) =>
+    L.push({
+      kind: 'taxi',
+      r: -1,
+      s: k,
+      label: 'Taxiway ' + (k + 1),
+      o: t.o,
+      u: t.u,
+      len: t.len,
+      wid: t.wid,
+      hp: t.hp,
+      dam: t.dam,
+      immune: !!t.immune,
+    })
+  );
+  return L;
+}
+// the name of a runway: its two ends; two runways with the same ends (parallel) get L and R from their place across the axis
+export function rwyName(rw, ri) {
+  const r = rw[ri],
+    twin = rw.find((q, k) => k != ri && q.ends.join('/') == r.ends.join('/'));
+  if (!twin) return 'RWY ' + r.ends.join('/');
+  // looking along u (landing on end A), the runway on the left is L
+  const left = dot(sub(r.o, twin.o), { n: -r.u.e, e: r.u.n }) < 0;
+  return 'RWY ' + r.ends[0] + (left ? 'L' : 'R') + '/' + r.ends[1] + (left ? 'R' : 'L');
+}
+// the name of a section for the pilot: the thresholds by their runway number, the others in order
+export function secName(r, si) {
+  const q = r.secs[si],
+    n = r.secs.length;
+  if (n == 1) return 'RWY ' + r.ends.join('/');
+  if (si == 0 && /thr|tdz|stopway/i.test(q.name)) return 'THR ' + r.ends[0];
+  if (si == n - 1 && /thr|tdz|stopway/i.test(q.name)) return 'THR ' + r.ends[1];
+  const mids = r.secs.filter((x, k) => !((k == 0 || k == n - 1) && /thr|tdz|stopway/i.test(x.name))),
+    k = mids.indexOf(q);
+  return 'Section ' + (k + 1);
+}
+
+// the attack: the heading of the run is the axis of the aim (from end A, or from end B with `fromB`) turned by `angle` (deg, to the right)
+export function attackHeading(aim, angle, fromB) {
+  const b = brgOf(aim.u) + (fromB ? 180 : 0) + (+angle || 0);
+  return ((b % 360) + 360) % 360;
+}
+// the impacts of the stick: n pulses (2 bombs a pulse with a pair, 10 ft apart), spacing sp along the heading hdg; the aim is the middle of the
+// stick (Ripple centre) or the first bomb (First bomb, at the near end of the aim along the run) -> [{n, e, i}]
+export function stick(aim, hdg, n, sp, pair, first) {
+  const h = { n: Math.cos(rad(hdg)), e: Math.sin(rad(hdg)) },
+    s = { n: -h.e, e: h.n },
+    L = (n - 1) * sp;
+  let start = { n: aim.o.n - h.n * (L / 2), e: aim.o.e - h.e * (L / 2) };
+  if (first) {
+    // the first bomb on the edge of the aim where the run comes in (half its length back along the axis, as seen on the heading)
+    const back = (aim.len / 2) * Math.abs(dot(h, aim.u)) || 0,
+      k = Math.max(0, back - 30);
+    start = { n: aim.o.n - h.n * k, e: aim.o.e - h.e * k };
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const p = { n: start.n + h.n * i * sp, e: start.e + h.e * i * sp };
+    if (pair) out.push({ n: p.n + s.n * 5, e: p.e + s.e * 5, i }, { n: p.n - s.n * 5, e: p.e - s.e * 5, i });
+    else out.push({ ...p, i });
+  }
+  return out;
+}
+// is a point on an aim (inside its rectangle)?
+export const onAim = (q, p) =>
+  Math.abs(dot(sub(p, q.o), q.u)) <= q.len / 2 && Math.abs(dot(sub(p, q.o), { n: -q.u.e, e: q.u.n })) <= q.wid / 2;
+// the bombs on each aim: [{k (index in the aim list), n}] for the aims hit, in the order of the list; and the bombs on no aim
+export function hitsOf(L, bombs) {
+  const cnt = new Map();
+  let off = 0;
+  for (const b of bombs) {
+    const k = L.findIndex(q => onAim(q, b));
+    if (k < 0) off++;
+    else cnt.set(k, (cnt.get(k) || 0) + 1);
+  }
+  return { hit: [...cnt.entries()].sort((p, q) => p[0] - q[0]).map(([k, n]) => ({ k, n })), off };
+}
+
+// THE AUTOMATIC WEAPON SETTINGS of the Attack profile (user, 2026-12-27; ESTIMATED): all the bombs on board, the stick covers the aim along its axis
+// (each bomb in the middle of its equal share of the aim, so no bomb falls on the line between two sections) and, at an angle, stays inside 90 % of
+// its width; never under the rack interval (rounded up to 10 ft), never over 999 ft (rounded down to 10 ft).
+// The arming delay is 10 % of the fall time, 0.10-0.80 s (TO 4.2.13.1), in steps of 0.05 s.
+export function autoSettings({ aim, angle, bombs, pair, speedKt, fallT }) {
+  const pulses = Math.max(1, pair ? Math.floor(bombs / 2) : bombs),
+    c = Math.max(Math.abs(Math.cos(rad(angle))), 0.05),
+    tn = Math.abs(Math.tan(rad(angle))),
+    along = tn > 1e-6 ? Math.min(aim.len, (aim.wid * 0.9) / tn) : aim.len,
+    raw = along / pulses / c,
+    floor = Math.ceil((speedKt * KT_FPS * RACK_MS) / 10000) * 10,
+    sp = pulses > 1 ? Math.min(990, Math.max(floor, Math.floor(raw / 10) * 10)) : 0,
+    ad = Math.min(0.8, Math.max(0.1, Math.round(((fallT || 0) * 0.1) / 0.05) * 0.05));
+  return { pulses, sp, ad: Math.round(ad * 100) / 100, short: pulses > 1 && (raw > SP_MAX || along < aim.len - 1) };
+}
+
+// THE CHECKS of the page: [[text, red]] (red = a limit of the manuals; amber = a warning)
+// o: {weapon, alt (ft AGL), kt (KTAS), ad (s, the delay of the fuze used), fallT (s), sp, pulses, offRwy, hits [{label, n, need}], short, base (ft
+// AGL of the cloud base over the target, or null), fragMra (ft AGL or null)}
+export function strikeChecks(o) {
+  const C = [];
+  if (isRocket(o.weapon) && /BLU-?107|DURANDAL/i.test(o.weapon)) {
+    if (o.alt < BLU107.altMin || o.alt > BLU107.altMax) C.push(['Release altitude is outside 200-1 000 ft AGL.', true]);
+    if (o.kt < BLU107.kt) C.push(['Speed is below 500 KTAS. Release the BLU-107 above 500 KTAS.', false]);
+    if (o.ad >= BLU107.adMax)
+      C.push(['Arming delay is 1.0 s or more. The bomb can pass the runway before it arms.', true]);
+    else if (o.ad > BLU107.adHi) C.push(['Arming delay is above 0.80 s. Use 0.10-0.80 s.', false]);
+  }
+  if (o.ad > 0 && o.fallT > 0 && o.ad + 0.5 > o.fallT)
+    C.push([`Arming delay ${o.ad.toFixed(2)} s: the bomb falls only ${o.fallT.toFixed(1)} s. It does not arm.`, true]);
+  if (o.pulses > 1 && o.sp > 0 && o.kt > 0) {
+    const ms = (o.sp / (o.kt * KT_FPS)) * 1000;
+    if (ms < RACK_MS) C.push([`${Math.round(ms)} ms between bombs: the racks need ${RACK_MS} ms.`, true]);
+  }
+  if (o.fragMra != null && o.alt < o.fragMra)
+    C.push([`Release altitude is below ${ftx(o.fragMra)} ft AGL: the fragments reach the aircraft.`, true]);
+  if (o.base != null && o.base < CEIL_LEVEL) C.push(['Cloud base over the target is under 1 500 ft AGL.', true]);
+  if (!o.hits.length) C.push(['No bomb falls on the runway or the taxiway.', true]);
+  if (o.offRwy > 0)
+    C.push([o.offRwy + (o.offRwy > 1 ? ' bombs fall' : ' bomb falls') + ' off the runway and the taxiways.', false]);
+  o.hits.forEach(h => {
+    if (h.immune) C.push([`${h.label}: in BMS this taxiway takes no damage.`, false]);
+    else if (h.need && h.n < h.need) C.push([`${h.label} gets ${h.n} of the ${h.need} direct hits it needs.`, false]);
+  });
+  if (o.short) C.push(['The stick does not cover the whole aim.', false]);
+  if (isRocket(o.weapon)) C.push([`The fall of the ${o.weapon} is Estimated (drogue and rocket).`, false]);
+  return C;
+}
+
+// the lines the page writes into the DTC (the A-G profile of FCC_AGB, as Pop-up, HADB and TOSS write them) -> [[label, value]]
+export function dtcRows({ prof, sub, ftype, ad1, ad2, pulses, pair, sp }) {
+  return [
+    ['Profile', prof + ' · ' + sub + ' · ' + ftype],
+    ['Arming delay', 'AD1 ' + (+ad1).toFixed(2) + ' s · AD2 ' + (+ad2).toFixed(2) + ' s'],
+    ['Release', pulses + ' pulse' + (pulses > 1 ? 's' : '') + ' · ' + (pair ? 'pair' : 'single')],
+    ['Impact spacing', sp + ' ft'],
+  ];
+}
+
+// ---- beta.64: THE PATH (user, 2026-12-27; Pop-up as the model): a straight run-in on the attack heading to the release, the stick, the egress of the
+// Egress card. The reference is the VRP (the start of the run-in, `runIn` ft before the first release) or a VIP chosen on the route (the run-in
+// starts there and its bearing to the aim is the attack heading: vipHeading). OA1 = the first release, OA2 = the egress point (written by Apply).
+const brgTo = (a, b) => (deg(Math.atan2(b.e - a.e, b.n - a.n)) + 360) % 360;
+const go = (p, hdg, d) => ({ n: p.n + Math.cos(rad(hdg)) * d, e: p.e + Math.sin(rad(hdg)) * d });
+// the attack heading from a VIP to the aim, and the angle to the runway axis it gives (0-90, with the end the run comes from)
+export function vipHeading(aim, vip) {
+  const h = brgTo(vip, aim.o),
+    ax = brgOf(aim.u),
+    d = ((((h - ax) % 360) + 540) % 360) - 180, // -180..180 from end A
+    fromB = Math.abs(d) > 90,
+    a = fromB ? 180 - Math.abs(d) : Math.abs(d);
+  return { hdg: h, angle: Math.round(a), fromB };
+}
+// bombs: the impacts of the stick (stick()), in the order of the run; fallRange: the ground run of a bomb (ft); egHdg (true) and egRange (ft) of the
+// egress, oa2Mode 'off' | 'target' | 'egress' -> {rel, relLast, start, oa2, segs: [[kind, [p, ...]]]}
+export function strikePath({ aim, bombs, hdg, fallRange, runIn, vip, egHdg, egRange, oa2Mode }) {
+  const first = bombs[0],
+    last = bombs[bombs.length - 1],
+    rel = go(first, hdg, -fallRange),
+    relLast = go(last, hdg, -fallRange),
+    start = vip ? { n: vip.n, e: vip.e } : go(rel, hdg, -runIn),
+    oa2 = oa2Mode == 'egress' ? go(relLast, egHdg, egRange) : oa2Mode == 'target' ? { n: aim.o.n, e: aim.o.e } : null,
+    segs = [
+      ['ingress', [start, rel]],
+      ['attack', [rel, relLast]],
+      ['fall', [rel, first]],
+    ];
+  if (oa2Mode == 'egress') segs.push(['escape', [relLast, oa2]]);
+  return { rel, relLast, start, oa2, segs };
+}
+// the points of the path flown (no fall) every `step` ft, at `alt(k)` ft above the target, for the ground check (core/terrclear.js groundClear)
+export function pathPoints(path, alt, step = 330) {
+  const P = [];
+  for (const [k, pts] of path.segs) {
+    if (k == 'fall') continue;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1],
+        b = pts[i],
+        L = Math.hypot(b.n - a.n, b.e - a.e),
+        n = Math.max(1, Math.ceil(L / step));
+      for (let j = i == 1 ? 0 : 1; j <= n; j++)
+        P.push({ n: a.n + ((b.n - a.n) * j) / n, e: a.e + ((b.e - a.e) * j) / n, alt: alt(k), k });
+    }
+  }
+  return P;
+}
+// THE THREATS on the path: the rings of the DTC (PPT with a range) that a leg of the path enters -> [{name, k (the first leg inside), under (the
+// planned height above the target is under the lowest altitude of the threat, both AGL: an estimate over flat ground)}]; t: [{name, n, e, ringFt, min (ft AGL, or null)}], altAgl(k)
+export function threatsOn(path, t, altAgl) {
+  const out = [];
+  for (const q of t) {
+    if (!(q.ringFt > 0)) continue;
+    for (const [k, pts] of path.segs) {
+      if (k == 'fall') continue;
+      let hit = false;
+      for (let i = 1; i < pts.length && !hit; i++) {
+        const a = pts[i - 1],
+          b = pts[i],
+          d = { n: b.n - a.n, e: b.e - a.e },
+          L = d.n * d.n + d.e * d.e || 1,
+          s = Math.max(0, Math.min(1, ((q.n - a.n) * d.n + (q.e - a.e) * d.e) / L));
+        hit = Math.hypot(a.n + d.n * s - q.n, a.e + d.e * s - q.e) < q.ringFt;
+      }
+      if (hit) {
+        out.push({ name: q.name, k, under: q.min != null && altAgl(k) < q.min });
+        break;
+      }
+    }
+  }
+  return out;
+}
+// the lines of the threats and of the aim for the Checks card: [[text, red]]
+export function pathChecks({ threats, aimFt, stpt }) {
+  const C = [];
+  for (const t of threats) {
+    const leg = t.k == 'escape' ? 'The egress' : t.k == 'attack' ? 'The attack run' : 'The ingress';
+    C.push(
+      t.under
+        ? [`${leg} enters the ring of ${t.name}, under its lowest altitude.`, false]
+        : [`${leg} enters the ring of ${t.name}.`, true]
+    );
+  }
+  if (aimFt > 300)
+    C.push([`The aim is ${ftx(aimFt)} ft from STPT ${stpt}. Move the steerpoint or designate the aim.`, false]);
+  return C;
+}
+
+// ---- beta.65: THE SPLIT FLIGHT (user, 2026-12-27): up to four members, each its own profile and section, in trail, abreast or cross (the paths of
+// the members cross over the airbase, from different directions). Times are seconds from the first impact of #1; each member has its TOT, its first
+// impact (`tot`, from the formation and the gap). ESTIMATED: the ground speed is the release speed (KTAS, no wind) on every leg.
+export const FORMS = ['trail', 'abreast', 'cross'];
+// the default profile of member k (1-3) made from the lead's for a formation: its section (the next sections of the same runway), its angle and end,
+// its gap. sec: the aim indexes of the sections of the lead's runway, in order; lead: {aim, angle, fromB}
+export function formMember(form, k, lead, sec) {
+  const i = Math.max(0, sec.indexOf(lead.aim)),
+    aim = sec.length ? sec[(i + k) % sec.length] : lead.aim;
+  if (form == 'abreast') return { aim, angle: Math.max(30, lead.angle), fromB: lead.fromB };
+  if (form == 'cross') {
+    // the picture of the user: four runs from both sides at different angles, crossing over the runway
+    const A = [lead.angle, 45, 25, 60],
+      B = [lead.fromB, !lead.fromB, lead.fromB, !lead.fromB];
+    return { aim, angle: A[k] ?? 30, fromB: B[k] ?? lead.fromB };
+  }
+  return { aim, angle: lead.angle, fromB: lead.fromB };
+}
+// the TOT of member k: abreast all together, trail and cross one gap after the other
+export const memberTot = (form, k, gap) => (form == 'abreast' ? 0 : k * (+gap || 0));
+// the points of a path with their time: the aircraft at the first release at tRel, gs ft/s; the ingress before it, the attack run and the egress after
+// -> [{n, e, t, alt, k}]
+export function pathTimes(path, gsFps, tRel, alt, step = 330) {
+  const P = pathPoints(path, alt, step),
+    rel = path.rel,
+    out = [];
+  let acc = 0,
+    prev = null;
+  for (const p of P) {
+    if (p.k == 'ingress') {
+      out.push({ ...p, t: tRel - Math.hypot(rel.n - p.n, rel.e - p.e) / gsFps });
+      continue;
+    }
+    if (!prev || prev.k == 'ingress') {
+      acc = Math.hypot(p.n - rel.n, p.e - rel.e);
+      prev = p;
+    } else {
+      acc += Math.hypot(p.n - prev.n, p.e - prev.e);
+      prev = p;
+    }
+    out.push({ ...p, t: tRel + acc / gsFps });
+  }
+  return out;
+}
+// THE CHECKS BETWEEN THE MEMBERS: M [{name, pts (pathTimes), imp: [{n, e, t}] (the impacts with their time), frag (inFrags of the bomb, or null)}]
+// -> [[text, red]]: a member in the fragments of a bomb of another (as lethal.js: r from the impact, z above it, t after it), two members at the same
+// place at the same time (500 ft, 3 s, ESTIMATED)
+export function splitChecks(M) {
+  const C = [];
+  for (const a of M)
+    for (const b of M) {
+      if (a === b || !b.frag) continue;
+      let hit = null;
+      for (const p of a.pts) {
+        for (const q of b.imp) {
+          const dt = p.t - q.t;
+          if (dt < 0 || dt > 60) continue;
+          if (b.frag(Math.hypot(p.n - q.n, p.e - q.e), p.alt, dt)) {
+            hit = Math.round(dt);
+            break;
+          }
+        }
+        if (hit != null) break;
+      }
+      if (hit != null) C.push([`${a.name} flies into the fragments of ${b.name}, ${hit} s after an impact.`, true]);
+    }
+  for (let i = 0; i < M.length; i++)
+    for (let j = i + 1; j < M.length; j++) {
+      const a = M[i],
+        b = M[j];
+      const near = a.pts.some(p => b.pts.some(q => Math.abs(p.t - q.t) < 3 && Math.hypot(p.n - q.n, p.e - q.e) < 500));
+      if (near) C.push([`${a.name} and ${b.name} are at the same place at the same time.`, true]);
+    }
+  return C;
+}

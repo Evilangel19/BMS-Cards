@@ -418,6 +418,31 @@ const wpCardSync = () => ST.wpPage && ST.wpPage.cardSync && ST.wpPage.cardSync()
   aaCardSync = () => ST.bvrPage && ST.bvrPage.cardSync && ST.bvrPage.cardSync();
 // the ring of a unit as the Map page draws it: the range of Ppt.ini for a SAM that has one, else the unit table (one WEZ on every page and card)
 const ringOf = m => (m.sam && mapV.samRng ? mapV.samRng(m.name, m.rng) : m.rng);
+// A-G > Strike (1.5.0-beta.63): the airbase at a target point (x, y km): the nearest objective within 2 km that has runways, with its features and
+// runways as the Target page reads them (tgtDeps().features). One answer kept for each objective
+const RWYC = new Map();
+async function rwyAt(x, y) {
+  const td = targetData();
+  if (!td) return null;
+  const L = (await td.objectives())
+    .map(o => ({ o, d: Math.hypot(o.e / FT_KM - x, o.n / FT_KM - y) }))
+    .filter(q => q.d < 2)
+    .sort((p, q) => p.d - q.d);
+  for (const { o } of L) {
+    const k = o.id;
+    if (!RWYC.has(k))
+      RWYC.set(
+        k,
+        tgtDeps()
+          .features(o.id)
+          .catch(() => null)
+      );
+    const r = await RWYC.get(k);
+    if (r && r.air && r.air.rwy && r.air.rwy.length)
+      return { ...r, name: o.name, id: o.id, c: [o.e / FT_KM, o.n / FT_KM] };
+  }
+  return null;
+}
 function tgtDeps() {
   const PLACES = [8, 28, 29], // cities, towns, villages: a target is never put on them
     tgLend = lend(true); // the points of the map are not edited on the Target tab
@@ -517,6 +542,8 @@ function tgtDeps() {
       const feat = (q, z) => ({
           name: q.name,
           value: q.value,
+          hp: q.hp || 0, // the hit points and the damage of a hit (FCD), for A-G > Strike
+          dam: q.dam || null,
           x: q.e / FT_KM,
           y: q.n / FT_KM,
           h: q.h || 0,
@@ -725,6 +752,9 @@ export function misFit(k) {
   if (k == 'cas') return !!casKind(m);
   if (k == 'dca') return !!(capKind(m) || qraKind(m));
   if (k == 'oca') return !!ocaKind(m);
+  // A-G > Strike (1.5.0-beta.63, user): the strike missions of the ATO (core/ato.js Airstrike, and OCA STRIKE); STRAT STRIKE is "STRAT BOMB" in BMS
+  if (k == 'strike')
+    return ['STRIKE', 'OCA STRIKE', 'DEEP STRIKE', 'AI STRIKE', 'STEALTH STK', 'STRAT STRIKE'].includes(m);
   return true;
 }
 // ---- A-G > HARM > SEAD: the package of the flight chosen in the datacard, the SAMs of the map, the HARMs of the loadout, the DTC
@@ -2271,6 +2301,7 @@ export async function init9() {
     int: intPage,
     cas: casPage,
     tgt: ST.tgPage,
+    rwyAt, // A-G > Strike: the airbase at the target
     cyclePlan: () => mapV.cyclePlan(),
     planMode: () => mapV.planMode(),
     toggleEdit: () => mapV.toggleEdit(),
