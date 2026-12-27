@@ -761,7 +761,8 @@ export function scTerrain(x, G, box, L, lbox, ingress, mark = false) {
 }
 
 // ---- the plan view: P {segs: [[phase, [{n, e}...]]...], marks: [[{n, e}, label, shape]...], target {n, e}, grid {n0, n1, e0, e1, nx, ny, h}, ingress,
-//      refs: [{k, n, e, label}], scale: true}; box in units; the view fitted to the segments (north up)
+//      refs: [{k, n, e, label}], scale: true, under: [{pts, c, w, dash, close, fill}] (drawn under the attack), dots: [{n, e, r, c}]}; box in units; the
+//      view fitted to the segments (north up)
 export function scPlan(x, P, box) {
   const [bx, by, bw, bh] = box,
     G = P.grid,
@@ -799,6 +800,15 @@ export function scPlan(x, P, box) {
     refSymbol(x, r.k, a, b);
     L.block(a, b, 10);
   });
+  // under the attack (A-G > Strike, 1.5.0-beta.66): the runway and its sections, the paths of the other members faded; the impacts as small dots
+  (P.under || []).forEach(u =>
+    line(
+      x,
+      u.pts.filter(p => p && isFinite(p.n)).map(p => [PX(p), PY(p)]),
+      { c: u.c || '#9a9a9a', w: u.w ?? 1.5, dash: u.dash, close: u.close, fill: u.fill }
+    )
+  );
+  (P.dots || []).forEach(d => d && isFinite(d.n) && dot(x, PX(d), PY(d), d.r || 2.5, d.c || RED));
   // the attack: a white edge under the lines (they read over the contours)
   for (const [k, pts] of P.segs) {
     const Q = pts.filter(p => p && isFinite(p.n)).map(p => [PX(p), PY(p)]);
