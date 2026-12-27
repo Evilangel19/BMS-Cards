@@ -2,20 +2,15 @@
 // friendly, red diamond = hostile, green square = neutral, yellow quatrefoil = unknown. The inner sign depends on the BMS unit category (UCD name). One source of drawings for the
 // map, the briefing board, the TacRef, the Interdiction / CAS map and the picture of A-G > Target (unitSign gives the paths for a canvas).
 
-// The frames in a box 28 wide: [height, middle, path]. A submarine has a frame open at the top.
+// The frames in a box 28 wide: [height, middle, path].
 const DIA = 'M14 2L26 14L14 26L2 14Z',
   FRAMES = {
     friend: [20, 10, 'M2 2H26V18H2Z'],
     hostile: [28, 14, DIA],
     neutral: [24, 12, 'M4 2H24V22H4Z'],
     unknown: [28, 14, 'M8 8A6 6 0 0 1 20 8A6 6 0 0 1 20 20A6 6 0 0 1 8 20A6 6 0 0 1 8 8Z'],
-  },
-  SUBFRAMES = {
-    friend: [24, 12, 'M3 2V10Q4 22 14 22Q24 22 25 10V2'],
-    hostile: [26, 12, 'M4 2V14L14 24L24 14V2'],
-    neutral: [24, 12, 'M4 2V22H24V2'],
   };
-const frameOf = (gk, side) => (gk == 'sub' && SUBFRAMES[side]) || FRAMES[side] || FRAMES.neutral;
+const frameOf = side => FRAMES[side] || FRAMES.neutral;
 
 // The parts of the signs that touch the frame: k = 'r' rectangle, 'd' diamond (also the quatrefoil), 'q' square
 const X = { r: 'M-12-8L12 8M-12 8L12-8', d: 'M-7.2-4.8L7.2 4.8M-7.2 4.8L7.2-4.8', q: 'M-10-10L10 10M-10 10L10-10' },
@@ -74,8 +69,8 @@ const G = {
   amph: k => ({ l: FORCE[k], f: SHIP.amph[k == 'd' ? 1 : 0] }),
   ship: () => ({ f: 'M-.7-6.2H.7V-5H4V-3.6H.7V-2.4H1.7V-.6H5L0 5.4L-5-.6H-1.7V-2.4H-.7V-3.6H-4V-5H-.7Z' }),
   mv: () => ({ l: ANCHOR }),
-  // the hull of the standard, with a sail and a periscope (user)
-  sub: () => ({ f: 'M-5.2-.6H-1.9L-1.5-3.2H.5V-7.6H3.2V-6.2H1.8V-3.2L2.2-.6H5.2L7.6 2L5.2 4.6H-5.2L-7.6 2Z' }),
+  // the hull with one short periscope
+  sub: () => ({ f: 'M-3.7-2.7H-.8V-4.9H.8V-2.7H3.7L7.6 .7L3.7 4.1H-3.7L-7.6 .7Z' }),
   unk: () => ({ t: ['?', 8.5, 3.2] }),
 };
 const KEY = { friend: 'r', neutral: 'q' };
@@ -130,7 +125,7 @@ export const glyphOf = (cat, sea = false) => CAT_GLYPH[cat] || (sea ? 'mv' : 'un
 // side: 'friend' | 'hostile' | 'neutral'. Returns {html, w, h, gk} with the symbol as an inline SVG string. The marks (brigade, staff) go out of the box: the frame keeps its place.
 export function unitSymbol(cat, side, { sea = false, brigade = false } = {}) {
   const gk = glyphOf(cat, sea),
-    [h, cy, frame] = frameOf(gk, side),
+    [h, cy, frame] = frameOf(side),
     marks = (gk == 'hq' ? mark(STAFF[side] || STAFF.neutral) : '') + (brigade ? mark(BRIGADE, ' bde') : '');
   return {
     w: 28,
@@ -177,7 +172,7 @@ export const SIDE_COL = { friend: '#4f8cff', hostile: '#ff5d5d', neutral: '#4cc3
 export const GLYPH_KEYS = Object.keys(G);
 export function symbolSvg(gk, side, px = 28) {
   const col = SIDE_COL[side] || SIDE_COL.neutral,
-    [h0, cy, frame] = frameOf(gk, side),
+    [h0, cy, frame] = frameOf(side),
     pad = gk == 'hq' ? 6 : 0, // room for the staff, the same above: the frame stays in the middle
     h = h0 + 2 * pad,
     k = px / 28;
