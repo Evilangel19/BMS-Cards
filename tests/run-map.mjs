@@ -25,7 +25,7 @@ import {
   theaterBounds,
 } from '../app/js/core/mapdata.js';
 import { warpFrame, affine, BMS_EXTENT } from '../app/js/core/mapwarp.js';
-import { unitSymbol, glyphOf, placeIcon } from '../app/js/core/mapsymbols.js';
+import { unitSymbol, glyphOf, placeIcon, BRIGADE } from '../app/js/core/mapsymbols.js';
 import {
   dtcPoints,
   dtcValue,
@@ -279,12 +279,31 @@ for (const f of ['beartrap/PSI_BEAR_TRAP_26.cam', 'psikorea/PSIKorea.cam', 'evil
     b = unitSymbol('Armored', 'hostile'),
     c = unitSymbol('HQ', 'neutral');
   ck(
-    'NATO symbols: friendly rectangle, hostile diamond, text signs',
-    a.html.includes('<rect') &&
+    'NATO symbols: friendly rectangle, hostile diamond, neutral square, a staff for a headquarters',
+    a.html.includes('M2 2H26V18H2Z') &&
       b.html.includes('<path d="M14 2L26 14') &&
-      c.html.includes('>HQ<') &&
+      c.html.includes('M4 2H24V22H4Z') &&
+      c.html.includes('class="ec"') &&
       a.w === 28 &&
       b.h === 28
+  );
+  ck(
+    'NATO symbols: every type that a pilot must tell apart has its own sign, in each frame',
+    ['friend', 'hostile', 'neutral'].every(s => {
+      const L =
+        'Infantry,Mech,Armored,Cavalry,Airborne,Air Assault,Marine,Spec Ops,Towed Gun,SP Guns,Rocket,Missile,Air Defense,SHORAD,AAA,Base Defense,Engineer,Supply,HQ,CSG,ARG,SAG,MV,Sub'
+          .split(',')
+          .map(t => unitSymbol(t, s).html);
+      return new Set(L).size == L.length;
+    })
+  );
+  ck(
+    'NATO symbols: X on a brigade only; a ship of an unknown type is an anchor; SS Missile is known',
+    unitSymbol('Tank', 'hostile', { brigade: true }).html.includes(BRIGADE) &&
+      !b.html.includes(BRIGADE) &&
+      glyphOf('Nothing', true) == 'mv' &&
+      glyphOf('Nothing') == 'unk' &&
+      glyphOf('SS Missile') == 'missile'
   );
   ck(
     'NATO symbols are valid svg strings',

@@ -103,7 +103,7 @@ try:
         check('...the stroke goes to the wingman in that colour', R_(B, '[...r.objs.values()].some(o=>o.col=="#123456")'))
         A.click('.brtools .col[data-c="#f5c842"]')
         A.click('.brtools [data-t=sym]'); A.wait_for_timeout(200)
-        check('the symbol palette: the four frames, the units of the map and the control measures', A.locator('.brpal [data-s]').count() == 4 and A.locator('.brpal [data-k]').count() == 24)
+        check('the symbol palette: the four frames, the units of the map and the control measures', A.locator('.brpal [data-s]').count() == 4 and A.locator('.brpal [data-k]').count() == 27)
         A.click('.brpal [data-s=hostile]'); A.click('.brpal [data-k=trk]')
         drag(A, (600, 200), (660, 240), 5); A.wait_for_timeout(200); A.fill('.bred input[data-f=cs]', 'Bandit'); A.keyboard.press('Enter')
         A.click('.brtools [data-t=ruler]'); drag(A, (200, 500), (450, 420))

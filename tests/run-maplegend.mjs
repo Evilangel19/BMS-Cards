@@ -31,16 +31,17 @@ ck(
 );
 ck('units: the most frequent first', S[1].items[0].label == 'Friendly infantry' && S[1].items[0].n == 2);
 const many = legendSections(
-  Array.from({ length: 12 }, (_, i) => ({ sec: 'Units in view', label: 'Type ' + i, n: 12 - i }))
+  Array.from({ length: 12 }, (_, i) => ({ sec: 'Navigation', label: 'Type ' + i, n: 12 - i }))
 );
 ck(
   'a section shows at most ' + LEG_MAX + ' items, the rest counted',
   many[0].items.length == LEG_MAX && many[0].more == 12 - LEG_MAX
 );
-const h = legendHtml(many);
+ck('the rest written as "+ n more"', /\+ 4 more/.test(legendHtml(many)));
+const all = legendSections(Array.from({ length: 20 }, (_, i) => ({ sec: 'Units in view', label: 'Type ' + i })));
 ck(
-  'more than ' + LEG_COL + ' units: two columns; the rest written as "+ n more"',
-  /class="lgcol lg2"/.test(h) && /\+ 4 more/.test(h)
+  'the units are all there, in more columns when they are more than ' + LEG_COL,
+  all[0].items.length == 20 && !all[0].more && /class="lgcol lg2"/.test(legendHtml(all))
 );
 ck(
   'another section with many items stays in one column',

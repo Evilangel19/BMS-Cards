@@ -220,7 +220,8 @@ try:
         pg.uncheck('#mpfilw input[data-k=sx]'); pg.wait_for_timeout(200); check('and back to normal', 'route only' not in pg.inner_text('#mpbar [data-row=se]'))
         # units: NATO symbols, only spotted enemies
         nsym = pg.locator('#mpmap .nsym').count(); check('NATO symbols for friendly and spotted enemy units', nsym == cnt('uf') + cnt('ue') + cnt('su') and nsym > 50)
-        check('friendly rectangle, hostile diamond', pg.locator('#mpmap .nsym rect.fr').count() > 5 and pg.locator('#mpmap .nsym path.fr').count() > 5 and pg.locator('#mpmap .nsym rect.fr').count() + pg.locator('#mpmap .nsym path.fr').count() + pg.locator('#mpmap .nsym svg:not(:has(.fr))').count() >= nsym)
+        frm = lambda d: pg.evaluate("d=>[...document.querySelectorAll('#mpmap .nsym .fr')].filter(e=>e.getAttribute('d')==d).length", d)
+        check('friendly rectangle, hostile diamond, one frame for each unit', frm('M2 2H26V18H2Z') > 5 and frm('M14 2L26 14L14 26L2 14Z') > 5 and pg.locator('#mpmap .nsym .fr').count() == nsym)
         check('inner signs drawn (armor, infantry, air defense...)', pg.locator('#mpmap .nsym .gl').count() > 30)
         check('enemy SAM rings drawn, friendly off by default', cnt('se') > 3 and cnt('sf') == 0)
         pg.check('#mpfilw input[data-k=sf]'); pg.wait_for_timeout(150); check('friendly SAM rings switchable', cnt('sf') > 0); pg.uncheck('#mpfilw input[data-k=sf]')

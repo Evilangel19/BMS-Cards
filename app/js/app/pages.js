@@ -574,7 +574,7 @@ function tgtDeps() {
           })),
           units: UL.filter(m => m.hostile && m.spotted && !m.sam && !m.carrier).map(m => ({
             name: m.bn,
-            glyph: glyphOf(m.cat),
+            glyph: glyphOf(m.cat, m.u.kind == 'sea'),
             x: m.u.x,
             y: m.u.y,
           })),
@@ -1217,7 +1217,7 @@ function intCtx() {
           id: m.u.id.n + ':' + m.u.id.c,
           name: m.bn,
           cat: m.cat,
-          gk: glyphOf(m.cat),
+          gk: glyphOf(m.cat, m.u.kind == 'sea'),
           x: m.u.x,
           y: m.u.y,
           wps: m.u.wps || [],

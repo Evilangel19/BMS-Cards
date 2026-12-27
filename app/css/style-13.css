@@ -42,6 +42,7 @@
 }
 .trw .nts .f {
   fill: currentColor;
+  stroke: none;
 }
 .trw .nts text {
   fill: currentColor;

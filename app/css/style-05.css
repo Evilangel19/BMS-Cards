@@ -304,6 +304,16 @@
   break-inside: avoid;
   padding-bottom: 8px;
 }
+/* the units go on in the next columns of the panel */
+#mpleg .lg2 {
+  break-inside: auto;
+}
+#mpleg .lgr {
+  break-inside: avoid;
+}
+#mpleg .lgk.hq {
+  margin-bottom: 7px;
+}
 #mpleg .lgh {
   color: #3ddc84;
   font-size: 10.5px;
