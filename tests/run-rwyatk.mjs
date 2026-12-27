@@ -1,0 +1,185 @@
+// A-G > Strike (core/rwyatk.js): runway sections, taxiway runs, the aim list, the stick, the hits, the automatic settings and the checks.
+// Made-up airbase: a runway 8 200 x 150 ft along the east axis in 4 sections (THR, Section, Section, THR), one taxiway parallel to it.
+import {
+  isHighDrag,
+  isRocket,
+  directHits,
+  runwaysOf,
+  taxiwaysOf,
+  aimList,
+  rwyName,
+  attackHeading,
+  stick,
+  hitsOf,
+  autoSettings,
+  strikeChecks,
+  dtcRows,
+} from '../app/js/core/rwyatk.js';
+let n = 0,
+  bad = 0;
+const ck = (name, ok) => {
+  n++;
+  if (!ok) {
+    bad++;
+    console.log('FAIL', name);
+  }
+};
+const near = (a, b, t = 1) => Math.abs(a - b) <= t;
+const FT_KM = 3280.84,
+  km = ft => ft / FT_KM;
+// the damage of a runway section in BMS 4.38 (FCD): 500 HP, penetration 50 %, high explosive 30 %, heave 200 %
+const DAM = { 1: 50, 2: 30, 3: 200 },
+  sec = (name, eFt) => ({ name, hp: 500, dam: DAM, x: km(eFt), y: 0 });
+
+// high drag names of the WCD
+ck(
+  'Snakeye, ballute and runway bombs are high drag',
+  ['Mk-82 SE', 'Mk-82 SE Ex', 'Mk-84 AIR', 'BLU-107/B', 'BAP-100', 'BetAB-500ShP'].every(isHighDrag)
+);
+ck(
+  'low drag bombs are not high drag',
+  !['Mk-82', 'Mk-84', 'GBU-12B/B /HE', 'CBU-87/B CEM', 'BLU-109/B'].some(isHighDrag)
+);
+ck('rocket bombs', isRocket('BLU-107/B') && isRocket('BAP-100') && !isRocket('Mk-82 SE'));
+// direct hits: hp / (strength x Dam_% / 100), rounded up
+ck('BLU-107 (434, heave): 1 hit', directHits(500, 434, 3, DAM) === 1);
+ck('Mk-82 (333, HE): 6 hits (99.9 a hit)', directHits(500, 333, 2, DAM) === 6);
+ck('Mk-84 (465, HE): 4 hits', directHits(500, 465, 2, DAM) === 4);
+ck('BLU-109 (650, penetration): 2 hits', directHits(500, 650, 1, DAM) === 2);
+ck(
+  'no damage: no number',
+  directHits(300, 434, 3, { 1: 0, 2: 0, 3: 0 }) === null && directHits(0, 434, 3, DAM) === null
+);
+
+// the runway: corners [x, y] km, end A 09 (heading 090), end B 27
+const air = {
+  rwy: [
+    {
+      c: [
+        [km(-4100), km(-75)],
+        [km(4100), km(-75)],
+        [km(4100), km(75)],
+        [km(-4100), km(75)],
+      ],
+      ends: [
+        { n: 27, dir: 270 },
+        { n: 9, dir: 90 },
+      ],
+    },
+  ],
+  taxi: [
+    [
+      [km(-3000), km(600)],
+      [km(0), km(600)],
+      [km(3000), km(600)],
+    ],
+  ],
+};
+const feats = [
+  sec('Runway THR 09', -3075),
+  sec('Runway Section', -1025),
+  sec('Runway Section', 1025),
+  sec('Runway THR 27', 3075),
+  { name: 'Runway QFU XX', hp: 100, dam: DAM, x: km(-3900), y: 0 },
+  { name: 'Taxiways', hp: 300, dam: { 1: 0, 2: 0, 3: 0 }, x: 0, y: km(600) },
+];
+const rw = runwaysOf(air, feats);
+ck('one runway, 8 200 x 150 ft', rw.length == 1 && near(rw[0].len, 8200) && near(rw[0].wid, 150));
+ck('end A is 09, the axis points east', rw[0].ends[0] == '09' && rw[0].ends[1] == '27' && near(rw[0].u.e, 1, 1e-6));
+ck(
+  '4 sections of 2 050 ft, the QFU sign left out',
+  rw[0].secs.length == 4 && rw[0].secs.every(q => near(q.b - q.a, 2050, 1))
+);
+const tx = taxiwaysOf(air, feats, rw);
+ck('one taxiway run of 6 000 ft, straight through the middle point', tx.length == 1 && near(tx[0].len, 6000));
+ck('the taxiway of "Taxiways" takes no damage', tx[0].immune === true);
+const L = aimList(rw, tx);
+ck(
+  'aim list: the runway sections first, then the taxiway',
+  L.map(q => q.label).join('|') == 'THR 09|Section 1|Section 2|THR 27|Taxiway 1'
+);
+ck('a section aim is in its middle', near(L[1].o.e, -1025) && near(L[1].o.n, 0));
+// two parallel runways with the same ends: L and R
+const two = runwaysOf({ rwy: [air.rwy[0], { ...air.rwy[0], c: air.rwy[0].c.map(([x, y]) => [x, y + km(1500)]) }] }, []);
+ck(
+  'parallel runways: the north one is on the left landing on 09',
+  rwyName(two, 1) == 'RWY 09L/27R' && rwyName(two, 0) == 'RWY 09R/27L'
+);
+
+// the attack along the runway from end A: heading 090, 12 bombs over Section 1
+const hdg = attackHeading(L[1], 0, false);
+ck('attack heading along the axis', near(hdg, 90, 1e-6) && near(attackHeading(L[1], 30, true), 300, 1e-6));
+const A = autoSettings({ aim: L[1], angle: 0, bombs: 12, pair: false, speedKt: 520, fallT: 5.6 });
+ck(
+  'auto: 12 pulses, spacing 2 050 / 12 rounded down (each bomb in the middle of its share)',
+  A.pulses == 12 && A.sp == 170 && !A.short
+);
+ck('auto: AD 10 % of the fall, 0.55 s', near(A.ad, 0.55, 1e-9));
+const S = stick(L[1], hdg, A.pulses, A.sp, false, false);
+const H = hitsOf(L, S);
+ck('all 12 bombs on Section 1', H.hit.length == 1 && H.hit[0].k == 1 && H.hit[0].n == 12 && H.off == 0);
+// at 30° the stick stays inside 90 % of the width
+const A30 = autoSettings({ aim: L[1], angle: 30, bombs: 6, pair: false, speedKt: 520, fallT: 5.6 });
+const S30 = stick(L[1], attackHeading(L[1], 30, false), A30.pulses, A30.sp, false, false);
+ck(
+  '30°: rack floor 60 ft, all 6 on the runway, short of the section',
+  A30.sp == 60 && hitsOf(L, S30).off == 0 && A30.short
+);
+// a pair: 2 bombs a pulse
+const P = autoSettings({ aim: L[1], angle: 0, bombs: 12, pair: true, speedKt: 520, fallT: 5.6 });
+ck('pair: 6 pulses of 2', P.pulses == 6 && stick(L[1], hdg, P.pulses, P.sp, true, false).length == 12);
+// First bomb: the stick starts at the near edge of the aim
+const F = stick(L[1], hdg, 4, 400, false, true);
+ck('first bomb at the west edge of Section 1', near(F[0].e, -2050 + 30, 1) && F[3].e > F[0].e);
+// a long stick from the middle of the runway spills over two sections
+const W = hitsOf(L, stick(L[1], hdg, 12, 400, false, false));
+ck('a 4 400 ft stick hits three sections', W.hit.length == 3 && W.hit.reduce((s, h) => s + h.n, 0) == 12);
+
+// the checks
+const base = {
+  weapon: 'BLU-107/B',
+  alt: 500,
+  kt: 520,
+  ad: 0.55,
+  fallT: 5.6,
+  sp: 180,
+  pulses: 12,
+  offRwy: 0,
+  hits: [{ label: 'Section 1', n: 12, need: 1 }],
+  short: false,
+  base: null,
+  fragMra: null,
+};
+const red = o => strikeChecks({ ...base, ...o }).filter(c => c[1]).length;
+ck('BLU-107 inside the TO: no red line', red({}) == 0);
+ck('BLU-107 at 1 200 ft: red', red({ alt: 1200 }) == 1);
+ck('arming delay 1.0 s: red', red({ ad: 1 }) == 1);
+ck('rack interval: 50 ft at 520 KTAS is red', red({ sp: 50 }) == 1);
+ck('cloud base 1 200 ft: red (AFMAN 1 500 ft for a level delivery)', red({ base: 1200 }) == 1);
+ck('fragments above the release: red', red({ weapon: 'Mk-82 SE', fragMra: 600 }) == 1);
+ck('no hit: red', red({ hits: [] }) == 1);
+ck(
+  'fewer hits than needed and an immune taxiway: amber lines',
+  strikeChecks({
+    ...base,
+    weapon: 'Mk-82 SE',
+    hits: [
+      { label: 'THR 09', n: 3, need: 6 },
+      { label: 'Taxiway 1', n: 2, immune: true },
+    ],
+  })
+    .map(c => c[0])
+    .filter(t => /3 of the 6|no damage/.test(t)).length == 2
+);
+ck(
+  'the rocket bombs say Estimated',
+  strikeChecks(base).some(c => /Estimated/.test(c[0]))
+);
+ck(
+  'DTC rows',
+  dtcRows({ prof: 1, sub: 'CCRP', ftype: 'NSTL', ad1: 0.55, ad2: 0.55, pulses: 12, pair: false, sp: 180 })
+    .map(r => r[1])
+    .join('|') == '1 · CCRP · NSTL|AD1 0.55 s · AD2 0.55 s|12 pulses · single|180 ft'
+);
+console.log(`${n - bad}/${n} rwyatk checks passed`);
+process.exit(bad ? 1 : 0);
