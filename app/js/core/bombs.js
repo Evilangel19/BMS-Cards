@@ -6,7 +6,7 @@
 // (napalm, practice and the rest: not calculated).
 // Sources: the Mach 0.5-1.5 blanking of the WCMD and the JDAM and the +-45 deg bearing of the WCMD are the same paragraph of the TO; the glide limits are TO 1F-16CMAM-34-1-1 BMS 4.2.9.8.2 and Training Manual 15.1 (the blanking of the JIZ of the JSOW and of the DLZ of the JDAM).
 // The glide itself is ESTIMATED (no file of BMS has it): see GLIDE.
-import { bombFall, FT_KT, FT_NM } from './popup.js';
+import { bombFall, BOMB_DRAG, FT_KT, FT_NM } from './popup.js';
 import { bombClass } from './lethal.js';
 
 export const IAM_RE = /AGM-?154|JSOW|GBU-?(39|53)(?!\d)|SDB/i,
@@ -160,34 +160,44 @@ export function glideFall(b, alt, speedKt) {
 // The two numbers that every kit with a zone shares (JDAM, CBU-103 / 104 / 105), one place to update them with a new ACMI: the time of the fall over the free fall
 // (GBU-38 / GBU-31: 1.46-1.59 for 11 level releases; CBU-103: 1.43-1.53 for 8; the user's ACMI of 2026-12-26) and the shortest longest-release k (1.56 for the JDAM, 1.52 for
 // the CBU-103: a lower limit, not a maximum). The time does not depend on the range.
-export const KIT_TIME = 1.5,
+export const KIT_TIME = 1.6,
   KIT_FLAT = 1.6;
-export const JDAM_KIT = { gain: 'lift', drag: 0.025, up: 0.73, down: 0.54, flat: KIT_FLAT, time: KIT_TIME };
-// The lift kit of the loft of every bomb with a kit (JDAM, CBU-103 / 104 / 105), one pattern from the WCD (beta.55). The lift is the same for all: 0.72 g up, 0.55 g down.
-// The drag of the kit over the free fall drag of the pages grows with Drag / Weight of the WCD: drag = 0.059 x (1000 x Drag / Weight - 4.67), 0.01 at least. One fit on six lofts of
-// the ACMI (2 GBU-31, 3 GBU-38, 1 CBU-105): the same error as three kits fitted one by one (GBU-31 0.015, GBU-38 0.37, CBU-105 0.92). Estimated: one CBU-105 loft only.
-// The kit of the GBU-31 of the first fit (JDAM_KIT: 0.025 / 0.73 / 0.54) is the one for a bomb with no Drag / Weight in the table.
-export const LIFT = { up: 0.724, down: 0.546, slope: 0.059, base: 4.67, min: 0.01 };
-export const liftKitOf = b =>
-  b && b.drag > 0 && b.lb > 0
-    ? { drag: Math.max(LIFT.min, LIFT.slope * ((1000 * b.drag) / b.lb - LIFT.base)), up: LIFT.up, down: LIFT.down }
-    : JDAM_KIT;
-// Level and dive: the longest release over the free fall grows with the altitude above the target (GBU-38, five max-range releases 4.7-35 kft AGL: 1.34 / 1.44 / 1.47 / 1.58 / 1.68),
-// the time over the free fall from 20 kft up (1.5 at and under 20 kft; 1.74 at 30 kft; 1.80 at 35 kft).
-export const LEVEL_GAIN = { base: 1.28, perKft: 0.011, min: 1.25, max: 1.75 };
-export const levelGain = alt =>
-  Math.max(LEVEL_GAIN.min, Math.min(LEVEL_GAIN.max, LEVEL_GAIN.base + (LEVEL_GAIN.perKft * alt) / 1000));
-export const kitTime = alt => KIT_TIME + 0.02 * Math.max(0, (alt - 20000) / 1000);
+export const JDAM_KIT = { gain: 'lift', drag: 2.38, up: 0.63, down: 0.66, flat: KIT_FLAT, time: KIT_TIME };
+// The lift kit of the loft of every bomb with a kit (JDAM, CBU-103 / 104 / 105): one for all (beta.57). The lift is a force at right angles to the speed: 0.63 g in the climb, 0.66 g in the descent.
+// The drag of the kit is 2.38 times the free fall drag of the pages (popup.js BOMB_DRAG, horizontal only). Fit on ten lofts of the ACMI (2 GBU-31, 3 GBU-38, 5 CBU-105; 2026-12-26 / 27):
+// range -10 .. +20 %, apex -11 .. +4 %, time -19 .. +9 %. A fit with a drag that grows with Drag / Weight of the WCD (beta.55 / 56) is no better on the new free fall (error sum 0.162 against 0.174), so the kit has no Drag / Weight.
+export const LIFT = { up: JDAM_KIT.up, down: JDAM_KIT.down, drag: JDAM_KIT.drag };
+export const liftKitOf = () => JDAM_KIT;
+// Level and dive: the longest release over the free fall of the pages (vertical in vacuum, drag on the horizontal speed only) grows with the altitude above the target and with the speed. Seven releases at the longest range
+// (GBU-38 x5, GBU-31 x2; 4.7-35 kft AGL, 350-546 KTAS): gain = 1.335 + 0.00269 per kft + 0.00131 per kt over 450 KTAS; +-0.046. A GBU-31 and a GBU-38 have the same gain (1.550 and 1.551 at 34-35 kft and 543-546 KTAS),
+// so Drag / Weight does not count. The CBU keeps its own law (WCMD).
+export const LEVEL_GAIN = {
+  base: 1.335,
+  perKft: 0.00269,
+  perKt: 0.00131,
+  vRef: 450,
+  min: 1.2,
+  max: 1.95,
+};
+export const levelGain = (alt, speedKt = LEVEL_GAIN.vRef) =>
+  Math.max(
+    LEVEL_GAIN.min,
+    Math.min(
+      LEVEL_GAIN.max,
+      LEVEL_GAIN.base + (LEVEL_GAIN.perKft * alt) / 1000 + LEVEL_GAIN.perKt * (speedKt - LEVEL_GAIN.vRef)
+    )
+  );
+// The time of a level release or a dive over the free fall (vacuum in the vertical): KIT_TIME up to 14 kft, then 0.02 more per kft (ten level releases at 4.7-35 kft: 1.59 .. 2.05, error under 6 %).
+export const kitTime = alt => KIT_TIME + 0.02 * Math.max(0, (alt - 14000) / 1000);
 const isLift = g => g === JDAM_KIT.gain || (g && typeof g === 'object' && g.up > 0);
 // The stretch of the CBU-105 kit (the seven releases of the user, 2026-12-24): x(s) = x_ff(s) x (1 + (k - 1) s^power), time x k^timeExp, the heights of the free fall.
-// Longest k: 1.1-1.8 times the free fall. timeExp: CBU-105 range 1.60 / 1.54 / 1.33 times the free fall, time 1.63 / 1.44 / 1.39 times.
 const STRETCH = { power: 2 };
 
 // a JDAM with the kit lam (0 .. 1), a point mass: {range, time, track}. Same arguments as bombFall (a loft: diveDeg negative).
 export function liftFall(alt, speedKt, diveDeg, model, lam, kit = JDAM_KIT) {
   const dt = 0.05,
     g = 32.177,
-    c = ((model === 'high_drag' ? 140 : 0.165 * 140) / (500 * FT_KT) ** 2) * (1 + lam * (kit.drag - 1)),
+    c = (model === 'high_drag' ? 1 / 0.165 : 1) * BOMB_DRAG * (1 + lam * (kit.drag - 1)),
     a = (diveDeg * Math.PI) / 180;
   let vx = Math.cos(a) * speedKt * FT_KT,
     vz = -Math.sin(a) * speedKt * FT_KT,
@@ -197,10 +207,10 @@ export function liftFall(alt, speedKt, diveDeg, model, lam, kit = JDAM_KIT) {
   const track = [{ t: 0, x: 0, alt }];
   for (let n = 0; n < 20000; n++) {
     const sp = Math.hypot(vx, vz) || 1,
-      k = c * Math.exp(-Math.max(0, h) / 26000) * sp,
+      k = c * Math.exp(-Math.max(0, h) / 26000) * Math.abs(vx),
       l = lam * (vz > 0 ? kit.up : kit.down) * g,
       ax = -k * vx - (l * vz) / sp,
-      az = -g - k * vz + (l * vx) / sp,
+      az = -g + (l * vx) / sp,
       nx = x + vx * dt + 0.5 * ax * dt * dt,
       nz = h + vz * dt + 0.5 * az * dt * dt;
     vx += ax * dt;
@@ -258,7 +268,7 @@ export function jdamZone(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
     kit = lk && diveDeg < 0 ? liftFall(alt, speedKt, diveDeg, model, 1, lk) : null; // only a loft has the kit of the ACMI
   if (lk && diveDeg < 0 && !kit) return null;
   if (kit) gain = Math.max(1, kit.range / ff.range);
-  else if (isLift(gain)) gain = levelGain(alt);
+  else if (isLift(gain)) gain = levelGain(alt, speedKt);
   let lo = 0.1,
     hi = 1;
   for (let i = 0; i < 40; i++) {
