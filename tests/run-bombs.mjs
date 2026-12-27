@@ -224,7 +224,7 @@ ck(
   'Auto: no bomb, or none known: null',
   pickLoadBomb([{ name: 'AIM-9M', n: 2 }], T) === null && pickLoadBomb([], null) === null
 );
-// the engines take the fall of the bomb (fallFn): a glide moves the release point, no fallFn = the drag model as before
+// the engines take the fall of the bomb (fallFn): a glide moves the release point; a JDAM at the free fall point of its zone is released where a bomb with no kit is (beta.60: one free fall)
 {
   const tg = { n: 0, e: 0 },
     rf = { n: -150000, e: 0 },
@@ -234,17 +234,21 @@ ck(
   const a = computePopup(tg, rf, i),
     b = computePopup(tg, rf, { ...i, fallFn: fj });
   ck(
-    'Pop-up: a JDAM glide moves the release point, no fallFn keeps the old fall',
+    'Pop-up: a glide moves the release point; the free fall of a JDAM is the one of the other bombs',
     !a.error &&
       !b.error &&
-      JSON.stringify(a.release) !== JSON.stringify(b.release) &&
-      JSON.stringify(a.release) === JSON.stringify(computePopup(tg, rf, i).release)
+      JSON.stringify(a.release) === JSON.stringify(b.release) &&
+      JSON.stringify(a.release) !== JSON.stringify(computePopup(tg, rf, { ...i, fallFn: fs }).release)
   );
   const h1 = computeHadb(tg, rf, i),
-    h2 = computeHadb(tg, rf, { ...i, fallFn: fj });
+    h2 = computeHadb(tg, rf, { ...i, fallFn: fj }),
+    h3 = computeHadb(tg, rf, { ...i, fallFn: fs });
   ck(
-    'HADB: a JDAM glide moves the release point',
-    !h1.error && !h2.error && JSON.stringify(h1.release) !== JSON.stringify(h2.release)
+    'HADB: the same',
+    !h1.error &&
+      !h2.error &&
+      JSON.stringify(h1.release) === JSON.stringify(h2.release) &&
+      JSON.stringify(h1.release) !== JSON.stringify(h3.release)
   );
   const t1 = computeToss(tg, rf, {}),
     t2 = computeToss(tg, rf, { fallFn: fs });
@@ -418,7 +422,7 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
   );
   const m = { releaseAltitude: 12000, releaseSpeed: 450, diveAngle: 30, rangeModel: 'low_drag' };
   ck(
-    'a free fall bomb and a laser bomb: as before',
+    'a free fall bomb and a laser bomb: the free fall',
     diveFall(m).range === bombFall(12000, 450, 30, 'low_drag').range &&
       diveFall({ ...m, fallFn: fallFnFor({ name: 'GBU-12' }) }).range === bombFall(12000, 450, 30, 'low_drag').range
   );

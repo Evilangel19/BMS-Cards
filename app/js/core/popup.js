@@ -71,10 +71,12 @@ export const offsetRow = (a, b) => {
   return { brg: g, rng: Math.round(dist(a, b)) };
 }; // bearings run 1-360 (north is 360)
 
-// Bomb fall with a simple drag model, integrated in 0.1 s steps; returns ground range (ft) and time of fall (s).
-// physical = true (TOSS): the fall is free in the vertical (vacuum, g only) and the drag slows only the horizontal speed: dvx/dt = -c * density * |vx| * vx, density = exp(-MSL altitude / 26 000 ft).
+// The fall of a bomb; returns ground range (ft), time of fall (s) and the track.
+// Low drag: one model for every page (1.5.0-beta.60; before, Pop-up, HADB and the lethality had a constant drag, 8-18 % short in the measured dives).
+// The fall is free in the vertical (vacuum, g only) and the drag slows only the horizontal speed: dvx/dt = -c * density * |vx| * vx, density = exp(-MSL altitude / 26 000 ft).
 // Source: ACMI of GBU-12 and Mk-20 releases: the times of fall equal sqrt(2h/g) within 2 % and the apex of a ballistic loft equals the vacuum one within 2 % (claude/ACMI-GBU12-BALLISTICA);
-// c = 1.138e-5 1/ft (low drag) fits the ranges of two ballistic GBU-12 (+4 %, -3 %) and seven Mk-20 dives (-4 % .. +1 %). High drag keeps the same ratio to low drag as before.
+// c = 1.138e-5 1/ft (low drag) fits the ranges of two ballistic GBU-12 (+4 %, -3 %) and seven Mk-20 dives (-4 % .. +1 %).
+// High drag has no measured release: a dive keeps its constant drag (bombFall, not physical), a TOSS (physical) has the low drag model with the drag of the same ratio.
 export const BOMB_DRAG = 1.138e-5;
 function bombFallPhysical(releaseAlt, speedKt, diveDeg, model) {
   const dt = 0.05,
@@ -110,10 +112,9 @@ function bombFallPhysical(releaseAlt, speedKt, diveDeg, model) {
   return null;
 }
 export function bombFall(releaseAlt, speedKt, diveDeg, model, physical) {
-  if (physical) return bombFallPhysical(releaseAlt, speedKt, diveDeg, model);
+  if (physical || model !== 'high_drag') return bombFallPhysical(releaseAlt, speedKt, diveDeg, model);
   const dt = 0.1,
-    k = model === 'high_drag' ? 1 : 0.165,
-    g = model === 'high_drag' ? 20.91505 : 32.177,
+    g = 20.91505,
     a = rad(diveDeg);
   let vx = Math.round(Math.cos(a) * speedKt * FT_KT * 100) / 100,
     vy = Math.round(Math.sin(a) * speedKt * FT_KT * 100) / 100;
@@ -125,7 +126,7 @@ export function bombFall(releaseAlt, speedKt, diveDeg, model, physical) {
     n = 0;
   const track = [{ t: 0, x: 0, alt: releaseAlt }];
   while (alt > 0 && n++ < 10000) {
-    const acc = vx > 0 ? (-k * 140 * Math.abs(vx)) / Math.sqrt(vx * vx + 0.1) : 0;
+    const acc = vx > 0 ? (-140 * Math.abs(vx)) / Math.sqrt(vx * vx + 0.1) : 0;
     dx = vx * dt + 0.5 * acc * dt * dt;
     dz = -vy * dt - 0.5 * g * dt * dt;
     x += dx;
