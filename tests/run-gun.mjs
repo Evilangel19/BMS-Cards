@@ -1,4 +1,4 @@
-// The M61A1 gun in A-G > Pop-up and HADB (core/gun.js): the limits of the training rules (AFMAN 11-2F-16 V1 5.5.1, V3 6.3.3; MCH 11-F16 V5 5.9).
+// The gun (every gun of the game, the F-16 M61A1 limits) in A-G > Pop-up and HADB (core/gun.js): the limits of the training rules (AFMAN 11-2F-16 V1 5.5.1, V3 6.3.3; MCH 11-F16 V5 5.9).
 // Made-up passes, no BMS file.
 import { gunChecks, strafeClass, minRecovery, slantOf, pullLoss, FOUL_FT } from '../app/js/core/gun.js';
 let bad = 0,

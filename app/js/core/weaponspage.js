@@ -66,16 +66,7 @@ import {
   LASE_BASKET,
   LASE_NM,
 } from './maverick.js';
-import {
-  slantOf,
-  minRecovery,
-  gunChecks,
-  FOUL_FT,
-  ROUNDS_S,
-  IN_RANGE_M56,
-  IN_RANGE_PGU28,
-  KCAS_MAX_LOW,
-} from './gun.js';
+import { slantOf, minRecovery, gunChecks, FOUL_FT, IN_RANGE_M56, IN_RANGE_PGU28, KCAS_MAX_LOW } from './gun.js';
 import { lightMap, coreOf, edgeOf } from './mapink.js';
 import { rmax as misRmax } from '../bmsdata/missiledata.js';
 
@@ -941,7 +932,7 @@ export function createWeaponsPage(deps) {
   function bombSel() {
     const mn = mav();
     if (mn) return { env: null, label: mn, loadout: true, msl: true };
-    if (gun()) return { env: null, label: 'M61A1 20 mm gun', loadout: true, msl: true, gun: true };
+    if (gun()) return { env: null, label: 'Gun', loadout: true, msl: true, gun: true };
     if (st.fz.mode == 'c2') {
       // C2: the burst of a cluster bomb; the WCMD keeps its kit (zone, azimuth)
       const p2 = pickLoadBomb(deps.loadout ? deps.loadout(acOf()) : [], deps.bombTable && deps.bombTable(), null);
@@ -1135,7 +1126,7 @@ export function createWeaponsPage(deps) {
             )
             .join('')}</optgroup>`
         : ''
-    }${st.mode == 'popup' || st.mode == 'hadb' ? `<optgroup label="Gun"><option value="gun"${st.bomb == 'gun' ? ' selected' : ''}>M61A1 20 mm</option></optgroup>` : ''}${ldOpts}${bombs}`;
+    }${st.mode == 'popup' || st.mode == 'hadb' ? `<optgroup label="Gun"><option value="gun"${st.bomb == 'gun' ? ' selected' : ''}>Gun</option></optgroup>` : ''}${ldOpts}${bombs}`;
   };
   // the shared egress (visual): the element goes out to the egress point of the lead (its OA2 Egress: the egress heading and range from the lead's
   // release), on the heading from its own release; the lead's egress altitude, or 1 000 ft above it
@@ -3677,7 +3668,7 @@ export function createWeaponsPage(deps) {
       fl = res.an.flags,
       cas = kcas(v.releaseSpeed, v.releaseAltitude + ((el && el.tgt) || 0));
     const h =
-      k('GUN', 'M61A1 20 mm · ' + ROUNDS_S + ' rounds a second') +
+      k('GUN', 'Strafe pass on the dive line') +
       k(
         'OPEN FIRE',
         fmt(GN.slant) + ' ft slant range · ' + fmt(v.releaseAltitude) + ' ft AGL · dive ' + v.diveAngle + '°',
@@ -3686,9 +3677,7 @@ export function createWeaponsPage(deps) {
       k(
         'FIRE WINDOW',
         Math.max(0, GN.window).toFixed(1) +
-          ' s · about ' +
-          Math.round(Math.max(0, GN.window) * ROUNDS_S) +
-          ' rounds, until ' +
+          ' s, until ' +
           (GN.kind == 'low' ? 'the foul line at ' + fmt(FOUL_FT) + ' ft slant range' : 'the recovery'),
         !!fl.releaseAltitude
       ) +

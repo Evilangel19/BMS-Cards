@@ -1,5 +1,5 @@
 // @ts-check
-// The M61A1 gun in A-G > Pop-up and HADB (core/weaponspage.js): a strafe pass on the dive line of the attack. No new slider: the dive angle, the
+// The gun in A-G > Pop-up and HADB (core/weaponspage.js): a strafe pass on the dive line of the attack. No new slider: the dive angle, the
 // release altitude (here: the altitude of the open fire) and the release speed of the page are the pass; this module gives the limits of the manuals.
 // Sources: AFMAN 11-2F-16 Vol 1 5.5.1.2 and 5.5.1.3 (training: low angle strafe = planned dive 15° or less, recovery not below 75 ft AGL, foul line
 // 2 000 ft; high angle = more than 15°, recovery not below 1 000 ft AGL up to 30°, 1 500 ft AGL above 30°); AFMAN 11-2F-16 Vol 3 6.3.3 (an automated
@@ -10,7 +10,7 @@
 import { kcasOf } from './airspeed.js';
 
 export const FT_KT = 1.68781,
-  ROUNDS_S = 100, // the M61A1: 6 000 rounds a minute (TO 1F-16CMAM-34-1-1 BMS 4.2.3; BulletRoundsPerSec 100 in the WCD)
+  ROUNDS_S = 100, // the M61A1 (not shown: every gun of the game uses the same limits, Estimated for the other guns): 6 000 rounds a minute (TO 1F-16CMAM-34-1-1 BMS 4.2.3; BulletRoundsPerSec 100 in the WCD)
   IN_RANGE_M56 = 4000, // the default in-range value of the SMS with the M-56 and with the PGU-28 (TO 4.2.2.1.1)
   IN_RANGE_PGU28 = 12000,
   LOW_MAX_DIVE = 15, // the low angle strafe: a planned dive of 15° or less (AFMAN 11-2F-16 V1 5.5.1.2)
