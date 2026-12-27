@@ -12,7 +12,7 @@ none
 
 ## Cause and decisions
 
-beta.60: Pop-up, HADB and the lethality used the old free fall (range 8-18 % short in the dives of the ACMI). One free fall for low drag, in `bombFall`. High drag in a dive keeps its model: no measured release. Loft at 45 deg: stays Estimated (user).
+none
 
 ## Results
 
@@ -24,4 +24,4 @@ none
 
 ## Next step
 
-Fix `bombFall`, node suite, agrules / weapons in the browser, documents, publish.
+none

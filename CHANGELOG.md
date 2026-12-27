@@ -52,6 +52,7 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 - Fixed: the **Overhead altitude** (1,500 ft) is above the field, but the datacard wrote it as MSL. The datacard now adds the elevation of the landing airfield.
 - **Squadron > Members**: a yellow label shows the pilots whose program is older than yours ("older than 1.5" for 1.4 and before).
 - Fixed: a pilot with an old version (1.3 or before) could make the others lose the rules of the Smart ROE / SOP card of the squadron. With 1.5 they stay, and a pilot who lost them gets them back. A pilot with 1.4 or before can still lose them.
+- Fixed: **A-G > Pop-up and HADB** gave a bomb without a glide kit a range that was too short (8 to 18 % in the measured dives), thus a release too near the target. The two pages now use the same fall as the TOSS, which agrees with releases measured in the game. The release point, the offsets and some minimum altitudes change. High drag does not change.
 - **Unit symbols**: they follow the NATO standard on the Map, in the briefing, in the TacRef and on the A-G pages. SAM, SHORAD and AAA are easy to tell apart. An X above a unit shows a brigade. The legend shows all the units in view.
 - Fixed: the map showed the units of a neutral country in red. They are now green.
 - Fixed: the LHD had the symbol of a carrier, and some carriers had the symbol of a ship.
