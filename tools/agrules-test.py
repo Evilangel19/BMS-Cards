@@ -47,7 +47,7 @@ try:
         # the kit of the CBU-105 (user, 2026-12-24): a smooth law, the error in the label, the Checks line outside what was measured
         pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'CBU-105/B',n:2}],loadKnown:()=>true})")
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',bomb:'auto',inp:{releaseSpeed:220}})"); pg.wait_for_timeout(600)
-        check('CBU-105: the label says kit and the range error, the Checks line says the glide is an estimate', 'with a kit' in pg.inner_text('#wp') and '14 %' in pg.inner_text('#wp') and 'kit glide is an estimate' in pg.inner_text('#wpr'))
+        check('CBU-105: the label says kit and the range error, the Checks line says the glide is an estimate', 'with a kit' in pg.inner_text('#wp') and '20 %' in pg.inner_text('#wp') and 'kit glide is an estimate' in pg.inner_text('#wpr'))
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',inp:{releaseSpeed:450,diveAngle:0}})"); pg.wait_for_timeout(600)
         check('CBU-105: no orange tab (the weapon is calculated)', not pg.evaluate("()=>document.querySelector('#wp .wtabs [data-mode=toss]').classList.contains('warn')"))
         pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'Mk-82',n:4},{name:'AGM-65D',n:2}],loadKnown:()=>true})"); pg.wait_for_timeout(300)

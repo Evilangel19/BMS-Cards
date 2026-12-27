@@ -27,35 +27,84 @@ export const bombKind = name => {
   return 'other';
 };
 
-// ESTIMATED glide (no file of BMS holds it). A constant lift / drag ratio: the ground range of a glide from `alt` ft is alt x ld.
-// JSOW: ld = the range of the WCD (the maximum range of the weapon: 25 NM in 4.38.2) over the highest altitude of the JIZ (40 000 ft, TO 4.2.9.8.2).
-// SDB: ld = 8 (user, 2026-12-24: the range of the WCD, 90 NM, would give 13.7). JDAM: the Range of the WCD (2 NM) is not a glide range; ld is a guess
-// (JDAM_LD) until it is read on the upper range tick of the HUD in the game.
+// ESTIMATED glide (no file of BMS holds it). The longest range of a JSOW and an SDB comes from a table of the user's ACMI (2026-12-26, releases at the longest range
+// of the HUD, ROB 4 NM, ISA, no wind): [altitude above the target ft, ground range NM]. Between two rows the range is a straight line, from 0 ft to the first row too.
+// JSOW (AGM-154A, 4 releases 5-27 kft): the last row is the WCD range (25 NM) at the highest altitude of the JIZ (40 000 ft, TO 4.2.9.8.2); above it the range stays.
+// SDB (GBU-39, 4 releases 4.9-20.5 kft, a 5th at 29.6 kft gave the same range): the range stops at 34.4 NM from 20.5 kft. JDAM: the Range of the WCD (2 NM) is not a glide
+// range; ld is a guess (JDAM_LD) until it is read on the upper range tick of the HUD in the game.
+// Time: a table [range NM, time s] of the same releases, a straight line between rows and from the origin; past the last row `tail` s per NM (the JSOW to the 25 NM of the WCD).
+// It is at least the time of the path at the speed of the release.
+// The speed of the release is not in the range: the releases were at 0.66-0.95 Mach and the table does not show it.
 export const JIZ_MAX_ALT = 40000,
   JDAM_LD = 2.5,
-  SDB_LD = 8,
   JSOW_RANGE_NM = 25;
-export const glideRatio = b => {
-  const n = String((b && b.name) || ''),
-    k = bombKind(n);
-  if (k == 'jdam') return JDAM_LD;
-  if (k == 'iam')
-    return /GBU-?(39|53)|SDB/i.test(n) ? SDB_LD : ((b.range > 0 ? b.range : JSOW_RANGE_NM) * FT_NM) / JIZ_MAX_ALT;
-  return 0;
+export const GLIDE = {
+  jsow: {
+    rows: [
+      [4963, 7.22],
+      [14925, 18.77],
+      [19810, 19.64],
+      [27446, 22.13],
+    ],
+    time: [
+      [7.22, 49.5],
+      [18.77, 171],
+      [19.64, 193.2],
+      [22.13, 212.1],
+    ],
+    tail: 11,
+  },
+  sdb: {
+    rows: [
+      [4890, 10.77],
+      [10024, 19.52],
+      [14976, 29.51],
+      [20548, 34.42],
+    ],
+    time: [
+      [10.77, 104.5],
+      [19.52, 231.5],
+      [29.51, 375.6],
+      [34.42, 451.4],
+    ],
+    tail: 14.7,
+  },
 };
+const glideKind = b => (/GBU-?(39|53)|SDB/i.test(String((b && b.name) || '')) ? 'sdb' : 'jsow');
+// the longest ground range (ft) of a glide from alt ft above the target; 0 when the bomb does not glide
+export function glideRange(b, alt) {
+  const n = String((b && b.name) || '');
+  if (!(alt > 0)) return 0;
+  const k = bombKind(n);
+  if (k == 'jdam') return alt * JDAM_LD;
+  if (k != 'iam') return 0;
+  const g = GLIDE[glideKind(b)],
+    rows = g.rows.map(r => [r[0], r[1] * FT_NM]);
+  if (glideKind(b) == 'jsow') rows.push([JIZ_MAX_ALT, (b.range > 0 ? b.range : JSOW_RANGE_NM) * FT_NM]);
+  const last = rows.at(-1);
+  if (alt >= last[0]) return last[1];
+  let lo = [0, 0];
+  for (const r of rows) {
+    if (alt <= r[0]) return lo[1] + ((r[1] - lo[1]) * (alt - lo[0])) / (r[0] - lo[0]);
+    lo = r;
+  }
+  return last[1];
+}
+// the ratio range / altitude of a glide from alt ft (10 000 ft when alt is not given)
+export const glideRatio = (b, alt = 10000) => (alt > 0 ? glideRange(b, alt) / alt : 0);
 
 // ESTIMATED glide of the CBU-103 / 104 / 105 (WCMD kit): two smooth power laws fitted to the releases of the user (2026-12-24: seven level releases of a CBU-105,
 // 3 500-30 000 ft above the target, 325-560 kt TAS, in the game, the distance read on the HUD or from the TGP). Not a table: any altitude and speed gives an answer.
 // range (NM) = e^RNG[0] x alt^RNG[1] x tas^RNG[2], time (s) = e^TIM[0] x alt^TIM[1] x tas^TIM[2] (alt ft above the target, tas kt). The largest error against the
-// seven releases: 14 % on the range (the HUD gives whole NM in PRE), 4 % on the time. The wind is not in it (the kit corrects it). Level release only.
+// seven releases: 20 % on the range of the HUD releases (whole NM in PRE), 2-4 % on the three ACMI ones (2026-12-27), 4 % on the time. The wind is not in it (the kit corrects it). Level release only.
 export const WCMD = {
-  rng: [-12.998, 0.665, 1.33],
+  rng: [-13.153, 0.675, 1.349], // refit 2026-12-27 on the 7 releases of the HUD (whole nm) and the 3 max-range releases of the ACMI (weight 4): ACMI -2 / -4 / -4 %
   tim: [-3.478, 0.652, 0.181],
   altMin: 3500,
-  altMax: 30000,
+  altMax: 35000,
   tasMin: 325,
   tasMax: 560,
-  errRange: 14,
+  errRange: 20,
   errTime: 4,
 };
 export function wcmdFall(alt, speedKt) {
@@ -79,12 +128,21 @@ export function wcmdOutside(alt, speedKt) {
 
 // A glide from alt ft above the target at speedKt (TAS, held): {range ft, time s, angle deg (the path under the horizon), track [{t, x, alt}], est: true}.
 // Range from the point of the release, still air. null when the bomb has no glide ratio.
+// the time (s) of a glide of nm NM, from the table of the releases
+function glideTime(b, nm) {
+  const g = GLIDE[glideKind(b)];
+  let lo = [0, 0];
+  for (const r of g.time) {
+    if (nm <= r[0]) return lo[1] + ((r[1] - lo[1]) * (nm - lo[0])) / (r[0] - lo[0]);
+    lo = r;
+  }
+  return lo[1] + g.tail * (nm - lo[0]);
+}
 export function glideFall(b, alt, speedKt) {
-  const ld = glideRatio(b);
-  if (!(ld > 0) || !(alt > 0) || !(speedKt > 0)) return null;
-  const range = alt * ld,
-    path = Math.hypot(alt, range),
-    time = path / (speedKt * FT_KT),
+  const range = glideRange(b, alt);
+  if (!(range > 0) || !(alt > 0) || !(speedKt > 0)) return null;
+  const path = Math.hypot(alt, range),
+    time = Math.max(path / (speedKt * FT_KT), bombKind(b.name) == 'iam' ? glideTime(b, range / FT_NM) : 0),
     track = [];
   for (let i = 0; i <= 20; i++) track.push({ t: (time * i) / 20, x: (range * i) / 20, alt: alt * (1 - i / 20) });
   return { range, time, angle: (Math.atan2(alt, range) * 180) / Math.PI, track, est: true };
@@ -105,16 +163,31 @@ export function glideFall(b, alt, speedKt) {
 export const KIT_TIME = 1.5,
   KIT_FLAT = 1.6;
 export const JDAM_KIT = { gain: 'lift', drag: 0.025, up: 0.73, down: 0.54, flat: KIT_FLAT, time: KIT_TIME };
-const isLift = g => g === JDAM_KIT.gain;
+// The lift kit of the loft of every bomb with a kit (JDAM, CBU-103 / 104 / 105), one pattern from the WCD (beta.55). The lift is the same for all: 0.72 g up, 0.55 g down.
+// The drag of the kit over the free fall drag of the pages grows with Drag / Weight of the WCD: drag = 0.059 x (1000 x Drag / Weight - 4.67), 0.01 at least. One fit on six lofts of
+// the ACMI (2 GBU-31, 3 GBU-38, 1 CBU-105): the same error as three kits fitted one by one (GBU-31 0.015, GBU-38 0.37, CBU-105 0.92). Estimated: one CBU-105 loft only.
+// The kit of the GBU-31 of the first fit (JDAM_KIT: 0.025 / 0.73 / 0.54) is the one for a bomb with no Drag / Weight in the table.
+export const LIFT = { up: 0.724, down: 0.546, slope: 0.059, base: 4.67, min: 0.01 };
+export const liftKitOf = b =>
+  b && b.drag > 0 && b.lb > 0
+    ? { drag: Math.max(LIFT.min, LIFT.slope * ((1000 * b.drag) / b.lb - LIFT.base)), up: LIFT.up, down: LIFT.down }
+    : JDAM_KIT;
+// Level and dive: the longest release over the free fall grows with the altitude above the target (GBU-38, five max-range releases 4.7-35 kft AGL: 1.34 / 1.44 / 1.47 / 1.58 / 1.68),
+// the time over the free fall from 20 kft up (1.5 at and under 20 kft; 1.74 at 30 kft; 1.80 at 35 kft).
+export const LEVEL_GAIN = { base: 1.28, perKft: 0.011, min: 1.25, max: 1.75 };
+export const levelGain = alt =>
+  Math.max(LEVEL_GAIN.min, Math.min(LEVEL_GAIN.max, LEVEL_GAIN.base + (LEVEL_GAIN.perKft * alt) / 1000));
+export const kitTime = alt => KIT_TIME + 0.02 * Math.max(0, (alt - 20000) / 1000);
+const isLift = g => g === JDAM_KIT.gain || (g && typeof g === 'object' && g.up > 0);
 // The stretch of the CBU-105 kit (the seven releases of the user, 2026-12-24): x(s) = x_ff(s) x (1 + (k - 1) s^power), time x k^timeExp, the heights of the free fall.
 // Longest k: 1.1-1.8 times the free fall. timeExp: CBU-105 range 1.60 / 1.54 / 1.33 times the free fall, time 1.63 / 1.44 / 1.39 times.
 const STRETCH = { power: 2 };
 
 // a JDAM with the kit lam (0 .. 1), a point mass: {range, time, track}. Same arguments as bombFall (a loft: diveDeg negative).
-export function liftFall(alt, speedKt, diveDeg, model, lam) {
+export function liftFall(alt, speedKt, diveDeg, model, lam, kit = JDAM_KIT) {
   const dt = 0.05,
     g = 32.177,
-    c = ((model === 'high_drag' ? 140 : 0.165 * 140) / (500 * FT_KT) ** 2) * (1 + lam * (JDAM_KIT.drag - 1)),
+    c = ((model === 'high_drag' ? 140 : 0.165 * 140) / (500 * FT_KT) ** 2) * (1 + lam * (kit.drag - 1)),
     a = (diveDeg * Math.PI) / 180;
   let vx = Math.cos(a) * speedKt * FT_KT,
     vz = -Math.sin(a) * speedKt * FT_KT,
@@ -125,7 +198,7 @@ export function liftFall(alt, speedKt, diveDeg, model, lam) {
   for (let n = 0; n < 20000; n++) {
     const sp = Math.hypot(vx, vz) || 1,
       k = c * Math.exp(-Math.max(0, h) / 26000) * sp,
-      l = lam * (vz > 0 ? JDAM_KIT.up : JDAM_KIT.down) * g,
+      l = lam * (vz > 0 ? kit.up : kit.down) * g,
       ax = -k * vx - (l * vz) / sp,
       az = -g - k * vz + (l * vx) / sp,
       nx = x + vx * dt + 0.5 * ax * dt * dt,
@@ -148,11 +221,11 @@ export function liftFall(alt, speedKt, diveDeg, model, lam) {
 }
 
 // the kit lam where the range stops growing (a loft: it peaks near 0.9, a stronger kit climbs more and lands shorter): 0 .. 1
-function liftTop(alt, speedKt, diveDeg, model) {
+function liftTop(alt, speedKt, diveDeg, model, kit) {
   let best = 0,
     top = 1;
   for (let i = 0; i <= 10; i++) {
-    const f = liftFall(alt, speedKt, diveDeg, model, i / 10);
+    const f = liftFall(alt, speedKt, diveDeg, model, i / 10, kit);
     if (f && f.range > best + 1e-6) {
       best = f.range;
       top = i / 10;
@@ -177,14 +250,15 @@ const goesBack = tr => tr.some((q, i) => i && q.x < tr[i - 1].x - 1e-6);
 
 // the zone of a release: the free fall and the shortest and longest range (ft). Same arguments as bombFall (the loft: diveDeg negative, physical).
 export function jdamZone(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
-  const tf = KIT_TIME; // every kit: the same time over the whole zone
+  const tf = diveDeg < 0 ? KIT_TIME : kitTime(alt); // every kit: the same time over the whole zone (level and dive: KIT_TIME up to 20 kft, longer above; a loft is the path of the kit)
   // gain: 'lift' (the JDAM) or the longest k of a stretch kit
   const ff = bombFall(alt, speedKt, diveDeg, model, true);
   if (!ff || !(ff.range > 0)) return null;
-  const kit = isLift(gain) && diveDeg < 0 ? liftFall(alt, speedKt, diveDeg, model, 1) : null; // only a loft has the kit of the ACMI
-  if (isLift(gain) && diveDeg < 0 && !kit) return null;
+  const lk = isLift(gain) ? (gain === JDAM_KIT.gain ? JDAM_KIT : gain) : null,
+    kit = lk && diveDeg < 0 ? liftFall(alt, speedKt, diveDeg, model, 1, lk) : null; // only a loft has the kit of the ACMI
+  if (lk && diveDeg < 0 && !kit) return null;
   if (kit) gain = Math.max(1, kit.range / ff.range);
-  else if (isLift(gain)) gain = JDAM_KIT.flat;
+  else if (isLift(gain)) gain = levelGain(alt);
   let lo = 0.1,
     hi = 1;
   for (let i = 0; i < 40; i++) {
@@ -200,7 +274,7 @@ export function jdamZone(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
     rMin: hi * ff.range,
     rMax: gain * ff.range,
     tf,
-    lift: kit ? { alt, speedKt, diveDeg, model, top: liftTop(alt, speedKt, diveDeg, model) } : null,
+    lift: kit ? { alt, speedKt, diveDeg, model, kit: lk, top: liftTop(alt, speedKt, diveDeg, model, lk) } : null,
   };
 }
 
@@ -215,11 +289,11 @@ function pathAt(z, k) {
     if (hi == 1 && k >= z.kMax - 1e-9) lo = 1;
     for (let i = 0; i < 24; i++) {
       const m = (lo + hi) / 2,
-        f = liftFall(L.alt, L.speedKt, L.diveDeg, L.model, m);
+        f = liftFall(L.alt, L.speedKt, L.diveDeg, L.model, m, L.kit);
       if (f && f.range < k * z.rFF) lo = m;
       else hi = m;
     }
-    st = liftFall(L.alt, L.speedKt, L.diveDeg, L.model, hi) || stretch(z.ff, 1, z.tf);
+    st = liftFall(L.alt, L.speedKt, L.diveDeg, L.model, hi, L.kit) || stretch(z.ff, 1, z.tf);
   } else st = stretch(z.ff, k, z.tf);
   if (z.tf && st.time < z.tf * z.ff.time) {
     // the fall of a JDAM lasts about the same over the whole zone (see JDAM_KIT.time): a short kit path is slowed down to it
@@ -272,21 +346,18 @@ export function jdamDive(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
   return { ...f, range: line, line, tooClose: true };
 }
 
-// The kit of a bomb with a zone: the longest release over the free fall (0 = no kit). JDAM: JDAM_KIT.gain. CBU-103 / 104 / 105: what the law measured on level (KIT_FLAT at least)
+// The kit of a bomb with a zone: the longest release over the free fall (0 = no kit). JDAM: JDAM_KIT.gain. CBU-103 / 104 / 105: what the law measured on level (the law alone)
 // releases (wcmdFall) gives over the free fall of the same release, 1 at least and 2.5 at most (outside the measured altitudes and speeds the law is an
 // extrapolation: wcmdOutside says it). A dive uses the gain of the level release at its altitude and speed, a loft the one at its apex (user, 2026-12-26).
 export function kitGain(b, alt, speedKt, diveDeg, model) {
   const k = bombKind(b && b.name);
-  if (k == 'jdam') return JDAM_KIT.gain;
+  if (k == 'jdam') return liftKitOf(b); // the kit of the loft from the WCD; a level release or a dive uses levelGain
   if (k != 'wcmd') return 0;
-  let h = alt;
-  if (diveDeg < 0) {
-    const lf = bombFall(alt, speedKt, diveDeg, model, true); // a loft: the kit works from the apex
-    if (lf) h = Math.max(...lf.track.map(q => q.alt));
-  }
+  if (diveDeg < 0) return liftKitOf(b); // a loft: the same pattern as the JDAM
+  const h = alt;
   const w = wcmdFall(h, speedKt),
     ff = bombFall(h, speedKt, 0, model, true);
-  return w && ff && ff.range > 0 ? Math.max(KIT_FLAT, Math.min(2.5, w.range / ff.range)) : KIT_FLAT; // the law, at least the shortest longest-release of the kits (CBU-103 ACMI: 5.05 nm over a law of 4.64)
+  return w && ff && ff.range > 0 ? Math.max(1, Math.min(2.5, w.range / ff.range)) : KIT_FLAT; // the law: the manual releases of the user were at the longest range (2026-12-26)
 }
 export const kitZone = (b, alt, speedKt, diveDeg, model) =>
   jdamZone(alt, speedKt, diveDeg, model, kitGain(b, alt, speedKt, diveDeg, model) || JDAM_KIT.gain);
