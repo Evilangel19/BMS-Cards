@@ -308,10 +308,7 @@ export function strikeChecks(o) {
     if (ms < RACK_MS) C.push([`${Math.round(ms)} ms between bombs: the racks need ${RACK_MS} ms.`, true]);
   }
   if (o.fragMra != null && o.alt < o.fragMra)
-    C.push([
-      `Release altitude is below ${ftx(o.fragMra)} ft AGL: the fragments reach the aircraft.`,
-      true,
-    ]);
+    C.push([`Release altitude is below ${ftx(o.fragMra)} ft AGL: the fragments reach the aircraft.`, true]);
   if (o.base != null && o.base < CEIL_LEVEL) C.push(['Cloud base over the target is under 1 500 ft AGL.', true]);
   if (!o.hits.length) C.push(['No bomb falls on the runway or the taxiway.', true]);
   if (o.offRwy > 0)
@@ -419,9 +416,6 @@ export function pathChecks({ threats, aimFt, stpt }) {
     );
   }
   if (aimFt > 300)
-    C.push([
-      `The aim is ${ftx(aimFt)} ft from STPT ${stpt}. Move the steerpoint or designate the aim.`,
-      false,
-    ]);
+    C.push([`The aim is ${ftx(aimFt)} ft from STPT ${stpt}. Move the steerpoint or designate the aim.`, false]);
   return C;
 }
