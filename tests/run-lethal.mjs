@@ -5,6 +5,7 @@ import {
   analyse,
   envelope,
   bombClass,
+  fragClass,
   pickBomb,
   isGuided,
   maneuvers,
@@ -82,6 +83,19 @@ ck(
   ['CBU-87', 'CBU-105', 'Mk-77', 'BLU-109', 'GBU-24', 'AGM-65', 'JSOW', 'Mk-20 Rockeye', 'Fuel tank'].every(
     w => bombClass(w) === null
   )
+);
+ck(
+  'the other bombs of the WCD have the fragments of their class; cluster, fuel-air and practice bombs have none',
+  fragClass('BGL-250').lb === 500 &&
+    fragClass('SBU-64').lb === 500 &&
+    fragClass('GCS-1 Mk82').lb === 500 &&
+    fragClass('GCS-1 JM117').lb === 500 &&
+    fragClass('Al Tariq').lb === 500 &&
+    fragClass('BGL-400').lb === 1000 &&
+    fragClass('OFAB-500').lb === 1000 &&
+    fragClass('BGL-1000').lb === 2000 &&
+    fragClass('Mk-84').lb === 2000 &&
+    ['BLG-66', 'ODAB-500', 'BDU-59/B', 'OFAB-100', 'CBU-87', 'GBU-24'].every(w => fragClass(w) === null)
 );
 ck(
   'a mixed loadout picks the heaviest covered bomb and lists the others as skipped',

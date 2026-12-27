@@ -40,6 +40,18 @@ export function bombClass(name) {
   if (/MK-?84|GBU-?(10|31)(?!\d)/i.test(n)) return { lb: 2000 };
   return null;
 }
+// the fragment class of the other free-fall bombs of the WCD, by its BlastRadius (293 = 500 lb, 446 = 1 000 lb, 550 = 2 000 lb): Estimated, the graphs
+// cover only the Mk-82 and the Mk-84. Not covered: BLG-66 (cluster), ODAB (fuel-air), BDU (practice), OFAB-100 (221 lb, under the classes).
+export function fragClass(name) {
+  const c = bombClass(name);
+  if (c) return c;
+  const n = String(name || '');
+  if (/BLG-?66|ODAB|BDU|OFAB-?100\b/i.test(n)) return null;
+  if (/BGL-?250|SBU-?(38|64)|AL TARIQ|GCS-?1.*(MK-?82|JM-?117)|OFAB-?250/i.test(n)) return { lb: 500, approx: true };
+  if (/BGL-?400|OFAB-?500/i.test(n)) return { lb: 1000, approx: true };
+  if (/BGL-?1000/i.test(n)) return { lb: 2000, approx: true };
+  return null;
+}
 // GPS / INS guided bombs (JDAM, JSOW, GBU-54, SDB): they glide, so the ballistic range and fall time of the page are only a rough guide, and their arming delay is set on the SMS CNTL page (PROF 1-4), not in the DTC
 export const isGuided = name => /JDAM|GCS-?1\b|GBU-?(31|32|38|54|39|53)(?!\d)|JSOW|AGM-?154/i.test(String(name || ''));
 // the bomb of a loadout [{name, n}]: the heaviest covered one; skipped = the other weapon names that are not covered
