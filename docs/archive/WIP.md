@@ -8,7 +8,7 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-beta.66: A-G > Strike, the cards: classic and Smart for each seat (the member's own drawing clear, the others faded), with the terrain, the routes, the map (ingress, runway, sections, impacts, egress), the times, OA, headings, speeds. beta.65 is on dev.
+beta.61: the bombs of the WCD with no calculation yet (BGL, BLG-66, SBU, Al Tariq, OFAB, ODAB, BDU-59/60, GCS-1).
 
 ## Cause and decisions
 
