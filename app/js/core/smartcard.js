@@ -909,14 +909,22 @@ export const fmt = v => (v == null || !isFinite(v) ? '--' : Math.round(v).toLoca
 // ---- the cards
 /** the reference of the altitudes of a side view, for its heading: none when the target is at sea level (the two are the same) or has no elevation */
 export const aboveTgt = elev => (elev ? ' · FT ABOVE TGT (ELEV ' + fmt(elev) + ')' : '');
-/** an attack card (Pop-up, HADB, TOSS): A {title, right, key, side, plan, foot, last, lastRed} */
+/** the box of the plan of an attack card without the side view */
+export const SC_PLAN_TALL = [12, 170, 436, 426];
+/** an attack card (Pop-up, HADB, TOSS): A {title, right, key, side, plan, foot, last, lastRed, noSide} */
 export function drawSmartAttack(x, A) {
   scFrame(x, A.title, A.right);
   scKey(x, A.key);
-  scSec(x, 146, 'SIDE' + aboveTgt(A.side.elev));
-  scSide(x, A.side, [24, 166, 416, 134]);
-  scSec(x, 326, 'PLAN' + (A.plan.elev ? ' · GROUND FT MSL' : ''));
-  scPlan(x, A.plan, [12, 350, 436, 246]);
+  if (A.noSide) {
+    // a level attack (A-G > Strike): no side view, the plan takes its place (SC_PLAN_TALL)
+    scSec(x, 146, 'PLAN' + (A.plan.elev ? ' · GROUND FT MSL' : ''));
+    scPlan(x, A.plan, SC_PLAN_TALL);
+  } else {
+    scSec(x, 146, 'SIDE' + aboveTgt(A.side.elev));
+    scSide(x, A.side, [24, 166, 416, 134]);
+    scSec(x, 326, 'PLAN' + (A.plan.elev ? ' · GROUND FT MSL' : ''));
+    scPlan(x, A.plan, [12, 350, 436, 246]);
+  }
   scFoot(x, 602, A.foot, A.last, A.lastRed);
   scEnd(x);
 }

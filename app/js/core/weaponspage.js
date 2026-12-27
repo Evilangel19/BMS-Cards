@@ -54,8 +54,8 @@ import {
 } from './popup.js';
 import { attackTrack, fragZone, deconflict, fromSplit } from './deconf.js';
 import { fragOutline } from './frag.js';
-import { drawAtkCard, ATC_W, ATC_H } from './atkcard.js';
-import { drawSmartAttack, SC_W, SC_H, planBox, mslKey } from './smartcard.js';
+import { drawAtkCard, ATC_W, ATC_H, ATC_PH_TALL } from './atkcard.js';
+import { drawSmartAttack, SC_W, SC_H, planBox, mslKey, SC_PLAN_TALL } from './smartcard.js';
 import { drawSmartCombined } from './smartcombo.js';
 import { cloudCheck, windLevel, wxAtTarget } from './smartwx.js';
 import { chooseCards } from './tgdlg.js';
@@ -2129,11 +2129,12 @@ export function createWeaponsPage(deps) {
   // the card itself: the grid of the terrain of the plan view and the ground under the path, the references near the attack, then the drawing
   const PLAN_AR = 436 / 246;
   async function smartCard(sm) {
-    const T = sm.T,
+    const AR = sm.noSide ? SC_PLAN_TALL[2] / SC_PLAN_TALL[3] : PLAN_AR,
+      T = sm.T,
       pts = [...sm.segs.flatMap(z => z[1]), ...sm.marks.map(m => m[0]), T].filter(p => p && isFinite(p.n)),
-      [e0, e1, n0, n1] = sm.view ? planBox(sm.view, PLAN_AR, 0) : planBox(pts, PLAN_AR), // the zoom of the page, else the attack
+      [e0, e1, n0, n1] = sm.view ? planBox(sm.view, AR, 0) : planBox(pts, AR), // the zoom of the page, else the attack
       nx = 120,
-      ny = Math.round(nx / PLAN_AR),
+      ny = Math.round(nx / AR),
       G = { e0, e1, n0, n1, nx, ny, h: /** @type {number[]} */ ([]) },
       q = [];
     for (let j = 0; j < ny; j++)
@@ -2199,6 +2200,7 @@ export function createWeaponsPage(deps) {
         dots: sm.dots,
       },
       foot: sm.foot,
+      noSide: !!sm.noSide,
       // the path under the ground (groundFill): its line in red in place of the last line
       last: sm.warn || sm.last,
       lastRed: !!sm.warn,
@@ -2278,7 +2280,7 @@ export function createWeaponsPage(deps) {
     const el = map.getContainer(),
       cw = el.clientWidth,
       ch = el.clientHeight,
-      AR = 1520 / 820,
+      AR = 1520 / (D.noSide ? ATC_PH_TALL : 820),
       bw = Math.min(cw, ch * AR),
       bh = bw / AR,
       ox = (cw - bw) / 2,
@@ -4497,10 +4499,10 @@ export function createWeaponsPage(deps) {
       // the band of the runway (the middle 40 % of the picture, the runway lies across it), in the bottom left corner over the note of the map
       const sh = Math.round(1040 * 0.4),
         sy = Math.round((1040 - sh) / 2),
-        w = 720,
+        w = 900,
         h = Math.round((w * sh) / 2160),
         x0 = 56,
-        y0 = 900 - h;
+        y0 = 164 + ATC_PH_TALL - 60 - h; // over the note line of the map (164: the top of the map)
       g.fillStyle = '#ffffff';
       g.fillRect(x0 - 4, y0 - 4, w + 8, h + 8);
       g.drawImage(pc, 0, sy, 2160, sh, x0, y0, w, h);
@@ -4563,6 +4565,13 @@ export function createWeaponsPage(deps) {
         'Egress',
         s.oa2Mode == 'egress' ? `${hm(egH)}° · ${nm(s.egressRange)} · ${fmt(s.egressAltitude)} ft AGL` : 'not planned',
       ],
+      // the space of the side profile (not on this card): the bombs on each aim and the fragments
+      ...R.hits.map(x => [
+        'Hits · ' + x.label.replace(/^RWY [^·]*· /, ''),
+        x.immune ? x.n + ' · no damage' : x.n + (x.need ? ' of ' + x.need + ' needed' : ''),
+      ]),
+      ...(R.off ? [['Off the runway', R.off + ' bomb' + (R.off > 1 ? 's' : '')]] : []),
+      ['Fragments clear', R.fragMra != null ? fmt(Math.round(R.fragMra)) + ' ft AGL' : 'n/a'],
     ];
     const LV = { bad: '#d03030', warn: '#c27c0e' },
       safety = R.checks.map(([t, red]) => [t, red ? LV.bad : LV.warn]);
@@ -4582,6 +4591,7 @@ export function createWeaponsPage(deps) {
     const sm = {
       view: null,
       kind: 'strike',
+      noSide: true, // a level attack: no side view, a larger plan (user, 2026-12-27)
       title: 'STRIKE · ' + R.aim.label.toUpperCase() + (split ? ' · ' + name : ''),
       right: (deps.tag && deps.tag()) || ((deps.title && deps.title()) || '').split(' · ')[0] || '',
       key: [
@@ -4663,6 +4673,7 @@ export function createWeaponsPage(deps) {
         ),
       ],
       otherName: split ? 'the other members and the runway' : 'the runway',
+      noSide: true,
       prof: {
         segs: side.segs,
         marks: side.marks,

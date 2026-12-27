@@ -7,6 +7,8 @@
 //     rows: [[label, value]...], spacing: {head, value, by, text, col} | null, safety: [[text, col]...], offsets: [[label, brg, rng, elev]...], notes: [...]}
 import { kbPx, inkCard } from './cardink.js';
 import { CARD_EDGE } from './mapink.js';
+// the height of the plan without the side profile: down to the bottom of the profile (1460)
+export const ATC_PH_TALL = 1296;
 export const ATC_W = 1600,
   ATC_H = 2400;
 const FONT = 'Segoe UI, system-ui, sans-serif',
@@ -295,55 +297,9 @@ function planOnMap(x, D, PX, PY, PW, PH) {
   }
   x.restore();
 }
-/** draws the card for one role on a 1600 x 2400 context */
-export function drawAtkCard(x, D) {
-  inkCard(x);
-  x.save();
-  x.fillStyle = '#fff';
-  x.fillRect(0, 0, ATC_W, ATC_H);
-  // ---- header
-  x.fillStyle = INK;
-  x.textBaseline = 'alphabetic';
-  x.textAlign = 'left';
-  x.font = `bold ${kbPx(56)}px ${FONT}`;
-  x.fillText('ATTACK', 40, 84);
-  const tw = x.measureText('ATTACK').width;
-  x.font = `${kbPx(28)}px ${FONT}`;
-  x.fillText(String(D.title || '').slice(0, 52), 70 + tw, 80);
-  x.font = `bold ${kbPx(30)}px ${FONT}`;
-  const rw = x.measureText(D.role).width + 28;
-  x.fillStyle = D.roleCol || '#1d4ed8';
-  x.fillRect(1560 - rw, 44, rw, 46);
-  x.fillStyle = '#fff';
-  x.textAlign = 'center';
-  x.fillText(D.role, 1560 - rw / 2, 79);
-  x.textAlign = 'left';
-  x.font = `bold ${kbPx(26)}px ${FONT}`;
-  x.fillStyle = INK;
-  x.fillText(D.kind, 40, 128);
-  const kw = x.measureText(D.kind).width;
-  x.font = `${kbPx(24)}px ${FONT}`;
-  x.fillStyle = MUTE;
-  x.fillText([D.target, D.bomb].filter(Boolean).join('   ·   '), 60 + kw, 128);
-  x.fillStyle = INK;
-  x.fillRect(40, 144, 1520, 3);
-
-  // ---- plan: on the picture of the map of the Map page when there is one (D.px: its pixels), else drawn north up on a light ground
-  const PX = 40,
-    PY = 164,
-    PW = 1520,
-    PH = 820;
-  if (D.px) {
-    // the map picture is dark already: its colours (and its labels) are left as they are in the dark look
-    /** @type {any} */ (x).__raw = true;
-    planOnMap(x, D, PX, PY, PW, PH);
-    /** @type {any} */ (x).__raw = false;
-  } else planLight(x, D, PX, PY, PW, PH);
-  x.strokeStyle = INK;
-  x.lineWidth = 2;
-  x.strokeRect(PX, PY, PW, PH);
-
-  // ---- side profile, on a dark ground as on the page: to scale vertically, the attack along the attack line (target at 0)
+/** the side profile of the card, on a dark ground as on the page, under the plan (y 1030-1460) */
+function sideProfile(x, D) {
+  // the side profile, on a dark ground as on the page: to scale vertically, the attack along the attack line (target at 0)
   const QX = 150,
     QY = 1030,
     QW = 1410,
@@ -468,9 +424,59 @@ export function drawAtkCard(x, D) {
   x.strokeStyle = INK;
   x.lineWidth = 2;
   x.strokeRect(QX - 110, QY, QW + 110, QH);
+}
+/** draws the card for one role on a 1600 x 2400 context */
+export function drawAtkCard(x, D) {
+  inkCard(x);
+  x.save();
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, ATC_W, ATC_H);
+  // ---- header
+  x.fillStyle = INK;
+  x.textBaseline = 'alphabetic';
+  x.textAlign = 'left';
+  x.font = `bold ${kbPx(56)}px ${FONT}`;
+  x.fillText('ATTACK', 40, 84);
+  const tw = x.measureText('ATTACK').width;
+  x.font = `${kbPx(28)}px ${FONT}`;
+  x.fillText(String(D.title || '').slice(0, 52), 70 + tw, 80);
+  x.font = `bold ${kbPx(30)}px ${FONT}`;
+  const rw = x.measureText(D.role).width + 28;
+  x.fillStyle = D.roleCol || '#1d4ed8';
+  x.fillRect(1560 - rw, 44, rw, 46);
+  x.fillStyle = '#fff';
+  x.textAlign = 'center';
+  x.fillText(D.role, 1560 - rw / 2, 79);
+  x.textAlign = 'left';
+  x.font = `bold ${kbPx(26)}px ${FONT}`;
+  x.fillStyle = INK;
+  x.fillText(D.kind, 40, 128);
+  const kw = x.measureText(D.kind).width;
+  x.font = `${kbPx(24)}px ${FONT}`;
+  x.fillStyle = MUTE;
+  x.fillText([D.target, D.bomb].filter(Boolean).join('   ·   '), 60 + kw, 128);
+  x.fillStyle = INK;
+  x.fillRect(40, 144, 1520, 3);
+
+  // ---- plan: on the picture of the map of the Map page when there is one (D.px: its pixels), else drawn north up on a light ground
+  const PX = 40,
+    PY = 164,
+    PW = 1520,
+    PH = D.noSide ? ATC_PH_TALL : 820; // D.noSide (A-G > Strike, a level attack): no side profile, the map takes its place
+  if (D.px) {
+    // the map picture is dark already: its colours (and its labels) are left as they are in the dark look
+    /** @type {any} */ (x).__raw = true;
+    planOnMap(x, D, PX, PY, PW, PH);
+    /** @type {any} */ (x).__raw = false;
+  } else planLight(x, D, PX, PY, PW, PH);
+  x.strokeStyle = INK;
+  x.lineWidth = 2;
+  x.strokeRect(PX, PY, PW, PH);
+
+  if (!D.noSide) sideProfile(x, D);
 
   // ---- parameters: two columns
-  let y = QY + QH + 70;
+  let y = (D.noSide ? PY + PH : 1460) + 70;
   x.textBaseline = 'alphabetic';
   x.textAlign = 'left';
   x.fillStyle = INK;
