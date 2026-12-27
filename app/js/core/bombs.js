@@ -10,11 +10,13 @@ import { bombFall, BOMB_DRAG, FT_KT, FT_NM } from './popup.js';
 import { bombClass } from './lethal.js';
 
 export const IAM_RE = /AGM-?154|JSOW|GBU-?(39|53)(?!\d)|SDB/i,
-  JDAM_RE = /JDAM|GBU-?(31|32|36|37|38|49|54|62)(?!\d)/i,
+  JDAM_RE = /JDAM|GCS-?1\b|GBU-?(31|32|36|37|38|49|54|62)(?!\d)/i,
   WCMD_RE = /CBU-?(103|104|105)(?!\d)/i,
   CBU_RE = /CBU|ROCKEYE|MK-?20\b|RBK|SUU|DISPENSER/i,
+  // beta.61, from the WCD (Drag, Guidance, Range): BGL-250 / 400 / 1000 laser guided (Guidance 8), BLG-66 cluster, SBU-38 / 64 and Al Tariq (Guidance 0 or 4, Range 0-1) fall free like a Mk-82 / 83 / 84, with no glide data
+  // of their own (Estimated); OFAB, ODAB and the practice bombs BDU-59 / 60 are free fall bombs too (the fire bombs Mk-77 and BLU-1 / 10 / 27 / 32 stay out, as before); GCS-1 Mk-82 / JM117 are GPS guided with a 1 NM range like a JDAM (Guidance 2). The anti-runway bombs (BAP-100, BetAB) have a rocket or a parachute: not covered. PGM-1 has a 30 NM glide and no data: not covered.
   FF_RE =
-    /^(MK-?8[1-4]|GBU-?(10|12|16|22|24|27|28|43)(?!\d)|M-?117|BLU-?109|BDU-?33|FAB|ZAB|KAB|BL ?755|DURANDAL|BLU-?107)/i;
+    /^(MK-?8[1-4]|GBU-?(10|12|16|22|24|27|28|43)(?!\d)|M-?117|BLU-?109|BDU-?33|FAB|ZAB|KAB|BL ?755|DURANDAL|BLU-?107|BGL-?\d|BLG-?66|SBU-?\d|AL TARIQ|OFAB|ODAB|BDU-?(59|60))/i;
 
 export const bombKind = name => {
   const n = String(name || '').trim();

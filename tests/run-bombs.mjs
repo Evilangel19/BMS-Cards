@@ -29,6 +29,7 @@ import {
   liftFall,
 } from '../app/js/core/bombs.js';
 import { parseBombTable } from '../app/js/bmsdata/bmsdata.js';
+import { isGuided } from '../app/js/core/lethal.js';
 import { bombFall, computePopup, diveFall, FT_NM } from '../app/js/core/popup.js';
 import { computeHadb, computeToss } from '../app/js/core/strike.js';
 let n = 0,
@@ -890,6 +891,57 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     l5 = jdamZone(10000, 480, 5, 'low_drag');
   ck('level release keeps the kit time', Math.abs(l0.tf - kitTime(10000)) < 1e-9);
   ck('a shallow dive: the time goes from the kit time to the free fall time, no jump', l5.tf < l0.tf && l5.tf > 1);
+}
+// 1.5.0-beta.61: more bombs of the WCD with a calculation (BGL, BLG-66, SBU, Al Tariq: free fall; GCS-1: the kit of a JDAM); the anti-runway bombs and the PGM-1 stay out.
+{
+  const x2 =
+      '<WCDRecords>' +
+      W(1, 'BGL-250', 550, 12, 8, 1, 293) +
+      W(2, 'BGL-400', 880, 14, 8, 1, 446) +
+      W(3, 'BGL-1000', 2200, 16, 8, 1, 702) +
+      W(4, 'BLG-66', 672, 14, 0, 0, 2000) +
+      W(5, 'SBU-38', 748, 9, 0, 0, 293) +
+      W(6, 'SBU-64', 784, 9, 4, 0, 293) +
+      W(7, 'Al Tariq', 611, 8, 0, 1, 293) +
+      W(8, 'GCS-1 Mk82', 611, 10, 2, 1, 293) +
+      W(9, 'GCS-1 JM117', 1086, 17, 2, 1, 293) +
+      W(10, 'BAP-100', 72, 1, 0, 0, 60) +
+      W(11, 'BetAB-500ShP', 935, 12, 0, 0, 96) +
+      W(12, 'PGM-1 500', 784, 9, 4, 30, 293) +
+      '</WCDRecords>',
+    T2 = parseBombTable(x2),
+    names = T2.map(b => b.name);
+  ck(
+    'table: BGL, BLG-66, SBU, Al Tariq and GCS-1 are in, the anti-runway bombs and the PGM-1 are not',
+    names.length === 9 && !names.includes('BAP-100') && !names.includes('BetAB-500ShP') && !names.includes('PGM-1 500')
+  );
+  ck(
+    'kinds: BGL, BLG-66, SBU, Al Tariq fall free, GCS-1 is a JDAM',
+    [
+      'BGL-250',
+      'BGL-400',
+      'BGL-1000',
+      'BLG-66',
+      'SBU-38',
+      'SBU-64',
+      'Al Tariq',
+      'OFAB-250',
+      'ODAB-500',
+      'BDU-59/B LGTR',
+    ].every(n => bombKind(n) === 'ff') &&
+      bombKind('GCS-1 Mk82') === 'jdam' &&
+      bombKind('GCS-1 JM117') === 'jdam' &&
+      bombKind('BAP-100') === 'other' &&
+      bombKind('PGM-1 500') === 'other'
+  );
+  for (const b of T2.filter(b => bombKind(b.name) === 'ff')) {
+    const f = fallOf(b, 10000, 450, 0, 'low_drag', true, 0);
+    ck(b.name + ': the free fall has a range and a time', f && f.range > 0 && f.time > 0);
+  }
+  const g = T2.find(b => b.name == 'GCS-1 Mk82'),
+    z = kitZone(g, 15000, 450, 0, 'low_drag');
+  ck('GCS-1: a JDAM zone, the longest release is beyond the free fall', z && z.rMax > z.rFF * 1.2);
+  ck('GCS-1 is a guided bomb for the arming note', isGuided('GCS-1 Mk82') && isGuided('GCS-1 JM117'));
 }
 console.log(bad ? 'bombs: ' + bad + ' FAILED' : 'bombs: ' + n + '/' + n + ' checks passed');
 process.exit(bad ? 1 : 0);
