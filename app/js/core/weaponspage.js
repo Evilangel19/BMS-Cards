@@ -3440,6 +3440,7 @@ export function createWeaponsPage(deps) {
   const SK_PULSES = 24; // the Pulses box of the page takes 1-24
   let RWY = { key: '', data: null, busy: false }, // the airbase at the target
     SK = null, // the strike computed (skCompute)
+    SKC = false, // an action of the pilot on the page: the automatic settings of the next calculation are kept
     SKSIG = ''; // what the left column was built for: built again when it changes (another weapon, airbase, aim list, mission)
   const skSig = () =>
     [
@@ -3477,6 +3478,27 @@ export function createWeaponsPage(deps) {
         if (st.mode == 'strike') draw(false);
       });
   }
+  // keep the automatic settings A: the stick of Strike, the arming delays, and the same stick on Pop-up, HADB and TOSS (user, 2026-12-27)
+  function skStore(A) {
+    const s = st.strike;
+    s.ripplePulses = A.pulses;
+    s.stickSpacing = A.sp;
+    st.fz.c1ad1 = st.fz.c1ad2 = A.ad;
+    [st.inp, st.hadb, st.toss].forEach(o =>
+      Object.assign(o, { ripplePulses: A.pulses, stickSpacing: A.sp, releaseMode: s.releaseMode })
+    );
+    s.akey = A.key;
+    s.short = A.short;
+    save();
+  }
+  // an action of the pilot: the settings shown become the ones kept, before the action changes them
+  function skCommit() {
+    SKC = true;
+    if (SK && SK.auto) {
+      skStore(SK.auto);
+      SK.auto = null;
+    }
+  }
   function skCompute() {
     skLoad();
     const s = st.strike,
@@ -3488,37 +3510,45 @@ export function createWeaponsPage(deps) {
       tx = taxiwaysOf(d.air, d.feats || [], rw),
       L = aimList(rw, tx);
     if (!L.length) return;
-    s.aim = Math.min(L.length - 1, Math.max(0, Math.round(+s.aim || 0)));
-    const aim = L[s.aim],
+    const ai = Math.min(L.length - 1, Math.max(0, Math.round(+s.aim || 0))), // the aim in the list (not written back: looking changes nothing)
+      aim = L[ai],
       hdg = attackHeading(aim, s.angle, s.fromB),
       fall = bombFall(s.releaseAltitude, s.releaseSpeed, 0, 'high_drag'),
       fallT = fall ? fall.time : 0,
       pair = s.releaseMode == 'pair';
     // the automatic weapon settings: once for each profile (the aim, the run, the release, the weapon, single / pair)
-    const akey = [d.id, s.aim, s.angle, s.fromB, s.releaseAltitude, s.releaseSpeed, w.name, w.n, s.releaseMode].join(
-      '|'
-    );
+    const akey = [d.id, ai, s.angle, s.fromB, s.releaseAltitude, s.releaseSpeed, w.name, w.n, s.releaseMode].join('|');
+    // the automatic weapon settings of this profile: shown at once, kept (and given to Pop-up, HADB, TOSS) only after an action of the pilot on the page
+    // (SKC, skCommit): looking at the page changes nothing (1.4.0 rule, tools/tour-test.py)
+    let A = null;
     if (s.akey !== akey) {
-      const A = autoSettings({
-        aim,
-        angle: s.angle,
-        bombs: Math.min(w.n, pair ? 2 * SK_PULSES : SK_PULSES),
-        pair,
-        speedKt: s.releaseSpeed,
-        fallT,
-      });
-      s.ripplePulses = A.pulses;
-      s.stickSpacing = A.sp;
-      st.fz.c1ad1 = st.fz.c1ad2 = A.ad;
-      // the same stick on the other attack pages (user, 2026-12-27)
-      [st.inp, st.hadb, st.toss].forEach(o =>
-        Object.assign(o, { ripplePulses: A.pulses, stickSpacing: A.sp, releaseMode: s.releaseMode })
-      );
-      s.akey = akey;
-      s.short = A.short;
-      save();
+      A = {
+        ...autoSettings({
+          aim,
+          angle: s.angle,
+          bombs: Math.min(w.n, pair ? 2 * SK_PULSES : SK_PULSES),
+          pair,
+          speedKt: s.releaseSpeed,
+          fallT,
+        }),
+        key: akey,
+      };
+      if (SKC) {
+        skStore(A);
+        A = null;
+      }
     }
-    const bombs = stick(aim, hdg, s.ripplePulses, s.stickSpacing, pair, s.stickMode == 'start'),
+    SKC = false;
+    const E = A
+      ? { ripplePulses: A.pulses, stickSpacing: A.sp, ad1: A.ad, ad2: A.ad, short: A.short }
+      : {
+          ripplePulses: s.ripplePulses,
+          stickSpacing: s.stickSpacing,
+          ad1: st.fz.c1ad1,
+          ad2: st.fz.c1ad2,
+          short: s.short,
+        };
+    const bombs = stick(aim, hdg, E.ripplePulses, E.stickSpacing, pair, s.stickMode == 'start'),
       H = hitsOf(L, bombs),
       hits = H.hit.map(h => ({
         k: h.k,
@@ -3539,8 +3569,8 @@ export function createWeaponsPage(deps) {
             releaseSpeed: s.releaseSpeed,
             diveAngle: 0,
             rangeModel: 'high_drag',
-            ripplePulses: s.ripplePulses,
-            stickSpacing: s.stickSpacing,
+            ripplePulses: E.ripplePulses,
+            stickSpacing: E.stickSpacing,
             stickMode: s.stickMode,
             releaseMode: s.releaseMode,
             timeOfFall: fallT,
@@ -3553,10 +3583,12 @@ export function createWeaponsPage(deps) {
     }
     const tE = tgtElv(),
       base = WXB != null ? WXB - (tE || 0) : null,
-      ad = st.fz.ftype == 'NOSE' ? st.fz.c1ad1 : st.fz.c1ad2;
-    const short = s.akey === akey && s.short && s.ripplePulses > 1 && s.stickSpacing >= SP_MAX - 9;
+      ad = st.fz.ftype == 'NOSE' ? E.ad1 : E.ad2;
     SK = {
       ...SK,
+      ai,
+      E,
+      auto: A,
       rw,
       tx,
       L,
@@ -3575,11 +3607,11 @@ export function createWeaponsPage(deps) {
         kt: s.releaseSpeed,
         ad,
         fallT,
-        sp: s.stickSpacing,
-        pulses: s.ripplePulses,
+        sp: E.stickSpacing,
+        pulses: E.ripplePulses,
         offRwy: H.off,
         hits,
-        short: !!s.short || short,
+        short: !!E.short,
         base,
         fragMra,
       }),
@@ -3610,7 +3642,7 @@ export function createWeaponsPage(deps) {
       return tgt + `<div class="wcard"><h3>Strike</h3><p class="hint">${esc(skNone())}</p></div>`;
     const ends = r ? r.ends : ['A', 'B'];
     return `${tgt}<div class="wcard"><h3>Attack profile</h3>
-      <div class="slr"><label>Aim</label><input type="range" min="0" max="${L.length - 1}" step="1" value="${s.aim}" data-sk="aim"><em data-skem="aim">${esc(a ? a.label : '')}</em></div>
+      <div class="slr"><label>Aim</label><input type="range" min="0" max="${L.length - 1}" step="1" value="${SK.ai}" data-sk="aim"><em data-skem="aim">${esc(a ? a.label : '')}</em></div>
       <div class="wrow"><label>Run from</label><span class="seg"><button type="button" class="${s.fromB ? '' : 'on'}" data-skrun="0">${esc(a && a.kind == 'taxi' ? 'End A' : 'RWY ' + ends[0])}</button><button type="button" class="${s.fromB ? 'on' : ''}" data-skrun="1">${esc(a && a.kind == 'taxi' ? 'End B' : 'RWY ' + ends[1])}</button></span></div>
       <div class="slr"><label>Attack angle</label><input type="range" min="0" max="90" step="1" value="${s.angle}" data-sk="angle"><em data-skem="angle">${s.angle}°</em></div>
       ${slider('releaseAltitude', 'Release alt. AGL', ' ft', 0)}${slider('releaseSpeed', 'Release speed', ' kt', 0)}
@@ -3745,7 +3777,7 @@ export function createWeaponsPage(deps) {
         ['Attack heading', hm(SK.hdg) + '°'],
         ['Release before the aim', fmt(SK.fall ? SK.fall.range : 0) + ' ft'],
         ['Fall', SK.fallT.toFixed(1) + ' s' + (isRocket(SK.w.name) ? ' · Estimated' : '')],
-        ['Stick', fmt((s.ripplePulses - 1) * s.stickSpacing) + ' ft'],
+        ['Stick', fmt((SK.E.ripplePulses - 1) * SK.E.stickSpacing) + ' ft'],
       ];
     if (SK.fc) tiles.push(['Fragments clear', SK.fragMra != null ? msl(SK.fragMra, T) : 'n/a']);
     const rows = SK.hits.length
@@ -3764,11 +3796,11 @@ export function createWeaponsPage(deps) {
         prof: st.fz.prof,
         sub: st.fz.sub,
         ftype: st.fz.ftype,
-        ad1: st.fz.c1ad1,
-        ad2: st.fz.c1ad2,
-        pulses: s.ripplePulses,
+        ad1: SK.E.ad1,
+        ad2: SK.E.ad2,
+        pulses: SK.E.ripplePulses,
         pair: s.releaseMode == 'pair',
-        sp: s.stickSpacing,
+        sp: SK.E.stickSpacing,
       })
         .map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`)
         .join(
@@ -3791,16 +3823,23 @@ export function createWeaponsPage(deps) {
       }
     };
     // the Attack profile too: a state set from outside (a mission opened, the tests) keeps the left column
-    set('input[data-sk=aim]', s.aim);
+    set('input[data-sk=aim]', SK && SK.ai != null ? SK.ai : s.aim);
     set('input[data-sk=angle]', s.angle, s.angle + '°');
     root
       .querySelectorAll('[data-skrun]')
       .forEach(b => b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.skrun == (s.fromB ? '1' : '0')));
     set('input[data-sl=releaseAltitude]', s.releaseAltitude, fmt(s.releaseAltitude) + ' ft');
     set('input[data-sl=releaseSpeed]', s.releaseSpeed);
-    set('input[data-num=ripplePulses]', s.ripplePulses);
-    set('input[data-sl=stickSpacing]', s.stickSpacing, fmt(s.stickSpacing) + ' ft');
-    ['c1ad1', 'c1ad2'].forEach(k => set(`input[data-fz=${k}]`, st.fz[k], st.fz[k].toFixed(2) + ' s'));
+    const E = (SK && SK.E) || {
+      ripplePulses: s.ripplePulses,
+      stickSpacing: s.stickSpacing,
+      ad1: st.fz.c1ad1,
+      ad2: st.fz.c1ad2,
+    };
+    set('input[data-num=ripplePulses]', E.ripplePulses);
+    set('input[data-sl=stickSpacing]', E.stickSpacing, fmt(E.stickSpacing) + ' ft');
+    set('input[data-fz=c1ad1]', E.ad1, E.ad1.toFixed(2) + ' s');
+    set('input[data-fz=c1ad2]', E.ad2, E.ad2.toFixed(2) + ' s');
     root
       .querySelectorAll('[data-set=releaseMode]')
       .forEach(b => b.classList.toggle('on', b.dataset.v == s.releaseMode));
@@ -3817,6 +3856,21 @@ export function createWeaponsPage(deps) {
     spdSync();
   }
   function skWire(root) {
+    // every control of the left column: the settings shown are kept first (capture: before the control's own handler)
+    const wpl = /** @type {HTMLElement|null} */ (root.querySelector('.wpl'));
+    if (wpl && !wpl.dataset.skcap) {
+      wpl.dataset.skcap = '1';
+      ['input', 'change', 'click'].forEach(t =>
+        wpl.addEventListener(
+          t,
+          ev => {
+            const e = /** @type {HTMLElement} */ (ev.target);
+            if (e && e.closest && e.closest('input, select, button')) skCommit();
+          },
+          true
+        )
+      );
+    }
     const upd = () => {
       if (!updRaf)
         updRaf = requestAnimationFrame(() => {
@@ -3857,6 +3911,7 @@ export function createWeaponsPage(deps) {
     }
     if (!(await deps.confirm('Write the fuze, arming delays and stick settings of bomb profile ' + st.fz.prof + '?')))
       return;
+    skCommit(); // the settings shown are the ones written
     st.applied = ['Profile ' + st.fz.prof + ' (fuze, stick)', ...fzWrite()];
     save();
     draw(true);
@@ -3864,6 +3919,7 @@ export function createWeaponsPage(deps) {
   }
   function skPending() {
     if (!SK || !SK.aim || !deps.lines().some(l => l.s == 'FCC_AGB')) return false;
+    if (SK.auto) return true; // the settings shown are not kept yet: Apply keeps and writes them
     const w = [];
     dry = w;
     try {
@@ -5798,9 +5854,10 @@ export function createWeaponsPage(deps) {
             off: SK.off,
             checks: SK.checks,
             fragMra: SK.fragMra,
-            st: { ...st.strike },
+            st: { ...st.strike, ripplePulses: SK.E.ripplePulses, stickSpacing: SK.E.stickSpacing },
+            kept: !SK.auto,
             fallT: SK.fallT,
-            fz: { ad1: st.fz.c1ad1, ad2: st.fz.c1ad2 },
+            fz: { ad1: SK.E.ad1, ad2: SK.E.ad2 },
             pop: { p: st.inp.ripplePulses, sp: st.inp.stickSpacing, toss: st.toss.stickSpacing },
           }
         : { none: true, w: SK && SK.w ? SK.w.name : null },
