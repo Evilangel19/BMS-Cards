@@ -841,6 +841,35 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
     );
   }
 }
+// 1.5.0-beta.60: Pop-up and HADB use the same free fall as the TOSS (low drag): the dives of the ACMI (Mk-82, seven Mk-20) through diveFall, as the pages call it. High drag has no
+// measured release: it keeps its own model.
+{
+  for (const [n, a, gs, d, r, t] of [
+    ['Mk-82', 3119, 566, 15, 1.24, 8],
+    ['Mk-20', 11363, 530, 30.9, 2.07, 15],
+    ['Mk-20', 10148, 530, 31.8, 1.86, 13.4],
+    ['Mk-20', 9394, 530, 31.8, 1.76, 12.6],
+    ['Mk-20', 9567, 530, 31.5, 1.79, 12.7],
+    ['Mk-20', 9036, 530, 31.1, 1.75, 12.4],
+    ['Mk-20', 8796, 530, 29.8, 1.77, 12.2],
+    ['Mk-20', 8083, 530, 16.7, 2.24, 15.6],
+  ]) {
+    const v = {
+        releaseAltitude: a,
+        releaseSpeed: gs / Math.cos((d * Math.PI) / 180),
+        diveAngle: d,
+        rangeModel: 'low_drag',
+      },
+      f = diveFall(v),
+      g = diveFall({ ...v, fallFn: fallFnFor({ name: n }) });
+    ck(
+      'dive of the pages, ' + n + ' ' + a + ' ft ' + d + ' deg: range +-5 %, time +-4 %',
+      Math.abs(f.range / FT_NM / r - 1) < 0.05 && Math.abs(f.time / t - 1) < 0.04 && g.range === f.range
+    );
+  }
+  const hd = bombFall(2000, 480, 15, 'high_drag');
+  ck('high drag keeps its model (no measured release)', Math.abs(hd.range - 2187) < 2 && Math.abs(hd.time - 7.1) < 0.1);
+}
 // A JDAM or CBU kit in a dive falls as long as a free fall bomb (beta.58). The time of the kit was measured on level releases only: a dive keeps the free fall time, so the MRA is not lower than the one of a Mk-84 (user, 2026-12-27).
 {
   for (const [alt, sp, dv] of [
