@@ -224,7 +224,7 @@ ck(
   'Auto: no bomb, or none known: null',
   pickLoadBomb([{ name: 'AIM-9M', n: 2 }], T) === null && pickLoadBomb([], null) === null
 );
-// the engines take the fall of the bomb (fallFn): a glide moves the release point, no fallFn = the drag model as before
+// the engines take the fall of the bomb (fallFn): a glide moves the release point; a JDAM at the free fall point of its zone is released where a bomb with no kit is (beta.60: one free fall)
 {
   const tg = { n: 0, e: 0 },
     rf = { n: -150000, e: 0 },
@@ -234,17 +234,21 @@ ck(
   const a = computePopup(tg, rf, i),
     b = computePopup(tg, rf, { ...i, fallFn: fj });
   ck(
-    'Pop-up: a JDAM glide moves the release point, no fallFn keeps the old fall',
+    'Pop-up: a glide moves the release point; the free fall of a JDAM is the one of the other bombs',
     !a.error &&
       !b.error &&
-      JSON.stringify(a.release) !== JSON.stringify(b.release) &&
-      JSON.stringify(a.release) === JSON.stringify(computePopup(tg, rf, i).release)
+      JSON.stringify(a.release) === JSON.stringify(b.release) &&
+      JSON.stringify(a.release) !== JSON.stringify(computePopup(tg, rf, { ...i, fallFn: fs }).release)
   );
   const h1 = computeHadb(tg, rf, i),
-    h2 = computeHadb(tg, rf, { ...i, fallFn: fj });
+    h2 = computeHadb(tg, rf, { ...i, fallFn: fj }),
+    h3 = computeHadb(tg, rf, { ...i, fallFn: fs });
   ck(
-    'HADB: a JDAM glide moves the release point',
-    !h1.error && !h2.error && JSON.stringify(h1.release) !== JSON.stringify(h2.release)
+    'HADB: the same',
+    !h1.error &&
+      !h2.error &&
+      JSON.stringify(h1.release) === JSON.stringify(h2.release) &&
+      JSON.stringify(h1.release) !== JSON.stringify(h3.release)
   );
   const t1 = computeToss(tg, rf, {}),
     t2 = computeToss(tg, rf, { fallFn: fs });
@@ -418,7 +422,7 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
   );
   const m = { releaseAltitude: 12000, releaseSpeed: 450, diveAngle: 30, rangeModel: 'low_drag' };
   ck(
-    'a free fall bomb and a laser bomb: as before',
+    'a free fall bomb and a laser bomb: the free fall',
     diveFall(m).range === bombFall(12000, 450, 30, 'low_drag').range &&
       diveFall({ ...m, fallFn: fallFnFor({ name: 'GBU-12' }) }).range === bombFall(12000, 450, 30, 'low_drag').range
   );
@@ -840,6 +844,35 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
         (!ap || Math.abs(top / ap - 1) < 0.03)
     );
   }
+}
+// 1.5.0-beta.60: Pop-up and HADB use the same free fall as the TOSS (low drag): the dives of the ACMI (Mk-82, seven Mk-20) through diveFall, as the pages call it. High drag has no
+// measured release: it keeps its own model.
+{
+  for (const [n, a, gs, d, r, t] of [
+    ['Mk-82', 3119, 566, 15, 1.24, 8],
+    ['Mk-20', 11363, 530, 30.9, 2.07, 15],
+    ['Mk-20', 10148, 530, 31.8, 1.86, 13.4],
+    ['Mk-20', 9394, 530, 31.8, 1.76, 12.6],
+    ['Mk-20', 9567, 530, 31.5, 1.79, 12.7],
+    ['Mk-20', 9036, 530, 31.1, 1.75, 12.4],
+    ['Mk-20', 8796, 530, 29.8, 1.77, 12.2],
+    ['Mk-20', 8083, 530, 16.7, 2.24, 15.6],
+  ]) {
+    const v = {
+        releaseAltitude: a,
+        releaseSpeed: gs / Math.cos((d * Math.PI) / 180),
+        diveAngle: d,
+        rangeModel: 'low_drag',
+      },
+      f = diveFall(v),
+      g = diveFall({ ...v, fallFn: fallFnFor({ name: n }) });
+    ck(
+      'dive of the pages, ' + n + ' ' + a + ' ft ' + d + ' deg: range +-5 %, time +-4 %',
+      Math.abs(f.range / FT_NM / r - 1) < 0.05 && Math.abs(f.time / t - 1) < 0.04 && g.range === f.range
+    );
+  }
+  const hd = bombFall(2000, 480, 15, 'high_drag');
+  ck('high drag keeps its model (no measured release)', Math.abs(hd.range - 2187) < 2 && Math.abs(hd.time - 7.1) < 0.1);
 }
 // A JDAM or CBU kit in a dive falls as long as a free fall bomb (beta.58). The time of the kit was measured on level releases only: a dive keeps the free fall time, so the MRA is not lower than the one of a Mk-84 (user, 2026-12-27).
 {

@@ -1,4 +1,5 @@
-// Pop-up engine: golden values (cross-checked against the UOAF bms_html_briefing computer on 300 random cases).
+// Pop-up engine: golden values. The geometry was cross-checked against the UOAF bms_html_briefing computer on 300 random cases; the low drag fall is the one of the
+// measured releases since 1.5.0-beta.60 (a longer range than that computer: tests/run-bombs.mjs), the high drag case below keeps the cross-checked numbers.
 import { computePopup, bombFall, DEFAULTS, norm, project, dist, bearing, offsetRow } from '../app/js/core/popup.js';
 let n = 0,
   bad = 0;
@@ -13,12 +14,12 @@ const near = (a, b, t = 0.15) => Math.abs(a - b) <= t;
 const T = { n: 120000, e: 100000 },
   R = { n: 100000, e: 100000 };
 const a = computePopup(T, R, { turnG: 3.5 });
-ck('defaults: PUP position', near(a.pup.n, 101411.1) && near(a.pup.e, 105943.2));
-ck('defaults: pull-down altitude and AOD', near(a.v.pulldownAltitude, 2957.5) && near(a.v.aod, 2696.5));
-ck('defaults: low-drag bomb range', near(a.v.bombRange, 4767.6));
+ck('defaults: PUP position', near(a.pup.n, 101116.5) && near(a.pup.e, 105943.2));
+ck('defaults: pull-down altitude and AOD', near(a.v.pulldownAltitude, 2957.5) && near(a.v.aod, 2401.9));
+ck('defaults: low-drag bomb range', near(a.v.bombRange, 5062.2));
 ck(
   'defaults: offsets for the NAV OFFSETS rows (bearing 0.1 deg, range ft)',
-  a.offsets.pup.brg === 76.6 && a.offsets.pup.rng === 6108 && a.offsets.oa.brg === 360 && a.offsets.oa.rng === 22697
+  a.offsets.pup.brg === 79.4 && a.offsets.pup.rng === 6047 && a.offsets.oa.brg === 360 && a.offsets.oa.rng === 22402
 );
 ck(
   'defaults: MRA = altitude loss + 120 ft buffer',
@@ -108,7 +109,7 @@ ck(
   'helpers',
   near(norm(-10), 350, 1e-9) &&
     near(dist({ n: 0, e: 0 }, project({ n: 0, e: 0 }, 90, 100)), 100, 1e-9) &&
-    near(bombFall(2000, 520, 15, 'low_drag').range, 4767.6)
+    near(bombFall(2000, 520, 15, 'low_drag').range, 5062.2)
 );
 const d = computePopup(T, R, { oa2Mode: 'target' }),
   e = computePopup(T, R, { oa2Mode: 'egress', egressRange: 8000 }),
