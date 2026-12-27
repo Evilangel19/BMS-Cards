@@ -8,6 +8,7 @@
 // page counts direct hits only (user, 2026-12-27): how BMS spreads the BlastRadius over a long feature is not known (to test in the game).
 // Coordinates: BMS {n, e} in ft; air and features come in km (x east, y north), as the Target page has them (app/pages.js objFeatures).
 
+const ftx = v => Math.round(v).toLocaleString('en-US').replace(/,/g, ' '); // 1 200 ft, as the pages write it
 const FT_KM = 3280.84,
   KT_FPS = 1.68781,
   rad = d => (d * Math.PI) / 180,
@@ -308,7 +309,7 @@ export function strikeChecks(o) {
   }
   if (o.fragMra != null && o.alt < o.fragMra)
     C.push([
-      `Release altitude is below ${o.fragMra.toLocaleString('en')} ft AGL: the fragments reach the aircraft.`,
+      `Release altitude is below ${ftx(o.fragMra)} ft AGL: the fragments reach the aircraft.`,
       true,
     ]);
   if (o.base != null && o.base < CEIL_LEVEL) C.push(['Cloud base over the target is under 1 500 ft AGL.', true]);
@@ -332,4 +333,95 @@ export function dtcRows({ prof, sub, ftype, ad1, ad2, pulses, pair, sp }) {
     ['Release', pulses + ' pulse' + (pulses > 1 ? 's' : '') + ' · ' + (pair ? 'pair' : 'single')],
     ['Impact spacing', sp + ' ft'],
   ];
+}
+
+// ---- beta.64: THE PATH (user, 2026-12-27; Pop-up as the model): a straight run-in on the attack heading to the release, the stick, the egress of the
+// Egress card. The reference is the VRP (the start of the run-in, `runIn` ft before the first release) or a VIP chosen on the route (the run-in
+// starts there and its bearing to the aim is the attack heading: vipHeading). OA1 = the first release, OA2 = the egress point (written by Apply).
+const brgTo = (a, b) => (deg(Math.atan2(b.e - a.e, b.n - a.n)) + 360) % 360;
+const go = (p, hdg, d) => ({ n: p.n + Math.cos(rad(hdg)) * d, e: p.e + Math.sin(rad(hdg)) * d });
+// the attack heading from a VIP to the aim, and the angle to the runway axis it gives (0-90, with the end the run comes from)
+export function vipHeading(aim, vip) {
+  const h = brgTo(vip, aim.o),
+    ax = brgOf(aim.u),
+    d = ((((h - ax) % 360) + 540) % 360) - 180, // -180..180 from end A
+    fromB = Math.abs(d) > 90,
+    a = fromB ? 180 - Math.abs(d) : Math.abs(d);
+  return { hdg: h, angle: Math.round(a), fromB };
+}
+// bombs: the impacts of the stick (stick()), in the order of the run; fallRange: the ground run of a bomb (ft); egHdg (true) and egRange (ft) of the
+// egress, oa2Mode 'off' | 'target' | 'egress' -> {rel, relLast, start, oa2, segs: [[kind, [p, ...]]]}
+export function strikePath({ aim, bombs, hdg, fallRange, runIn, vip, egHdg, egRange, oa2Mode }) {
+  const first = bombs[0],
+    last = bombs[bombs.length - 1],
+    rel = go(first, hdg, -fallRange),
+    relLast = go(last, hdg, -fallRange),
+    start = vip ? { n: vip.n, e: vip.e } : go(rel, hdg, -runIn),
+    oa2 = oa2Mode == 'egress' ? go(relLast, egHdg, egRange) : oa2Mode == 'target' ? { n: aim.o.n, e: aim.o.e } : null,
+    segs = [
+      ['ingress', [start, rel]],
+      ['attack', [rel, relLast]],
+      ['fall', [rel, first]],
+    ];
+  if (oa2Mode == 'egress') segs.push(['escape', [relLast, oa2]]);
+  return { rel, relLast, start, oa2, segs };
+}
+// the points of the path flown (no fall) every `step` ft, at `alt(k)` ft above the target, for the ground check (core/terrclear.js groundClear)
+export function pathPoints(path, alt, step = 330) {
+  const P = [];
+  for (const [k, pts] of path.segs) {
+    if (k == 'fall') continue;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1],
+        b = pts[i],
+        L = Math.hypot(b.n - a.n, b.e - a.e),
+        n = Math.max(1, Math.ceil(L / step));
+      for (let j = i == 1 ? 0 : 1; j <= n; j++)
+        P.push({ n: a.n + ((b.n - a.n) * j) / n, e: a.e + ((b.e - a.e) * j) / n, alt: alt(k), k });
+    }
+  }
+  return P;
+}
+// THE THREATS on the path: the rings of the DTC (PPT with a range) that a leg of the path enters -> [{name, k (the first leg inside), under (the
+// planned height above the target is under the lowest altitude of the threat, both AGL: an estimate over flat ground)}]; t: [{name, n, e, ringFt, min (ft AGL, or null)}], altAgl(k)
+export function threatsOn(path, t, altAgl) {
+  const out = [];
+  for (const q of t) {
+    if (!(q.ringFt > 0)) continue;
+    for (const [k, pts] of path.segs) {
+      if (k == 'fall') continue;
+      let hit = false;
+      for (let i = 1; i < pts.length && !hit; i++) {
+        const a = pts[i - 1],
+          b = pts[i],
+          d = { n: b.n - a.n, e: b.e - a.e },
+          L = d.n * d.n + d.e * d.e || 1,
+          s = Math.max(0, Math.min(1, ((q.n - a.n) * d.n + (q.e - a.e) * d.e) / L));
+        hit = Math.hypot(a.n + d.n * s - q.n, a.e + d.e * s - q.e) < q.ringFt;
+      }
+      if (hit) {
+        out.push({ name: q.name, k, under: q.min != null && altAgl(k) < q.min });
+        break;
+      }
+    }
+  }
+  return out;
+}
+// the lines of the threats and of the aim for the Checks card: [[text, red]]
+export function pathChecks({ threats, aimFt, stpt }) {
+  const C = [];
+  for (const t of threats) {
+    const leg = t.k == 'escape' ? 'The egress' : t.k == 'attack' ? 'The attack run' : 'The ingress';
+    C.push(
+      t.under
+        ? [`${leg} enters the ring of ${t.name}, under its lowest altitude.`, false]
+        : [`${leg} enters the ring of ${t.name}.`, true]
+    );
+  }
+  if (aimFt > 300)
+    C.push([
+      `The aim is ${ftx(aimFt)} ft from STPT ${stpt}. Move the steerpoint or designate the aim.`,
+      false,
+    ]);
+  return C;
 }
