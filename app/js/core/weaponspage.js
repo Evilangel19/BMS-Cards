@@ -256,8 +256,9 @@ export function createWeaponsPage(deps) {
   };
   const mav = () => mavOf(st.mode);
   // the gun (user, 2026-12-27): a weapon of Pop-up and HADB. A strafe pass on the dive line with the sliders of the page; the limits are in core/gun.js
-  const gunOf = m => (m == 'popup' || m == 'hadb') && String(st.bomb) == 'gun';
+  const gunOf = m => (m == 'popup' || m == 'hadb') && /^gun/.test(String(st.bomb));
   const gun = () => gunOf(st.mode);
+  const gunName = () => (gun() && String(st.bomb).slice(4)) || '';
   const wpn = () => !!mav() || gun(); // not a bomb: no fall, no fuze, no stick
   // buddy lasing: the lead launches an AGM-65L, the element (or the wingman) lases its target
   const laseSplit = () => {
@@ -932,7 +933,7 @@ export function createWeaponsPage(deps) {
   function bombSel() {
     const mn = mav();
     if (mn) return { env: null, label: mn, loadout: true, msl: true };
-    if (gun()) return { env: null, label: 'Gun', loadout: true, msl: true, gun: true };
+    if (gun()) return { env: null, label: gunName() || 'Gun', loadout: true, msl: true, gun: true };
     if (st.fz.mode == 'c2') {
       // C2: the burst of a cluster bomb; the WCMD keeps its kit (zone, azimuth)
       const p2 = pickLoadBomb(deps.loadout ? deps.loadout(acOf()) : [], deps.bombTable && deps.bombTable(), null);
@@ -942,7 +943,7 @@ export function createWeaponsPage(deps) {
         ...(p2 && p2.kind == 'wcmd' ? { kind: 'wcmd', bomb: p2.bomb, fallFn: fallFnFor(p2.bomb), loadout: true } : {}),
       };
     }
-    const b = /^(msl:|gun$)/.test(String(st.bomb || 'auto')) ? 'auto' : st.bomb || 'auto'; // a Maverick or the gun chosen on Pop-up: TOSS takes a bomb
+    const b = /^(msl:|gun)/.test(String(st.bomb || 'auto')) ? 'auto' : st.bomb || 'auto'; // a Maverick or the gun chosen on Pop-up: TOSS takes a bomb
     if (b == 'off') return { env: null, label: 'not calculated' };
     if (b != 'auto' && !b.startsWith('ld:'))
       return { env: envelope(+b), label: BOMBS.find(x => x[0] == b)[1], manual: true };
@@ -1107,6 +1108,7 @@ export function createWeaponsPage(deps) {
       : [];
   const bombOpts = () => {
     const M = mavsOf(),
+      GT = (deps.gunTable && deps.gunTable()) || [],
       cur0 = mav();
     // Auto first, then the Mavericks of the load, then the bombs (1.4.0-beta.70: the Mavericks under Auto)
     const bombs = `<optgroup label="Bombs">${BOMBS.map(([v, l]) => `<option value="${v}"${st.bomb == v ? ' selected' : ''}>${l}</option>`).join('')}</optgroup>`;
@@ -1126,7 +1128,7 @@ export function createWeaponsPage(deps) {
             )
             .join('')}</optgroup>`
         : ''
-    }${st.mode == 'popup' || st.mode == 'hadb' ? `<optgroup label="Gun"><option value="gun"${st.bomb == 'gun' ? ' selected' : ''}>Gun</option></optgroup>` : ''}${ldOpts}${bombs}`;
+    }${st.mode == 'popup' || st.mode == 'hadb' ? `<optgroup label="Gun">${GT.map(g => `<option value="gun:${esc(g.name)}"${st.bomb == 'gun:' + g.name ? ' selected' : ''}>${esc(g.name)}</option>`).join('') || `<option value="gun"${st.bomb == 'gun' ? ' selected' : ''}>Gun</option>`}</optgroup>` : ''}${ldOpts}${bombs}`;
   };
   // the shared egress (visual): the element goes out to the egress point of the lead (its OA2 Egress: the egress heading and range from the lead's
   // release), on the heading from its own release; the lead's egress altitude, or 1 000 ft above it
@@ -3668,7 +3670,7 @@ export function createWeaponsPage(deps) {
       fl = res.an.flags,
       cas = kcas(v.releaseSpeed, v.releaseAltitude + ((el && el.tgt) || 0));
     const h =
-      k('GUN', 'Strafe pass on the dive line') +
+      k('GUN', esc(gunName() || 'Gun') + ' · strafe pass on the dive line') +
       k(
         'OPEN FIRE',
         fmt(GN.slant) + ' ft slant range · ' + fmt(v.releaseAltitude) + ' ft AGL · dive ' + v.diveAngle + '°',
@@ -5331,7 +5333,7 @@ export function createWeaponsPage(deps) {
     },
     // the tests (tools/agrules-test.py): the A-G block, the night and the weather made up
     _test: o => {
-      ['roeAg', 'night', 'wxBase', 'loadout', 'loadKnown', 'misFit', 'fplan', 'mis', 'addPpt'].forEach(
+      ['roeAg', 'night', 'wxBase', 'loadout', 'gunTable', 'loadKnown', 'misFit', 'fplan', 'mis', 'addPpt'].forEach(
         k => o[k] && (deps[k] = o[k])
       );
       if (o.mis) MIS = undefined;

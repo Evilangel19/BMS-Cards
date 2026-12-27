@@ -212,6 +212,21 @@ export function parseBombTable(wcdXml) {
   return o;
 }
 
+// The guns of the aircraft in the WCD (the names of the Gun line of A-G > Pop-up and HADB): a bullet rate above 1 a second; the AAA, the CIWS and the
+// tail guns are left out. The limits of the page are the same for all of them (core/gun.js)
+const GUN_SKIP = /\bAAA\b|Phalanx|Tail Gun|\(RG\)|^12\.7mm/i;
+export function parseGunTable(wcdXml) {
+  const o = [],
+    seen = new Set();
+  for (const m of blocks(wcdXml, 'WCD')) {
+    const name = tag(m[2], 'Name').trim();
+    if (!(+tag(m[2], 'BulletRoundsPerSec') > 1) || GUN_SKIP.test(name) || seen.has(name)) continue;
+    seen.add(name);
+    o.push({ n: +m[1], name });
+  }
+  return o;
+}
+
 // Ground unit classes the program reports (UCD Name) -> { unit class number: category }
 export function parseGroundUnits(ucdXml, cats = ['Mech', 'Infantry', 'HQ', 'Airmobile', 'Marine']) {
   const gu = {};
@@ -460,6 +475,7 @@ export async function buildTables(readText) {
   if (x.str) run('pn', () => parsePilotNames(x.str));
   if (x.wcd) run('wt', () => parseWeaponData(x.wcd));
   if (x.wcd) run('bw', () => parseBombTable(x.wcd));
+  if (x.wcd) run('gt', () => parseGunTable(x.wcd));
   if (x.wcd) run('as', () => parseAntiShip(x.wcd));
   if (x.vcd && x.rcd) run('rr', () => parseRadarRanges(x.vcd, x.rcd));
   if (x.ucd) run('gu', () => parseGroundUnits(x.ucd));

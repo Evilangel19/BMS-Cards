@@ -1,5 +1,6 @@
 // The gun (every gun of the game, the F-16 M61A1 limits) in A-G > Pop-up and HADB (core/gun.js): the limits of the training rules (AFMAN 11-2F-16 V1 5.5.1, V3 6.3.3; MCH 11-F16 V5 5.9).
 // Made-up passes, no BMS file.
+import { parseGunTable } from '../app/js/bmsdata/bmsdata.js';
 import { gunChecks, strafeClass, minRecovery, slantOf, pullLoss, FOUL_FT } from '../app/js/core/gun.js';
 let bad = 0,
   n = 0;
@@ -63,6 +64,24 @@ ok('45°, 4 300 ft AGL: 6 080 ft slant range, a window of fire', !r.flags.releas
 // the HADB at 12 000 ft and 45° is far from the gun range
 r = gunChecks({ dive: 45, alt: 12000, tas: 450, elev: 0 });
 ok('HADB 12 000 ft / 45°: beyond the usual open fire', !!r.flags.releaseAltitude);
+
+// the gun table of the WCD (made-up file): guns with a rate above 1; AAA, CIWS, tail guns and machine guns are left out
+const w = (n, name, rps) => `<WCD Num="${n}"><Name>${name}</Name><BulletRoundsPerSec>${rps}</BulletRoundsPerSec></WCD>`;
+const gt = parseGunTable(
+  [
+    w(1, '20mm M61', 100),
+    w(2, '30mm GAU8', 61),
+    w(3, '23mm AAA', 24),
+    w(4, '20mm Phalanx', 75),
+    w(5, '12.7mm Quad', 65),
+    w(6, '7.62mm MG', 1),
+    w(7, '20mm M61', 100),
+  ].join('\n')
+);
+ok(
+  'gun table: M61 and GAU-8 only, once each',
+  gt.length == 2 && gt[0].name == '20mm M61' && gt[1].name == '30mm GAU8' && gt[1].n == 2
+);
 
 console.log(bad ? bad + ' FAILED of ' + n : 'run-gun: ' + n + ' ok');
 process.exit(bad ? 1 : 0);

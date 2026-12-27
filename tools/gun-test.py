@@ -18,7 +18,7 @@ INI = '\r\n'.join(['[MISSION]', 'title=x', '[STPT]'] + ['target_%d=%s, 0' % (i, 
 SETUP = r"""o => {
   const H = 3600000, M = 60000;
   const fp = [[1, 500, 400, 9.5 * H], [2, 500, 430, 10 * H], [3, 500, 460, 10 * H + 14 * M], [4, 500, 490, 10 * H + 20 * M], [5, 500, 520, 10.8 * H]].map(([n, x, y, arr]) => ({ n, x, y, arr, act: n == 1 ? 1 : n == 4 ? 15 : n == 5 ? 7 : 0 }));
-  __app.wpPage._test({ loadKnown: () => true, loadout: () => [{ name: 'MK-82', n: 6 }], fplan: () => fp, roeAg: () => true, night: () => false, wxBase: async () => null });
+  __app.wpPage._test({ loadKnown: () => true, loadout: () => [{ name: 'MK-82', n: 6 }], gunTable: () => [{ n: 492, name: '20mm M61' }, { n: 509, name: '30mm GAU8' }], fplan: () => fp, roeAg: () => true, night: () => false, wxBase: async () => null });
 }"""
 SET = "([k,v])=>{const e=document.querySelector('[data-sl='+k+']');e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}"
 RED = lambda k: "()=>!!document.querySelector('.slr.bad input[data-sl=%s]')" % k
@@ -33,8 +33,8 @@ try:
         pg.click('[data-t=wp]'); pg.wait_for_timeout(600); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(700)
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',src:'dtc',bomb:'auto'})"); pg.wait_for_timeout(600)
         opts = pg.evaluate("()=>[...document.querySelectorAll('select[data-pick=bomb] option')].map(o=>o.value)")
-        check('the Weapon list has the Gun line (%s)' % opts[:4], 'gun' in opts)
-        pg.select_option('select[data-pick=bomb]', 'gun'); pg.wait_for_timeout(800)
+        check('the Weapon list has the Gun line (%s)' % opts[:4], 'gun:20mm M61' in opts and 'gun:30mm GAU8' in opts)
+        pg.select_option('select[data-pick=bomb]', 'gun:20mm M61'); pg.wait_for_timeout(800)
         L = pg.inner_text('#wp .wpl')
         check('the gun: the sliders of the page (dive angle, release altitude, release speed), none of the Maverick', all(pg.locator('input[data-sl=%s]' % k).count() == 1 for k in ('diveAngle', 'releaseAltitude', 'releaseSpeed')) and pg.locator('input[data-sl=mAlt]').count() == 0)
         check('...the bomb controls dark and off (pulses, spacing, fuze)', pg.locator('.woff [data-num=ripplePulses]').count() == 1 and pg.locator('.woff [data-num=ripplePulses]').is_disabled())
@@ -56,8 +56,8 @@ try:
         if OUT: pg.screenshot(path=OUT + '/gun-popup.png')
         # HADB
         pg.click('#wp [data-mode=hadb]'); pg.wait_for_timeout(800)
-        check('HADB: the Gun line too, the card dark', pg.locator('select[data-pick=bomb] option[value=gun]').count() == 1)
-        pg.select_option('select[data-pick=bomb]', 'gun'); pg.wait_for_timeout(700)
+        check('HADB: the Gun line too, the card dark', pg.locator('select[data-pick=bomb] option[value="gun:30mm GAU8"]').count() == 1)
+        pg.select_option('select[data-pick=bomb]', 'gun:20mm M61'); pg.wait_for_timeout(700)
         pg.evaluate(SET, ['diveAngle', 45]); pg.evaluate(SET, ['releaseAltitude', 12000]); pg.wait_for_timeout(500)
         check('HADB 45° from 12 000 ft: the open fire is far, Release alt. red', pg.evaluate(RED('releaseAltitude')))
         pg.evaluate(SET, ['releaseAltitude', 4300]); pg.wait_for_timeout(500)
@@ -65,7 +65,7 @@ try:
         if OUT: pg.screenshot(path=OUT + '/gun-hadb.png')
         # TOSS takes a bomb: the gun is not there
         pg.click('#wp [data-mode=toss]'); pg.wait_for_timeout(800)
-        check('TOSS: no Gun line, a bomb', pg.locator('select[data-pick=bomb] option[value=gun]').count() == 0)
+        check('TOSS: no Gun line, a bomb', pg.locator('select[data-pick=bomb] option[value^=gun]').count() == 0)
         # Pop-up again: a bomb by hand brings the bomb controls back
         pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(700)
         pg.select_option('select[data-pick=bomb]', '500'); pg.wait_for_timeout(700)

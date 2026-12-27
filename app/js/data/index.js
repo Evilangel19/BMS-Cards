@@ -10,6 +10,7 @@ const D = {
   ob: [],
   wt: {},
   bw: [],
+  gt: [],
   tf: {},
   ew: {},
   rm: {},

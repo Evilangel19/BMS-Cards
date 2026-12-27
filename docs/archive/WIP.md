@@ -14,3 +14,6 @@ Gun (M61A1) in Pop-up and HADB, treated like the Maverick: bomb controls hidden,
 
 ## Next step
 Publish on dev when the user says so (beta number assigned then; BETALOG, version bump).
+
+## Update (gun names)
+- The Weapon list shows each gun of the WCD by name (`D.gt`, 23 guns: BulletRoundsPerSec above 1; AAA, CIWS, tail guns and 12.7 mm left out). Same limits for all (F-16 M61A1 rules, Estimated for the others). Option value `gun:<name>`; `gun` alone when the WCD table is empty.
