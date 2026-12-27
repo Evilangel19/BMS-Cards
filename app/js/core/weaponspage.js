@@ -93,6 +93,8 @@ import {
   LASE_BASKET,
   LASE_NM,
 } from './maverick.js';
+import { rocketChecks, MAX_RANGE } from './rocket.js';
+import { slantOf, minRecovery, gunChecks, FOUL_FT, IN_RANGE_M56, IN_RANGE_PGU28, KCAS_MAX_LOW } from './gun.js';
 import { lightMap, coreOf, edgeOf } from './mapink.js';
 import { rmax as misRmax } from '../bmsdata/missiledata.js';
 
@@ -308,6 +310,12 @@ export function createWeaponsPage(deps) {
     return b.startsWith('msl:') ? b.slice(4) : b == 'auto' ? autoMav() : null;
   };
   const mav = () => mavOf(st.mode);
+  // the gun (user, 2026-12-27): a weapon of Pop-up and HADB. A strafe pass on the dive line with the sliders of the page; the limits are in core/gun.js
+  const gunOf = m => (m == 'popup' || m == 'hadb') && /^(gun|rkt)/.test(String(st.bomb));
+  const gun = () => gunOf(st.mode);
+  const rkt = () => gun() && /^rkt/.test(String(st.bomb)); // the unguided rockets: the same pass as the gun, the limits of core/rocket.js
+  const gunName = () => (gun() && String(st.bomb).slice(4)) || '';
+  const wpn = () => !!mav() || gun(); // not a bomb: no fall, no fuze, no stick
   // buddy lasing: the lead launches an AGM-65L, the element (or the wingman) lases its target
   const laseSplit = () => {
     const n = mav();
@@ -323,7 +331,17 @@ export function createWeaponsPage(deps) {
           releaseAltitude: b.mAlt,
           diveAngle: Math.round(diveFor(b.mAlt, b.mRange) * 10) / 10,
         }
-      : { ...b, ...fallIn() };
+      : gunOf(m)
+        ? // the gun: the dive line from the open fire to the target; mRange only gives the time of the line (1 s: the time of the bullets is not shown)
+          {
+            ...b,
+            msl: true,
+            gun: true,
+            rocket: /^rkt/.test(String(st.bomb)),
+            mRange: 850 / 3600,
+            slant: slantOf(b.releaseAltitude, b.diveAngle),
+          }
+        : { ...b, ...fallIn() };
   // the fall of the bomb chosen (core/bombs.js): a glide for a JDAM, JSOW or SDB; the bomb of Auto is looked for once for each calculation (FFC)
   let FFC = null;
   const fallIn = () => {
@@ -984,6 +1002,8 @@ export function createWeaponsPage(deps) {
   function bombSel() {
     const mn = mav();
     if (mn) return { env: null, label: mn, loadout: true, msl: true };
+    if (gun())
+      return { env: null, label: gunName() || (rkt() ? 'Rockets' : 'Gun'), loadout: true, msl: true, gun: true };
     if (st.fz.mode == 'c2') {
       // C2: the burst of a cluster bomb; the WCMD keeps its kit (zone, azimuth)
       const p2 = pickLoadBomb(deps.loadout ? deps.loadout(acOf()) : [], deps.bombTable && deps.bombTable(), null);
@@ -993,7 +1013,7 @@ export function createWeaponsPage(deps) {
         ...(p2 && p2.kind == 'wcmd' ? { kind: 'wcmd', bomb: p2.bomb, fallFn: fallFnFor(p2.bomb), loadout: true } : {}),
       };
     }
-    const b = String(st.bomb || 'auto').startsWith('msl:') ? 'auto' : st.bomb || 'auto'; // a Maverick chosen on Pop-up: TOSS takes a bomb
+    const b = /^(msl:|gun|rkt)/.test(String(st.bomb || 'auto')) ? 'auto' : st.bomb || 'auto'; // a Maverick or the gun chosen on Pop-up: TOSS takes a bomb
     if (b == 'off') return { env: null, label: 'not calculated' };
     if (b != 'auto' && !b.startsWith('ld:'))
       return { env: envelope(+b), label: BOMBS.find(x => x[0] == b)[1], manual: true };
@@ -1067,6 +1087,7 @@ export function createWeaponsPage(deps) {
     const cnt = f => L.filter(w => f(w.name)).reduce((a, w) => a + (w.n || 1), 0),
       i = m == 'hadb' ? st.hadb : m == 'toss' ? st.toss : st.inp,
       mn = mavOf(m);
+    if (gunOf(m)) return null; // the gun is always there
     if (mn) {
       const n = cnt(x => x == mn),
         want = +(i.mN || 1);
@@ -1161,6 +1182,8 @@ export function createWeaponsPage(deps) {
       : [];
   const bombOpts = () => {
     const M = mavsOf(),
+      GT = (deps.gunTable && deps.gunTable()) || [],
+      RT = (deps.rocketTable && deps.rocketTable()) || [],
       cur0 = mav();
     // Auto first, then the Mavericks of the load, then the bombs (1.4.0-beta.70: the Mavericks under Auto)
     const bombs = `<optgroup label="Bombs">${BOMBS.map(([v, l]) => `<option value="${v}"${st.bomb == v ? ' selected' : ''}>${l}</option>`).join('')}</optgroup>`;
@@ -1180,7 +1203,7 @@ export function createWeaponsPage(deps) {
             )
             .join('')}</optgroup>`
         : ''
-    }${ldOpts}${bombs}`;
+    }${st.mode == 'popup' || st.mode == 'hadb' ? `<optgroup label="Gun">${GT.map(g => `<option value="gun:${esc(g.name)}"${st.bomb == 'gun:' + g.name ? ' selected' : ''}>${esc(g.name)}</option>`).join('') || `<option value="gun"${st.bomb == 'gun' ? ' selected' : ''}>Gun</option>`}</optgroup>` : ''}${st.mode == 'popup' || st.mode == 'hadb' ? `<optgroup label="Rockets">${RT.map(g => `<option value="rkt:${esc(g.name)}"${st.bomb == 'rkt:' + g.name ? ' selected' : ''}>${esc(g.name)}</option>`).join('') || `<option value="rkt"${st.bomb == 'rkt' ? ' selected' : ''}>Rockets</option>`}</optgroup>` : ''}${ldOpts}${bombs}`;
   };
   // the shared egress (visual): the element goes out to the egress point of the lead (its OA2 Egress: the egress heading and range from the lead's
   // release), on the heading from its own release; the lead's egress altitude, or 1 000 ft above it
@@ -1315,7 +1338,9 @@ export function createWeaponsPage(deps) {
       AGC = ATK.includes(st.mode)
         ? agChecks({
             mode: st.mode,
-            v: { ...(res.v || {}), ...cur() },
+            v: { ...(res.v || {}), ...cur(), ...(wpn() ? { ripplePulses: 1, stickSpacing: 0 } : {}) },
+            gun: gun(),
+            rocket: rkt(),
             elev: (elUsed = tgtElv()),
             base: WXB,
             ground: gs ? { line: gr.line, slider: gs[0], label: gs[1] } : null,
@@ -1967,14 +1992,24 @@ export function createWeaponsPage(deps) {
   }
   // the line of the Maverick on the cards: the slant range of the launch, the time of flight, the missiles of the pass
   const mslFoot = (v, who) =>
-    who == 'elem' && laseSplit()
-      ? ['LASE', 'FROM ' + (+v.mRange).toFixed(1) + ' NM', 'ON AT THE LEAD LAUNCH', 'CODE = 65L']
-      : [
-          'MSL',
-          'LAUNCH ' + (+v.mRange).toFixed(1) + ' NM',
-          'TOF ' + Math.round(v.timeOfFall || 0) + ' s',
-          +v.mN == 2 ? '2 × ' + v.mGap + ' s' : 'single',
-        ];
+    v.rocket
+      ? [
+          'ROCKETS',
+          'RELEASE ' + fmt(v.slant || 0) + ' ft',
+          'RECOVER ' +
+            fmt(rocketChecks({ dive: v.diveAngle, alt: v.releaseAltitude, tas: v.releaseSpeed }).minRec) +
+            ' ft AGL',
+        ]
+      : v.gun
+        ? ['GUN', 'OPEN FIRE ' + fmt(v.slant || 0) + ' ft', 'RECOVER ' + fmt(minRecovery(v.diveAngle)) + ' ft AGL']
+        : who == 'elem' && laseSplit()
+          ? ['LASE', 'FROM ' + (+v.mRange).toFixed(1) + ' NM', 'ON AT THE LEAD LAUNCH', 'CODE = 65L']
+          : [
+              'MSL',
+              'LAUNCH ' + (+v.mRange).toFixed(1) + ' NM',
+              'TOF ' + Math.round(v.timeOfFall || 0) + ' s',
+              +v.mN == 2 ? '2 × ' + v.mGap + ' s' : 'single',
+            ];
   function smartBase(r, PD0, spec, mra, offs, c, who) {
     const v = r.v,
       T = r.target,
@@ -2058,7 +2093,7 @@ export function createWeaponsPage(deps) {
               'ROLL-IN',
               'CLIMB ' + c.cl,
               v.msl ? 'DIVE ' + v.diveAngle + '°' : 'AOD ' + fmt(v.aod),
-              (v.msl ? 'LOCK ' : 'TRACK ') + v.timeOnFinal + ' s',
+              (v.msl && !v.gun ? 'LOCK ' : 'TRACK ') + v.timeOnFinal + ' s',
             ],
             v.msl ? mslFoot(v, who) : ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', fz, stick],
           ]
@@ -2069,7 +2104,7 @@ export function createWeaponsPage(deps) {
                 'ROLL-IN',
                 'TURN ' + Math.round(v.turnAngle || 0) + '° ' + v.turnG + ' G',
                 v.msl ? 'DIVE ' + v.diveAngle + '°' : 'AOD ' + (v.aod / FT_NM).toFixed(1) + ' NM',
-                (v.msl ? 'LOCK ' : 'TRACK ') + v.timeOnFinal + ' s',
+                (v.msl && !v.gun ? 'LOCK ' : 'TRACK ') + v.timeOnFinal + ' s',
               ],
               v.msl ? mslFoot(v, who) : ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', fz, stick],
             ]
@@ -2754,7 +2789,7 @@ export function createWeaponsPage(deps) {
         if (e) e.hidden = h;
       };
     hid('#wpmc', !ok);
-    hid('#wpic', !ok || !!mav()); // the Maverick: no impact pattern of a stick
+    hid('#wpic', !ok || wpn()); // the Maverick and the gun: no impact pattern of a stick
     hid('#wpe', ok || !ctx.t || !ctx.ref);
     const eb = root.querySelector('#wpe');
     if (eb && !ok) eb.innerHTML = res && res.error ? `<div class="wperr">${esc(res.error)}</div>` : '';
@@ -3329,7 +3364,7 @@ export function createWeaponsPage(deps) {
       await deps.alert(deps.lines().length ? 'This DTC has no NAV OFFSETS section.' : 'No DTC: open one first.', 'bad');
       return;
     }
-    const agb = deps.lines().some(l => l.s == 'FCC_AGB') && !mav(); // a Maverick: no bomb profile to write
+    const agb = deps.lines().some(l => l.s == 'FCC_AGB') && !wpn(); // a Maverick or the gun: no bomb profile to write
     const { rows, clr } = plan(),
       tell = [];
     // VIP / VRP rows (and their PUP rows) are "steerpoint, bearing, range, elevation" as the game and WDP write them; OA rows are "bearing, range, elevation" and carry the steerpoint in their name.
@@ -4888,7 +4923,12 @@ export function createWeaponsPage(deps) {
       ba = k == 'c2ba';
     return `<div class="slr"><label>${k == 'c2ba' ? 'Burst alt.' : 'AD' + (k.endsWith('2') ? '2' : '1')}</label><input type="range" min="${a}" max="${b}" step="${q}" value="${v}" data-fz="${k}"><em data-fzem="${k}">${ba ? fmt(v) + ' ft' : v.toFixed(2) + ' s'}</em></div>`;
   };
-  const MOFF = 'Not used with the Maverick: no fall, no fuze, no stick';
+  const moffT = () =>
+    rkt()
+      ? 'Not used with the rockets: no fall, no fuze, no stick'
+      : gun()
+        ? 'Not used with the gun: no fall, no fuze, no stick'
+        : 'Not used with the Maverick: no fall, no fuze, no stick';
   const BS_NM = 20; // the boresight point: within 20 NM of its steerpoint
   // the dive angle of the Maverick: from the launch altitude and range, shown dark
   const diveDim = () => {
@@ -5063,6 +5103,84 @@ export function createWeaponsPage(deps) {
         : '') +
       notes.map(t => k('NOTE', esc(t))).join('') +
       safetyRows(v).replace(/<span>BOMB<\/span><b[^>]*>.*?<\/b>/, '');
+    return `<div class="wcard"><h3>${dataT()} data and results</h3>${duo(turn, out)}<div class="kv wkv1 wsub">${h}</div></div>`;
+  }
+  // the gun: the open fire, the seconds of fire, the recovery and the speed of the pass (core/gun.js, the training rules)
+  function gunCard(v, GN, turn, out) {
+    const k = (a, b, bad) => `<span>${a}</span><b class="${bad ? 'wbad' : ''}">${b}</b>`,
+      fl = res.an.flags,
+      cas = kcas(v.releaseSpeed, v.releaseAltitude + ((el && el.tgt) || 0));
+    const h =
+      k('GUN', esc(gunName() || 'Gun') + ' · strafe pass on the dive line') +
+      k(
+        'OPEN FIRE',
+        fmt(GN.slant) + ' ft slant range · ' + fmt(v.releaseAltitude) + ' ft AGL · dive ' + v.diveAngle + '°',
+        !!fl.releaseAltitude
+      ) +
+      k(
+        'FIRE WINDOW',
+        Math.max(0, GN.window).toFixed(1) +
+          ' s, until ' +
+          (GN.kind == 'low' ? 'the foul line at ' + fmt(FOUL_FT) + ' ft slant range' : 'the recovery'),
+        !!fl.releaseAltitude
+      ) +
+      k(
+        'RECOVERY',
+        'Not below ' +
+          fmt(GN.minRec) +
+          ' ft AGL · the pull-out loses about ' +
+          fmt(GN.loss) +
+          ' ft (5 G)' +
+          (GN.kind == 'low' ? '<br>Stop firing at the foul line: the ground avoidance can pull up there' : ''),
+        !!fl.diveAngle
+      ) +
+      k(
+        'SPEED',
+        cas + ' KCAS' + (GN.kind == 'low' ? ' · low angle strafe: 420-' + KCAS_MAX_LOW + ' KCAS' : ''),
+        !!fl.releaseSpeed
+      ) +
+      k(
+        'IN-RANGE CUE',
+        'SMS GUN page: ' +
+          fmt(IN_RANGE_M56) +
+          ' ft with the M-56, ' +
+          fmt(IN_RANGE_PGU28) +
+          ' ft with the PGU-28 (the defaults)'
+      );
+    return `<div class="wcard"><h3>${dataT()} data and results</h3>${duo(turn, out)}<div class="kv wkv1 wsub">${h}</div></div>`;
+  }
+  // the rockets: the release, the profile of the training (low or high), the recovery and the range (core/rocket.js)
+  function rocketCard(v, GN, turn, out) {
+    const k = (a, b, bad) => `<span>${a}</span><b class="${bad ? 'wbad' : ''}">${b}</b>`,
+      fl = res.an.flags;
+    const h =
+      k('ROCKETS', esc(gunName() || 'Rockets') + ' · all the rockets of the launcher at one release') +
+      k(
+        'RELEASE',
+        fmt(GN.slant) + ' ft slant range · ' + fmt(v.releaseAltitude) + ' ft AGL · dive ' + v.diveAngle + '°',
+        !!fl.releaseAltitude
+      ) +
+      k(
+        'PROFILE',
+        (GN.profile == 'high' ? 'High' : 'Low') +
+          ' altitude · recovery not below ' +
+          fmt(GN.minRec) +
+          ' ft AGL · hit within ' +
+          fmt(GN.hit) +
+          ' ft (training)',
+        !!fl.releaseAltitude
+      ) +
+      k(
+        'RECOVERY',
+        'The pull-out ends at about ' +
+          fmt(Math.max(0, GN.bottom)) +
+          ' ft AGL · it loses about ' +
+          fmt(GN.loss) +
+          ' ft (5 G)',
+        !!fl.releaseAltitude
+      ) +
+      k('RANGE', 'Release within ' + fmt(MAX_RANGE) + ' ft slant range (3 NM)', !!fl.releaseAltitude) +
+      k('DIVE', '0 to 30°', !!fl.diveAngle);
     return `<div class="wcard"><h3>${dataT()} data and results</h3>${duo(turn, out)}<div class="kv wkv1 wsub">${h}</div></div>`;
   }
   // the designator of a buddy lasing: where and how long it lases, the laser basket, the code, the calls
@@ -5252,7 +5370,31 @@ export function createWeaponsPage(deps) {
         .replace('<span>RALT</span>', '<span>LAUNCH ALT</span>');
       kv += k('TOF', MV.tof.toFixed(0) + ' s');
     }
-    const fzc = r.lase ? laseCard(v, r.lase, turn, kv) : MV ? mavCard(v, MV, turn, kv) : fuzeCard(v, r.fuze, turn, kv);
+    // the gun: the pass on the dive line, its limits (core/gun.js); no AOD, stick, fuze or fragments
+    const GN = rkt()
+      ? rocketChecks({ dive: v.diveAngle, alt: v.releaseAltitude, tas: v.releaseSpeed })
+      : gun()
+        ? gunChecks({ dive: v.diveAngle, alt: v.releaseAltitude, tas: v.releaseSpeed, elev: (el && el.tgt) || 0 })
+        : null;
+    if (GN) {
+      tiles =
+        pupTile +
+        `<div class="tile"><span>${rkt() ? 'Dive / release' : 'Dive / open fire'}</span><b>${v.diveAngle}° / ${fmt(GN.slant)} ft</b></div>`;
+      kv = kv
+        .replace(/<span>AOD<\/span><b>[^<]*<\/b>/, '')
+        .replace(/<span>TOF STICK<\/span><b>[^<]*<\/b>/, '')
+        .replace(/<span>MRA<\/span><b[^>]*>[^<]*<\/b>/, '')
+        .replace('<span>RALT</span>', rkt() ? '<span>RELEASE ALT</span>' : '<span>OPEN FIRE ALT</span>');
+    }
+    const fzc = r.lase
+      ? laseCard(v, r.lase, turn, kv)
+      : MV
+        ? mavCard(v, MV, turn, kv)
+        : GN
+          ? rkt()
+            ? rocketCard(v, GN, turn, kv)
+            : gunCard(v, GN, turn, kv)
+          : fuzeCard(v, r.fuze, turn, kv);
     return `${AGC.list.length ? `<div class="wcard"><h3>Checks</h3>${AGC.list.map(t => `<div class="wbad">${esc(t)}</div>`).join('')}</div>` : ''}<div class="wpt">${tiles}</div>${matResult(r)}
     <div class="wcard"><div class="wh"><h3>Vertical envelope</h3><span class="hint">${el && has(el.tgt) && el.tgt > 0 ? `altitudes above the target (${fmt(el.tgt)} ft MSL)` : 'altitudes AGL'} · distances to scale</span></div>${profile(r)}</div>
     <div class="wcard"><h3>NAV OFFSETS</h3><table class="dt"><tr><th></th><th>Bearing</th><th>Range ft</th><th>Elev.</th></tr>${rowsH}</table>
@@ -5534,7 +5676,7 @@ export function createWeaponsPage(deps) {
           ${st.src == 'dtc' && !routeOk() ? `<p class="wwarn">The game loads offsets only on the route steerpoints 1-24 (25 is the bullseye). This point is not one, so Apply writes no offsets: add a route steerpoint, or use Manual.</p>` : st.src == 'dtc' ? '' : `<p class="hint">Any steerpoint 1-99, offsets typed in the DED in flight.</p>`}
           <div class="wrow wvip"${st.ref == 'vip' ? '' : ' hidden'}><label>VIP point</label><select data-pick="refpt">${refOpts}</select></div>
           ${md == 'popup' ? `<div class="wvrp"${st.ref == 'vrp' ? '' : ' hidden'}>${slider('vrpToPup', 'VRP to PUP', ' nm', 1)}</div>` : ''}
-          <div class="wrow${mav() ? ' woff' : ''}"${mav() ? ` title="${MOFF}"` : ''}><label>Range model</label>${seg(
+          <div class="wrow${wpn() ? ' woff' : ''}"${wpn() ? ` title="${moffT()}"` : ''}><label>Range model</label>${seg(
             'rangeModel',
             [
               ['low_drag', 'Low drag'],
@@ -5650,7 +5792,7 @@ export function createWeaponsPage(deps) {
                 : ''
             }<p class="hint wnote">In flight (the dome covers): a point the TGP can track, before the push. With Edit points on, drag it on the map. OA1: written with the attack by Apply. Then PWR OFF, and on again by AUTO PWR.</p>`
           : '';
-      const weaponCard = `<div class="wcard"><h3>Weapon settings</h3><p class="wload" data-wload hidden></p>${selRow}${mavRows}${agmRows}${bsRows}${mav() ? `<div class="woff" hidden title="${MOFF}">` : ''}
+      const weaponCard = `<div class="wcard"><h3>Weapon settings</h3><p class="wload" data-wload hidden></p>${selRow}${rkt() ? '<p class="hint wnote">Rockets: the pass is on the dive line. Release alt. is the altitude of the release. BMS fires all the rockets of the launcher at one release.</p>' : gun() ? '<p class="hint wnote">Gun: the pass is on the dive line. Release alt. is the altitude of the open fire. In low angle strafe, stop firing at 2 000 ft slant range: the ground avoidance can pull up there.</p>' : ''}${mavRows}${agmRows}${bsRows}${wpn() ? `<div class="woff" hidden title="${moffT()}">` : ''}
           <div class="wrow"><label>Pulses</label><input data-num="ripplePulses" type="number" min="1" max="12" value="${i.ripplePulses}"></div>
           ${slider('stickSpacing', 'Spacing', ' ft', 0)}
           <div class="wrow"><label>Release</label>${seg(
@@ -5705,7 +5847,7 @@ export function createWeaponsPage(deps) {
           <div class="wfz" data-m="c1"${st.fz.mode == 'c1' ? '' : ' hidden'}><p class="hint wguide"${guided() ? '' : ' hidden'}>${guidedNote()}</p><div class="wads"${guided() ? ' hidden' : ''}>${fzSlider('c1ad1', 'AD1')}${fzSlider('c1ad2', 'AD2')}</div></div>
           <div class="wfz" data-m="c2"${st.fz.mode == 'c2' ? '' : ' hidden'}><div class="wrow"><label>Weapon</label><select data-pick="cbu">${cbuOpts()}</select></div>${fzSlider('c2ad', 'AD1')}${fzSlider('c2ba', 'Burst alt.')}</div>
           ${azBlock()}
-          ${mav() ? '' : '<p class="hint wnote">Arming delay: seconds after release. AD1 is used with the NOSE fuze, AD2 with TAIL or NSTL. Burst altitude: ft above the target.</p>'}${mav() ? '</div>' : ''}</div>`;
+          ${wpn() ? '' : '<p class="hint wnote">Arming delay: seconds after release. AD1 is used with the NOSE fuze, AD2 with TAIL or NSTL. Burst altitude: ft above the target.</p>'}${wpn() ? '</div>' : ''}</div>`;
       const PL = ctx.TA.filter(x => x.v.startsWith('ppt:')),
         pDef = PL.find(x => x.ringFt > 0);
       const matCard = `<div class="wcard"><h3>MAT · SAM standoff</h3><div class="wrow"><label>MAT</label><span class="seg">${[
@@ -5808,7 +5950,7 @@ export function createWeaponsPage(deps) {
     stickPlace();
     const rv = root.querySelector('#wpr');
     // the Maverick: the line after the launch is the missile
-    PH.fall[0] = mav() ? 'Missile' : 'Bomb fall';
+    PH.fall[0] = mav() ? 'Missile' : rkt() ? 'Rockets' : gun() ? 'Bullets' : 'Bomb fall';
     paint();
     rv.innerHTML = dcCard() + results();
     rv.querySelectorAll('.wpvs').forEach(e => {
@@ -6340,11 +6482,11 @@ export function createWeaponsPage(deps) {
         (s.onchange = () => {
           own();
           if (s.dataset.pick == 'bomb') {
-            const was = !!mav();
+            const was = wpn();
             st.bomb = s.value;
             st.applied = st.cleared = null;
             save();
-            draw(was == !!mav()); // a Maverick in or out: the panel changes
+            draw(was == wpn()); // a Maverick or the gun in or out: the panel changes
             return;
           }
           if (s.dataset.pick == 'bsstpt') {
@@ -6696,6 +6838,8 @@ export function createWeaponsPage(deps) {
         'night',
         'wxBase',
         'loadout',
+        'gunTable',
+        'rocketTable',
         'loadKnown',
         'misFit',
         'fplan',
