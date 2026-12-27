@@ -8,7 +8,7 @@ import { mapKeep } from './mapkeep.js';
 const PPTL = new Proxy([], { get: (_, k) => D0.ppt[k], has: (_, k) => k in D0.ppt }); // the threat list is read from the BMS installation (Ppt.ini)
 import { cbuFootprint, cbuDatName } from '../bmsdata/bombdata.js';
 import { azPlan, robLimits, impactPoints } from './azimuth.js';
-import { analyse, envelope, isGuided, maneuvers, bombClass, PULL_G, PULL_DELAY } from './lethal.js';
+import { analyse, envelope, isGuided, maneuvers, bombClass, fragClass, PULL_G, PULL_DELAY } from './lethal.js';
 import { kcas, spdHtml } from './airspeed.js';
 import { pickLoadBomb, loadBombs, fallFnFor, machOf, WCMD } from './bombs.js';
 import {
@@ -942,7 +942,8 @@ export function createWeaponsPage(deps) {
       names = [...new Set(L.map(w => w.name).filter(n => n && !/^(AIM|AA-|R-\d|ALQ|AN\/|TANK|.*tank)/i.test(n)))];
     return p
       ? {
-          env: (p.kind == 'ff' || p.kind == 'jdam') && bombClass(p.name) ? envelope(p.lb) : null, // the JDAM of the 500 / 1000 / 2000 lb classes has the fragments of its class
+          env:
+            (p.kind == 'ff' || p.kind == 'jdam') && fragClass(p.name) ? envelope((fragClass(p.name) || {}).lb) : null, // the JDAM of the 500 / 1000 / 2000 lb classes has the fragments of its class
           label:
             p.name +
             (p.lb ? ' (' + p.lb + ' lb)' : '') +
