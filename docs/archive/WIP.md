@@ -8,20 +8,25 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-beta.61: the bombs of the WCD with no calculation yet (BGL, BLG-66, SBU, Al Tariq, OFAB, ODAB, BDU-59/60, GCS-1).
+beta.63: A-G > Strike page (runway attack and high drag bombs), before Target. Preview approved by the user (2026-12-27); no code yet.
 
 ## Cause and decisions
 
-none
+- Name "Strike", tab before Target. Green for STRIKE, OCA STRIKE, DEEP STRIKE, AI STRIKE, STEALTH STK, STRAT STRIKE (BMS "STRAT BOMB", mission 18 of the Technical Manual); orange (still usable) for the rest, same as the other pages: class `warn` on the tab, the sentence "The flight is not a Strike flight." as the tab title and as orange text in Weapon settings (`tabWarn`, `loadWarn` in core/weaponspage.js, `misFit` in app/pages.js). Interdiction (AI, BAI, SCAR) and A-A OCA (SWEEP, ESCORT) stay out.
+- Direction sliders only if the targets (DTC or mission) hold runway or taxiway parts, or the loadout has high drag bombs; else a line that points to Pop-up, HADB, TOSS.
+- AD and spacing come from the sliders and go to the DTC like Pop-up, HADB, TOSS (AD1/AD2, Release_Pulse, spacing, SGL/PAIR; `putAgb`).
+- The page also calculates the release with the high drag model (`bombFall`, `high_drag`); an ACMI of a Durandal ripple will refine it.
+- Sources: TO 4.2.13.1 (BLU-107: 200-1 000 ft AGL, above 500 kt, CCIP/CCRP, AD under 1.0 s, practical 0.10-0.80 s; drogue profile "not implemented in BMS"); TacRef (0.48-0.82 Mach); AFTTP 3-32.12 (minimum operating strip, MOS). The user's research text (offset 20-40 deg, one aim point on the runway / taxiway crossing) is only a hint; its numbers are not used (see chat).
+- BMS data (probe 2026-12-27): STRIKE and OCA STRIKE targets are many kinds of objective (airbases Taechon, Changjin-Up, Yanji, but also radars, depots, bridges, brigades). The theater files give the runway corners, the taxi network (PHD / PDX, `parseAirfield` in core/targets.js) and the runway sections as features (FED, names "Runway Section", "Runway THR", "Runway TDZ", "Taxiways"; hit points 500 and 300). BMS counts a runway as not operational when a section is destroyed (`operational` in core/objstatus.js).
 
 ## Results
 
-none
+Preview: https://claude.ai/artifact/GKEouTxJ8HdtznUF3VMmM7 (sliders: angle, aim point, release altitude, speed, bombs, SGL/PAIR, spacing, AD, minimum strip length and width; results; checks; DTC lines).
 
 ## Done
 
-Names in FF_RE / JDAM_RE / BOMB_NAME / isGuided, tests (278), BETALOG, ARCHITECTURE, version.
+Probe of the files, comparison of the orange tabs, preview.
 
 ## Next step
 
-Publish on dev.
+Agree the final list with the user (sliders, red checks, DTC lines, cards), then `core/strike.js` (pure: geometry, craters, strip, checks, DTC lines) with `tests/run-strike.mjs`, then the page.
