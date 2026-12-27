@@ -27,11 +27,11 @@ Preview: https://claude.ai/artifact/GKEouTxJ8HdtznUF3VMmM7 (sliders: angle, aim 
 
 ## Done
 
-Probe of the files, comparison of the orange tabs, preview.
+Probe of the files, comparison of the orange tabs, preview, preview 2. `core/rwyatk.js` (pure, in tsconfig) with `tests/run-rwyatk.mjs` (34 checks): `runwaysOf` (corners, end A = lower number, sections between the midpoints of the 500 HP features), `taxiwaysOf` (straight runs of the taxi network, the nearest taxiway feature or "Taxiways"; `immune` when its Dam_ are all 0), `aimList` (runway sections first, then up to 8 taxiway runs), `rwyName` (L / R for parallel runways), `attackHeading`, `stick`, `hitsOf`, `autoSettings`, `strikeChecks`, `dtcRows`. The name `core/strike.js` was taken (HADB and TOSS): the new module is `rwyatk.js`.
 
 ## Next step
 
-Agree the final list with the user (sliders, red checks, DTC lines, cards), then `core/strike.js` (pure: geometry, craters, strip, checks, DTC lines) with `tests/run-strike.mjs`, then the page.
+The page: mode `strike` of core/weaponspage.js (tab before Target) with the Weapon settings card of the attack pages (`cur()` = `st.strike`; the automatic Pulses / Spacing / Release also go to `st.inp`, `st.hadb`, `st.toss`, the AD to `st.fz`); the target from the Target STPT list, the airbase from `deps.rwyAt` (app/pages.js, the objective features of the Target page with FCD hit points and damage); the runway pattern from `planPicture` (core/tgtdraw.js) with the sections, the bombs and the attack line over it; Results, Checks, DTC lines and Write. Read the WCD Strength and DamageType in `parseBombTable` (`str`, `dt`; BAP and BetAB in `BOMB_NAME`).
 
 ## Update 2026-12-27 (layout and spacing)
 - Layout (user): left column = Attack profile (renamed from Attack), then Weapon settings, then DTC lines; centre = Map (as the other pages), then Runway pattern; right = Results, then Checks.
@@ -45,3 +45,4 @@ Agree the final list with the user (sliders, red checks, DTC lines, cards), then
 - User (19:29): Results show numbers per section hit ("Section 2: 3 of 5 bombs"); the minimum per section = direct hits from HP / (Strength x Dam_%). The page is for high drag bombs only: with no high drag bomb in the loadout it points to Pop-up, HADB, TOSS, also on a runway target. High drag bombs in the WCD (direct hits for 500 HP): BLU-107 1 (heave 868), BAP-100 1 (heave 1 000), BetAB-500ShP 1 (heave 868), Mk-81 SE 8 (70.5), Mk-82 SE / SE Ex / AIR 5 (100 / 109 / 100), Mk-83 AIR 5 (120), Mk-84 AIR 4 (140). Open: BAP-100 and BetAB were left out of the A-G pages in beta.61 (rocket / parachute).
 - User (19:30): BAP-100 and BetAB-500ShP go in the Strike page (the BLU-107 has a rocket too); their fall is Estimated.
 - Preview 2 (same link): Aim section slider snaps to the 4 sections; per-section results "n of N bombs"; high drag loadouts only (else the pointer to Pop-up, HADB, TOSS); Weapon settings set by the Attack profile (no Auto pill), changes by hand stay until the next profile move; BLU-107 checks from TO 4.2.13.1 only for the BLU-107; Fragments tile only for the classes; map placeholder (beta.64). Auto spacing: the stick covers the aim section along the axis and stays inside 90 % of the runway width at an angle (Estimated); floor = 60 ms rack, rounded up; else rounded down.
+- Found (2026-12-27 evening, FCD): the feature "Taxiways" of most airbases takes 0 % of every kind of damage: its taxiways cannot be cut in BMS. "Taxiway extension", "Taxiway Curve", "Taxiway DPRK" have 300 HP and the damage of a section. Mk-82: 333 x 30 % = 99.9 a hit, so 6 hits (not 5 as said in chat); Mk-82 SE Ex 5, Mk-83 AIR 5, Mk-84 AIR 4, Mk-81 SE 8.
