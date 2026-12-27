@@ -8,7 +8,7 @@ import { mapKeep } from './mapkeep.js';
 const PPTL = new Proxy([], { get: (_, k) => D0.ppt[k], has: (_, k) => k in D0.ppt }); // the threat list is read from the BMS installation (Ppt.ini)
 import { cbuFootprint, cbuDatName } from '../bmsdata/bombdata.js';
 import { azPlan, robLimits, impactPoints } from './azimuth.js';
-import { analyse, envelope, isGuided, maneuvers, bombClass, fragClass, PULL_G, PULL_DELAY } from './lethal.js';
+import { analyse, envelope, inFrags, isGuided, maneuvers, bombClass, fragClass, PULL_G, PULL_DELAY } from './lethal.js';
 import { kcas, spdHtml } from './airspeed.js';
 import { pickLoadBomb, loadBombs, fallFnFor, machOf, WCMD } from './bombs.js';
 import {
@@ -31,6 +31,10 @@ import {
   pathPoints,
   threatsOn,
   pathChecks,
+  memberTot,
+  pathTimes,
+  splitChecks,
+  formMember,
 } from './rwyatk.js';
 import { planPicture, rotBox, toUV, geoWidth } from './tgtdraw.js';
 import {
@@ -207,6 +211,8 @@ export function createWeaponsPage(deps) {
       egressRange: 18000,
       egressAltitude: 500,
     },
+    // beta.65: the split flight of Strike: on, members (2-4), the member shown, the formation, the gap between the TOTs (s), the profiles of #2-#4
+    strikeM: { on: false, n: 2, who: 0, form: 'trail', gap: 30, m: [] },
     mat: { on: 0, ppt: '', samMax: 30000, samMin: 500 },
     map: { on: true, op: 80 },
     fz: {
@@ -239,6 +245,7 @@ export function createWeaponsPage(deps) {
         hadb: g('hadb'),
         toss: g('toss'),
         strike: g('strike'),
+        strikeM: g('strikeM'),
         map: g('map'),
         mat: g('mat'),
         fz: g('fz'),
@@ -282,7 +289,7 @@ export function createWeaponsPage(deps) {
     WXB = null; // el: terrain elevations (ft MSL) of the points of the drawing, from HeightMap.raw when the BMS folder is known
 
   const cur = () =>
-    st.mode == 'hadb' ? st.hadb : st.mode == 'toss' ? st.toss : st.mode == 'strike' ? st.strike : st.inp;
+    st.mode == 'hadb' ? st.hadb : st.mode == 'toss' ? st.toss : st.mode == 'strike' ? skP(skWho()) : st.inp;
   const ENG = m => (m == 'hadb' ? computeHadb : m == 'toss' ? computeToss : computePopup);
   // a bomb of the loadout of any kind (general purpose, guided, cluster, practice), for Auto; the classes of lethal.js and the usual names
   const BOMB_RE =
@@ -3425,7 +3432,15 @@ export function createWeaponsPage(deps) {
       deps.applyBtn.classList.toggle('nil', !p);
       deps.applyBtn.textContent =
         'Apply to the DTC' +
-        (ATK.includes(m) && grpOf(m).split ? (tw == 'elem' ? ' (' + secName() + ')' : ' (lead)') : '');
+        (st.mode == 'strike'
+          ? st.strikeM.on
+            ? ' (' + skName(skSeat()) + ')'
+            : ''
+          : ATK.includes(m) && grpOf(m).split
+            ? tw == 'elem'
+              ? ' (' + secName() + ')'
+              : ' (lead)'
+            : '');
     }
     if (deps.clearBtn) {
       let n = false;
@@ -3465,12 +3480,29 @@ export function createWeaponsPage(deps) {
       (SK && SK.L && SK.L.length) || 0,
       SK && SK.aim ? SK.aim.kind + SK.aim.r : '', // the names of the two ends of Run from
       st.ref, // VIP: the angle and the end are set by it
+      st.strikeM.on ? [skN(), skWho(), st.strikeM.form].join(',') : '', // the split flight
       tabWarn('strike'),
     ].join('|');
   const SKPIC = new Map(); // the picture of an airbase (planPicture of the Target page): key -> {c, geo}
+  // the members of the split flight (beta.65): how many (2-4, not more than the aircraft of the flight), the one shown, the profile of member k (#1 is
+  // st.strike, #2-#4 in st.strikeM.m, each a whole profile completed with the defaults)
+  const skN = () => (st.strikeM.on ? Math.max(2, Math.min(+st.strikeM.n || 2, Math.max(2, seatInfo().size))) : 1);
+  const skWho = () => (st.strikeM.on ? Math.min(Math.max(0, +st.strikeM.who || 0), skN() - 1) : 0);
+  function skP(k) {
+    if (!k) return st.strike;
+    const M = st.strikeM.m;
+    if (!M[k] || typeof M[k] != 'object') M[k] = { ...clone(st.strike), akey: '' };
+    else if (!M[k].__ok) {
+      M[k] = { ...part(blank().strike, M[k]), __ok: 1 };
+    }
+    return M[k];
+  }
+  const skName = k => '#' + (k + 1);
+  // the member of the seat chosen on the Datacard (Apply writes its DTC): the seat, or #1 when the flight is not split
+  const skSeat = () => (st.strikeM.on ? Math.min(seatInfo().n || 0, skN() - 1) : 0);
   // the high drag bomb of the loadout: the one chosen in the Weapon list (ld:NAME), else the one with the most bombs; with its Strength and DamageType
-  function skWeapon() {
-    const L = (deps.loadout ? deps.loadout(acOf()) : []).filter(w => isHighDrag(w.name)),
+  function skWeapon(k = 0) {
+    const L = (deps.loadout ? deps.loadout(k) : []).filter(w => isHighDrag(w.name)),
       want = String(st.bomb || '').startsWith('ld:') ? String(st.bomb).slice(3) : null,
       w = L.find(x => x.name == want) || [...L].sort((a, b) => (b.n || 1) - (a.n || 1))[0];
     if (!w) return null;
@@ -3495,14 +3527,15 @@ export function createWeaponsPage(deps) {
       });
   }
   // keep the automatic settings A: the stick of Strike, the arming delays, and the same stick on Pop-up, HADB and TOSS (user, 2026-12-27)
-  function skStore(A) {
-    const s = st.strike;
+  function skStore(A, k = A.k || 0) {
+    const s = skP(k);
     s.ripplePulses = A.pulses;
     s.stickSpacing = A.sp;
-    st.fz.c1ad1 = st.fz.c1ad2 = A.ad;
-    [st.inp, st.hadb, st.toss].forEach(o =>
-      Object.assign(o, { ripplePulses: A.pulses, stickSpacing: A.sp, releaseMode: s.releaseMode })
-    );
+    if (k == skWho()) st.fz.c1ad1 = st.fz.c1ad2 = A.ad; // the arming delays of the card are the ones of the member shown
+    if (!k)
+      [st.inp, st.hadb, st.toss].forEach(o =>
+        Object.assign(o, { ripplePulses: A.pulses, stickSpacing: A.sp, releaseMode: s.releaseMode })
+      );
     s.akey = A.key;
     s.short = A.short;
     save();
@@ -3511,21 +3544,49 @@ export function createWeaponsPage(deps) {
   function skCommit() {
     SKC = true;
     if (SK && SK.auto) {
-      skStore(SK.auto);
+      skStore(SK.auto, SK.k || 0);
       SK.auto = null;
     }
   }
   function skCompute() {
     skLoad();
-    const s = st.strike,
-      w = skWeapon(),
+    const w0 = skWeapon(0),
       d = RWY.data;
-    SK = { w, d, busy: RWY.busy };
-    if (!w || !d || !d.air) return;
+    SK = { w: skWeapon(skWho()) || w0, d, busy: RWY.busy };
+    if (!SK.w || !d || !d.air) return;
     const rw = runwaysOf(d.air, d.feats || []),
       tx = taxiwaysOf(d.air, d.feats || [], rw),
       L = aimList(rw, tx);
     if (!L.length) return;
+    const N = skN(),
+      who = skWho(),
+      all = [];
+    for (let k = 0; k < N; k++) all.push(skCalc(k, k == who, rw, tx, L, d));
+    SKC = false;
+    SK = { ...all[who], all };
+    if (N > 1) {
+      // the checks between the members: the fragments of the others, the same place at the same time
+      const M = all.map((r, k) => {
+        const s = skP(k),
+          gs = s.releaseSpeed * FT_KT,
+          tot = memberTot(st.strikeM.form, k, st.strikeM.gap),
+          env = r.fc ? envelope(r.fc.lb) : null;
+        r.tot = tot;
+        return {
+          name: skName(k),
+          pts: pathTimes(r.path, gs, tot - r.fallT, q => (q == 'escape' ? s.egressAltitude : s.releaseAltitude)),
+          imp: r.bombs.map(b => ({ n: b.n, e: b.e, t: tot + (b.i * r.E.stickSpacing) / gs })),
+          frag: env ? (rr, z, t) => inFrags(env, rr, z, t) : null,
+        };
+      });
+      SK.flight = splitChecks(M);
+      SK.checks = [...SK.flight, ...SK.checks];
+    }
+  }
+  // the calculation of member k (all the members are computed; `shown` keeps its automatic settings after an action of the pilot)
+  function skCalc(k, shown, rw, tx, L, d) {
+    const s = skP(k),
+      w = skWeapon(k) || skWeapon(0);
     const ai = Math.min(L.length - 1, Math.max(0, Math.round(+s.aim || 0))), // the aim in the list (not written back: looking changes nothing)
       aim = L[ai],
       // the direction of the run: the slider and Run from, or the line from the VIP to the aim
@@ -3546,6 +3607,7 @@ export function createWeaponsPage(deps) {
     let A = null;
     if (s.akey !== akey) {
       A = {
+        k,
         ...autoSettings({
           aim,
           angle: dir.angle,
@@ -3556,19 +3618,18 @@ export function createWeaponsPage(deps) {
         }),
         key: akey,
       };
-      if (SKC) {
-        skStore(A);
+      if (SKC && shown) {
+        skStore(A, k);
         A = null;
       }
     }
-    SKC = false;
     const E = A
       ? { ripplePulses: A.pulses, stickSpacing: A.sp, ad1: A.ad, ad2: A.ad, short: A.short }
       : {
           ripplePulses: s.ripplePulses,
           stickSpacing: s.stickSpacing,
-          ad1: st.fz.c1ad1,
-          ad2: st.fz.c1ad2,
+          ad1: shown ? st.fz.c1ad1 : A ? A.ad : st.fz.c1ad1,
+          ad2: shown ? st.fz.c1ad2 : A ? A.ad : st.fz.c1ad2,
           short: s.short,
         };
     const bombs = stick(aim, hdg, E.ripplePulses, E.stickSpacing, pair, s.stickMode == 'start'),
@@ -3635,9 +3696,12 @@ export function createWeaponsPage(deps) {
       gc = gH ? groundClear(P, gH, tE) : null,
       gLine = gc ? groundLine(gc, { T: aim.o, kind: 'popup' }) : '',
       aimFt = ctx.stPos ? dist(ctx.stPos, aim.o) : 0;
-    if (!gH && deps.elev && SKGR.key != gk) skGround(gk, P);
-    SK = {
-      ...SK,
+    if (shown && !gH && deps.elev && SKGR.key != gk) skGround(gk, P);
+    return {
+      k,
+      w,
+      d,
+      busy: RWY.busy,
       ai,
       dir,
       egHdg,
@@ -3690,12 +3754,12 @@ export function createWeaponsPage(deps) {
   // THE NAV OFFSETS of the attack (beta.64): the VRP (target to the start of the run-in) or the VIP (VIP to target), OA1 = the first release, OA2 = the
   // egress point; the elevations in ft MSL (the release and the egress altitudes over the target). The PUP rows of the steerpoint are set to zero: a
   // level attack has no pull-up point. -> [{key, label, row, stpt?, alt}]
-  function skRows() {
-    if (!SK || !SK.path || !ctx.sp || !ctx.stPos) return [];
+  function skRows(R0 = SK) {
+    if (!R0 || !R0.path || !ctx.sp || !ctx.stPos) return [];
     const n = ctx.sp.n,
       tg = Math.max(0, tgtElv() || 0),
-      s = st.strike,
-      P = SK.path,
+      s = skP(R0.k || 0),
+      P = R0.path,
       R = [];
     if (st.ref == 'vip' && ctx.vipPos)
       R.push({ key: 'VIP', label: 'VIP → TGT', row: offsetRow(ctx.vipPos, ctx.tPos), stpt: n, alt: tg });
@@ -3753,7 +3817,7 @@ export function createWeaponsPage(deps) {
   // the left column: the target, the Attack profile, the Weapon settings card
   function skLeft(weaponCard, tOpts, refOpts, egressCard) {
     SKSIG = skSig();
-    const s = st.strike,
+    const s = skP(skWho()),
       L = (SK && SK.L) || [],
       a = SK && SK.aim,
       r = a && a.kind == 'rwy' ? SK.rw[a.r] : SK && SK.rw && SK.rw[0],
@@ -3769,6 +3833,7 @@ export function createWeaponsPage(deps) {
         st.ref
       )}</div>
       <div class="wrow wvip"${vip ? '' : ' hidden'}><label>VIP point</label><select data-pick="refpt">${refOpts}</select></div>
+      ${skFlightRows()}
       <div class="wvrp"${vip ? ' hidden' : ''}><div class="slr"><label>Run-in</label><input type="range" min="${SK_RUNIN[0]}" max="${SK_RUNIN[1]}" step="${SK_RUNIN[2]}" value="${ri}" data-sk="runIn"><em data-skem="runIn">${ri.toFixed(1)} nm</em></div></div>
       <p class="hint wnote">VRP: the run-in starts this far before the release, on the attack heading. VIP: the run-in starts at the VIP, and the line from the VIP to the aim sets the attack heading. Apply writes the VRP or VIP, OA1 (the first release) and OA2 (the egress point).</p></div>`;
     if (!SK || !SK.w || !L.length)
@@ -3780,6 +3845,55 @@ export function createWeaponsPage(deps) {
       <div class="slr"${vip ? ' title="Set by the VIP"' : ''}><label>Attack angle</label><input type="range" min="0" max="90" step="1" value="${SK.dir ? SK.dir.angle : s.angle}" data-sk="angle"${vip ? ' disabled' : ''}><em data-skem="angle">${SK.dir ? SK.dir.angle : s.angle}°</em></div>
       ${slider('releaseAltitude', 'Release alt. AGL', ' ft', 0)}${slider('releaseSpeed', 'Release speed', ' kt', 0)}
       <p class="hint wnote">Aim: the runway sections first, then the taxiways. Attack angle: 0° is along the runway. With a VIP, the VIP sets the angle and the end. The release altitude is AGL, as the radar altimeter shows it. The profile sets Pulses, Spacing and the arming delays of the Weapon settings, also for Pop-up, HADB and TOSS. You can change them after.</p></div>${egressCard}${weaponCard}`;
+  }
+  // the split flight (beta.65): Split, the members, the member shown, the formation and the gap between the TOTs
+  const skSeg = (key, opts, cur) =>
+    `<span class="seg">${opts.map(([v, l]) => `<button type="button" class="${String(cur) === String(v) ? 'on' : ''}" data-skm="${key}" data-v="${v}">${l}</button>`).join('')}</span>`;
+  function skFlightRows() {
+    const M = st.strikeM,
+      size = Math.max(1, seatInfo().size),
+      on = M.on && size > 1;
+    let h = `<div class="wrow wgrp"><label>Flight</label><span class="wgrpb"><button type="button" class="btn g wsplit${on ? ' on' : ''}" data-sksplit${size < 2 ? ' disabled' : ''} title="${on ? 'Rejoin: one attack for the flight.' : 'Split: each member attacks its own section with its own profile.'}">${on ? 'Rejoin' : 'Split'}</button></span></div>`;
+    if (!on) return h;
+    const n = skN();
+    h += `<div class="wrow wgrp"><label>Members</label>${skSeg(
+      'n',
+      [2, 3, 4].filter(x => x <= size).map(x => [x, String(x)]),
+      n
+    )}</div>
+      <div class="wrow wgrp"><label>Show</label>${skSeg(
+        'who',
+        Array.from({ length: n }, (_, k) => [k, skName(k)]),
+        skWho()
+      )}</div>
+      <div class="wrow wgrp"><label>Formation</label>${skSeg(
+        'form',
+        [
+          ['trail', 'Trail'],
+          ['abreast', 'Abreast'],
+          ['cross', 'Cross'],
+        ],
+        M.form
+      )}</div>
+      ${M.form == 'abreast' ? '' : `<div class="slr"><label>Gap</label><input type="range" min="0" max="90" step="1" value="${+M.gap || 0}" data-skgap><em data-skgapem>${+M.gap || 0} s</em></div>`}
+      <p class="hint wnote">Each member attacks its own section with its own profile: choose the member in Show, then set its Aim, its Attack profile, its Egress and its weapon settings. The formation gives the first values. Trail: one after the other, on the same line. Abreast: one pass, side by side. Cross: from different directions, the runs cross over the runway. Gap: the time between the TOTs. Apply writes the profile of the seat chosen on the Datacard.</p>`;
+    return h;
+  }
+  // the members #2-#4 made again from #1 for a formation (the sections of #1's runway, in order)
+  function skForm(form, from = 1) {
+    const L = (SK && SK.L) || [],
+      lead = st.strike,
+      a0 = L[lead.aim],
+      sec = L.map((q, i) => [q, i])
+        .filter(([q]) => a0 && q.kind == a0.kind && q.r == a0.r)
+        .map(([, i]) => i);
+    for (let k = Math.max(1, from); k < 4; k++)
+      st.strikeM.m[k] = {
+        ...clone(lead),
+        ...formMember(form, k, { aim: lead.aim, angle: lead.angle, fromB: lead.fromB }, sec),
+        akey: '',
+        __ok: 1,
+      };
   }
   const skBaseText = () =>
     RWY.busy
@@ -3887,8 +4001,18 @@ export function createWeaponsPage(deps) {
     g.lineTo(lx1, ly1);
     g.stroke();
     g.setLineDash([]);
-    // the bombs: red on an aim, grey off it
+    // the bombs: red on an aim, grey off it; the other members of a split flight faded
     const rr = Math.max(6, 12 * mpx);
+    (SK.all || []).forEach(r => {
+      if (r === SK.all[SK.k]) return;
+      for (const b of r.bombs) {
+        const [x, y] = P(b);
+        g.fillStyle = 'rgba(255,179,71,.55)';
+        g.beginPath();
+        g.arc(x, y, rr * 0.8, 0, 7);
+        g.fill();
+      }
+    });
     for (const b of SK.bombs) {
       const [x, y] = P(b),
         on = SK.L.some(q => onAim(q, b));
@@ -3904,7 +4028,7 @@ export function createWeaponsPage(deps) {
   }
   function skResults() {
     if (!SK || !SK.aim) return '';
-    const s = st.strike,
+    const s = skP(skWho()),
       T = el && el.tgt,
       tiles = [
         ['Attack heading', hm(SK.hdg) + '°'],
@@ -3913,6 +4037,32 @@ export function createWeaponsPage(deps) {
         ['Stick', fmt((SK.E.ripplePulses - 1) * SK.E.stickSpacing) + ' ft'],
       ];
     if (SK.fc) tiles.push(['Fragments clear', SK.fragMra != null ? msl(SK.fragMra, T) : 'n/a']);
+    const all = SK.all && SK.all.length > 1 ? SK.all : null;
+    if (all) tiles.unshift(['TOT ' + skName(SK.k), (SK.tot >= 0 ? '+' : '') + Math.round(SK.tot || 0) + ' s']);
+    // the split flight: the bombs of every member on each aim hit, against the direct hits it needs
+    const fl = all
+      ? (() => {
+          const by = new Map();
+          all.forEach(r =>
+            r.hits.forEach(h => {
+              const o = by.get(h.k) || { label: h.label, need: h.need, immune: h.immune, n: Array(all.length).fill(0) };
+              o.n[r.k] += h.n;
+              by.set(h.k, o);
+            })
+          );
+          const R = [...by.entries()].sort((a, b) => a[0] - b[0]).map(([, o]) => o);
+          return `<div class="wcard"><h3>Flight</h3><table class="dt"><tr><th></th>${all.map(r => `<th>${skName(r.k)}</th>`).join('')}</tr>
+            <tr><td>Aim</td>${all.map(r => `<td>${esc(r.aim.label)}</td>`).join('')}</tr>
+            <tr><td>Attack heading</td>${all.map(r => `<td>${hm(r.hdg)}°</td>`).join('')}</tr>
+            <tr><td>TOT</td>${all.map(r => `<td>${(r.tot >= 0 ? '+' : '') + Math.round(r.tot || 0)} s</td>`).join('')}</tr></table>
+            <table class="dt" style="margin-top:8px"><tr><th>Aim hit</th>${all.map(r => `<th>${skName(r.k)}</th>`).join('')}<th>Needed</th></tr>${R.map(
+              o => {
+                const t = o.n.reduce((a, b) => a + b, 0);
+                return `<tr><td>${esc(o.label)}</td>${o.n.map(v => `<td>${v || ''}</td>`).join('')}<td class="${o.immune || (o.need && t < o.need) ? 'wamb' : ''}">${o.immune ? 'no damage' : o.need ? t + ' of ' + o.need : t}</td></tr>`;
+              }
+            ).join('')}</table></div>`;
+        })()
+      : '';
     const rows = SK.hits.length
       ? SK.hits
           .map(
@@ -3923,7 +4073,7 @@ export function createWeaponsPage(deps) {
       : '<tr><td>No aim hit</td><td class="wamb">0</td></tr>';
     const C = SK.checks || [];
     return `<div class="wpt">${tiles.map(([a, b]) => `<div class="tile"><span>${a}</span><b>${b}</b></div>`).join('')}</div>
-      <div class="wcard"><h3>Results</h3><table class="dt"><tr><th>Aim hit</th><th>Direct hits</th></tr>${rows}</table><p class="hint wnote">Direct hits needed: the hit points of the section against the damage of one bomb (BMS files). A bomb that falls near a section is not counted.</p></div>
+      ${fl}<div class="wcard"><h3>Results${all ? ' · ' + skName(SK.k) : ''}</h3><table class="dt"><tr><th>Aim hit</th><th>Direct hits</th></tr>${rows}</table><p class="hint wnote">Direct hits needed: the hit points of the section against the damage of one bomb (BMS files). A bomb that falls near a section is not counted.</p></div>
       <div class="wcard"><h3>Checks</h3>${C.length ? C.map(([t, red]) => `<div class="${red ? 'wbad' : 'wamb'}">${esc(t)}</div>`).join('') : '<div class="hint">All checks are good.</div>'}</div>
       ${skOffsHtml()}
       <div class="wcard"><h3>DTC lines</h3><table class="dt">${dtcRows({
@@ -4015,13 +4165,34 @@ export function createWeaponsPage(deps) {
         interactive: false,
       }).addTo(WL)
     );
+    // the other members of a split flight: thin and faded, their number at the start of the run-in
+    (SK.all || []).forEach(r => {
+      if (r === SK.all[SK.k] || !r.path) return;
+      r.path.segs.forEach(([k, pts]) => {
+        const p = SKPH.find(x => x[0] == k);
+        if (p)
+          L.polyline(pts.map(ll), {
+            renderer: RN,
+            color: p[2],
+            weight: 2,
+            opacity: 0.4,
+            dashArray: p[3] || null,
+            interactive: false,
+          }).addTo(WL);
+      });
+      r.bombs.forEach(b => dot(b, '#9aa3ad', 2));
+      lab(r.path.start, skName(r.k), 'left', [-8, 0]);
+    });
     SK.path.segs.forEach(([k, pts]) => {
       const p = SKPH.find(x => x[0] == k);
       if (p) line(pts, p[2], p[3]);
     });
     SK.bombs.forEach(b => dot(b, '#ff3b30', 3));
     dot(SK.path.start, '#f0b040', 6);
-    lab(SK.path.start, st.ref == 'vip' ? 'VIP' : 'VRP · run-in');
+    lab(
+      SK.path.start,
+      (SK.all && SK.all.length > 1 ? skName(SK.k) + ' · ' : '') + (st.ref == 'vip' ? 'VIP' : 'VRP · run-in')
+    );
     dot(SK.path.rel, '#38bdf8', 5);
     lab(SK.path.rel, 'OA1 · release', 'top', [0, -8]);
     if (SK.path.oa2) {
@@ -4035,7 +4206,12 @@ export function createWeaponsPage(deps) {
     if (seen && seen != viewKey()) fit = true;
     if (fit) {
       fit = false;
-      const all = [SK.path.start, SK.path.rel, ...(SK.path.oa2 ? [SK.path.oa2] : []), ...SK.bombs];
+      const all = (SK.all || [SK]).flatMap(r => [
+        r.path.start,
+        r.path.rel,
+        ...(r.path.oa2 ? [r.path.oa2] : []),
+        ...r.bombs,
+      ]);
       map.fitBounds(L.latLngBounds(all.map(ll)), { padding: [50, 50], maxZoom: 13, animate: false });
     }
     seen = viewKey();
@@ -4044,7 +4220,7 @@ export function createWeaponsPage(deps) {
   function skPaint(root) {
     if (skSig() !== SKSIG) return draw(false);
     skWire(root);
-    const s = st.strike;
+    const s = skP(skWho());
     const set = (q, v, t) => {
       const e = /** @type {HTMLInputElement|null} */ (root.querySelector(q));
       if (e && document.activeElement !== e) e.value = String(v);
@@ -4124,7 +4300,7 @@ export function createWeaponsPage(deps) {
       /** @type {HTMLInputElement} */ (inp).oninput = () => {
         const f = /** @type {HTMLInputElement} */ (inp).dataset.sk,
           v = +(/** @type {HTMLInputElement} */ (inp).value);
-        st.strike[f] = f == 'runIn' ? v * FT_NM : v;
+        skP(skWho())[f] = f == 'runIn' ? v * FT_NM : v;
         const em = root.querySelector(`[data-skem="${f}"]`);
         if (em)
           em.textContent =
@@ -4133,6 +4309,47 @@ export function createWeaponsPage(deps) {
         upd();
       };
     });
+    const sp = /** @type {HTMLElement|null} */ (root.querySelector('[data-sksplit]'));
+    if (sp)
+      sp.onclick = () => {
+        const M = st.strikeM;
+        M.on = !M.on;
+        if (M.on) {
+          skForm(M.form);
+          M.who = 0;
+        }
+        st.applied = st.cleared = null;
+        fit = true;
+        save();
+        draw(false);
+      };
+    root.querySelectorAll('[data-skm]').forEach(b => {
+      /** @type {HTMLElement} */ (b).onclick = () => {
+        const M = st.strikeM,
+          f = /** @type {HTMLElement} */ (b).dataset.skm,
+          v = /** @type {HTMLElement} */ (b).dataset.v;
+        if (f == 'n') {
+          const old = skN();
+          M.n = +v;
+          if (+v > old) skForm(M.form, old);
+        } else if (f == 'who') M.who = +v;
+        else if (f == 'form') {
+          M.form = v;
+          skForm(v);
+        }
+        st.applied = st.cleared = null;
+        save();
+        draw(false);
+      };
+    });
+    const gp = /** @type {HTMLInputElement|null} */ (root.querySelector('[data-skgap]'));
+    if (gp)
+      gp.oninput = () => {
+        st.strikeM.gap = +gp.value;
+        const em = root.querySelector('[data-skgapem]');
+        if (em) em.textContent = gp.value + ' s';
+        upd();
+      };
     const fb = /** @type {HTMLElement|null} */ (root.querySelector('[data-skfit]'));
     if (fb)
       fb.onclick = () => {
@@ -4141,7 +4358,7 @@ export function createWeaponsPage(deps) {
       };
     root.querySelectorAll('[data-skrun]').forEach(b => {
       /** @type {HTMLElement} */ (b).onclick = () => {
-        st.strike.fromB = /** @type {HTMLElement} */ (b).dataset.skrun == '1';
+        skP(skWho()).fromB = /** @type {HTMLElement} */ (b).dataset.skrun == '1';
         b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
         st.applied = st.cleared = null;
         upd();
@@ -4151,6 +4368,13 @@ export function createWeaponsPage(deps) {
   // Apply to the DTC: the bomb profile (fuze, arming delays, stick); the datacard is not touched
   async function skApply() {
     if (!SK || !SK.aim) return;
+    // a split flight: the profile of the seat chosen on the Datacard is shown, then written
+    if (st.strikeM.on && skSeat() != skWho()) {
+      st.strikeM.who = skSeat();
+      save();
+      compute();
+      draw(false);
+    }
     const agb = deps.lines().some(l => l.s == 'FCC_AGB'),
       nav = deps.lines().some(l => l.s == 'NAV OFFSETS') && st.src == 'dtc',
       rows = nav ? skRows() : [];
@@ -4179,6 +4403,7 @@ export function createWeaponsPage(deps) {
   }
   function skPending() {
     if (!SK || !SK.aim) return false;
+    if (st.strikeM.on && skSeat() != skWho()) return true; // Apply shows the seat's member first
     const agb = deps.lines().some(l => l.s == 'FCC_AGB'),
       nav = deps.lines().some(l => l.s == 'NAV OFFSETS') && st.src == 'dtc';
     if (!agb && !nav) return false;
@@ -6107,6 +6332,7 @@ export function createWeaponsPage(deps) {
         'addPpt',
         'bombTable',
         'rwyAt',
+        'seat',
       ].forEach(k => o[k] && (deps[k] = o[k]));
       if (o.mis) MIS = undefined;
       if (o.rwyAt) ((RWY = { key: '', data: null, busy: false }), SKPIC.clear());
@@ -6124,7 +6350,10 @@ export function createWeaponsPage(deps) {
             off: SK.off,
             checks: SK.checks,
             fragMra: SK.fragMra,
-            st: { ...st.strike, ripplePulses: SK.E.ripplePulses, stickSpacing: SK.E.stickSpacing },
+            st: { ...skP(skWho()), ripplePulses: SK.E.ripplePulses, stickSpacing: SK.E.stickSpacing },
+            who: skWho(),
+            members: (SK.all || [SK]).map(r => ({ aim: r.aim.label, hdg: r.hdg, tot: r.tot || 0, hits: r.hits })),
+            flight: SK.flight || [],
             kept: !SK.auto,
             fallT: SK.fallT,
             fz: { ad1: SK.E.ad1, ad2: SK.E.ad2 },
