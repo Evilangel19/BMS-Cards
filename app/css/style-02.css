@@ -725,10 +725,25 @@ canvas {
   fill: none;
   stroke: var(--c);
   stroke-width: 1.4;
-  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
 }
-.nsym .gl .f {
+.nsym .gl .f,
+.nsym .gl .t {
   fill: var(--c);
+  stroke: none;
+}
+/* outside the frame: the X of a brigade, the staff of a headquarters */
+.nsym .ec path {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 1.7;
+}
+.nsym .ec .k {
+  stroke: #000;
+  stroke-width: 3.4;
+}
+.nsym.hq .nm {
+  margin-top: 8px;
 }
 .nsym .t {
   fill: var(--c);

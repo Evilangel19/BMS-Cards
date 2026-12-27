@@ -48,6 +48,7 @@ const UNITS = [
   ['mech', 'Mech. inf.'],
   ['inf', 'Infantry'],
   ['art', 'Artillery'],
+  ['spart', 'SP artillery'],
   ['rocket', 'Rocket art.'],
   ['missile', 'SSM'],
   ['ad', 'SAM'],
@@ -56,8 +57,10 @@ const UNITS = [
   ['hq', 'HQ'],
   ['sup', 'Supply'],
   ['eng', 'Engineer'],
-  ['ship', 'Ship'],
-  ['carrier', 'Carrier'],
+  ['ship', 'Warship'],
+  ['carrier', 'Carrier group'],
+  ['amph', 'Amphibious group'],
+  ['mv', 'Merchant ship'],
   ['sub', 'Submarine'],
 ];
 const CTRL = [

@@ -6,6 +6,7 @@
 // deps: {esc, anim(), toast(msg), points() -> Promise<{points, objs}>, features(objId) -> Promise<{feats, pct}|null>, threats() -> {sams, units},
 //   attack() -> {segs, t, hdg, egr, spd, rel, fz, wpn}|null, route() -> [{n, x, y}], info() -> {cs, mis, tot, wpn}, geoLL(x, y), pick() -> Promise<{x, y, name}|null>,
 //   mapFrame(el, [x, y], nm) -> Promise<bool>, mapDetach(), fromLL(lat, lon), kbAdd(blob, name) -> Promise<{side, row}|null>, putShot(canvas), shotDim(), prefs: {load, save}}
+import { unitSign } from './mapsymbols.js';
 import { northMark } from './northmark.js';
 import { colorPop } from './colorpop.js';
 import { inkCard, otherLook, cardDark } from './cardink.js';
@@ -445,8 +446,8 @@ export function createTargetPage(deps) {
   // a hostile unit: the red diamond of the Map page (APP-6 look) with its inner sign
   function unitSym(px, py, g) {
     if (SYMS) SYMS.push([px - 16, py - 16, 32, 32]);
-    const s = 15,
-      q = s * 0.42;
+    const p = unitSign(g, 'hostile'),
+      s = 15;
     x.save();
     x.translate(px, py);
     x.fillStyle = 'rgba(15,20,25,.85)';
@@ -460,53 +461,16 @@ export function createTargetPage(deps) {
     x.closePath();
     x.fill();
     x.stroke();
-    x.lineWidth = 1.6;
-    x.beginPath();
-    if (/inf|mech|abn/.test(g)) {
-      x.moveTo(-q, -q * 0.6);
-      x.lineTo(q, q * 0.6);
-      x.moveTo(-q, q * 0.6);
-      x.lineTo(q, -q * 0.6);
-    }
-    if (/armor|mech|armcav/.test(g)) {
-      x.moveTo(q, 0);
-      x.ellipse(0, 0, q, q * 0.6, 0, 0, 7);
-    }
-    if (/cav/.test(g)) {
-      x.moveTo(-q, q * 0.6);
-      x.lineTo(q, -q * 0.6);
-    }
-    if (/ad|aaa|shorad|basedef/.test(g)) {
-      x.moveTo(-q, q * 0.7);
-      x.quadraticCurveTo(0, -q * 1.3, q, q * 0.7);
-    }
-    if (/missile|rocket/.test(g)) {
-      x.moveTo(0, q);
-      x.lineTo(0, -q);
-      x.moveTo(-q * 0.5, -q * 0.4);
-      x.lineTo(0, -q);
-      x.lineTo(q * 0.5, -q * 0.4);
-    }
-    if (/ship|carrier|sub/.test(g)) {
-      x.moveTo(-q, 0);
-      x.lineTo(q, 0);
-      x.lineTo(q * 0.6, q * 0.6);
-      x.lineTo(-q * 0.6, q * 0.6);
-      x.closePath();
-    }
-    x.stroke();
-    if (/art/.test(g)) {
-      x.fillStyle = COL.unit;
-      x.beginPath();
-      x.arc(0, 0, 3.5, 0, 7);
-      x.fill();
-    }
-    if (/hq|eng|sup|sf|mar|unk/.test(g) && !/shorad/.test(g)) {
-      x.fillStyle = COL.unit;
-      x.font = '700 9px ' + FONT;
+    x.scale(s / 12, s / 12); // the sign is drawn for a diamond of 12
+    x.fillStyle = COL.unit;
+    x.lineWidth = 1.3;
+    if (p.l) x.stroke(new Path2D(p.l));
+    if (p.f) x.fill(new Path2D(p.f));
+    if (p.t) {
+      x.font = `700 ${p.t[1]}px ${FONT}`;
       x.textAlign = 'center';
-      x.textBaseline = 'middle';
-      x.fillText({ hq: 'HQ', eng: 'E', sup: 'S', sf: 'SF', mar: 'M', unk: '?' }[g] || '', 0, 1);
+      x.textBaseline = 'alphabetic';
+      x.fillText(p.t[0], 0, p.t[2]);
     }
     x.restore();
   }

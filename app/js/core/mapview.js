@@ -59,7 +59,7 @@ import { warpImageAsync } from './mapwarp.js';
 import { ownLabel } from './maptags.js';
 import { createSkyLayer } from './skylayer.js';
 import { edgeOf, paperInk } from './mapink.js';
-import { unitSymbol, placeIcon, glyphOf } from './mapsymbols.js';
+import { unitSymbol, placeIcon, glyphOf, BRIGADE } from './mapsymbols.js';
 import { legendSections, legendHtml, GLYPH_WORD, SIDE_WORD } from './maplegend.js';
 import { msaSymbol } from './msamap.js';
 import { teamName } from './ato.js';
@@ -879,8 +879,18 @@ export function createMap(host, deps) {
       UL.forEach(m => {
         if (!m.mk || !map.hasLayer(m.mk) || !inView(m.mk)) return;
         const sd = (/class="u-(\w+)"/.exec((opt(m.mk) || {}).html || '') || [])[1] || 'neutral',
-          g = glyphOf(m.carrier ? 'Carrier' : m.cat);
-        add('Units in view', (SIDE_WORD[sd] || 'Neutral') + ' ' + (GLYPH_WORD[g] || g), icon(m.mk));
+          g = glyphOf(m.cat, m.u.kind == 'sea');
+        add(
+          'Units in view',
+          (SIDE_WORD[sd] || 'Neutral') + ' ' + (GLYPH_WORD[g] || g),
+          icon(m.mk).replace(/<g class="ec">[\s\S]*?<\/g>/g, '')
+        );
+        if (isBrigade(m))
+          add(
+            'Units in view',
+            'X above a unit: brigade',
+            `<svg width="14" height="12" viewBox="9 -8 10 9"><path d="${BRIGADE}" stroke="currentColor" stroke-width="1.6"/></svg>`
+          );
       });
     if (on('se') && any('se')) add('SAM range', 'Enemy SAM: missile range', ring(pal.sam.foe.c, pal.sam.foe.d));
     if (on('sf') && any('sf')) add('SAM range', 'Friendly SAM: missile range', ring(pal.sam.ally.c, pal.sam.ally.d));
@@ -3558,7 +3568,9 @@ export function createMap(host, deps) {
     msaDraw();
   }
 
-  const side = (ally, owner) => (ally ? 'friend' : owner == 0 ? 'neutral' : 'hostile');
+  // a country that is neither with us nor against us is neutral (core/coalitions.js), not hostile
+  const side = m => (m.ally ? 'friend' : m.hostile ? 'hostile' : 'neutral');
+  const isBrigade = m => m.u.kind == 'gnd' && m.u.c.t == 2;
   // units and SAM rings (campaign / faction change)
   // the ring of a SAM (km): the range of its pre-planned threat in Ppt.ini when the list has one, else the range of its unit class (the same on the
   // Map page, SEAD and DEAD)
@@ -3577,7 +3589,7 @@ export function createMap(host, deps) {
       if (m.sam) m.rng = samRng(m.name, m.rng);
     }); // same ring as the pre-planned threat of the list
     UL.forEach(m => {
-      const s = unitSymbol(m.carrier ? 'Carrier' : m.cat, side(m.ally, m.owner));
+      const s = unitSymbol(m.cat, side(m), { sea: m.u.kind == 'sea', brigade: isBrigade(m) });
       const tip =
         '<b>' +
         deps.esc(m.bn) +
@@ -3604,7 +3616,7 @@ export function createMap(host, deps) {
           : '');
       const mk = L.marker(m.ll, {
         icon: L.divIcon({
-          className: 'nsym',
+          className: s.gk == 'hq' ? 'nsym hq' : 'nsym',
           html: s.html + '<i class="nm">' + deps.esc(m.bn) + '</i>',
           iconSize: [s.w, s.h],
         }),

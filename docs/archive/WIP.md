@@ -8,11 +8,14 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-none
+1.5.0-beta.59: the unit symbols after APP-6 / MIL-STD-2525 on every page (user: before / after table approved 2026-12-27).
 
 ## Cause and decisions
 
-none
+- Rocket was the sign of a mortar; SHORAD and AAA were the same at the size of the map; SAM had no missile; brigade and battalion looked the same; A-G > Target had its own drawings.
+- A neutral country was red: the map looked only at "ally". Never seen in the 11 campaigns.
+- The LHD had the sign of a carrier and some carriers had the sign of a ship: the sign now follows the category, not the list of the carriers.
+- User: X on a brigade, no mark on a battalion; CSG, ARG, SAG with the three task force signs in the rectangle; MV and an unknown ship = anchor; the submarine with a periscope; one sign for all the warships.
 
 ## Results
 
@@ -20,8 +23,8 @@ none
 
 ## Done
 
-none
+`core/mapsymbols.js` (one source of paths), map, legend, briefing, TacRef, Interdiction / CAS, A-G > Target; node tests.
 
 ## Next step
 
-none
+Screenshots of a crowded place to the user; publish on dev only after the ok.
