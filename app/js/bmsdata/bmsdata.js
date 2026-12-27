@@ -227,6 +227,21 @@ export function parseGunTable(wcdXml) {
   return o;
 }
 
+// The unguided rockets of the WCD (the names of the Rockets line of A-G > Pop-up and HADB): the warheads of the launchers and the rocket types; the racks
+// ("R ..."), the copies for the AI ("(G)") and the empty ones are left out
+const ROCKET_NAME = /^(LAU-(3|10|61|68)|JLAU|M\d+ 2\.75|Mk-63|S-(5|8|13|24)\b|UB-\d)/i;
+export function parseRocketTable(wcdXml) {
+  const o = [],
+    seen = new Set();
+  for (const m of blocks(wcdXml, 'WCD')) {
+    const name = tag(m[2], 'Name').trim();
+    if (!ROCKET_NAME.test(name) || /\(G\)$/.test(name) || !(+tag(m[2], 'Strength') > 0) || seen.has(name)) continue;
+    seen.add(name);
+    o.push({ n: +m[1], name });
+  }
+  return o;
+}
+
 // Ground unit classes the program reports (UCD Name) -> { unit class number: category }
 export function parseGroundUnits(ucdXml, cats = ['Mech', 'Infantry', 'HQ', 'Airmobile', 'Marine']) {
   const gu = {};
@@ -476,6 +491,7 @@ export async function buildTables(readText) {
   if (x.wcd) run('wt', () => parseWeaponData(x.wcd));
   if (x.wcd) run('bw', () => parseBombTable(x.wcd));
   if (x.wcd) run('gt', () => parseGunTable(x.wcd));
+  if (x.wcd) run('rt', () => parseRocketTable(x.wcd));
   if (x.wcd) run('as', () => parseAntiShip(x.wcd));
   if (x.vcd && x.rcd) run('rr', () => parseRadarRanges(x.vcd, x.rcd));
   if (x.ucd) run('gu', () => parseGroundUnits(x.ucd));

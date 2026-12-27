@@ -11,6 +11,7 @@ const D = {
   wt: {},
   bw: [],
   gt: [],
+  rt: [],
   tf: {},
   ew: {},
   rm: {},
