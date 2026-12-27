@@ -189,8 +189,8 @@ export const levelGain = (alt, speedKt = LEVEL_GAIN.vRef) =>
   );
 // The time of a level release or a dive over the free fall (vacuum in the vertical): KIT_TIME up to 14 kft, then 0.02 more per kft (ten level releases at 4.7-35 kft: 1.59 .. 2.05, error under 6 %).
 export const kitTime = alt => KIT_TIME + 0.02 * Math.max(0, (alt - 14000) / 1000);
-// The time of a release over the free fall, level or in a dive. The kit time was measured on level releases only. In a dive the bomb keeps the free fall time, so the MRA is not lower than the one of a Mk-84
-// (user, 2026-12-27; no ACMI of a dive). A shallow dive goes from the level time (0 deg) to the free fall (DIVE_FREE deg, Estimated) without a jump.
+// The time of a release over the free fall, level or in a dive. The kit time was measured on level releases only. In a dive the bomb keeps the free fall time (11.5 s against 7.2 s at 4 000 ft, 30 deg, 520 KTAS: the bomb would be slower than the aircraft)
+// (user, 2026-12-27; no ACMI of a dive). The MRA of the page does not use this time: it is the fragments, the recovery and the arming delay, and a guided bomb has no arming delay in the DTC. A shallow dive goes from the level time (0 deg) to the free fall (DIVE_FREE deg, Estimated) without a jump.
 export const DIVE_FREE = 10;
 export const diveTime = (alt, diveDeg) => 1 + (kitTime(alt) - 1) * Math.max(0, 1 - Math.max(0, diveDeg) / DIVE_FREE);
 const isLift = g => g === JDAM_KIT.gain || (g && typeof g === 'object' && g.up > 0);
@@ -385,7 +385,7 @@ export function fallOf(b, alt, speedKt, diveDeg, model, physical, pos) {
   return bombFall(alt, speedKt, diveDeg, model, physical);
 }
 
-// The limits of the guided bombs. s = {mach, alt (ft MSL), agl (ft above the target), tas (kt), pitch (deg, + climb), bank (deg), bearing (deg off the nose to the target), impactDeg, impactFps}.
+// The limits of the guided bombs. s = {mach, alt (ft MSL), agl (ft above the target), tas (kt), pitch (deg, + climb), bank (deg), bearing (deg off the nose to the target), impactDeg, impactFps, dive (a dive release: no speed limit)}.
 // Returns the reasons the weapon cue is blanked (empty = the weapon reports in zone / in range). `loft` = the release is a toss.
 export function guidedBlank(kind, s, loft = false) {
   const r = [],
@@ -405,7 +405,7 @@ export function guidedBlank(kind, s, loft = false) {
     if (a(s.bearing) > 60) r.push('target more than 60 deg off the nose');
     if (a(s.pitch) > 60) r.push('pitch above 60 deg');
     if (s.impactDeg < 20) r.push('impact angle under 20 deg');
-    if (s.impactFps > 1200) r.push('impact speed above 1 200 ft/s');
+    if (s.impactFps > 1200 && !s.dive) r.push('impact speed above 1 200 ft/s'); // not in a dive: a free fall bomb is above it in an ordinary dive and BMS does not blank the DLZ (user, 2026-12-27)
     if (s.tooClose) r.push('target closer than the shortest release (' + ((s.rMin || 0) / FT_NM).toFixed(1) + ' nm)');
   }
   return r;

@@ -186,6 +186,11 @@ ck(
   guidedBlank('iam', { ...ok, mach: 0.6, alt: 40000, pitch: 30, bank: 30, bearing: 60 }).length === 0
 );
 ck('IAM: a loft is blanked with its reason', guidedBlank('iam', ok, true).join().includes('loft'));
+ck(
+  'JDAM: impact speed above 1 200 ft/s is blanked, but not in a dive',
+  guidedBlank('jdam', { ...ok, impactFps: 1500 }).length === 1 &&
+    guidedBlank('jdam', { ...ok, impactFps: 1500, dive: true }).length === 0
+);
 ck('JDAM: in range when all limits are met, a loft is allowed', guidedBlank('jdam', ok, true).length === 0);
 ck(
   'JDAM: Mach 0.45 and 1.6, bearing 61, pitch 61, impact 19 deg, 1 250 ft/s each blank',

@@ -990,6 +990,7 @@ export function createWeaponsPage(deps) {
         bearing: 0,
         impactDeg: g ? g.angle : 90,
         impactFps: g && g.impactFps ? g.impactFps : spd * 1.68781,
+        dive: !toss,
         tooClose: !!(g && g.tooClose),
         rMin: g && g.zone ? g.zone.rMin : 0, // the loft of a JDAM gives its own; the rest keeps the speed of the release
       },
