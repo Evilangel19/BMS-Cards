@@ -711,6 +711,16 @@ textarea {
   background: #0b1015;
   animation: appear 0.15s ease-out;
 }
+.wpg .sknew {
+  animation: appear 0.15s ease-out; /* the rows of the Strike split, when they appear */
+}
+.skarw {
+  background: none;
+  border: 0;
+}
+.skarw svg {
+  display: block;
+}
 .wpg .skdot {
   display: inline-block;
   width: 10px;

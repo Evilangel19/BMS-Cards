@@ -443,6 +443,30 @@ async function rwyAt(x, y) {
   }
   return null;
 }
+// the enemy SAMs and units our side spotted (the fog of war), campaign km: the Target page and A-G > Strike
+function campThreats() {
+  try {
+    if (!ST.C) return { sams: [], units: [] };
+    const v = ST.VIEW !== null ? ST.VIEW : ST.C.playerTeam != null ? ST.C.playerTeam : 1,
+      UL = mapUnits(ST.C, v);
+    return {
+      sams: UL.filter(m => m.sam && !m.noFcr && m.hostile && m.spotted).map(m => ({
+        name: m.name,
+        x: m.u.x,
+        y: m.u.y,
+        r: ringOf(m),
+      })),
+      units: UL.filter(m => m.hostile && m.spotted && !m.sam && !m.carrier).map(m => ({
+        name: m.bn,
+        glyph: glyphOf(m.cat, m.u.kind == 'sea'),
+        x: m.u.x,
+        y: m.u.y,
+      })),
+    };
+  } catch (e) {
+    return { sams: [], units: [] };
+  }
+}
 function tgtDeps() {
   const PLACES = [8, 28, 29], // cities, towns, villages: a target is never put on them
     tgLend = lend(true); // the points of the map are not edited on the Target tab
@@ -587,29 +611,7 @@ function tgtDeps() {
         pct: S ? operational(fs, S) : null,
       };
     },
-    threats() {
-      try {
-        if (!ST.C) return { sams: [], units: [] };
-        const v = ST.VIEW !== null ? ST.VIEW : ST.C.playerTeam != null ? ST.C.playerTeam : 1,
-          UL = mapUnits(ST.C, v);
-        return {
-          sams: UL.filter(m => m.sam && !m.noFcr && m.hostile && m.spotted).map(m => ({
-            name: m.name,
-            x: m.u.x,
-            y: m.u.y,
-            r: ringOf(m),
-          })),
-          units: UL.filter(m => m.hostile && m.spotted && !m.sam && !m.carrier).map(m => ({
-            name: m.bn,
-            glyph: glyphOf(m.cat, m.u.kind == 'sea'),
-            x: m.u.x,
-            y: m.u.y,
-          })),
-        };
-      } catch (e) {
-        return { sams: [], units: [] };
-      }
-    },
+    threats: campThreats,
     attack: () => (ST.wpPage ? ST.wpPage.attack() : null),
     // the wind at the target (weather of the campaign) at the time of the attack of the flight, else the time of the campaign
     wind(x, y, alt) {
@@ -2302,6 +2304,7 @@ export async function init9() {
     cas: casPage,
     tgt: ST.tgPage,
     rwyAt, // A-G > Strike: the airbase at the target
+    threats: campThreats, // A-G > Strike: the enemy units on the runway pattern
     cyclePlan: () => mapV.cyclePlan(),
     planMode: () => mapV.planMode(),
     toggleEdit: () => mapV.toggleEdit(),
