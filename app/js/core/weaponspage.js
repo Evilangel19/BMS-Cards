@@ -94,7 +94,7 @@ import {
   LASE_BASKET,
   LASE_NM,
 } from './maverick.js';
-import { rocketChecks, MAX_RANGE } from './rocket.js';
+import { rocketChecks, rocketFall } from './rocket.js';
 import { slantOf, minRecovery, gunChecks, FOUL_FT, IN_RANGE_M56, IN_RANGE_PGU28, KCAS_MAX_LOW } from './gun.js';
 import { lightMap, coreOf, edgeOf } from './mapink.js';
 import { unitSign } from './mapsymbols.js';
@@ -333,17 +333,20 @@ export function createWeaponsPage(deps) {
           releaseAltitude: b.mAlt,
           diveAngle: Math.round(diveFor(b.mAlt, b.mRange) * 10) / 10,
         }
-      : gunOf(m)
-        ? // the gun: the dive line from the open fire to the target; mRange only gives the time of the line (1 s: the time of the bullets is not shown)
-          {
-            ...b,
-            msl: true,
-            gun: true,
-            rocket: /^rkt/.test(String(st.bomb)),
-            mRange: 850 / 3600,
-            slant: slantOf(b.releaseAltitude, b.diveAngle),
-          }
-        : { ...b, ...fallIn() };
+      : gunOf(m) && /^rkt/.test(String(st.bomb))
+        ? // the rockets: the flight of the rocket (core/rocket.js) in the place of the fall of a bomb: the release is where the rocket reaches the target, the dive line goes on (AOD)
+          { ...b, rocket: true, fallFn: rocketFall }
+        : gunOf(m)
+          ? // the gun: the dive line from the open fire to the target; mRange only gives the time of the line (1 s: the time of the bullets is not shown)
+            {
+              ...b,
+              msl: true,
+              gun: true,
+              rocket: /^rkt/.test(String(st.bomb)),
+              mRange: 850 / 3600,
+              slant: slantOf(b.releaseAltitude, b.diveAngle),
+            }
+          : { ...b, ...fallIn() };
   // the fall of the bomb chosen (core/bombs.js): a glide for a JDAM, JSOW or SDB; the bomb of Auto is looked for once for each calculation (FFC)
   let FFC = null;
   const fallIn = () => {
@@ -5540,7 +5543,7 @@ export function createWeaponsPage(deps) {
       k('GUN', esc(gunName() || 'Gun') + ' · strafe pass on the dive line') +
       k(
         'OPEN FIRE',
-        fmt(GN.slant) + ' ft slant range · ' + fmt(v.releaseAltitude) + ' ft AGL · dive ' + v.diveAngle + '°',
+        fmt(GN.range) + ' ft from the target · ' + fmt(v.releaseAltitude) + ' ft AGL · dive ' + v.diveAngle + '°',
         !!fl.releaseAltitude
       ) +
       k(
@@ -5583,7 +5586,7 @@ export function createWeaponsPage(deps) {
       k('ROCKETS', esc(gunName() || 'Rockets') + ' · all the rockets of the launcher at one release') +
       k(
         'RELEASE',
-        fmt(GN.slant) + ' ft slant range · ' + fmt(v.releaseAltitude) + ' ft AGL · dive ' + v.diveAngle + '°',
+        fmt(GN.range) + ' ft from the target · ' + fmt(v.releaseAltitude) + ' ft AGL · dive ' + v.diveAngle + '°',
         !!fl.releaseAltitude
       ) +
       k(
@@ -5605,7 +5608,7 @@ export function createWeaponsPage(deps) {
           ' ft (5 G)',
         !!fl.releaseAltitude
       ) +
-      k('RANGE', 'Release within ' + fmt(MAX_RANGE) + ' ft slant range (3 NM)', !!fl.releaseAltitude) +
+      k('FLIGHT', 'About ' + GN.time.toFixed(1) + ' s · BMS destroys a rocket after 30 s', !!fl.releaseAltitude) +
       k('DIVE', '0 to 30°', !!fl.diveAngle);
     return `<div class="wcard"><h3>${dataT()} data and results</h3>${duo(turn, out)}<div class="kv wkv1 wsub">${h}</div></div>`;
   }

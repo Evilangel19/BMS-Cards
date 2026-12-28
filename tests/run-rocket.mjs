@@ -1,5 +1,5 @@
 // The unguided rockets in A-G > Pop-up and HADB (core/rocket.js): the limits of the training rules (AFMAN 11-2F-16 V1 5.5.4) on the sliders of the page.
-import { rocketChecks, MAX_RANGE, MIN_REC_LOW, MIN_REC_HIGH } from '../app/js/core/rocket.js';
+import { rocketChecks, rocketFall, MIN_REC_LOW, MIN_REC_HIGH } from '../app/js/core/rocket.js';
 import { parseRocketTable } from '../app/js/bmsdata/bmsdata.js';
 
 let n = 0,
@@ -34,9 +34,36 @@ ok('20° / 5 200 ft: the recovery stays above 4 000 ft: high profile', none(r) &
 r = R(35, 9000, 450);
 ok('35°: beyond the 30° of the pass: Dive angle red', !!r.flags.diveAngle && !r.flags.releaseAltitude);
 r = R(10, 4000);
-ok('10° / 4 000 ft: slant range over 3 NM: Release alt. red', r.slant > MAX_RANGE && !!r.flags.releaseAltitude);
-r = R(10, 3000);
-ok('10° / 3 000 ft: 17 276 ft slant range: no red', none(r));
+ok('10° / 4 000 ft: the rocket arrives, no red from the range', none(r) && r.range > 15000);
+// the M151 of the ACMI (2026-12-28; AGL altitudes, ground speed): range within 12 %, time within 15 %
+for (const [h, kt, d, nm, t] of [
+  [8446, 536, 15.9, 3.6, 15.5],
+  [1091, 410, 3.6, 1.6, 5.6],
+  [1736, 572, 5.3, 1.97, 6.6],
+  [6688, 561, 1.9, 5.09, 27.0],
+  [5717, 562, 9.5, 3.51, 14.9],
+]) {
+  const f = rocketFall(h, kt, d);
+  ok(
+    'M151 ' +
+      h +
+      ' ft / ' +
+      kt +
+      ' kt / ' +
+      d +
+      '°: ' +
+      (f.range / 6076.12).toFixed(2) +
+      ' NM, ' +
+      f.time.toFixed(1) +
+      ' s',
+    Math.abs(f.range / 6076.12 / nm - 1) < 0.12 && Math.abs(f.time / t - 1) < 0.15
+  );
+}
+const lf = rocketFall(2270, 469, -25.7);
+ok(
+  'the climb of the ACMI: still in the air at 30 s, 4.95 NM within 6 %',
+  lf.air && Math.abs(lf.range / 6076.12 / 4.95 - 1) < 0.05
+);
 ok('no speed limit: the speed has no flag', !('releaseSpeed' in R(20, 4000, 600).flags));
 ok('the list has the line of every red', R(35, 900).list.length == 2);
 // the rocket table of the WCD (made-up file): the warheads of the launchers and the rocket types, no racks, no AI copies, no smoke
