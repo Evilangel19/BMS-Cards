@@ -76,11 +76,11 @@ export const offsetRow = (a, b) => {
 // The fall is free in the vertical (vacuum, g only) and the drag slows only the horizontal speed: dvx/dt = -c * density * |vx| * vx, density = exp(-MSL altitude / 26 000 ft).
 // Source: ACMI of GBU-12 and Mk-20 releases: the times of fall equal sqrt(2h/g) within 2 % and the apex of a ballistic loft equals the vacuum one within 2 % (claude/ACMI-GBU12-BALLISTICA);
 // c = 1.138e-5 1/ft (low drag) fits the ranges of two ballistic GBU-12 (+4 %, -3 %) and seven Mk-20 dives (-4 % .. +1 %).
-// High drag has no measured release: a dive keeps its constant drag (bombFall, not physical), a TOSS (physical) has the low drag model with the drag of the same ratio.
+// High drag bombs have their own models below (highDragFall, durandalFall): every page, TOSS too, uses them.
 export const BOMB_DRAG = 1.138e-5;
 function bombFallPhysical(releaseAlt, speedKt, diveDeg, model) {
   const dt = 0.05,
-    c = (model === 'high_drag' ? 1 / 0.165 : 1) * BOMB_DRAG,
+    c = BOMB_DRAG,
     g = 32.174,
     a = rad(diveDeg);
   let vx = Math.cos(a) * speedKt * FT_KT,
@@ -111,36 +111,68 @@ function bombFallPhysical(releaseAlt, speedKt, diveDeg, model) {
   }
   return null;
 }
-export function bombFall(releaseAlt, speedKt, diveDeg, model, physical) {
-  if (physical || model !== 'high_drag') return bombFallPhysical(releaseAlt, speedKt, diveDeg, model);
-  const dt = 0.1,
-    g = 20.91505,
+// High drag bombs (Snakeye, ballute, drogue): the horizontal speed falls at a constant rate after a delay, then the bomb falls with a vertical acceleration under g.
+// ACMI of the user (2026-12-28, claude/ACMI-MK82-AIR.md): Mk-82 AIR (12 releases) and Mk-82 SE (23 bombs, 11 distinct) fit one set: range within 1.6 %, time within
+// 4.4 %, 74-16 444 ft AGL, 313-579 kt, dives to -36 deg and one loft. The range does not grow with the altitude. Other high drag bombs (BAP-100, BetAB, Mk-81 / 83
+// SE and AIR) use the same set: ESTIMATED, no ACMI.
+export const HIGH_DRAG = { decel: 138.35, delay: 0.97, g: 22.71 };
+function highDragFall(releaseAlt, speedKt, diveDeg) {
+  const dt = 0.05,
     a = rad(diveDeg);
-  let vx = Math.round(Math.cos(a) * speedKt * FT_KT * 100) / 100,
-    vy = Math.round(Math.sin(a) * speedKt * FT_KT * 100) / 100;
-  let x = 0,
+  let vx = Math.cos(a) * speedKt * FT_KT,
+    vz = Math.sin(a) * speedKt * FT_KT, // + down
+    x = 0,
     alt = releaseAlt,
     t = 0,
-    dx = 0,
-    dz = 0,
     n = 0;
   const track = [{ t: 0, x: 0, alt: releaseAlt }];
-  while (alt > 0 && n++ < 10000) {
-    const acc = vx > 0 ? (-140 * Math.abs(vx)) / Math.sqrt(vx * vx + 0.1) : 0;
-    dx = vx * dt + 0.5 * acc * dt * dt;
-    dz = -vy * dt - 0.5 * g * dt * dt;
-    x += dx;
-    alt += dz;
+  while (n++ < 20000) {
+    if (t >= HIGH_DRAG.delay && vx > 0) vx = Math.max(0, vx - HIGH_DRAG.decel * dt);
+    const nx = x + vx * dt,
+      nz = alt - (vz * dt + 0.5 * HIGH_DRAG.g * dt * dt);
+    vz += HIGH_DRAG.g * dt;
+    if (nz <= 0 && vz > 0) {
+      const f = alt / (alt - nz || 1),
+        end = { t: t + f * dt, x: x + (nx - x) * f, alt: 0 };
+      track.push(end);
+      return { range: end.x, time: end.t, track };
+    }
+    x = nx;
+    alt = nz;
     t += dt;
-    vx = Math.max(0, vx + acc * dt);
-    vy += g * dt;
     track.push({ t, x, alt });
   }
-  if (n >= 10000 || !dz) return null;
-  const over = alt / dz; // fraction of the last step below the ground
-  const end = { t: t - over * dt, x: x - over * dx, alt: 0 };
-  track[track.length - 1] = end;
-  return { range: end.x, time: end.t, track };
+  return null;
+}
+// The BLU-107 Durandal (parachute, then rocket): not the same law. 22 ACMI releases (2026-12-28): the range is 0.53 x the ground speed x the time of the fall
+// (+-8 %, 74 ft to 16 kft); the time is the fall in a vacuum, +0.75 s at 0 ft down to +0 s at 300 ft (the ACMI shows it so). ESTIMATED: one release at 16 kft, a dive
+// release is 1.9 s longer than this.
+export const DURANDAL = { k: 0.946, extra: 0.75, extraAlt: 300 };
+function durandalFall(releaseAlt, speedKt, diveDeg) {
+  const a = rad(diveDeg),
+    g = 32.174,
+    vx = Math.cos(a) * speedKt * FT_KT,
+    vz = Math.sin(a) * speedKt * FT_KT, // + down
+    tv = (-vz + Math.sqrt(vz * vz + 2 * g * Math.max(0, releaseAlt))) / g,
+    T = tv + DURANDAL.extra * Math.max(0, 1 - releaseAlt / DURANDAL.extraAlt),
+    track = [];
+  for (let i = 0; i <= 20; i++) {
+    const t = (T * i) / 20,
+      u = (t * tv) / T; // the fall runs on its own time
+    track.push({
+      t,
+      x: vx * (t - (DURANDAL.k * t * t) / (2 * T)),
+      alt: i == 20 ? 0 : Math.max(0, releaseAlt - vz * u - 0.5 * g * u * u),
+    });
+  }
+  return { range: track[20].x, time: T, track };
+}
+// the model of a high drag bomb by its name: the Durandal has its own law, the others the Snakeye / ballute one
+export const dragModelOf = name => (/BLU-107|Durandal/i.test(String(name || '')) ? 'durandal' : 'high_drag');
+export function bombFall(releaseAlt, speedKt, diveDeg, model, physical) {
+  if (model === 'durandal') return durandalFall(releaseAlt, speedKt, diveDeg);
+  if (model === 'high_drag') return highDragFall(releaseAlt, speedKt, diveDeg);
+  return bombFallPhysical(releaseAlt, speedKt, diveDeg, model);
 }
 
 function arcPoints(start, h0, h1, radius, side) {
