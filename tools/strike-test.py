@@ -171,6 +171,9 @@ try:
         check('Pop-up opens with the stick of Strike', pg.locator('#wp [data-set=rangeModel]').count() == 2 and pg.input_value('input[data-num=ripplePulses]') == '12')
         rm = pg.evaluate("()=>{const b=document.querySelector('#wp [data-set=rangeModel].on, #wp [data-set=rangeModel][class~=on]');const r=b&&b.closest('.wrow');return [b?b.dataset.v:null, r?r.classList.contains('woff'):false, r?r.title:'']}")
         check('beta.73: on Pop-up the Range model follows the bomb of the loadout (BLU-107: high drag, set by the bomb)', rm[0] == 'high_drag' and rm[1] and 'Set by the bomb' in rm[2])
+        tw = pg.evaluate("()=>['popup','hadb','toss'].map(m=>{const b=document.querySelector('#wp .wtabs [data-mode='+m+']');return [b.classList.contains('warn'),b.title]})")
+        check('beta.75: BLU-107 in Pop-up and HADB: orange, released level, use Strike; TOSS also orange (high drag)', tw[0][0] and 'released level at low altitude' in tw[0][1] and 'Use Strike' in tw[0][1] and tw[1][0] and tw[2][0] and 'not tossed' in tw[2][1])
+        check('beta.75: the page says it too (the Weapon settings card)', 'released level at low altitude' in pg.inner_text('#wp'))
         # beta.65: the split flight
         pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'Mk-82 SE',n:6}]})")
         pg.evaluate("()=>__app.wpPage.setState({mode:'strike',bomb:'auto',ref:'vrp',strike:{aim:1,angle:0,fromB:false,releaseAltitude:500,releaseSpeed:520,akey:''},strikeM:{on:false,n:4,who:0,form:'trail',gap:5,m:[]}})"); pg.wait_for_timeout(700)

@@ -360,6 +360,34 @@ ck(
     splitChecks([A2, B2], vipF).length == 0 && splitChecks([A2, B2]).length == 1
   );
 }
+// beta.75: the VIP 2 NM or more before the release, the fragments not calculated said
+{
+  const b75 = {
+    weapon: 'Mk-82 SE',
+    alt: 500,
+    kt: 520,
+    ad: 0.3,
+    fallT: 6.6,
+    sp: 60,
+    pulses: 12,
+    offRwy: 0,
+    hits: [],
+    short: false,
+    base: null,
+    fragMra: 200,
+  };
+  ck(
+    'VIP 1.0 NM before the release: red; 3 NM: nothing',
+    strikeChecks({ ...b75, vipRun: 6076 }).some(c => /VIP is 1\.0 NM/.test(c[0]) && c[1]) &&
+      !strikeChecks({ ...b75, vipRun: 3 * 6076 }).some(c => /VIP/.test(c[0]))
+  );
+  ck(
+    'Mk-81 SE (no fragment data): an amber line; BLU-107: none',
+    strikeChecks({ ...b75, weapon: 'Mk-81 SE', fragMra: null }).some(
+      c => /Fragments not calculated for the Mk-81 SE/.test(c[0]) && !c[1]
+    ) && !strikeChecks({ ...b75, weapon: 'BLU-107/B', fragMra: null }).some(c => /Fragments not/.test(c[0]))
+  );
+}
 console.log(`${n - bad}/${n} rwyatk checks passed`);
 
 process.exit(bad ? 1 : 0);
