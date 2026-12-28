@@ -185,6 +185,13 @@ ck(
   strikeChecks(base).some(c => /Estimated/.test(c[0]))
 );
 ck(
+  'the fall: Mk-82 SE and AIR measured, the others Estimated (beta.72)',
+  !strikeChecks({ ...base, weapon: 'Mk-82 SE' }).some(c => /Estimated/.test(c[0])) &&
+    !strikeChecks({ ...base, weapon: 'Mk-82 AIR' }).some(c => /Estimated/.test(c[0])) &&
+    strikeChecks({ ...base, weapon: 'Mk-84 AIR' }).some(c => /Estimated/.test(c[0])) &&
+    strikeChecks({ ...base, weapon: 'BAP-100' }).some(c => /Estimated/.test(c[0]))
+);
+ck(
   'DTC rows',
   dtcRows({ prof: 1, sub: 'CCRP', ftype: 'NSTL', ad1: 0.55, ad2: 0.55, pulses: 12, pair: false, sp: 180 })
     .map(r => r[1])
