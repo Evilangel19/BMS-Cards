@@ -51,7 +51,7 @@ try:
         pg.evaluate(SET, ['diveAngle', 40]); pg.evaluate(SET, ['releaseAltitude', 9000]); pg.wait_for_timeout(400)
         check('40°: over the 30° of the pass, Dive angle red', pg.evaluate(RED('diveAngle')))
         pg.evaluate(SET, ['diveAngle', 10]); pg.evaluate(SET, ['releaseAltitude', 4000]); pg.wait_for_timeout(400)
-        check('10° / 4 000 ft: over 3 NM of slant range, Release alt. red', pg.evaluate(RED('releaseAltitude')))
+        check('10° / 4 000 ft: no red, the rocket arrives', not pg.evaluate(RED('releaseAltitude')))
         pg.click('#wp [data-mode=hadb]'); pg.wait_for_timeout(800)
         check('HADB: the Rockets line too', pg.locator('select[data-pick=bomb] option[value="rkt:LAU-3/A /HE"]').count() == 1)
         pg.select_option('select[data-pick=bomb]', 'rkt:LAU-3/A /HE'); pg.wait_for_timeout(700)
