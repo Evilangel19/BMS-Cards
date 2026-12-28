@@ -18,7 +18,7 @@ INI = '\r\n'.join(['[MISSION]', 'title=x', '[STPT]'] + ['target_%d=%s, 0' % (i, 
 SETUP = r"""o => {
   const H = 3600000, M = 60000;
   const fp = [[1, 500, 400, 9.5 * H], [2, 500, 430, 10 * H], [3, 500, 460, 10 * H + 14 * M], [4, 500, 490, 10 * H + 20 * M], [5, 500, 520, 10.8 * H]].map(([n, x, y, arr]) => ({ n, x, y, arr, act: n == 1 ? 1 : n == 4 ? 15 : n == 5 ? 7 : 0 }));
-  __app.wpPage._test({ loadKnown: () => true, loadout: () => [{ name: 'MK-82', n: 6 }], gunTable: () => [{ n: 492, name: '20mm M61' }], rocketTable: () => [{ n: 326, name: 'LAU-68/131 /HE' }, { n: 322, name: 'LAU-3/A /HE' }], fplan: () => fp, roeAg: () => true, night: () => false, wxBase: async () => null });
+  __app.wpPage._test({ loadKnown: () => true, loadout: () => (window.__noBombs ? [] : [{ name: 'MK-82', n: 6 }]).concat([{ name: 'LAU-68/131 /HE', n: 14 }]), flightGun: () => '20mm M61', gunTable: () => [{ n: 492, name: '20mm M61' }], rocketTable: () => [{ n: 326, name: 'LAU-68/131 /HE' }, { n: 322, name: 'LAU-3/A /HE' }], fplan: () => fp, roeAg: () => true, night: () => false, wxBase: async () => null });
 }"""
 SET = "([k,v])=>{const e=document.querySelector('[data-sl='+k+']');e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}"
 RED = lambda k: "()=>!!document.querySelector('.slr.bad input[data-sl=%s]')" % k
@@ -33,7 +33,10 @@ try:
         pg.click('[data-t=wp]'); pg.wait_for_timeout(600); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(700)
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',src:'dtc',bomb:'auto'})"); pg.wait_for_timeout(600)
         opts = pg.evaluate("()=>[...document.querySelectorAll('select[data-pick=bomb] option')].map(o=>o.value)")
-        check('the Weapon list has the Rockets lines (%s)' % opts[:5], 'rkt:LAU-68/131 /HE' in opts and 'rkt:LAU-3/A /HE' in opts and 'gun:20mm M61' in opts)
+        check('beta.77: the Weapon list has the rockets of the loadout only and the gun of the flight (%s)' % opts[:5], 'rkt:LAU-68/131 /HE' in opts and 'rkt:LAU-3/A /HE' not in opts and 'gun:20mm M61' in opts)
+        pg.evaluate("()=>{window.__noBombs=1;__app.wpPage.setState({bomb:'auto'})}"); pg.wait_for_timeout(700)
+        check('beta.77: Auto with no bomb in the loadout: the rockets', 'LAU-68' in pg.evaluate("()=>document.querySelector('select[data-pick=bomb] option[value=auto]').textContent") and 'ROCKETS' in pg.inner_text('#wpr'))
+        pg.evaluate("()=>{window.__noBombs=0;__app.wpPage.setState({bomb:'auto'})}"); pg.wait_for_timeout(700)
         pg.select_option('select[data-pick=bomb]', 'rkt:LAU-68/131 /HE'); pg.wait_for_timeout(800)
         check('the rockets: the sliders of the page, none of the Maverick', all(pg.locator('input[data-sl=%s]' % k).count() == 1 for k in ('diveAngle', 'releaseAltitude', 'releaseSpeed')) and pg.locator('input[data-sl=mAlt]').count() == 0)
         check('...the bomb controls dark and off', pg.locator('.woff [data-num=ripplePulses]').count() == 1 and pg.locator('.woff [data-num=ripplePulses]').is_disabled())
@@ -53,8 +56,8 @@ try:
         pg.evaluate(SET, ['diveAngle', 10]); pg.evaluate(SET, ['releaseAltitude', 4000]); pg.wait_for_timeout(400)
         check('10° / 4 000 ft: no red, the rocket arrives', not pg.evaluate(RED('releaseAltitude')))
         pg.click('#wp [data-mode=hadb]'); pg.wait_for_timeout(800)
-        check('HADB: the Rockets line too', pg.locator('select[data-pick=bomb] option[value="rkt:LAU-3/A /HE"]').count() == 1)
-        pg.select_option('select[data-pick=bomb]', 'rkt:LAU-3/A /HE'); pg.wait_for_timeout(700)
+        check('HADB: the Rockets line too', pg.locator('select[data-pick=bomb] option[value="rkt:LAU-68/131 /HE"]').count() == 1)
+        pg.select_option('select[data-pick=bomb]', 'rkt:LAU-68/131 /HE'); pg.wait_for_timeout(700)
         pg.evaluate(SET, ['diveAngle', 25]); pg.evaluate(SET, ['releaseAltitude', 6000]); pg.wait_for_timeout(500)
         check('HADB 25° / 6 000 ft: no red', not pg.evaluate(RED('releaseAltitude')) and not pg.evaluate(RED('diveAngle')))
         if OUT: pg.screenshot(path=OUT + '/rocket-hadb.png')

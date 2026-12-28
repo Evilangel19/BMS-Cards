@@ -7606,6 +7606,7 @@ export function createWeaponsPage(deps) {
         'wxBase',
         'loadout',
         'gunTable',
+        'flightGun',
         'rocketTable',
         'loadKnown',
         'misFit',
