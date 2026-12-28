@@ -67,7 +67,7 @@ try:
         check('12 bombs on Section 1, 1 needed (BLU-107: 434 x 200 %)', s['hits'] == [{'k': 1, 'label': 'Section 1', 'n': 12, 'need': 1, 'immune': False}] and s['off'] == 0)
         txt = pg.inner_text('#wpr')
         check('results: the section, its hits, the DTC lines', 'Section 1' in txt and '12 of 1 bomb' in txt and '12 pulses · single' in txt and 'Impact spacing' in txt)
-        check('the BLU-107 inside the TO: no red line, the fall Estimated', not any(c[1] for c in s['checks']) and any('Estimated' in c[0] for c in s['checks']))
+        check('the BLU-107 inside the TO: no red line, no Estimated line (beta.77)', not any(c[1] for c in s['checks']) and not any('Estimated' in c[0] for c in s['checks']))
         pg.wait_for_timeout(800)
         check('the map is on the page with the legend of the path', pg.locator('#wp #wph .leaflet-container').count() == 1 and 'run-in and release' in pg.inner_text('#wp [data-skleg]'))
         s = sk()

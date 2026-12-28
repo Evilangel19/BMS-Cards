@@ -188,8 +188,8 @@ ck(
     .filter(t => /3 of the 6|no damage/.test(t)).length == 2
 );
 ck(
-  'the rocket bombs say Estimated',
-  strikeChecks(base).some(c => /Estimated/.test(c[0]))
+  'the BLU-107: no Estimated line (beta.77, user)',
+  !strikeChecks(base).some(c => /Estimated/.test(c[0]))
 );
 ck(
   'the fall: Mk-82 SE and AIR measured, the others Estimated (beta.72)',
