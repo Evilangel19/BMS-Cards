@@ -3,7 +3,7 @@
 // under a module that changes with the task: the attack (Pop-up, HADB, TOSS: its key numbers and its side profile), the SEAD (the timeline of the SAMs),
 // the DEAD (the plan around the SAM and the events). The weather is checked against the module: the highest point of the attack, or the cruise level,
 // against the clouds over the target.
-// C: {title, right, key, mod: {kind: 'attack', side, line} | {kind: 'sead', sead} | {kind: 'dead', dead} | {kind: 'aa', plan, lines}, tgt (the data of the Smart Target card) | null,
+// C: {title, right, key, mod: {kind: 'attack', side, line, plan (A-G > Strike: the plan in place of the side)} | {kind: 'sead', sead} | {kind: 'dead', dead} | {kind: 'aa', plan, lines}, tgt (the data of the Smart Target card) | null,
 //     sam {name, text} (SEAD / DEAD: the SAM in place of the target), wx (wxAtTarget) | null, windAlt, check {alt, label}, roe (the data of the Smart ROE /
 //     SOP card) | null, last [line, red line]}
 import {
@@ -15,6 +15,7 @@ import {
   scText,
   scLine,
   scSide,
+  scPlan,
   scTri,
   scArrow,
   scRing,
@@ -27,6 +28,8 @@ import { KSIZE } from './tgtdraw.js';
 import { aaPlanView } from './smartaa.js';
 
 const RED = '#cc0000';
+/** the plan of the attack module (A-G > Strike) */
+export const SC_COMBO_PLAN = [12, 166, 436, 132];
 
 /** @param {CanvasRenderingContext2D} x */
 export function drawSmartCombined(x, C) {
@@ -35,8 +38,14 @@ export function drawSmartCombined(x, C) {
   // ---- the module
   const M = C.mod;
   if (M.kind == 'attack') {
-    scSec(x, 146, (M.label || 'ATTACK') + aboveTgt(M.side.elev));
-    scSide(x, M.side, [24, 166, 416, 128]);
+    // A-G > Strike (1.5.0-beta.70, user): a level attack, the plan in place of the side view
+    if (M.plan) {
+      scSec(x, 146, M.label || 'ATTACK');
+      scPlan(x, M.plan, SC_COMBO_PLAN);
+    } else {
+      scSec(x, 146, (M.label || 'ATTACK') + aboveTgt(M.side.elev));
+      scSide(x, M.side, [24, 166, 416, 128]);
+    }
     // the ingress and the roll-in, under them the weapon (one row cut the end: the time of fall, the fuze and the stick)
     const R = (M.rows || [M.line]).filter(Boolean);
     R.forEach((t, i) => put(x, 12, R.length > 1 ? 313 + i * 14 : 324, 12, t, 440));

@@ -201,8 +201,9 @@ try:
         check('cards: a classic and a Smart Strike card for each of the 4 members', len([c for c in cards if c['kind'] == 'std']) == 4 and len([c for c in cards if c['kind'] == 'smart']) == 4)
         if shots:
             import base64
-            for c in cards[:1] + [c for c in cards if c['kind'] == 'smart'][:2]:
+            for c in cards[:1] + [c for c in cards if c['kind'] == 'smart'][:2] + [c for c in cards if c['kind'] == 'combo'][:1]:
                 open(shots + '/card-%s-%s.png' % (c['kind'], ''.join(ch for ch in c['role'] if ch.isalnum())[:20]), 'wb').write(base64.b64decode(c['png'].split(',')[1]))
+        check('beta.70: a Smart mission card for each member too', len([c for c in cards if c['kind'] == 'combo']) == 4)
         check('the Add card button is on for Strike', not pg.locator('#wp [data-tabcard]').is_disabled())
         check('no page errors', not errs)
         if errs: print(errs[:3])
