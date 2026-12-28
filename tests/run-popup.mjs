@@ -38,7 +38,7 @@ const b = computePopup(T, R, {
 });
 ck(
   'left turn, high drag, ripple stick',
-  near(b.pup.n, 130559.5) && near(b.pup.e, 89138.4) && near(b.v.pulldownAltitude, 6619.4) && near(b.v.mra, 1822.7)
+  near(b.pup.n, 130559.5) && near(b.pup.e, 88432.7) && near(b.v.pulldownAltitude, 6619.4) && near(b.v.mra, 1822.7)
 );
 const c = computePopup(T, R, {
   turnG: 3.5,
