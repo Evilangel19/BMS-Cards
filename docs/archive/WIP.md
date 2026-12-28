@@ -8,20 +8,10 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-beta.61: the bombs of the WCD with no calculation yet (BGL, BLG-66, SBU, Al Tariq, OFAB, ODAB, BDU-59/60, GCS-1).
-
 ## Cause and decisions
-
-none
 
 ## Results
 
-none
-
 ## Done
 
-Names in FF_RE / JDAM_RE / BOMB_NAME / isGuided, tests (278), BETALOG, ARCHITECTURE, version.
-
 ## Next step
-
-Publish on dev.

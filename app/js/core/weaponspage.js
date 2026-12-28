@@ -3579,7 +3579,8 @@ export function createWeaponsPage(deps) {
   }
   function skLoad() {
     if (!ctx || !ctx.t || !deps.rwyAt) return;
-    const key = Math.round(ctx.t.n) + ',' + Math.round(ctx.t.e);
+    // the place, and the folder and the campaign (beta.71: an airbase read before, or not found, was kept after a change of folder)
+    const key = Math.round(ctx.t.n) + ',' + Math.round(ctx.t.e) + '|' + (deps.rwySig ? deps.rwySig() : '');
     if (RWY.key === key) return;
     RWY = { key, data: null, busy: true };
     Promise.resolve(deps.rwyAt(ctx.t.e / FT_KM, ctx.t.n / FT_KM))
@@ -3966,6 +3967,9 @@ export function createWeaponsPage(deps) {
       sec = L.map((q, i) => [q, i])
         .filter(([q]) => a0 && q.kind == a0.kind && q.r == a0.r)
         .map(([, i]) => i);
+    // abreast: side by side on parallel runs, so #1 takes the angle of the others too (30° at least, on its side): a run along the runway
+    // would cross the sections and the paths of the others (beta.71)
+    if (form == 'abreast' && Math.abs(lead.angle) < 30) lead.angle = lead.angle < 0 ? -30 : 30;
     for (let k = Math.max(1, from); k < 4; k++)
       st.strikeM.m[k] = {
         ...clone(lead),
