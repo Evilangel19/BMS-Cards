@@ -87,7 +87,7 @@ function tri(x, a, b, s = 8) {
     { close: true, fill: LAND, c: RED, w: 2 }
   );
 }
-function arrow(x, a, b, ang, s = 7) {
+function arrow(x, a, b, ang, s = 7, c = INK) {
   x.save();
   x.translate(a, b);
   x.rotate(ang);
@@ -98,7 +98,7 @@ function arrow(x, a, b, ang, s = 7) {
       [-s, -s * 0.55],
       [-s, s * 0.55],
     ],
-    { close: true, fill: INK, w: 0 }
+    { close: true, fill: c, w: 0 }
   );
   x.restore();
 }
@@ -811,6 +811,10 @@ export function scPlan(x, P, box) {
     )
   );
   (P.dots || []).forEach(d => d && isFinite(d.n) && dot(x, PX(d), PY(d), d.r || 2.5, d.c || RED));
+  // the direction of the runs (A-G > Strike runway box, 1.5.0-beta.78): an arrow from a toward b
+  (P.arrows || []).forEach(
+    q => q && arrow(x, PX(q.b), PY(q.b), Math.atan2(PY(q.b) - PY(q.a), PX(q.b) - PX(q.a)), 11, q.c || INK)
+  );
   // the attack: a white edge under the lines (they read over the contours)
   for (const [k, pts] of P.segs) {
     const Q = pts.filter(p => p && isFinite(p.n)).map(p => [PX(p), PY(p)]);
