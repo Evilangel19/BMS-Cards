@@ -1089,6 +1089,14 @@ export function createWeaponsPage(deps) {
   };
   const isBomb = n => !!bombClass(n) || BOMB_RE.test(n);
   // JSOW and SDB are not made for a dive or a loft (TO 1F-16CMAM-34-1-1 4.2.9.8.3; user, 2026-12-24): the tabs are orange, the page stays usable
+  // the high drag bombs of the loadout on the dive and loft pages (1.5.0-beta.75, user): a retarded bomb is not tossed; the BLU-107, BAP-100
+  // and BetAB are released level at low altitude (BLU-107: TO 1F-16CMAM-34-1-1 4.2.13.1, 200-1 000 ft AGL); the page goes on, orange
+  const hdText = (m, name) =>
+    m == 'toss' && isHighDrag(name)
+      ? 'High drag bombs are not tossed: practice only. Use Strike for a level release'
+      : (m == 'popup' || m == 'hadb') && isRocket(name)
+        ? `The ${name} is released level at low altitude: practice only. Use Strike`
+        : '';
   const iamText = m =>
     'JSOW and SDB are not made for ' + (m == 'toss' ? 'a loft' : 'a dive release') + ': practice only';
   function loadCheck(m = st.mode) {
@@ -1115,6 +1123,7 @@ export function createWeaponsPage(deps) {
           : cnt(isBomb);
     if (!n) return (cls ? 'No ' + cls + ' lb class bomb' : 'No bomb') + ' in the loadout: practice only';
     if (ld && p && p.kind == 'iam' && st.fz.mode != 'c2') return iamText(m);
+    if (ld && p && hdText(m, p.name)) return hdText(m, p.name);
     const want = (+i.ripplePulses || 1) * (i.releaseMode == 'pair' ? 2 : 1);
     return want > n ? want + ' bombs set, ' + n + ' in the loadout' : null;
   }
@@ -1155,6 +1164,13 @@ export function createWeaponsPage(deps) {
       bombSel().kind == 'iam'
     )
       return iamText(k) + '.';
+    if (ATK.includes(k) && /^(auto|ld:)/.test(String(st.bomb || 'auto')) && !mavOf(k) && !gunOf(k)) {
+      const L = (deps.loadout && deps.loadout(acOf())) || [],
+        b = String(st.bomb || 'auto'),
+        p = pickLoadBomb(L, deps.bombTable && deps.bombTable(), b.startsWith('ld:') ? b.slice(3) : null),
+        t = p ? hdText(k, p.name) : '';
+      if (t) return t + '.';
+    }
     if (k == 'toss') {
       const tw = loadCheck('toss');
       return tw && /^No /.test(tw) ? 'No bomb in the loadout: practice only.' : '';
@@ -3827,6 +3843,8 @@ export function createWeaponsPage(deps) {
         short: !!E.short,
         base,
         fragMra,
+        // #1 or a member that runs straight from the VIP (the fan runs to its turn point: the leg after it is checked as a run-in)
+        vipRun: vipP ? dist(vipP, path.rel) : null,
       })
         .concat(gLine ? [[gLine + '.', true]] : [])
         .concat(pathChecks({ threats: thr, aimFt, stpt: ctx.sp ? ctx.sp.n : 0 })),

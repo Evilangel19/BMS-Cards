@@ -293,7 +293,8 @@ export function autoSettings({ aim, angle, bombs, pair, speedKt, fallT }) {
 
 // THE CHECKS of the page: [[text, red]] (red = a limit of the manuals; amber = a warning)
 // o: {weapon, alt (ft AGL), kt (KTAS), ad (s, the delay of the fuze used), fallT (s), sp, pulses, offRwy, hits [{label, n, need}], short, base (ft
-// AGL of the cloud base over the target, or null), fragMra (ft AGL or null)}
+// AGL of the cloud base over the target, or null), fragMra (ft AGL or null), vipRun (ft from the VIP to the release, or null)}
+export const VIP_MIN = 2 * 6076.12; // ft
 export function strikeChecks(o) {
   const C = [];
   if (isRocket(o.weapon) && /BLU-?107|DURANDAL/i.test(o.weapon)) {
@@ -309,6 +310,16 @@ export function strikeChecks(o) {
     const ms = (o.sp / (o.kt * KT_FPS)) * 1000;
     if (ms < RACK_MS) C.push([`${Math.round(ms)} ms between bombs: the racks need ${RACK_MS} ms.`, true]);
   }
+  // no fragment data for the bomb (a class other than 500 / 1 000 / 2 000 lb, as the Mk-81 SE): say it, the drogue and rocket bombs have none (1.5.0-beta.75)
+  if (o.fragMra == null && o.weapon && !isRocket(o.weapon))
+    C.push([`Fragments not calculated for the ${o.weapon}: no fragment data for its class.`, false]);
+  // the VIP: a straight run before the release to settle on the heading (1.5.0-beta.75, user: a VIP near the runway sent the runs back over the field);
+  // VIP_MIN 2 NM ESTIMATED: no BMS or USAF value for the distance from a VIP to the release
+  if (o.vipRun != null && o.vipRun < VIP_MIN)
+    C.push([
+      `The VIP is ${(o.vipRun / 6076.12).toFixed(1)} NM before the release. Choose a VIP 2 NM or more before the release.`,
+      true,
+    ]);
   if (o.fragMra != null && o.alt < o.fragMra)
     C.push([`Release altitude is below ${ftx(o.fragMra)} ft AGL: the fragments reach the aircraft.`, true]);
   if (o.base != null && o.base < CEIL_LEVEL) C.push(['Cloud base over the target is under 1 500 ft AGL.', true]);
