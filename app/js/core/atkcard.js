@@ -101,8 +101,8 @@ function planLight(x, D, PX, PY, PW, PH) {
     });
   // the other role first, thin and grey
   x.strokeStyle = '#6b7480';
-  x.lineWidth = 3;
-  x.setLineDash([12, 8]);
+  x.lineWidth = D.otherSolid ? 2 : 3;
+  x.setLineDash(D.otherSolid ? [] : [12, 8]);
   D.other.forEach(pts => {
     poly(
       x,
@@ -173,7 +173,7 @@ function planLight(x, D, PX, PY, PW, PH) {
   if (D.other.length) {
     x.textAlign = 'left';
     x.fillStyle = MUTE;
-    x.fillText(`grey dashed: ${D.otherName}`, PX + 20, PY + PH - 24);
+    x.fillText(`grey${D.otherSolid ? '' : ' dashed'}: ${D.otherName}`, PX + 20, PY + PH - 24);
   }
   x.restore();
 }
@@ -222,7 +222,7 @@ function planOnMap(x, D, PX, PY, PW, PH) {
     x.setLineDash([]);
   };
   // the other role white, under this one
-  S.other.forEach(a => line(a, '#ffffff', 3, [12, 8]));
+  S.other.forEach(a => line(a, '#ffffff', D.otherSolid ? 2 : 3, D.otherSolid ? [] : [12, 8]));
   S.segs.forEach(([ph, a]) => {
     const [c, d] = PHB[ph] || ['#fff', []];
     line(a, c, ph == 'egress' || ph == 'ref' ? 3.5 : 5, d);
@@ -281,7 +281,7 @@ function planOnMap(x, D, PX, PY, PW, PH) {
     x.fillText('1 NM', PX + PW - 30, PY + PH - 40);
   }
   const note = [
-    D.other.length ? `white dashed: ${D.otherName}` : '',
+    D.other.length ? `white${D.otherSolid ? '' : ' dashed'}: ${D.otherName}` : '',
     S.coast ? 'offline coastlines (the base map cannot be copied)' : '',
   ]
     .filter(Boolean)
@@ -550,19 +550,22 @@ export function drawAtkCard(x, D) {
       x.fillText(h, i ? C[i] + 200 : C[0] + 12, y + 28);
     });
     y += 38;
+    // the rows closer together when they do not fit over the foot of the card (the PUP row of a split Strike, 1.5.0-beta.76); a row that still
+    // does not fit is left out
+    const rh = Math.max(32, Math.min(40, Math.floor((ATC_H - 52 - y) / D.offsets.length)));
     D.offsets.forEach((o, j) => {
-      if (y > ATC_H - 40) return;
+      if (y + rh > ATC_H - 52) return;
       if (j % 2 == 0) {
         x.fillStyle = '#f1f4f7';
-        x.fillRect(40, y, 1520, 40);
+        x.fillRect(40, y, 1520, rh);
       }
       x.fillStyle = INK;
-      x.font = `${kbPx(24)}px ${FONT}`;
+      x.font = `${kbPx(rh < 40 ? 22 : 24)}px ${FONT}`;
       o.forEach((v, i) => {
         x.textAlign = i ? 'right' : 'left';
-        x.fillText(String(v), i ? C[i] + 200 : C[0] + 12, y + 29);
+        x.fillText(String(v), i ? C[i] + 200 : C[0] + 12, y + rh * 0.72);
       });
-      y += 40;
+      y += rh;
     });
     x.textAlign = 'left';
   }

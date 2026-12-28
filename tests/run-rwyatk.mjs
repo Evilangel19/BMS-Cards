@@ -23,6 +23,9 @@ import {
   memberTot,
   pathTimes,
   splitChecks,
+  splitPoint,
+  splitLeg,
+  CROSS_ANGLE,
 } from '../app/js/core/rwyatk.js';
 let n = 0,
   bad = 0;
@@ -339,19 +342,17 @@ ck(
       egHdg: 45,
       egRange: 18000,
       oa2Mode: 'egress',
-      fanRun: 20000,
+      via: [{ n: -2121.3 - 20000 * Math.SQRT1_2, e: -2121.3 - 20000 * Math.SQRT1_2 }],
     }),
-    ingF = pf.segs.find(z => z[0] == 'ingress')[1];
+    ingF = pf.segs.find(z => z[0] == 'ingress')[1],
+    tp = pf.via[0];
   ck(
-    'fan: the ingress is VIP, turn point, release',
-    ingF.length == 3 &&
-      ingF[0] === pf.start &&
-      !!pf.tp &&
-      Math.abs(Math.hypot(pf.tp.n - pf.rel.n, pf.tp.e - pf.rel.e) - 20000) < 1
+    'via: the ingress is VIP, the point of via, release; final = the last leg',
+    ingF.length == 3 && ingF[0] === pf.start && Math.abs(pf.final - 20000) < 2
   );
   const tf = pathTimes(pf, 800, 100, () => 500, 1000),
     t0 = tf[0].t,
-    legs = Math.hypot(pf.tp.n - vipF.n, pf.tp.e - vipF.e) + 20000;
+    legs = Math.hypot(tp.n - vipF.n, tp.e - vipF.e) + 20000;
   ck('fan: the time at the VIP is along the two legs', Math.abs(100 - t0 - legs / 800) < 0.5);
   const A2 = { name: '#1', pts: [{ n: vipF.n, e: vipF.e, t: 0, alt: 500 }], imp: [], frag: null },
     B2 = { name: '#2', pts: [{ n: vipF.n + 100, e: vipF.e, t: 1, alt: 500 }], imp: [], frag: null };
@@ -386,6 +387,85 @@ ck(
     strikeChecks({ ...b75, weapon: 'Mk-81 SE', fragMra: null }).some(
       c => /Fragments not calculated for the Mk-81 SE/.test(c[0]) && !c[1]
     ) && !strikeChecks({ ...b75, weapon: 'BLU-107/B', fragMra: null }).some(c => /Fragments not/.test(c[0]))
+  );
+}
+// beta.76: the split from a common PUP; the last member of a cross extends and crosses; the final run 2 NM; the common leg in the checks
+{
+  const st0 = { n: -40000, e: 0 },
+    a0 = { n: 0, e: 0 },
+    P = splitPoint(st0, a0, 4 * 6076.12);
+  ck(
+    'PUP: on the line from the start to the aim of #1, 4 NM from it',
+    Math.abs(P.n + 4 * 6076.12) < 1 && Math.abs(P.e) < 1 && !P.atStart
+  );
+  ck(
+    'PUP: past the start it stays at the start',
+    splitPoint(st0, a0, 50000).atStart && splitPoint(st0, a0, 50000).n == st0.n
+  );
+  const aR = { n: 0, e: 3000 },
+    d = splitLeg(st0, P, aR, false),
+    x = splitLeg(st0, P, aR, true);
+  ck(
+    'direct: the heading from the PUP to the aim, via the PUP only',
+    d.via.length == 1 && Math.abs(d.hdg - (Math.atan2(3000, 4 * 6076.12) * 180) / Math.PI) < 0.01
+  );
+  const q = x.via[1];
+  ck(
+    'cross: the last member extends to the side away from its aim (left), then runs 45° to the right of the run-in, as far as the PUP from the aim',
+    x.via.length == 2 &&
+      q.e < 0 &&
+      Math.abs(x.hdg - CROSS_ANGLE) < 0.01 &&
+      Math.abs(Math.hypot(aR.n - q.n, aR.e - q.e) - Math.hypot(aR.n - P.n, aR.e - P.e)) < 1
+  );
+  // its final run crosses the line of a member that runs straight to an aim on the left
+  const aL = { n: 0, e: -3000 },
+    cr = (p1, p2, p3, p4) => {
+      const s1 = (p2.e - p1.e) * (p3.n - p1.n) - (p2.n - p1.n) * (p3.e - p1.e),
+        s2 = (p2.e - p1.e) * (p4.n - p1.n) - (p2.n - p1.n) * (p4.e - p1.e),
+        s3 = (p4.e - p3.e) * (p1.n - p3.n) - (p4.n - p3.n) * (p1.e - p3.e),
+        s4 = (p4.e - p3.e) * (p2.n - p3.n) - (p4.n - p3.n) * (p2.e - p3.e);
+      return s1 * s2 < 0 && s3 * s4 < 0;
+    };
+  ck('cross: the final run of the last member crosses the run of another', cr(q, aR, P, aL));
+  const b76 = {
+    weapon: 'Mk-82 SE',
+    alt: 500,
+    kt: 520,
+    ad: 0.3,
+    fallT: 6.6,
+    sp: 60,
+    pulses: 6,
+    offRwy: 0,
+    hits: [{ label: 'S', n: 6, need: 6 }],
+    base: null,
+    fragMra: 200,
+  };
+  ck(
+    'final run 1.5 NM after the split: red; 3 NM: nothing',
+    strikeChecks({ ...b76, finalRun: 1.5 * 6076.12 }).some(
+      c => /final run after the split is 1\.5 NM/.test(c[0]) && c[1]
+    ) && !strikeChecks({ ...b76, finalRun: 3 * 6076.12 }).some(c => /final run/.test(c[0]))
+  );
+  const A3 = { name: '#1', pts: [{ n: -20000, e: 0, t: 5, alt: 500 }], imp: [], frag: null },
+    B3 = { name: '#2', pts: [{ n: -20000, e: 200, t: 6, alt: 500 }], imp: [], frag: null },
+    A4 = { name: '#1', pts: [{ n: -5000, e: 2000, t: 5, alt: 500 }], imp: [], frag: null },
+    B4 = { name: '#2', pts: [{ n: -5000, e: 2200, t: 6, alt: 500 }], imp: [], frag: null };
+  ck(
+    'same place: on the common leg it is not a fault, after the PUP it is',
+    splitChecks([A3, B3], [st0, P]).length == 0 && splitChecks([A4, B4], [st0, P]).length == 1
+  );
+  const I = o => ({ ...o, pts: o.pts.map(p => ({ ...p, k: 'ingress' })) });
+  ck(
+    'abreast: side by side on the run-in is not a fault, on the release run it is',
+    splitChecks([I(A4), I(B4)], [st0, P], true).length == 0 &&
+      splitChecks(
+        [
+          { ...A4, pts: [{ ...A4.pts[0], k: 'attack' }] },
+          { ...B4, pts: [{ ...B4.pts[0], k: 'attack' }] },
+        ],
+        [st0, P],
+        true
+      ).length == 1
   );
 }
 console.log(`${n - bad}/${n} rwyatk checks passed`);

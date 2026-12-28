@@ -293,7 +293,8 @@ export function autoSettings({ aim, angle, bombs, pair, speedKt, fallT }) {
 
 // THE CHECKS of the page: [[text, red]] (red = a limit of the manuals; amber = a warning)
 // o: {weapon, alt (ft AGL), kt (KTAS), ad (s, the delay of the fuze used), fallT (s), sp, pulses, offRwy, hits [{label, n, need}], short, base (ft
-// AGL of the cloud base over the target, or null), fragMra (ft AGL or null), vipRun (ft from the VIP to the release, or null)}
+// AGL of the cloud base over the target, or null), fragMra (ft AGL or null), vipRun (ft from the VIP to the release, or null), finalRun (ft, the straight run of a split member after
+// its turn, or null)}
 export const VIP_MIN = 2 * 6076.12; // ft
 export function strikeChecks(o) {
   const C = [];
@@ -318,6 +319,12 @@ export function strikeChecks(o) {
   if (o.vipRun != null && o.vipRun < VIP_MIN)
     C.push([
       `The VIP is ${(o.vipRun / 6076.12).toFixed(1)} NM before the release. Choose a VIP 2 NM or more before the release.`,
+      true,
+    ]);
+  // the final run of a member of a split flight after its turn at the PUP (or after its extension, cross): the same 2 NM as the VIP (1.5.0-beta.76)
+  if (o.finalRun != null && o.finalRun < VIP_MIN)
+    C.push([
+      `The final run after the split is ${(o.finalRun / 6076.12).toFixed(1)} NM. Move the split point away from the target.`,
       true,
     ]);
   if (o.fragMra != null && o.alt < o.fragMra)
@@ -367,23 +374,49 @@ export function vipHeading(aim, vip) {
 }
 // bombs: the impacts of the stick (stick()), in the order of the run; fallRange: the ground run of a bomb (ft); egHdg (true) and egRange (ft) of the
 // egress, oa2Mode 'off' | 'target' | 'egress' -> {rel, relLast, start, oa2, segs: [[kind, [p, ...]]]}
-// fanRun (beta.73, a member of a split flight from the VIP): the VIP, then a turn point fanRun ft before the release on the member's own attack heading
-// (the fan of the user: the members leave the VIP on their headings, then turn and converge on their sections)
-export function strikePath({ aim, bombs, hdg, fallRange, runIn, vip, egHdg, egRange, oa2Mode, fanRun }) {
+// via (1.5.0-beta.76, a split flight): the points flown between the start and the release, in order: the PUP where the members split, and for the
+// member that extends in a cross the point where it turns onto its final run. The start is the common VRP or VIP of the flight.
+export function strikePath({ aim, bombs, hdg, fallRange, runIn, vip, egHdg, egRange, oa2Mode, via = [] }) {
   const first = bombs[0],
     last = bombs[bombs.length - 1],
     rel = go(first, hdg, -fallRange),
     relLast = go(last, hdg, -fallRange),
     start = vip ? { n: vip.n, e: vip.e } : go(rel, hdg, -runIn),
-    tp = vip && fanRun > 0 ? go(rel, hdg, -fanRun) : null,
     oa2 = oa2Mode == 'egress' ? go(relLast, egHdg, egRange) : oa2Mode == 'target' ? { n: aim.o.n, e: aim.o.e } : null,
+    V = via.filter(q => q && Math.hypot(q.n - start.n, q.e - start.e) > 1 && Math.hypot(q.n - rel.n, q.e - rel.e) > 1),
     segs = [
-      ['ingress', tp ? [start, tp, rel] : [start, rel]],
+      ['ingress', [start, ...V, rel]],
       ['attack', [rel, relLast]],
       ['fall', [rel, first]],
     ];
   if (oa2Mode == 'egress') segs.push(['escape', [relLast, oa2]]);
-  return { rel, relLast, start, tp, oa2, segs };
+  // final: the straight run before the release, from the last point of via (or the start)
+  const fin = V.length ? V[V.length - 1] : start;
+  return { rel, relLast, start, via: V, final: Math.hypot(rel.n - fin.n, rel.e - fin.e), oa2, segs };
+}
+// THE SPLIT OF A FLIGHT (1.5.0-beta.76, user 2026-12-28): the members fly together from the VRP or VIP to the PUP, the split point, then each flies to
+// its section. trail and abreast: straight from the PUP to the aim (trail one after the other, abreast together); cross: the last member extends to the
+// side away from its aim and turns onto a final run that crosses the runs of the others. -> the PUP: on the line from the start to the aim of #1,
+// splitFt from that aim (at the start if the start is nearer)
+export function splitPoint(start, aim0, splitFt) {
+  const d = Math.hypot(start.n - aim0.n, start.e - aim0.e) || 1,
+    f = Math.min(1, splitFt / d);
+  return { n: aim0.n + (start.n - aim0.n) * f, e: aim0.e + (start.e - aim0.e) * f, atStart: splitFt >= d };
+}
+// CROSS_ANGLE 45° ESTIMATED: the angle between the final run of the member that extends and the run-in of the flight (the user's picture of a cross,
+// 2026-12-28: no BMS or USAF value)
+export const CROSS_ANGLE = 45;
+// the member k of a split flight after the PUP -> {hdg (true, its attack heading), via: [the points after the start]}; ext: this member extends (cross)
+export function splitLeg(start, pup, aimO, ext) {
+  const direct = brgTo(pup, aimO);
+  if (!ext) return { hdg: direct, via: [pup] };
+  const hc = brgTo(start, pup),
+    // the side of the aim from the run-in: plus = to the right; the member extends to the other side and its final turns back by CROSS_ANGLE
+    side = Math.sign(((((direct - hc) % 360) + 540) % 360) - 180) || 1,
+    hdg = (((hc + side * CROSS_ANGLE) % 360) + 360) % 360,
+    D = Math.hypot(pup.n - aimO.n, pup.e - aimO.e),
+    q = go(aimO, hdg, -D);
+  return { hdg, via: [pup, q] };
 }
 // the points of the path flown (no fall) every `step` ft, at `alt(k)` ft above the target, for the ground check (core/terrclear.js groundClear)
 export function pathPoints(path, alt, step = 330) {
@@ -509,9 +542,21 @@ export function pathTimes(path, gsFps, tRel, alt, step = 330) {
 // THE CHECKS BETWEEN THE MEMBERS: M [{name, pts (pathTimes), imp: [{n, e, t}] (the impacts with their time), frag (inFrags of the bomb, or null)}]
 // -> [[text, red]]: a member in the fragments of a bomb of another (as lethal.js: r from the impact, z above it, t after it), two members at the same
 // place at the same time (500 ft, 3 s, ESTIMATED)
-// common (beta.73): the VIP all the members leave from; they fly there together as a formation, so the first nm after it is not checked for the same place
-export function splitChecks(M, common = null) {
-  const atVip = p => !!common && Math.hypot(p.n - common.n, p.e - common.e) < 6076;
+// common: the leg the members fly together as a formation, [start, PUP] (1.5.0-beta.76; beta.73: the VIP alone): on it and in the first nm after its
+// end the same place is not checked (ESTIMATED: the formation spreads there)
+// together (abreast, 1.5.0-beta.76): the members fly the run-in side by side at the same time, so the same place is checked from the release on
+export function splitChecks(M, common = null, together = false) {
+  const C0 = !common ? [] : Array.isArray(common) ? common : [common],
+    end = C0[C0.length - 1],
+    onLeg = p => {
+      if (C0.length < 2) return false;
+      const [a, b] = C0,
+        d = { n: b.n - a.n, e: b.e - a.e },
+        L = d.n * d.n + d.e * d.e || 1,
+        s = Math.max(0, Math.min(1, ((p.n - a.n) * d.n + (p.e - a.e) * d.e) / L));
+      return Math.hypot(a.n + d.n * s - p.n, a.e + d.e * s - p.e) < 1000;
+    },
+    atVip = p => !!end && (Math.hypot(p.n - end.n, p.e - end.e) < 6076 || onLeg(p));
   const C = [];
   for (const a of M)
     for (const b of M) {
@@ -534,10 +579,11 @@ export function splitChecks(M, common = null) {
     for (let j = i + 1; j < M.length; j++) {
       const a = M[i],
         b = M[j];
-      const near = a.pts.some(
-        p =>
-          !atVip(p) && b.pts.some(q => !atVip(q) && Math.abs(p.t - q.t) < 3 && Math.hypot(p.n - q.n, p.e - q.e) < 500)
-      );
+      const skip = p => atVip(p) || (together && p.k == 'ingress'),
+        near = a.pts.some(
+          p =>
+            !skip(p) && b.pts.some(q => !skip(q) && Math.abs(p.t - q.t) < 3 && Math.hypot(p.n - q.n, p.e - q.e) < 500)
+        );
       if (near) C.push([`${a.name} and ${b.name} are at the same place at the same time.`, true]);
     }
   return C;
