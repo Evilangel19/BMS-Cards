@@ -25,7 +25,7 @@ export const CEIL_LEVEL = 1500;
 // rocket (BLU-107 Durandal, BAP-100, BetAB-500ShP)
 const HD = /(^|[\s/])(SE|AIR)(\s|$)|SNAKEYE|BALLUTE|BLU-?107|DURANDAL|BAP-?100|BETAB/i;
 export const isHighDrag = name => HD.test(String(name || ''));
-// the drogue and rocket bombs: their fall is the high drag model, ESTIMATED (no ACMI yet); no fragment class
+// the drogue and rocket bombs: no fragment class; their fall is the Durandal law (BLU-107) or the Mk-82 SE / AIR set, ESTIMATED (core/popup.js)
 export const isRocket = name => /BLU-?107|DURANDAL|BAP-?100|BETAB/i.test(String(name || ''));
 
 // the direct hits that destroy a feature: hp / (strength x Dam_% of the damage type); null when the files do not give them
@@ -318,7 +318,12 @@ export function strikeChecks(o) {
     else if (h.need && h.n < h.need) C.push([`${h.label} gets ${h.n} of the ${h.need} direct hits it needs.`, false]);
   });
   if (o.short) C.push(['The stick does not cover the whole aim.', false]);
-  if (isRocket(o.weapon)) C.push([`The fall of the ${o.weapon} is Estimated (drogue and rocket).`, false]);
+  // the fall (core/popup.js, ACMI of 2026-12-28): Mk-82 SE and AIR measured; the BLU-107 has its own law from 22 releases, mostly low level; the other
+  // high drag bombs take the Mk-82 set with no release of their own
+  if (/BLU-?107|DURANDAL/i.test(o.weapon))
+    C.push([`The fall of the ${o.weapon} is Estimated: few releases above 600 ft AGL.`, false]);
+  else if (!/MK-?82\s*(SE|AIR)/i.test(o.weapon))
+    C.push([`The fall of the ${o.weapon} is Estimated: the model is measured on the Mk-82 SE and AIR.`, false]);
   return C;
 }
 

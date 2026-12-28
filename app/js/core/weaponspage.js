@@ -3724,6 +3724,7 @@ export function createWeaponsPage(deps) {
             releaseSpeed: s.releaseSpeed,
             diveAngle: 0,
             rangeModel: dragM,
+            level: true, // the run goes on level after the release, as drawn (no pull-up)
             ripplePulses: E.ripplePulses,
             stickSpacing: E.stickSpacing,
             stickMode: s.stickMode,
