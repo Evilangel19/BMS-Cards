@@ -15,12 +15,3 @@ The log of the work that is not published yet. It goes with the code on the bran
 ## Done
 
 ## Next step
-
-More ACMI: Durandal above 5 000 ft, SE / AIR above 16 kft; the user tries the pages in the game. Then export to `dev` (another chat).
-
-## Rockets: flight model from ACMI (M151)
-- Goal: replace the dive-line RELEASE and the 3 NM limit of the rocket card with the flight of the rocket.
-- Cause: ACMI (48 M151 rockets, 6 profiles) shows rockets fall under the aircraft dive line; the 3 NM limit was Estimated and too low.
-- Decision: `rocketFall` in core/rocket.js (point mass, boost 2135 ft/s along the flight path, drag 7.0e-5 x density x v^2, 30 s BMS life). rms 5.9 %. Estimated for other rockets.
-- Done: model, rocketChecks (range, time, red only if still in the air at 30 s), card rows RELEASE and FLIGHT, tests, browser test.
-- Next step: user test in the game; more ACMI of dives at 2-3.5 NM.
