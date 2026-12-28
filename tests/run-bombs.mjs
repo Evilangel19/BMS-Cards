@@ -30,7 +30,7 @@ import {
 } from '../app/js/core/bombs.js';
 import { parseBombTable } from '../app/js/bmsdata/bmsdata.js';
 import { isGuided } from '../app/js/core/lethal.js';
-import { bombFall, computePopup, diveFall, FT_NM } from '../app/js/core/popup.js';
+import { bombFall, computePopup, diveFall, dragModelOf, FT_NM } from '../app/js/core/popup.js';
 import { computeHadb, computeToss } from '../app/js/core/strike.js';
 let n = 0,
   bad = 0;
@@ -872,8 +872,78 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
       Math.abs(f.range / FT_NM / r - 1) < 0.05 && Math.abs(f.time / t - 1) < 0.04 && g.range === f.range
     );
   }
-  const hd = bombFall(2000, 480, 15, 'high_drag');
-  ck('high drag keeps its model (no measured release)', Math.abs(hd.range - 2187) < 2 && Math.abs(hd.time - 7.1) < 0.1);
+}
+// beta.72 (wip-calcoli): high drag from the ACMI of the user, 2026-12-28 (claude/ACMI-MK82-AIR.md). Mk-82 AIR (12 releases) and Mk-82 SE (11 distinct) fit one model:
+// a constant deceleration after a delay, a vertical acceleration under g. [AGL ft, GS kt, VS fpm (+ up), range NM, time s]
+{
+  const FT_KT_ = 1.6878099,
+    rows = [
+      ['AIR', 4548, 485, -4468, 0.53, 17.2],
+      ['AIR', 1295, 558, -8362, 0.65, 6.1],
+      ['AIR', 885, 439, -7154, 0.42, 4.9],
+      ['AIR', 2213, 466, -18113, 0.49, 5.9],
+      ['AIR', 1443, 313, -2749, 0.25, 9.4],
+      ['AIR', 3436, 368, -14012, 0.33, 10.0],
+      ['AIR', 7877, 540, -6782, 0.64, 22.2],
+      ['AIR', 5936, 537, -21417, 0.63, 12.0],
+      ['SE', 16444, 520, -57, 0.6, 39.1],
+      ['SE', 1585, 484, -6, 0.53, 11.9],
+      ['SE', 3076, 542, -17178, 0.64, 8.1],
+      ['SE', 4304, 343, -25982, 0.29, 8.1],
+      ['SE', 857, 325, -913, 0.27, 7.9],
+      ['SE', 3313, 433, 19965, 0.43, 38.9],
+      ['SE', 3479, 383, -30811, 0.35, 6.0],
+      ['SE', 2604, 579, -19559, 0.7, 6.5],
+      ['SE', 1709, 528, -2440, 0.62, 10.6],
+    ];
+  let rMax = 0,
+    tMax = 0;
+  for (const [, h, gs, vs, r, t] of rows) {
+    const dive = (Math.atan2(-vs / 60, gs * FT_KT_) * 180) / Math.PI,
+      tas = Math.hypot(gs * FT_KT_, vs / 60) / FT_KT_,
+      f = bombFall(h, tas, dive, 'high_drag');
+    rMax = Math.max(rMax, Math.abs(f.range / FT_NM / r - 1));
+    tMax = Math.max(tMax, Math.abs(f.time / t - 1));
+  }
+  ck('high drag, 17 ACMI releases of Mk-82 AIR and SE: range within 4 %', rMax < 0.04, rMax.toFixed(3));
+  ck('high drag, 17 ACMI releases of Mk-82 AIR and SE: time within 6 %', tMax < 0.06, tMax.toFixed(3));
+  const lo = bombFall(1500, 480, 0, 'high_drag'),
+    hi = bombFall(16000, 480, 0, 'high_drag');
+  ck(
+    'high drag: the range does not grow with the altitude (stops, then falls)',
+    Math.abs(hi.range / lo.range - 1) < 0.02
+  );
+  ck(
+    'high drag: the physical flag does not change it (TOSS too)',
+    bombFall(1500, 480, 0, 'high_drag', true).range === lo.range
+  );
+  // BLU-107 Durandal: range = 0.53 x GS x fall time (22 ACMI releases, +-8 %); [AGL ft, GS kt, VS fpm, range NM, time s]
+  const du = [
+    [16326, 495, -563, 2.12, 32.7],
+    [552, 498, 289, 0.4, 5.5],
+    [528, 410, -193, 0.34, 5.3],
+    [342, 405, -314, 0.28, 4.5],
+    [95, 436, 794, 0.22, 3.5],
+    [152, 407, -168, 0.22, 3.6],
+    [110, 525, -495, 0.24, 3.3],
+    [307, 612, 90, 0.35, 4.7],
+  ];
+  let dr = 0,
+    dt = 0;
+  for (const [h, gs, vs, r, t] of du) {
+    const dive = (Math.atan2(-vs / 60, gs * FT_KT_) * 180) / Math.PI,
+      f = bombFall(h, gs, dive, 'durandal');
+    dr = Math.max(dr, Math.abs(f.range / FT_NM / r - 1));
+    dt = Math.max(dt, Math.abs(f.time / t - 1));
+  }
+  ck('Durandal, 8 ACMI releases: range within 15 %', dr < 0.15, dr.toFixed(3));
+  ck(
+    'dragModelOf: BLU-107 is the Durandal, the Snakeye and the ballute are high drag',
+    dragModelOf('BLU-107/B') === 'durandal' &&
+      dragModelOf('Mk-82 SE') === 'high_drag' &&
+      dragModelOf('Mk-82 AIR') === 'high_drag'
+  );
+  ck('Durandal, 8 ACMI releases: time within 15 %', dt < 0.15, dt.toFixed(3));
 }
 // A JDAM or CBU kit in a dive falls as long as a free fall bomb (beta.58). The time of the kit was measured on level releases only: a dive keeps the free fall time, so the MRA is not lower than the one of a Mk-84 (user, 2026-12-27).
 {

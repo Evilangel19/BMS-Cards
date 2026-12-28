@@ -40,6 +40,7 @@ import { planPicture, rotBox, toUV, geoWidth } from './tgtdraw.js';
 import {
   computePopup,
   bombFall,
+  dragModelOf,
   diveFall,
   popupSide,
   DEFAULTS,
@@ -3664,7 +3665,8 @@ export function createWeaponsPage(deps) {
         ? vipHeading(aim, vipP)
         : { hdg: attackHeading(aim, s.angle, s.fromB), angle: s.angle, fromB: s.fromB },
       hdg = dir.hdg,
-      fall = bombFall(s.releaseAltitude, s.releaseSpeed, 0, 'high_drag'),
+      dragM = dragModelOf(w.name),
+      fall = bombFall(s.releaseAltitude, s.releaseSpeed, 0, dragM),
       fallT = fall ? fall.time : 0,
       pair = s.releaseMode == 'pair';
     // the automatic weapon settings: once for each profile (the aim, the run, the release, the weapon, single / pair)
@@ -3721,7 +3723,7 @@ export function createWeaponsPage(deps) {
             releaseAltitude: s.releaseAltitude,
             releaseSpeed: s.releaseSpeed,
             diveAngle: 0,
-            rangeModel: 'high_drag',
+            rangeModel: dragM,
             ripplePulses: E.ripplePulses,
             stickSpacing: E.stickSpacing,
             stickMode: s.stickMode,
