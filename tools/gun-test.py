@@ -43,6 +43,7 @@ try:
         # the defaults of the pop-up are a bomb attack: 15° from the release altitude of the page; read what they say
         pg.evaluate(SET, ['diveAngle', 10]); pg.evaluate(SET, ['releaseAltitude', 700]); pg.evaluate(SET, ['releaseSpeed', 440]); pg.wait_for_timeout(500)
         check('10°, 700 ft (4 031 ft slant range), 440 KTAS: no red slider', not pg.evaluate(RED('diveAngle')) and not pg.evaluate(RED('releaseAltitude')) and not pg.evaluate(RED('releaseSpeed')))
+        check('the card: OPEN FIRE gives the slant range (no NaN)', 'ft slant range' in pg.inner_text('#wpr') and 'NaN' not in pg.inner_text('#wpr'))
         pg.evaluate(SET, ['releaseAltitude', 300]); pg.wait_for_timeout(400)
         check('300 ft (1 700 ft slant range): inside the foul line, Release alt. red', pg.evaluate(RED('releaseAltitude')))
         pg.evaluate(SET, ['releaseAltitude', 700]); pg.evaluate(SET, ['releaseSpeed', 520]); pg.wait_for_timeout(400)

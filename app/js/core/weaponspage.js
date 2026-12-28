@@ -5577,7 +5577,7 @@ export function createWeaponsPage(deps) {
       k('GUN', esc(gunName() || 'Gun') + ' · strafe pass on the dive line') +
       k(
         'OPEN FIRE',
-        fmt(GN.range) + ' ft from the target · ' + fmt(v.releaseAltitude) + ' ft AGL · dive ' + v.diveAngle + '°',
+        fmt(GN.slant) + ' ft slant range · ' + fmt(v.releaseAltitude) + ' ft AGL · dive ' + v.diveAngle + '°',
         !!fl.releaseAltitude
       ) +
       k(

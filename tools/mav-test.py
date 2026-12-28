@@ -145,7 +145,7 @@ try:
         # TOSS: no Maverick
         pg.click('#wp [data-mode=toss]'); pg.wait_for_timeout(800)
         opts = pg.evaluate("()=>[...document.querySelectorAll('select[data-pick=bomb] option')].map(o=>o.value)")
-        check('TOSS: no Maverick in the list, a bomb planned', not any(v.startswith('msl:') for v in opts) and pg.locator('.woff').count() == 0)
+        check('TOSS: no Maverick in the list, a bomb planned', not any(v.startswith('msl:') for v in opts) and pg.locator('.woff:not(:has([data-set=rangeModel]))').count() == 0)  # the Range model set by the bomb (1.5.0-beta.73) is dimmed
         # Auto with only Mavericks in the loadout: the Maverick (1.4.0-beta.71)
         pg.evaluate(SETUP, {'only': True}); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(600)
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',bomb:'auto'})"); pg.wait_for_timeout(800)
