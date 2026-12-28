@@ -1498,7 +1498,20 @@ export function createWeaponsPage(deps) {
       o.map.createPane('wpP').style.zIndex = 470;
       o.map._wpR = o.L.canvas({ pane: 'wpP' });
     }
-    M = { ...o, WL: o.L.layerGroup().addTo(o.map), box };
+    M = {
+      ...o,
+      WL: o.L.layerGroup().addTo(o.map),
+      box,
+      wheel: !!(o.map.scrollWheelZoom && o.map.scrollWheelZoom.enabled()),
+    };
+    // the wheel scrolls the page, not the map, until the map is clicked (1.5.0-beta.77, user: from the bottom of the page the wheel over the map
+    // zoomed it and the top of the columns could not be reached); the pointer out of the map gives the wheel back to the page
+    if (M.wheel) {
+      const wz = o.map.scrollWheelZoom;
+      wz.disable();
+      box.addEventListener('click', () => M && M.box === box && wz.enable());
+      box.addEventListener('mouseleave', () => M && M.box === box && wz.disable());
+    }
     fit = !VK.restore(o.map, viewKey()); // back from another tab: the view as it was left
     const eb = deps.root.querySelector('[data-edit]');
     if (eb) {
@@ -1513,6 +1526,7 @@ export function createWeaponsPage(deps) {
   function detachMap() {
     if (!M) return;
     VK.save(M.map, seen); // the view of the plan that was on it (the flight or the target may be another one by now)
+    if (M.wheel && M.map.scrollWheelZoom) M.map.scrollWheelZoom.enable(); // the Map page gets its wheel zoom back
     try {
       M.WL.remove();
     } catch (e) {
@@ -3658,7 +3672,7 @@ export function createWeaponsPage(deps) {
   // the Split button of the Egress card (a split flight): off, one egress for the flight; on, each member its own
   const skEgRow = () =>
     skN() > 1
-      ? `<div class="wrow wegsh"><label>Egress</label><button type="button" class="btn g wegb${st.strikeM.egSplit ? ' on' : ''}" data-skegsplit title="${st.strikeM.egSplit ? 'On: each member has its own egress. Press for one egress for the flight.' : 'Off: one egress for the flight, all to the OA2 of #1. Press to give each member its own.'}">Split</button></div>`
+      ? `<div class="wrow wegsh"><label>Egress</label><button type="button" class="btn g wegb${st.strikeM.egSplit ? ' on' : ''}" data-skegsplit title="${st.strikeM.egSplit ? 'On: each member has its own egress. Press for one egress for the flight.' : 'Off: one egress for the flight, the egress of #1 from each release. Press to give each member its own.'}">Split</button></div>`
       : '';
   // the Turn G of the turns of the Strike path (the egress turn, the corners of the run-in)
   const skTurnRow = i =>
@@ -3796,6 +3810,7 @@ export function createWeaponsPage(deps) {
                   hdg: s.extAuto === false ? attackHeading(aim, s.angle, s.fromB) : null,
                   off: st.strikeM.xOff == null ? null : +st.strikeM.xOff,
                   dist: st.strikeM.xDist == null ? null : +st.strikeM.xDist * FT_NM,
+                  R: turnRadius(s.releaseSpeed, +skEgP(k).turnG || SK_G),
                 }
               : {}
           )
@@ -3888,10 +3903,11 @@ export function createWeaponsPage(deps) {
       base = WXB != null ? WXB - (tE || 0) : null,
       ad = st.fz.ftype == 'NOSE' ? E.ad1 : E.ad2;
     // beta.64: the path, the threats of the DTC on it, the ground under it, the aim against the target steerpoint
-    // the egress (1.5.0-beta.77, user): one for the flight unless Split is on in the Egress card: every member to the OA2 of #1; a turn of the Turn G
-    // of the Egress card from the attack heading (the corners of the run-in too)
+    // the egress (1.5.0-beta.77, user): one for the flight unless Split is on in the Egress card: the egress of #1 (heading, range, altitude) from the
+    // release of each member, so the members go out side by side and do not meet; a turn of the Turn G from the attack heading (the corners of the run-in
+    // too)
     const eg = skEgP(k),
-      egHdg = eg.egressTurn == 'set' ? eg.egressHeading : hdg,
+      egHdg = eg.egressTurn == 'set' ? eg.egressHeading : k > 0 && skEgCommon() && lead ? lead.hdg : hdg,
       turnR = turnRadius(s.releaseSpeed, +eg.turnG || SK_G),
       pin = {
         aim,
@@ -3905,7 +3921,6 @@ export function createWeaponsPage(deps) {
         egHdg,
         egRange: eg.egressRange,
         oa2Mode: eg.oa2Mode,
-        oa2At: split && skEgCommon() && lead.path.oa2 && eg.oa2Mode == 'egress' ? lead.path.oa2 : null,
         turnR,
       },
       p1 = strikePath(pin),
@@ -4256,7 +4271,7 @@ export function createWeaponsPage(deps) {
     const b = skBlock();
     if (b && !b.busy)
       return `${tabs}<div class="wcard sdnone fx${b.none ? '' : ' wlow'}"><h3>Strike</h3><p class="hint">${esc(b.why)}</p>${b.pick ? `<div class="wrow"><label>Target STPT</label><select data-pick="tgt">${tOpts || '<option>none set</option>'}</select></div>` : ''}</div>`;
-    return `${tabs}<div class="wpg"><div class="wpl">${left}</div><div class="wpc wstick"><div class="wcard" id="wpmc">${mapHead('Map')}<div id="wph" class="wmapbox"></div><div class="wleg" data-skleg></div><p class="hint wnote">The layer and the flight plan are those of the Map page. Scroll to zoom, drag to move. With Edit points on, drag the VRP or OA2.</p></div><div class="wcard"><div class="wh"><h3>Runway pattern</h3><span class="hint" data-skhint></span></div><canvas class="skcv" width="2160" height="1040" role="img" aria-label="The runway, its sections, the run-in, the impacts of the stick and the egress"></canvas><div class="wleg" data-skleg2></div></div></div><div class="wpr" id="wpr"></div></div>`;
+    return `${tabs}<div class="wpg"><div class="wpl">${left}</div><div class="wpc wstick"><div class="wcard" id="wpmc">${mapHead('Map')}<div id="wph" class="wmapbox"></div><div class="wleg" data-skleg></div><p class="hint wnote">The layer and the flight plan are those of the Map page. Click the map, then scroll to zoom. Drag to move. With Edit points on, drag the VRP or OA2.</p></div><div class="wcard"><div class="wh"><h3>Runway pattern</h3><span class="hint" data-skhint></span></div><canvas class="skcv" width="2160" height="1040" role="img" aria-label="The runway, its sections, the run-in, the impacts of the stick and the egress"></canvas><div class="wleg" data-skleg2></div></div></div><div class="wpr" id="wpr"></div></div>`;
   };
   // the picture of the airbase (the Target page's planPicture), the runway of the aim across it, end A on the left
   function skPic(R = SK) {
@@ -4728,12 +4743,13 @@ export function createWeaponsPage(deps) {
     // the arrows of a path: the member shown on its first leg and on each leg after it, the others only after the common leg (one colour, beta.76)
     const legArrows = (r, c) => {
       const seg = k => (r.path.segs.find(z => z[0] == k) || [])[1];
-      const i = seg('ingress') || [],
+      // the legs between the points of the plan (the turns are arcs: an arrow at the middle of each leg, on its straight part; beta.77)
+      const i = [r.path.start, ...(r.path.via || []), r.path.rel],
         e = seg('escape'),
         col = c || SKC1,
         sz = c ? 16 : 22;
-      for (let j = c && i.length > 2 ? 1 : 0; j < i.length - 1; j++) arrow(i[j], i[j + 1], col, 0.55, sz);
-      if (e) arrow(e[0], e[1], col, 0.6, sz);
+      for (let j = c && i.length > 2 ? 1 : 0; j < i.length - 1; j++) arrow(i[j], i[j + 1], col, 0.5, sz);
+      if (e) arrow(e[e.length - 2], e[e.length - 1], col, 0.6, sz);
     };
     // 1.5.0-beta.76 (user, 2026-12-28): the path of the member shown is one line, thick to the last release, thin on the egress; the other members of
     // a split flight are white; the release a dot as large as the VRP, blue (white for the others); the number of a member at its release
@@ -4946,7 +4962,11 @@ export function createWeaponsPage(deps) {
         const f = /** @type {HTMLInputElement} */ (inp).dataset.sk,
           v = +(/** @type {HTMLInputElement} */ (inp).value);
         skP(f == 'runIn' && skN() > 1 ? 0 : skWho())[f] = f == 'runIn' ? v * FT_NM : v;
-        if (f == 'angle') skP(skWho()).extAuto = false; // the member that extends in a cross: its angle set by the pilot
+        // the member that extends in a cross: its angle set by the pilot, from the end it runs from now
+        if (f == 'angle' && skP(skWho()).extAuto !== false) {
+          if (skExtShown() && SK && SK.dir) skP(skWho()).fromB = SK.dir.fromB;
+          skP(skWho()).extAuto = false;
+        }
         const em = root.querySelector(`[data-skem="${f}"]`);
         if (em)
           em.textContent =
@@ -6623,7 +6643,7 @@ export function createWeaponsPage(deps) {
           weaponCard.replace(selRow, skSelRow()),
           tOpts,
           refOpts,
-          egShare ? egressCard.replace(egShare, '') : egressCard
+          egressCard // with its Split row for a split flight (beta.77)
         );
       else if (md == 'hadb')
         mid = mav()
@@ -6660,7 +6680,7 @@ export function createWeaponsPage(deps) {
           ? skPanel(tabs, tipNotes(mid), tOpts)
           : `${tabs}<div class="wpg"><div class="wpl">${refCard}${tipNotes(mid)}</div>
         <div class="wpc wstick"><div class="wcard" id="wpmc">${mapHead('Horizontal envelope')}
-          <div id="wph" class="wmapbox"></div><div id="wpl1"></div><p class="hint wnote">The layer and the flight plan are those of the Map page. Scroll to zoom, drag to move.</p></div>
+          <div id="wph" class="wmapbox"></div><div id="wpl1"></div><p class="hint wnote">The layer and the flight plan are those of the Map page. Click the map, then scroll to zoom. Drag to move.</p></div>
           <div class="wcard" id="wpic"><div class="wh"><h3>Impact pattern</h3><span class="hint">distance from the target along the attack line</span></div><div id="wpp"></div></div>
           <div class="wmid" id="wpe" hidden></div></div>
         <div class="wpr" id="wpr"></div></div>`;
@@ -7640,6 +7660,9 @@ export function createWeaponsPage(deps) {
               hits: r.hits,
               via: r.path.via.length,
               final: Math.round(r.path.final),
+              oa2: r.path.oa2 ? [Math.round(r.path.oa2.n), Math.round(r.path.oa2.e)] : null,
+              esc: ((r.path.segs.find(z => z[0] == 'escape') || [])[1] || []).length,
+              egh: r.path.oa2 ? Math.round(brgFt(r.path.relLast, r.path.oa2)) : null,
             })),
             flight: SK.flight || [],
             kept: !SK.auto,

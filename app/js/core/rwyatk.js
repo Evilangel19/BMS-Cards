@@ -436,15 +436,22 @@ const CROSS_FINAL = 3.5 * 6076.12,
 const wrap = a => (((a % 360) + 540) % 360) - 180; // -180..180
 // the member k of a split flight after the PUP -> {hdg (true, its attack heading), via: [the points after the start], off, dist (the leg after the PUP:
 // deg off the run-in, plus to the right; ft)}; ext: this member extends (cross), with o = {hdg: its attack heading (null: CROSS_ANGLE off the run-in, to
-// the side of its aim), off, dist (null: straight to the start of its final)}
+// the side of its aim), off, dist (null: straight to the start of its final), R (the radius of the turns, ft)}
 export function splitLeg(start, pup, aimO, ext, o = {}) {
   const direct = brgTo(pup, aimO);
   if (!ext) return { hdg: direct, via: [pup] };
   const hc = brgTo(start, pup),
     side = Math.sign(wrap(direct - hc)) || 1, // the side of the aim from the run-in: plus = to the right
     hdg = o.hdg != null ? o.hdg : (((hc + side * CROSS_ANGLE) % 360) + 360) % 360;
+  // the turn onto the final takes R tan(turn / 2) of it (fillet): the start of the final that far back (o.R, the radius of the turns)
+  const back = t => {
+    const R = +o.R || 0,
+      th = Math.abs(wrap(hdg - brgTo(pup, t)));
+    return R > 0 ? R * Math.tan(rad(Math.min(th, 150)) / 2) : 0;
+  };
   if (o.off == null || o.dist == null) {
-    const t0 = go(aimO, hdg, -CROSS_FINAL);
+    const t1 = go(aimO, hdg, -CROSS_FINAL),
+      t0 = go(aimO, hdg, -(CROSS_FINAL + back(t1)));
     return {
       hdg,
       via: [pup, t0],
@@ -457,7 +464,11 @@ export function splitLeg(start, pup, aimO, ext, o = {}) {
     uy = Math.sin(rad(hdg)),
     along = -((q.n - aimO.n) * ux + (q.e - aimO.e) * uy), // ft before the aim
     cross = Math.abs((q.n - aimO.n) * uy - (q.e - aimO.e) * ux),
-    t = go(aimO, hdg, -Math.max(CROSS_MIN, along - cross / Math.tan(rad(CROSS_ICPT))));
+    t = go(
+      aimO,
+      hdg,
+      -Math.max(CROSS_MIN + (+o.R || 0) * Math.tan(rad(CROSS_ICPT) / 2), along - cross / Math.tan(rad(CROSS_ICPT)))
+    );
   return { hdg, via: cross < 100 ? [pup, q] : [pup, q, t], off: o.off, dist: o.dist };
 }
 // the radius of a level turn at kt KTAS and G (ft): the formula of the Pop-up page (core/popup.js)
@@ -641,7 +652,8 @@ export function pathTimes(path, gsFps, tRel, alt, step = 330) {
 // common: the leg the members fly together as a formation, [start, PUP] (1.5.0-beta.76; beta.73: the VIP alone): on it and in the first nm after its
 // end the same place is not checked (ESTIMATED: the formation spreads there)
 // together (abreast, 1.5.0-beta.76): the members fly the run-in side by side at the same time, so the same place is checked from the release on
-export function splitChecks(M, common = null, together = false) {
+// rejoin: an egress point the members fly to together, where they rejoin: the last nm before it is not checked either (not used by the page now)
+export function splitChecks(M, common = null, together = false, rejoin = null) {
   const C0 = !common ? [] : Array.isArray(common) ? common : [common],
     end = C0[C0.length - 1],
     onLeg = p => {
@@ -675,7 +687,10 @@ export function splitChecks(M, common = null, together = false) {
     for (let j = i + 1; j < M.length; j++) {
       const a = M[i],
         b = M[j];
-      const skip = p => atVip(p) || (together && p.k == 'ingress'),
+      const skip = p =>
+          atVip(p) ||
+          (together && p.k == 'ingress') ||
+          (!!rejoin && p.k == 'escape' && Math.hypot(p.n - rejoin.n, p.e - rejoin.e) < 6076),
         near = a.pts.some(
           p =>
             !skip(p) && b.pts.some(q => !skip(q) && Math.abs(p.t - q.t) < 3 && Math.hypot(p.n - q.n, p.e - q.e) < 500)

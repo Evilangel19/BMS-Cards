@@ -193,6 +193,23 @@ try:
         s = sk()
         # beta.76: together to the PUP, #1-#3 straight from it, the last member extends and crosses at 45° to the run-in
         check('beta.76 cross: #2-#3 straight from the PUP, #4 extends (two points) and runs 45° off the run-in', [m['via'] for m in s['members']] == [1, 1, 1, 2] and min(abs(s['members'][3]['hdg'] - 45), abs(s['members'][3]['hdg'] - 135)) < 1)
+        # beta.77: one egress for the flight (all to the OA2 of #1) with a turn; Split gives each its own; the member that extends is set by the pilot
+        check('beta.77: one egress for the flight: the egress of #1 from each release (one heading for all), the member that extends turns to it', len({m['egh'] for m in s['members']}) == 1 and max(m['esc'] for m in s['members']) > 2)
+        pg.click('[data-skegsplit]'); pg.wait_for_timeout(600)
+        check('beta.77: Egress Split on: each member its own egress (straight on from its own run)', all(abs(m['egh'] - round(m['hdg'])) <= 1 for m in sk()['members']) and pg.locator('[data-skegsplit].on').count() == 1)
+        pg.click('[data-skegsplit]'); pg.wait_for_timeout(600)
+        check('beta.77: Cross off and Cross leg sliders with a cross', pg.locator('input[data-skx=off]').count() == 1 and pg.locator('input[data-skx=dist]').count() == 1)
+        pg.click('[data-skm=who][data-v="3"]'); pg.wait_for_timeout(500)
+        check('beta.77: the member that extends: Attack angle and Run from free', not pg.locator('input[data-sk=angle]').is_disabled() and not pg.locator('[data-skrun="1"]').is_disabled())
+        h0 = sk()['members'][3]['hdg']
+        pg.locator('input[data-sk=angle]').evaluate("e=>{e.value=e.value-10;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(500)
+        h1 = sk()['members'][3]['hdg']
+        check('beta.77: its angle moves its heading, from the same end', 5 < abs(((h1 - h0 + 540) % 360) - 180) < 15)
+        pg.locator('input[data-skx=dist]').evaluate("e=>{e.value=5;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(500)
+        check('beta.77: Cross leg set: the leg after the PUP has its own turn point', sk()['members'][3]['via'] == 3)
+        pg.click('[data-skm=who][data-v="0"]'); pg.wait_for_timeout(500)
+        pg.click('[data-skm=form][data-v="trail"]'); pg.wait_for_timeout(500); pg.click('[data-skm=form][data-v="cross"]'); pg.wait_for_timeout(600)
+        s = sk()
         if shots: pg.screenshot(path=shots + '/strike-cross.png', full_page=True)
         # beta.71: abreast with a negative Attack angle: the members on the same side, no crossing
         pg.locator('input[data-sk=angle]').evaluate("e=>{e.value=-20;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(400)
