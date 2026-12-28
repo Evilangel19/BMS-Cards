@@ -337,12 +337,10 @@ export function strikeChecks(o) {
     if (h.immune) C.push([`${h.label}: in BMS this taxiway takes no damage.`, false]);
     else if (h.need && h.n < h.need) C.push([`${h.label} gets ${h.n} of the ${h.need} direct hits it needs.`, false]);
   });
-  if (o.short) C.push(['The stick does not cover the whole aim.', false]);
-  // the fall (core/popup.js, ACMI of 2026-12-28): Mk-82 SE and AIR measured; the BLU-107 has its own law from 22 releases, mostly low level; the other
-  // high drag bombs take the Mk-82 set with no release of their own
-  if (/BLU-?107|DURANDAL/i.test(o.weapon))
-    C.push([`The fall of the ${o.weapon} is Estimated: few releases above 600 ft AGL.`, false]);
-  else if (!/MK-?82\s*(SE|AIR)/i.test(o.weapon))
+  if (o.short) C.push(['The stick does not cover the whole target.', false]);
+  // the fall (core/popup.js, ACMI of 2026-12-28): Mk-82 SE and AIR measured; the BLU-107 has its own law from 22 releases, mostly low level (no line
+  // for it since 1.5.0-beta.77, user: it is the bomb of the page); the other high drag bombs take the Mk-82 set with no release of their own
+  if (!/MK-?82\s*(SE|AIR)|BLU-?107|DURANDAL/i.test(o.weapon))
     C.push([`The fall of the ${o.weapon} is Estimated: the model is measured on the Mk-82 SE and AIR.`, false]);
   return C;
 }
@@ -376,22 +374,45 @@ export function vipHeading(aim, vip) {
 // egress, oa2Mode 'off' | 'target' | 'egress' -> {rel, relLast, start, oa2, segs: [[kind, [p, ...]]]}
 // via (1.5.0-beta.76, a split flight): the points flown between the start and the release, in order: the PUP where the members split, and for the
 // member that extends in a cross the point where it turns onto its final run. The start is the common VRP or VIP of the flight.
-export function strikePath({ aim, bombs, hdg, fallRange, runIn, vip, egHdg, egRange, oa2Mode, via = [] }) {
+// turnR (1.5.0-beta.77): the radius of the turns (the corners of via and the turn of the egress, ft; 0 = corners); oa2At: the egress point given (the
+// common egress of a split flight: the OA2 of #1), else egHdg and egRange from the last release
+export function strikePath({
+  aim,
+  bombs,
+  hdg,
+  fallRange,
+  runIn,
+  vip,
+  egHdg,
+  egRange,
+  oa2Mode,
+  via = [],
+  turnR = 0,
+  oa2At = null,
+}) {
   const first = bombs[0],
     last = bombs[bombs.length - 1],
     rel = go(first, hdg, -fallRange),
     relLast = go(last, hdg, -fallRange),
     start = vip ? { n: vip.n, e: vip.e } : go(rel, hdg, -runIn),
-    oa2 = oa2Mode == 'egress' ? go(relLast, egHdg, egRange) : oa2Mode == 'target' ? { n: aim.o.n, e: aim.o.e } : null,
+    oa2 =
+      oa2Mode == 'egress'
+        ? oa2At
+          ? { n: oa2At.n, e: oa2At.e }
+          : go(relLast, egHdg, egRange)
+        : oa2Mode == 'target'
+          ? { n: aim.o.n, e: aim.o.e }
+          : null,
     V = via.filter(q => q && Math.hypot(q.n - start.n, q.e - start.e) > 1 && Math.hypot(q.n - rel.n, q.e - rel.e) > 1),
+    ing = fillet([start, ...V, rel], turnR),
     segs = [
-      ['ingress', [start, ...V, rel]],
+      ['ingress', ing],
       ['attack', [rel, relLast]],
       ['fall', [rel, first]],
     ];
-  if (oa2Mode == 'egress') segs.push(['escape', [relLast, oa2]]);
-  // final: the straight run before the release, from the last point of via (or the start)
-  const fin = V.length ? V[V.length - 1] : start;
+  if (oa2Mode == 'egress') segs.push(['escape', turnR > 0 ? turnTo(relLast, hdg, oa2, turnR) : [relLast, oa2]]);
+  // final: the straight run before the release, from the end of the last turn (or the start)
+  const fin = ing[ing.length - 2];
   return { rel, relLast, start, via: V, final: Math.hypot(rel.n - fin.n, rel.e - fin.e), oa2, segs };
 }
 // THE SPLIT OF A FLIGHT (1.5.0-beta.76, user 2026-12-28): the members fly together from the VRP or VIP to the PUP, the split point, then each flies to
@@ -403,20 +424,106 @@ export function splitPoint(start, aim0, splitFt) {
     f = Math.min(1, splitFt / d);
   return { n: aim0.n + (start.n - aim0.n) * f, e: aim0.e + (start.e - aim0.e) * f, atStart: splitFt >= d };
 }
-// CROSS_ANGLE 45° ESTIMATED: the angle between the final run of the member that extends and the run-in of the flight (the user's picture of a cross,
-// 2026-12-28: no BMS or USAF value)
+// CROSS_ANGLE 45° ESTIMATED: the default angle between the final run of the member that extends and the run-in of the flight (the user's picture
+// of a cross, 2026-12-28: no BMS or USAF value). Its leg after the PUP (1.5.0-beta.77, user: less off and shorter than the beta.76 extension): by
+// default straight to the start of its final, CROSS_FINAL (3.5 NM, ESTIMATED: 2 NM straight before the release, VIP_MIN, the fall and the turn) before
+// the aim; set by the pilot as an angle off the run-in and a distance, then a turn onto the final at CROSS_ICPT (45°, ESTIMATED), not nearer the aim
+// than CROSS_MIN (2.6 NM: 2 NM before the release with the fall of about 0.6 NM)
 export const CROSS_ANGLE = 45;
-// the member k of a split flight after the PUP -> {hdg (true, its attack heading), via: [the points after the start]}; ext: this member extends (cross)
-export function splitLeg(start, pup, aimO, ext) {
+const CROSS_FINAL = 3.5 * 6076.12,
+  CROSS_MIN = 2.6 * 6076.12,
+  CROSS_ICPT = 45;
+const wrap = a => (((a % 360) + 540) % 360) - 180; // -180..180
+// the member k of a split flight after the PUP -> {hdg (true, its attack heading), via: [the points after the start], off, dist (the leg after the PUP:
+// deg off the run-in, plus to the right; ft)}; ext: this member extends (cross), with o = {hdg: its attack heading (null: CROSS_ANGLE off the run-in, to
+// the side of its aim), off, dist (null: straight to the start of its final), R (the radius of the turns, ft)}
+export function splitLeg(start, pup, aimO, ext, o = {}) {
   const direct = brgTo(pup, aimO);
   if (!ext) return { hdg: direct, via: [pup] };
   const hc = brgTo(start, pup),
-    // the side of the aim from the run-in: plus = to the right; the member extends to the other side and its final turns back by CROSS_ANGLE
-    side = Math.sign(((((direct - hc) % 360) + 540) % 360) - 180) || 1,
-    hdg = (((hc + side * CROSS_ANGLE) % 360) + 360) % 360,
-    D = Math.hypot(pup.n - aimO.n, pup.e - aimO.e),
-    q = go(aimO, hdg, -D);
-  return { hdg, via: [pup, q] };
+    side = Math.sign(wrap(direct - hc)) || 1, // the side of the aim from the run-in: plus = to the right
+    hdg = o.hdg != null ? o.hdg : (((hc + side * CROSS_ANGLE) % 360) + 360) % 360;
+  // the turn onto the final takes R tan(turn / 2) of it (fillet): the start of the final that far back (o.R, the radius of the turns)
+  const back = t => {
+    const R = +o.R || 0,
+      th = Math.abs(wrap(hdg - brgTo(pup, t)));
+    return R > 0 ? R * Math.tan(rad(Math.min(th, 150)) / 2) : 0;
+  };
+  if (o.off == null || o.dist == null) {
+    const t1 = go(aimO, hdg, -CROSS_FINAL),
+      t0 = go(aimO, hdg, -(CROSS_FINAL + back(t1)));
+    return {
+      hdg,
+      via: [pup, t0],
+      off: Math.round(wrap(brgTo(pup, t0) - hc)),
+      dist: Math.hypot(t0.n - pup.n, t0.e - pup.e),
+    };
+  }
+  const q = go(pup, hc + o.off, o.dist),
+    ux = Math.cos(rad(hdg)),
+    uy = Math.sin(rad(hdg)),
+    along = -((q.n - aimO.n) * ux + (q.e - aimO.e) * uy), // ft before the aim
+    cross = Math.abs((q.n - aimO.n) * uy - (q.e - aimO.e) * ux),
+    t = go(
+      aimO,
+      hdg,
+      -Math.max(CROSS_MIN + (+o.R || 0) * Math.tan(rad(CROSS_ICPT) / 2), along - cross / Math.tan(rad(CROSS_ICPT)))
+    );
+  return { hdg, via: cross < 100 ? [pup, q] : [pup, q, t], off: o.off, dist: o.dist };
+}
+// the radius of a level turn at kt KTAS and G (ft): the formula of the Pop-up page (core/popup.js)
+export const turnRadius = (kt, g) => (kt * 1.69) ** 2 / (32.2 * Math.max(1.1, g));
+// THE TURNS OF A PATH (1.5.0-beta.77, user: one line with the turns): each corner of pts (not the ends) made an arc of radius R, smaller where the legs
+// are too short (half of each leg at most); a point every 10° of turn
+export function fillet(pts, R) {
+  if (!(R > 0) || pts.length < 3) return pts.slice();
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = out[out.length - 1],
+      b = pts[i],
+      c = pts[i + 1],
+      h1 = brgTo(a, b),
+      h2 = brgTo(b, c),
+      th = wrap(h2 - h1),
+      L1 = Math.hypot(b.n - a.n, b.e - a.e),
+      L2 = Math.hypot(c.n - b.n, c.e - b.e);
+    if (Math.abs(th) < 1 || L1 < 1 || L2 < 1) {
+      out.push(b);
+      continue;
+    }
+    const tn = Math.tan(rad(Math.abs(th)) / 2),
+      r = Math.min(R, (0.5 * Math.min(L1, L2)) / tn),
+      d = r * tn,
+      p0 = go(b, h1, -d),
+      s = Math.sign(th),
+      ctr = go(p0, h1 + s * 90, r),
+      n = Math.max(2, Math.ceil(Math.abs(th) / 10));
+    for (let j = 0; j <= n; j++) {
+      const hh = h1 + (th * j) / n;
+      out.push(go(ctr, hh - s * 90, r));
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+// a turn from p0 on hdg0 toward the point tg, radius R, then straight to it -> the points (the straight line alone when tg is inside the turn)
+export function turnTo(p0, hdg0, tg, R) {
+  const th = wrap(brgTo(p0, tg) - hdg0);
+  if (!(R > 0) || Math.abs(th) < 1) return [p0, tg];
+  const s = Math.sign(th),
+    ctr = go(p0, hdg0 + s * 90, R),
+    dc = Math.hypot(tg.n - ctr.n, tg.e - ctr.e);
+  if (dc <= R * 1.01) return [p0, tg];
+  // the heading at the tangent point: the bearing from the centre to the target, turned by the angle of the tangent
+  const bc = brgTo(ctr, tg),
+    al = deg(Math.acos(R / dc)),
+    hEnd = bc - s * al + s * 90, // the heading flown at the point the turn ends
+    sweep = (((s * (hEnd - hdg0)) % 360) + 360) % 360,
+    n = Math.max(2, Math.ceil(sweep / 10)),
+    P = [];
+  for (let j = 0; j <= n; j++) P.push(go(ctr, hdg0 + (s * (sweep * j)) / n - s * 90, R));
+  P.push(tg);
+  return P;
 }
 // the points of the path flown (no fall) every `step` ft, at `alt(k)` ft above the target, for the ground check (core/terrclear.js groundClear)
 export function pathPoints(path, alt, step = 330) {
@@ -471,7 +578,7 @@ export function pathChecks({ threats, aimFt, stpt }) {
     );
   }
   if (aimFt > 300)
-    C.push([`The aim is ${ftx(aimFt)} ft from STPT ${stpt}. Move the steerpoint or designate the aim.`, false]);
+    C.push([`The target is ${ftx(aimFt)} ft from STPT ${stpt}. Move the steerpoint or designate the target.`, false]);
   return C;
 }
 
@@ -545,7 +652,8 @@ export function pathTimes(path, gsFps, tRel, alt, step = 330) {
 // common: the leg the members fly together as a formation, [start, PUP] (1.5.0-beta.76; beta.73: the VIP alone): on it and in the first nm after its
 // end the same place is not checked (ESTIMATED: the formation spreads there)
 // together (abreast, 1.5.0-beta.76): the members fly the run-in side by side at the same time, so the same place is checked from the release on
-export function splitChecks(M, common = null, together = false) {
+// rejoin: an egress point the members fly to together, where they rejoin: the last nm before it is not checked either (not used by the page now)
+export function splitChecks(M, common = null, together = false, rejoin = null) {
   const C0 = !common ? [] : Array.isArray(common) ? common : [common],
     end = C0[C0.length - 1],
     onLeg = p => {
@@ -579,7 +687,10 @@ export function splitChecks(M, common = null, together = false) {
     for (let j = i + 1; j < M.length; j++) {
       const a = M[i],
         b = M[j];
-      const skip = p => atVip(p) || (together && p.k == 'ingress'),
+      const skip = p =>
+          atVip(p) ||
+          (together && p.k == 'ingress') ||
+          (!!rejoin && p.k == 'escape' && Math.hypot(p.n - rejoin.n, p.e - rejoin.e) < 6076),
         near = a.pts.some(
           p =>
             !skip(p) && b.pts.some(q => !skip(q) && Math.abs(p.t - q.t) < 3 && Math.hypot(p.n - q.n, p.e - q.e) < 500)

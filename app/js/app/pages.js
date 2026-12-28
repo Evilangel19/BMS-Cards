@@ -2380,6 +2380,20 @@ export async function init9() {
     },
     // a flight is chosen in a campaign: its loadout is known (an empty loadout then means no weapon, the gun only)
     loadKnown: () => !!(ST.C && ST.CL.length && ST.CL[+$('fsel').value || 0]),
+    // the gun of aircraft k of the flight (1.5.0-beta.77): the loadout entry that is a gun of the WCD (the M61, id 492, is not in loadout()) -> name | ''
+    flightGun: (k = 0) => {
+      try {
+        const f = ST.C && ST.CL.length && ST.CL[+$('fsel').value || 0] && ST.CL[+$('fsel').value || 0].f,
+          L = f && f.loads && (f.loads[k] || f.loads[0]),
+          Dd = ST.C && ST.C.D,
+          G = new Set(((Dd && Dd.gt) || []).map(g => g.name));
+        if (!L || !Dd) return '';
+        const id = L.ids.find((id, j) => id && L.cn[j] && G.has(Dd.wn[id] || ''));
+        return id ? Dd.wn[id] : '';
+      } catch (e) {
+        return '';
+      }
+    },
     // the loadout of aircraft k of the flight (0 the lead; the element's is 2): the first one's when the flight has no other
     loadout: (k = 0) => {
       try {
