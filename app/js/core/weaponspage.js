@@ -4532,7 +4532,7 @@ export function createWeaponsPage(deps) {
       T = el && el.tgt,
       tiles = [
         ['Attack heading', hm(SK.hdg) + '°'],
-        ['Release before the aim', fmt(SK.fall ? SK.fall.range : 0) + ' ft'],
+        ['Release before the target', fmt(SK.fall ? SK.fall.range : 0) + ' ft'],
         ['Fall', SK.fallT.toFixed(1) + ' s' + (isRocket(SK.w.name) ? ' · Estimated' : '')],
         ['Stick', fmt((SK.E.ripplePulses - 1) * SK.E.stickSpacing) + ' ft'],
       ];
@@ -5272,7 +5272,10 @@ export function createWeaponsPage(deps) {
         : [[st.ref == 'vip' ? 'From the VIP' : 'Run-in', nm(dist(R.path.start, R.path.rel))]]),
       ['Attack heading', hm(R.hdg) + '°'],
       ['Release', `${fmt(s.releaseAltitude)} ft AGL · ${kc} KCAS`],
-      ['Release before the aim', fmt(Math.round(R.fall ? R.fall.range : 0)) + ' ft · TOF ' + R.fallT.toFixed(1) + ' s'],
+      [
+        'Release before the target',
+        fmt(Math.round(R.fall ? R.fall.range : 0)) + ' ft · TOF ' + R.fallT.toFixed(1) + ' s',
+      ],
       ['Stick', stick + ' · AD ' + ad.toFixed(2) + ' s'],
       ...(split ? [['TOT', tot + ' after #1']] : []),
       [
