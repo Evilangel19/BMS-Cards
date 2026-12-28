@@ -761,7 +761,8 @@ export function scTerrain(x, G, box, L, lbox, ingress, mark = false) {
 }
 
 // ---- the plan view: P {segs: [[phase, [{n, e}...]]...], marks: [[{n, e}, label, shape]...], target {n, e}, grid {n0, n1, e0, e1, nx, ny, h}, ingress,
-//      refs: [{k, n, e, label}], scale: true}; box in units; the view fitted to the segments (north up)
+//      refs: [{k, n, e, label}], scale: true, under: [{pts, c, w, dash, close, fill}] (drawn under the attack), dots: [{n, e, r, c}]}; box in units; the
+//      view fitted to the segments (north up)
 export function scPlan(x, P, box) {
   const [bx, by, bw, bh] = box,
     G = P.grid,
@@ -769,7 +770,9 @@ export function scPlan(x, P, box) {
       p => p && isFinite(p.n) && isFinite(p.e)
     );
   let e0, e1, n1;
-  if (G) [e0, e1, n1] = [G.e0, G.e1, G.n1];
+  if (P.box)
+    [e0, e1, n1] = P.box; // a view given (the runway of A-G > Strike)
+  else if (G) [e0, e1, n1] = [G.e0, G.e1, G.n1];
   else [e0, e1, , n1] = planBox(all, bw / bh);
   const sc = bw / (e1 - e0),
     PX = p => bx + (p.e - e0) * sc,
@@ -799,6 +802,15 @@ export function scPlan(x, P, box) {
     refSymbol(x, r.k, a, b);
     L.block(a, b, 10);
   });
+  // under the attack (A-G > Strike, 1.5.0-beta.66): the runway and its sections, the paths of the other members faded; the impacts as small dots
+  (P.under || []).forEach(u =>
+    line(
+      x,
+      u.pts.filter(p => p && isFinite(p.n)).map(p => [PX(p), PY(p)]),
+      { c: u.c || '#9a9a9a', w: u.w ?? 1.5, dash: u.dash, close: u.close, fill: u.fill }
+    )
+  );
+  (P.dots || []).forEach(d => d && isFinite(d.n) && dot(x, PX(d), PY(d), d.r || 2.5, d.c || RED));
   // the attack: a white edge under the lines (they read over the contours)
   for (const [k, pts] of P.segs) {
     const Q = pts.filter(p => p && isFinite(p.n)).map(p => [PX(p), PY(p)]);
@@ -815,6 +827,7 @@ export function scPlan(x, P, box) {
   }
   P.marks.forEach(([p, , sh]) => {
     if (!p || !isFinite(p.n)) return;
+    if (sh == 'txt') return; // a name only (the sections of the runway of A-G > Strike)
     if (sh == 'dia') diamond(x, PX(p), PY(p));
     else dot(x, PX(p), PY(p), 5);
     L.block(PX(p), PY(p), 7);
@@ -826,6 +839,28 @@ export function scPlan(x, P, box) {
   // the labels: the attack first, then the references, then the contour values (each dropped when there is no room)
   P.marks.forEach(([p, lab]) => p && isFinite(p.n) && lab && L.put(PX(p), PY(p), lab, { s: 12, box: lbox }));
   if (P.target) L.put(PX(P.target), PY(P.target), P.tlabel || 'TGT', { s: 12, w: 700, box: lbox, r: 11 });
+  // the routes and speeds of each attack axis (A-G > Strike, beta.70): beside the middle of its line, inside the box
+  (P.axes || []).forEach(a => {
+    const p = { n: a.a.n + (a.b.n - a.a.n) * (a.f ?? 0.5), e: a.a.e + (a.b.e - a.a.e) * (a.f ?? 0.5) },
+      u = PX(p),
+      v = PY(p);
+    if (u < bx + 4 || u > bx + bw - 4 || v < by + 4 || v > by + bh - 4) return;
+    const w = tw(x, 11, a.text);
+    L.put(u, v, a.text, {
+      s: 11,
+      w: a.bold ? 700 : 400,
+      c: a.c || INK,
+      box: lbox,
+      at: [
+        [8, -6],
+        [-8 - w, -6],
+        [8, 15],
+        [-8 - w, 15],
+        [-w / 2, -10],
+        [-w / 2, 20],
+      ],
+    });
+  });
   (P.refs || []).forEach(r => {
     const a = PX(r),
       b = PY(r);
@@ -859,8 +894,9 @@ export function scPlan(x, P, box) {
   );
   // the scale (1 NM, or 5 / 10 when the view is wide) and the north
   const nmU = 6076.12 * sc,
-    k = nmU > 30 ? 1 : nmU * 5 > 30 ? 5 : 10,
-    w = nmU * k;
+    ftS = nmU > bw * 0.45 ? [500, 1000, 2000].find(f => f * sc >= 40) || 2000 : 0, // a close view (the runway): a scale in feet
+    k = ftS ? 0 : nmU > 30 ? 1 : nmU * 5 > 30 ? 5 : 10,
+    w = ftS ? ftS * sc : nmU * k;
   line(
     x,
     [
@@ -869,7 +905,10 @@ export function scPlan(x, P, box) {
     ],
     { w: 2 }
   );
-  txt(x, bx + bw - 12 - w / 2, by + 30, 10, k + ' NM', { al: 'center', halo: true });
+  txt(x, bx + bw - 12 - w / 2, by + 30, 10, ftS ? ftS.toLocaleString('en-US').replace(',', ' ') + ' FT' : k + ' NM', {
+    al: 'center',
+    halo: true,
+  });
   txt(x, bx + 8, by + 18, 12, 'N ↑', { w: 700, halo: true });
   return { PX, PY, sc };
 }
@@ -899,14 +938,29 @@ export const fmt = v => (v == null || !isFinite(v) ? '--' : Math.round(v).toLoca
 // ---- the cards
 /** the reference of the altitudes of a side view, for its heading: none when the target is at sea level (the two are the same) or has no elevation */
 export const aboveTgt = elev => (elev ? ' · FT ABOVE TGT (ELEV ' + fmt(elev) + ')' : '');
-/** an attack card (Pop-up, HADB, TOSS): A {title, right, key, side, plan, foot, last, lastRed} */
+/** the box of the plan of an attack card without the side view (beta.67), not used since beta.70 */
+export const SC_PLAN_TALL = [12, 170, 436, 426];
+/** A-G > Strike (1.5.0-beta.70, user): the plan as large as the target area of the Smart Target card, the runway under it */
+export const SC_PLAN_STRIKE = [12, 168, 436, 236];
+export const SC_RWY = [12, 432, 436, 164];
+/** an attack card (Pop-up, HADB, TOSS): A {title, right, key, side, plan, foot, last, lastRed, noSide} */
 export function drawSmartAttack(x, A) {
   scFrame(x, A.title, A.right);
   scKey(x, A.key);
-  scSec(x, 146, 'SIDE' + aboveTgt(A.side.elev));
-  scSide(x, A.side, [24, 166, 416, 134]);
-  scSec(x, 326, 'PLAN' + (A.plan.elev ? ' · GROUND FT MSL' : ''));
-  scPlan(x, A.plan, [12, 350, 436, 246]);
+  if (A.noSide) {
+    // a level attack (A-G > Strike): no side view; the plan of the size of the Smart Target's area, the runway under it (sections, impacts)
+    scSec(x, 146, 'PLAN' + (A.plan.elev ? ' · GROUND FT MSL' : ''));
+    scPlan(x, A.plan, A.rwy ? SC_PLAN_STRIKE : SC_PLAN_TALL);
+    if (A.rwy) {
+      scSec(x, 410, A.rwy.title || 'RUNWAY');
+      scPlan(x, A.rwy, SC_RWY);
+    }
+  } else {
+    scSec(x, 146, 'SIDE' + aboveTgt(A.side.elev));
+    scSide(x, A.side, [24, 166, 416, 134]);
+    scSec(x, 326, 'PLAN' + (A.plan.elev ? ' · GROUND FT MSL' : ''));
+    scPlan(x, A.plan, [12, 350, 436, 246]);
+  }
   scFoot(x, 602, A.foot, A.last, A.lastRed);
   scEnd(x);
 }

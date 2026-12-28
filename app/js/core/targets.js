@@ -73,6 +73,20 @@ export function parseFcdNames(xml) {
   for (const m of xml.matchAll(/<FCD Num="(\d+)">([\s\S]*?)<\/FCD>/g)) o[m[1]] = decode(tag(m[2], 'Name')).trim();
   return o;
 }
+// Falcon4_FCD.xml -> {number: {hp, dam: {1: penetration %, 2: high explosive %, 3: heave %}}}: what a hit does to a feature (A-G > Strike, core/rwyatk.js)
+export function parseFcdHits(xml) {
+  const o = {};
+  for (const m of xml.matchAll(/<FCD Num="(\d+)">([\s\S]*?)<\/FCD>/g))
+    o[m[1]] = {
+      hp: +tag(m[2], 'HitPoints') || 0,
+      dam: {
+        1: +tag(m[2], 'Dam_Penetration') || 0,
+        2: +tag(m[2], 'Dam_HighExplosive') || 0,
+        3: +tag(m[2], 'Dam_Heave') || 0,
+      },
+    };
+  return o;
+}
 // Falcon4_FCD.xml -> {number: [RadarIdx, Det_LowAir km]}: the radar of a feature (fixed radar stations, control towers ...)
 export function parseFcdRadar(xml) {
   const o = {};
@@ -106,11 +120,13 @@ export const parseFed = xml =>
     de: +tag(m[2], 'OffsetX'),
     h: +tag(m[2], 'Heading') || 0,
   }));
-// the features of an objective with their name and position; `ct` is the table of parseCt (entityIdx at [4]), `fcd` the one of parseFcdNames
-export const featuresOf = (obj, fed, ct, fcd) =>
+// the features of an objective with their name and position; `ct` is the table of parseCt (entityIdx at [4]), `fcd` the one of parseFcdNames,
+// `hits` (optional) the one of parseFcdHits: then each feature has its hit points and damage too
+export const featuresOf = (obj, fed, ct, fcd, hits = null) =>
   fed.map(f => ({
     i: f.i,
     name: fcd[(ct[f.ct] || [])[4]] || '#' + f.ct,
+    ...(hits && hits[(ct[f.ct] || [])[4]] ? hits[(ct[f.ct] || [])[4]] : {}),
     value: f.value,
     ...featPlace(obj, f),
     h: ((f.h || 0) + (obj.h || 0)) % 360,

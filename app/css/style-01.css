@@ -703,6 +703,34 @@ textarea {
 .wbad {
   color: #ff6b6b !important;
 }
+/* A-G > Strike (1.5.0-beta.63): the runway pattern (the Target picture with the sections and the stick), the amber lines of its checks and results */
+.wpg .skcv {
+  width: 100%;
+  display: block;
+  border-radius: 8px;
+  background: #0b1015;
+  animation: appear 0.15s ease-out;
+}
+.wpg .sknew {
+  animation: appear 0.15s ease-out; /* the rows of the Strike split, when they appear */
+}
+.skarw {
+  background: none;
+  border: 0;
+}
+.skarw svg {
+  display: block;
+}
+.wpg .skdot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.wpg .wcard > .wamb,
+.wpg td.wamb {
+  color: #f0b040;
+}
 .wwarn {
   color: #ff6b6b;
   font-size: 12px;

@@ -5,6 +5,7 @@ import {
   parseObjectives,
   parseOcdCt,
   parseFcdNames,
+  parseFcdHits,
   parseFcdRadar,
   radarFeatures,
   parseFed,
@@ -65,15 +66,15 @@ export function createTargetData(io) {
     },
     async features(o) {
       if (!FCDN || FCDN.dir !== io.dir())
-        FCDN = {
-          dir: io.dir(),
-          names: parseFcdNames(this.dec(await io.readBytes(io.jp(io.dir(), 'Falcon4_FCD.xml')))),
-        };
+        FCDN = (x => ({ dir: io.dir(), names: parseFcdNames(x), hits: parseFcdHits(x) }))(
+          this.dec(await io.readBytes(io.jp(io.dir(), 'Falcon4_FCD.xml')))
+        );
       return featuresOf(
         o,
         parseFed(this.dec(await io.readBytes(io.jp(io.dir(), ...fedPath(o.ocd).split('/'))))),
         await this.ct(),
-        FCDN.names
+        FCDN.names,
+        FCDN.hits
       );
     },
     // the other objectives on the same centre: the parts of one place (Osan AB is an airbase, an ammunition depot and a scenery of service gear)
