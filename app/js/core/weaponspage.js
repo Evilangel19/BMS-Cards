@@ -35,6 +35,9 @@ import {
   pathTimes,
   splitChecks,
   formMember,
+  splitPoint,
+  splitLeg,
+  VIP_MIN,
 } from './rwyatk.js';
 import { planPicture, rotBox, toUV, geoWidth } from './tgtdraw.js';
 import {
@@ -216,7 +219,7 @@ export function createWeaponsPage(deps) {
       egressAltitude: 500,
     },
     // beta.65: the split flight of Strike: on, members (2-4), the member shown, the formation, the gap between the TOTs (s), the profiles of #2-#4
-    strikeM: { on: false, n: 2, who: 0, form: 'trail', gap: 30, m: [] },
+    strikeM: { on: false, n: 2, who: 0, form: 'trail', gap: 30, split: 4, m: [] },
     mat: { on: 0, ppt: '', samMax: 30000, samMin: 500 },
     map: { on: true, op: 80 },
     fz: {
@@ -3560,6 +3563,9 @@ export function createWeaponsPage(deps) {
   };
   const SK_RUNIN = [1, 15, 0.5]; // the run-in slider, NM (Estimated: the pilot's choice, Pop-up VRP to PUP is 0.5-10)
   const SK_PULSES = 24; // the Pulses box of the page takes 1-24
+  // the Split point slider, NM from the aim of #1: min, max, step, default (1.5.0-beta.76; ESTIMATED: the pilot's choice; 2 NM is the shortest final
+  // run, VIP_MIN, so the PUP starts past it)
+  const SK_SPLIT = [2, 10, 0.5, 4];
   let RWY = { key: '', data: null, busy: false }, // the airbase at the target
     SK = null, // the strike computed (skCompute)
     SKGR = { key: '', H: null }, // the ground under the path: its key and heights (skGround)
@@ -3655,7 +3661,7 @@ export function createWeaponsPage(deps) {
     const N = skN(),
       who = skWho(),
       all = [];
-    for (let k = 0; k < N; k++) all.push(skCalc(k, k == who, rw, tx, L, d));
+    for (let k = 0; k < N; k++) all.push(skCalc(k, k == who, rw, tx, L, d, all[0]));
     SKC = false;
     SK = { ...all[who], all };
     if (N > 1) {
@@ -3673,28 +3679,41 @@ export function createWeaponsPage(deps) {
           frag: env ? (rr, z, t) => inFrags(env, rr, z, t) : null,
         };
       });
-      SK.flight = splitChecks(M, st.ref == 'vip' ? ctx.vipPos : null);
+      // the leg flown together, VRP / VIP to the PUP (1.5.0-beta.76); a split point at the start is red
+      const P0 = all[0].path;
+      SK.flight = splitChecks(M, P0.via.length ? [P0.start, P0.via[0]] : [P0.start], st.strikeM.form == 'abreast');
+      if (all[0].pupAtStart)
+        SK.flight.unshift([
+          st.ref == 'vip'
+            ? 'The split point is at the VIP. Move it nearer the target.'
+            : 'The split point is at the VRP. Move it nearer the target, or make the Run-in longer.',
+          true,
+        ]);
       SK.checks = [...SK.flight, ...SK.checks];
     }
   }
   // the calculation of member k (all the members are computed; `shown` keeps its automatic settings after an action of the pilot)
-  function skCalc(k, shown, rw, tx, L, d) {
+  function skCalc(k, shown, rw, tx, L, d, lead) {
     const s = skP(k),
       w = skWeapon(k) || skWeapon(0);
     const ai = Math.min(L.length - 1, Math.max(0, Math.round(+s.aim || 0))), // the aim in the list (not written back: looking changes nothing)
       aim = L[ai],
       // the direction of the run: the slider and Run from, or the line from the VIP to the aim
       vipP = st.ref == 'vip' && ctx.vipPos && dist(ctx.vipPos, aim.o) > 1000 ? ctx.vipPos : null,
-      // beta.73, a split flight from the VIP (user: the fan): #1 runs from the VIP to its aim; the others take the heading of the formation (abreast,
-      // cross) on their aim, leave the VIP to a turn point on that heading and converge; trail runs straight from the VIP like #1
-      fan = !!vipP && k > 0 && skN() > 1 && st.strikeM.form != 'trail',
-      dir = fan
-        ? (() => {
-            const a0 = L[Math.min(L.length - 1, Math.max(0, Math.round(+skP(0).aim || 0)))],
-              ld = vipHeading(a0, vipP),
-              fm = formMember(st.strikeM.form, k, { aim: 0, angle: ld.angle, fromB: ld.fromB }, []);
-            return { hdg: attackHeading(aim, fm.angle, fm.fromB), angle: fm.angle, fromB: fm.fromB };
-          })()
+      // 1.5.0-beta.76, a split flight (user, 2026-12-28): the members fly together from the VRP or VIP of #1 to the PUP (Split point, from the aim of
+      // #1), then each one flies straight to its section; in a cross the last member extends and crosses the runs of the others (core/rwyatk.js splitLeg)
+      split = k > 0 && skN() > 1 && lead && lead.path,
+      start0 = split ? lead.path.start : null,
+      pup0 = split ? lead.pup : null,
+      leg = split ? splitLeg(start0, pup0, aim.o, st.strikeM.form == 'cross' && k == skN() - 1) : null,
+      dir = leg
+        ? {
+            ...vipHeading(aim, {
+              n: aim.o.n - Math.cos((leg.hdg * Math.PI) / 180) * FT_NM,
+              e: aim.o.e - Math.sin((leg.hdg * Math.PI) / 180) * FT_NM,
+            }),
+            hdg: leg.hdg,
+          }
         : vipP
           ? vipHeading(aim, vipP)
           : { hdg: attackHeading(aim, s.angle, s.fromB), angle: s.angle, fromB: s.fromB },
@@ -3776,19 +3795,23 @@ export function createWeaponsPage(deps) {
       ad = st.fz.ftype == 'NOSE' ? E.ad1 : E.ad2;
     // beta.64: the path, the threats of the DTC on it, the ground under it, the aim against the target steerpoint
     const egHdg = s.egressTurn == 'set' ? s.egressHeading : hdg,
-      path = strikePath({
+      pin = {
         aim,
         bombs,
         hdg,
         fallRange: fall ? fall.range : 0,
         runIn: s.runIn,
-        vip: vipP,
-        // the leg of the turn point: the run-in, at most 60 % of the way from the VIP (a VIP near the runway keeps a leg before the turn)
-        fanRun: fan ? Math.min(s.runIn, 0.6 * dist(vipP, aim.o)) : 0,
+        // the start: the VIP, or for a member of a split flight the VRP of #1
+        vip: split ? start0 : vipP,
+        via: leg ? leg.via : [],
         egHdg,
         egRange: s.egressRange,
         oa2Mode: s.oa2Mode,
-      }),
+      },
+      p1 = strikePath(pin),
+      // #1 of a split flight: the PUP on its own run-in, then the path again with it
+      sp1 = !k && skN() > 1 ? splitPoint(p1.start, aim.o, (+st.strikeM.split || SK_SPLIT[3]) * FT_NM) : null,
+      path = sp1 ? strikePath({ ...pin, via: [sp1] }) : p1,
       altOf = k => (k == 'escape' ? s.egressAltitude : s.releaseAltitude),
       thr = threatsOn(
         path,
@@ -3810,6 +3833,8 @@ export function createWeaponsPage(deps) {
       w,
       d,
       busy: RWY.busy,
+      pup: sp1 ? { n: sp1.n, e: sp1.e } : pup0,
+      pupAtStart: !!(sp1 && sp1.atStart),
       ai,
       dir,
       egHdg,
@@ -3843,8 +3868,9 @@ export function createWeaponsPage(deps) {
         short: !!E.short,
         base,
         fragMra,
-        // #1 or a member that runs straight from the VIP (the fan runs to its turn point: the leg after it is checked as a run-in)
-        vipRun: vipP ? dist(vipP, path.rel) : null,
+        // #1 from the VIP; a member of a split flight: its final run after the PUP (or after its extension)
+        vipRun: vipP && !split ? dist(vipP, path.rel) : null,
+        finalRun: split ? path.final : null,
       })
         .concat(gLine ? [[gLine + '.', true]] : [])
         .concat(pathChecks({ threats: thr, aimFt, stpt: ctx.sp ? ctx.sp.n : 0 })),
@@ -3862,8 +3888,8 @@ export function createWeaponsPage(deps) {
       .catch(() => {});
   }
   // THE NAV OFFSETS of the attack (beta.64): the VRP (target to the start of the run-in) or the VIP (VIP to target), OA1 = the first release, OA2 = the
-  // egress point; the elevations in ft MSL (the release and the egress altitudes over the target). The PUP rows of the steerpoint are set to zero: a
-  // level attack has no pull-up point. -> [{key, label, row, stpt?, alt}]
+  // egress point; the elevations in ft MSL (the release and the egress altitudes over the target). The PUP rows of the steerpoint are set to zero (a
+  // level attack has no pull-up point), except the PUP of a split flight (beta.76). -> [{key, label, row, stpt?, alt}]
   function skRows(R0 = SK) {
     if (!R0 || !R0.path || !ctx.sp || !ctx.stPos) return [];
     const n = ctx.sp.n,
@@ -3880,6 +3906,15 @@ export function createWeaponsPage(deps) {
         row: offsetRow(ctx.tPos, P.start),
         stpt: n,
         alt: tg + s.releaseAltitude,
+      });
+    // the PUP of a split flight (1.5.0-beta.76): where the members split, from the reference as the Pop-up page writes it
+    if (P.via && P.via.length)
+      R.push({
+        key: st.ref == 'vip' ? 'VIPPUP' : 'VRPPUP',
+        label: (st.ref == 'vip' ? 'VIP → PUP' : 'TGT → PUP') + ' · split',
+        row: offsetRow(st.ref == 'vip' && ctx.vipPos ? ctx.vipPos : ctx.tPos, P.via[0]),
+        stpt: n,
+        alt: tg + skP(0).releaseAltitude,
       });
     R.push({
       key: 'OA1-' + n,
@@ -3908,7 +3943,9 @@ export function createWeaponsPage(deps) {
         ).join(',')
       )
     );
-    skZero().forEach(k => wr('NAV OFFSETS', k, '0,0,0,0'));
+    skZero()
+      .filter(k => !rows.some(x => x.key == k))
+      .forEach(k => wr('NAV OFFSETS', k, '0,0,0,0'));
     wr('NAV OFFSETS', 'Modesel', st.ref);
   }
   // the Weapon list of the page: the high drag bombs of the loadout
@@ -3932,7 +3969,11 @@ export function createWeaponsPage(deps) {
       a = SK && SK.aim,
       r = a && a.kind == 'rwy' ? SK.rw[a.r] : SK && SK.rw && SK.rw[0],
       vip = st.ref == 'vip',
-      ri = Math.round((s.runIn / FT_NM) * 2) / 2,
+      // a member of a split flight after #1: its heading and end come from the split point, its run-in is the one of #1 (1.5.0-beta.76)
+      sm = skN() > 1 && skWho() > 0,
+      lock = vip || sm,
+      lockT = sm ? 'Set by the split point' : 'Set by the VIP',
+      ri = Math.round(((skN() > 1 ? skP(0) : s).runIn / FT_NM) * 2) / 2,
       tgt = `<div class="wcard"><h3>Reference</h3><div class="wrow"><label>Target STPT</label><select data-pick="tgt">${tOpts || '<option>none set</option>'}</select></div><p class="hint wnote" data-skbase>${esc(skBaseText())}</p>
       <div class="wrow"><label>Reference</label>${seg(
         'ref',
@@ -3951,10 +3992,10 @@ export function createWeaponsPage(deps) {
     const ends = r ? r.ends : ['A', 'B'];
     return `${tgt}<div class="wcard"><h3>Attack profile</h3>
       <div class="slr"><label>Aim</label><input type="range" min="0" max="${L.length - 1}" step="1" value="${SK.ai}" data-sk="aim"><em data-skem="aim">${esc(a ? a.label : '')}</em></div>
-      <div class="wrow"${vip ? ' title="Set by the VIP"' : ''}><label>Run from</label><span class="seg"><button type="button" class="${(SK.dir ? SK.dir.fromB : s.fromB) ? '' : 'on'}" data-skrun="0"${vip ? ' disabled' : ''}>${esc(a && a.kind == 'taxi' ? 'End A' : 'RWY ' + ends[0])}</button><button type="button" class="${(SK.dir ? SK.dir.fromB : s.fromB) ? 'on' : ''}" data-skrun="1"${vip ? ' disabled' : ''}>${esc(a && a.kind == 'taxi' ? 'End B' : 'RWY ' + ends[1])}</button></span></div>
-      <div class="slr"${vip ? ' title="Set by the VIP"' : ''}><label>Attack angle</label><input type="range" min="-90" max="90" step="1" value="${SK.dir ? SK.dir.angle : s.angle}" data-sk="angle"${vip ? ' disabled' : ''}><em data-skem="angle">${SK.dir ? SK.dir.angle : s.angle}°</em></div>
+      <div class="wrow"${lock ? ` title="${lockT}"` : ''}><label>Run from</label><span class="seg"><button type="button" class="${(SK.dir ? SK.dir.fromB : s.fromB) ? '' : 'on'}" data-skrun="0"${lock ? ' disabled' : ''}>${esc(a && a.kind == 'taxi' ? 'End A' : 'RWY ' + ends[0])}</button><button type="button" class="${(SK.dir ? SK.dir.fromB : s.fromB) ? 'on' : ''}" data-skrun="1"${lock ? ' disabled' : ''}>${esc(a && a.kind == 'taxi' ? 'End B' : 'RWY ' + ends[1])}</button></span></div>
+      <div class="slr"${lock ? ` title="${lockT}"` : ''}><label>Attack angle</label><input type="range" min="-90" max="90" step="1" value="${SK.dir ? SK.dir.angle : s.angle}" data-sk="angle"${lock ? ' disabled' : ''}><em data-skem="angle">${SK.dir ? SK.dir.angle : s.angle}°</em></div>
       ${slider('releaseAltitude', 'Release alt. AGL', ' ft', 0)}${slider('releaseSpeed', 'Release speed', ' kt', 0)}
-      <p class="hint wnote">Aim: the runway sections first, then the taxiways. Attack angle: 0° is along the runway, plus to the right, minus to the left. With a VIP, the VIP sets the angle and the end. The release altitude is AGL, as the radar altimeter shows it. The profile sets Pulses, Spacing and the arming delays of the Weapon settings, also for Pop-up, HADB and TOSS. You can change them after.</p></div>${egressCard}${weaponCard}`;
+      <p class="hint wnote">Aim: the runway sections first, then the taxiways. Attack angle: 0° is along the runway, plus to the right, minus to the left. With a VIP, the VIP sets the angle and the end. In a split flight, the split point sets them for #2 to #4. The release altitude is AGL, as the radar altimeter shows it. The profile sets Pulses, Spacing and the arming delays of the Weapon settings, also for Pop-up, HADB and TOSS. You can change them after.</p></div>${egressCard}${weaponCard}`;
   }
   // the split flight (beta.65): Split, the members, the member shown, the formation and the gap between the TOTs
   const skSeg = (key, opts, cur) =>
@@ -3997,7 +4038,8 @@ export function createWeaponsPage(deps) {
         M.form
       )}</div>
       ${M.form == 'abreast' ? (SKAPP.delete('gap'), '') : `<div class="slr${nw('gap')}"><label>Gap</label><input type="range" min="0" max="90" step="1" value="${+M.gap || 0}" data-skgap><em data-skgapem>${+M.gap || 0} s</em></div>`}
-      <p class="hint wnote${fm}">Each member attacks its own section with its own profile: choose the member in Show, then set its Aim, its Attack profile, its Egress and its weapon settings. The formation gives the first values. Trail: one after the other, on the same line. Abreast: one pass, side by side. Cross: from different directions, the runs cross over the runway. Gap: the time between the TOTs. Apply writes the profile of the seat chosen on the Datacard.</p>`;
+      <div class="slr${nw('split')}" data-sksplitrow><label>Split point</label><input type="range" min="${SK_SPLIT[0]}" max="${SK_SPLIT[1]}" step="${SK_SPLIT[2]}" value="${+M.split || SK_SPLIT[3]}" data-sksplitd><em data-sksplitem>${(+M.split || SK_SPLIT[3]).toFixed(1)} nm</em></div>
+      <p class="hint wnote${fm}">Each member attacks its own section with its own profile: choose the member in Show, then set its Aim, its Attack profile, its Egress and its weapon settings. The formation gives the first values. Trail: one after the other. Abreast: all together. Cross: one after the other, and the last member extends to the side and crosses the runs of the others. Gap: the time between the TOTs. The members fly together to the split point (PUP), then each one flies to its section. Split point: the distance of the PUP from the aim of #1. Apply writes the profile of the seat chosen on the Datacard.</p>`;
     return h;
   }
   // the members #2-#4 made again from #1 for a formation (the sections of #1's runway, in order)
@@ -4248,43 +4290,46 @@ export function createWeaponsPage(deps) {
     c.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
     g.closePath();
     g.stroke();
-    // the attack line through the stick, from 3 000 ft before the first bomb
-    const h = { n: Math.cos((R.hdg * Math.PI) / 180), e: Math.sin((R.hdg * Math.PI) / 180) },
-      b0 = R.bombs[0],
-      b1 = R.bombs[R.bombs.length - 1],
-      [lx0, ly0] = P({ n: b0.n - h.n * 3000, e: b0.e - h.e * 3000 }),
-      [lx1, ly1] = P({ n: b1.n + h.n * 800, e: b1.e + h.e * 800 });
-    g.strokeStyle = '#5b8def';
-    g.lineWidth = 4;
-    g.setLineDash([18, 12]);
-    g.beginPath();
-    g.moveTo(lx0, ly0);
-    g.lineTo(lx1, ly1);
-    g.stroke();
-    g.setLineDash([]);
-    // the run-in and the egress, with an arrow for the direction (user, 2026-12-28); the other members in their colours, thinner
+    // 1.5.0-beta.76 (user, 2026-12-28): each path is one line, thick to the last release and thin on the egress, with an arrow on the last leg of the
+    // run-in and on the egress; the member shown green, the others white; the release a dot (blue, white for the others)
+    const poly = (q, c, w) => {
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      g.strokeStyle = 'rgba(0,0,0,.7)';
+      g.lineWidth = w + 4;
+      g.beginPath();
+      q.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.stroke();
+      g.strokeStyle = c;
+      g.lineWidth = w;
+      g.beginPath();
+      q.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.stroke();
+    };
     const legs = (r, own) => {
       if (!r.path) return;
-      r.path.segs.forEach(([k, pts]) => {
-        if (k != 'ingress' && k != 'escape' && (own || k != 'attack')) return; // the others: their release run too (no blue line of their own)
-        const c = own ? (k == 'ingress' ? '#34d399' : '#a78bfa') : SKM[r.k] || SKM[0],
-          q = pts.map(P);
-        g.lineCap = 'round';
-        g.strokeStyle = 'rgba(0,0,0,.7)';
-        g.lineWidth = own ? 10 : 7;
-        g.setLineDash(k == 'escape' ? [4, 16] : []);
-        g.beginPath();
-        q.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-        g.stroke();
-        g.strokeStyle = c;
-        g.lineWidth = own ? 6 : 4;
-        g.beginPath();
-        q.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-        g.stroke();
-        g.setLineDash([]);
-        if (k != 'attack')
-          skArrowOn(g, q[Math.max(0, q.length - 2)], q[q.length - 1], c, W, H, own ? 26 : 18, k == 'ingress'); // the last leg (after a turn point)
-      });
+      const seg = kk => (r.path.segs.find(z => z[0] == kk) || [])[1],
+        c = own ? SKC1 : SKW,
+        w = own ? 13 : 6,
+        ing = (seg('ingress') || []).map(P),
+        run = [...ing, ...(seg('attack') || []).slice(1).map(P)],
+        eg = seg('escape');
+      poly(run, c, w);
+      if (ing.length > 1) skArrowOn(g, ing[ing.length - 2], ing[ing.length - 1], c, W, H, own ? 26 : 18, true);
+      if (eg) {
+        const q = eg.map(P);
+        poly(q, c, own ? 4.5 : 2.5);
+        skArrowOn(g, q[0], q[1], c, W, H, own ? 26 : 18, false);
+      }
+      const [x, y] = P(r.path.rel);
+      g.fillStyle = '#000';
+      g.beginPath();
+      g.arc(x, y, own ? 13 : 11, 0, 7);
+      g.fill();
+      g.fillStyle = own ? '#38bdf8' : SKW;
+      g.beginPath();
+      g.arc(x, y, own ? 11 : 9, 0, 7);
+      g.fill();
     };
     const other = r => r.k !== R.k;
     (SK.all || []).forEach(r => other(r) && legs(r, false));
@@ -4302,11 +4347,11 @@ export function createWeaponsPage(deps) {
     } catch (e) {
       SKU = [];
     }
-    // the bombs: red on an aim, grey off it; the other members of a split flight in their colours, with their number
+    // the bombs: red on an aim, grey off it; the other members of a split flight white, with their number
     const rr = Math.max(6, 12 * mpx);
     (SK.all || []).forEach(r => {
       if (!other(r)) return;
-      const c = SKM[r.k] || SKM[0];
+      const c = SKW;
       for (const b of r.bombs) {
         const [x, y] = P(b);
         g.fillStyle = 'rgba(0,0,0,.6)';
@@ -4414,14 +4459,9 @@ export function createWeaponsPage(deps) {
       : '';
   };
   // the map: the path over the Map page's own map (the attack pages' ensureMap), the impacts, the threats entered in red
-  const SKPH = [
-    ['ingress', 'Run-in', '#34d399', ''],
-    ['attack', 'Release', '#38bdf8', ''],
-    ['fall', 'Bomb fall', '#ff5d5d', '6 5'],
-    ['escape', 'Egress', '#a78bfa', '2 6'],
-  ];
-  // the colours of the other members of a split flight, on the dark pictures of the page: #1 to #4
-  const SKM = ['#fde047', '#fb923c', '#f472b6', '#e2e8f0'];
+  // 1.5.0-beta.76 (user, 2026-12-28): the member shown in the colour of the run-in, the other members white
+  const SKC1 = '#34d399',
+    SKW = '#f8fafc';
   const brgFt = (a, b) => ((((Math.atan2(b.e - a.e, b.n - a.n) * 180) / Math.PI) % 360) + 360) % 360;
   // the VRP dragged to q: the attack heading from q to the aim (the angle and the end of Run from that give it, 0-90°), the run-in from q to the release
   function skDragVrp(q) {
@@ -4452,38 +4492,42 @@ export function createWeaponsPage(deps) {
       Math.max(lo, Math.min(hi, Math.round((Math.hypot(q.n - a.n, q.e - a.e) / FT_NM) * 10) / 10)) * FT_NM;
   }
   // the key of the runway pattern: the marks, and the other members of a split flight in their colours
-  function skLegend2() {
+  // the key of the lines (1.5.0-beta.76): the path of the member shown (thick to the release, thin on the egress), the release, the other members
+  // (white); `first`: the items of the picture before these, [kind 'ln' | 'dot', colour, text, width, dash]
+  function skKey(first = [], last = []) {
     const d = (c, t) => `<span><i class="skdot" style="background:${c}"></i>${t}</span>`,
-      ln = (c, t, dash) =>
-        `<span><svg width="26" height="8" aria-hidden="true"><path d="M0 4H26" stroke="${c}" stroke-width="3"${dash ? ` stroke-dasharray="${dash}"` : ''}/></svg>${t}</span>`;
+      ln = (c, t, w = 3, dash = '') =>
+        `<span><svg width="26" height="8" aria-hidden="true"><path d="M0 4H26" stroke="${c}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash}"` : ''}/></svg>${t}</span>`,
+      it = ([k, c, t, w, dash]) => (k == 'dot' ? d(c, t) : ln(c, t, w, dash)),
+      split = !!(SK && SK.all && SK.all.length > 1);
     return [
-      d('#ff3b30', 'bomb on the aim'),
-      d('#9aa3ad', 'bomb off the runway'),
-      d('#38d6f2', 'aim'),
-      ln('#34d399', 'run-in'),
-      ln('#5b8def', 'release', '9 6'),
-      ln('#a78bfa', 'egress', '2 6'),
-      ...(SK && SK.all && SK.all.length > 1
-        ? SK.all.filter(r => r !== SK.all[SK.k]).map(r => d(SKM[r.k], skName(r.k)))
-        : []),
-      ...(SKU.length ? [d('#ff5d5d', 'enemy unit')] : []),
+      ...first.map(it),
+      ln(SKC1, (split ? skName(SK.k) + ' ' : '') + 'run-in and release', 5),
+      ln(SKC1, 'egress', 2),
+      d('#38bdf8', 'release (OA1)'),
+      ...(split ? [d('#f0b040', 'PUP (split)'), ln(SKW, 'other members', 3)] : []),
+      ...last.map(it),
     ].join('');
+  }
+  // the key of the runway pattern
+  function skLegend2() {
+    return skKey(
+      [
+        ['dot', '#ff3b30', 'bomb on the aim'],
+        ['dot', '#9aa3ad', 'bomb off the runway'],
+        ['dot', '#38d6f2', 'aim'],
+      ],
+      SKU.length ? [['dot', '#ff5d5d', 'enemy unit']] : []
+    );
   }
   let SKU = []; // the enemy units drawn on the runway pattern (for its key)
   function skMap(root) {
     const lg = root.querySelector('[data-skleg]');
     if (lg)
-      lg.innerHTML =
-        SKPH.map(
-          ([, t, c, d]) =>
-            `<span><svg width="26" height="8" aria-hidden="true"><path d="M0 4H26" stroke="${c}" stroke-width="3"${d ? ` stroke-dasharray="${d}"` : ''}/></svg>${t}</span>`
-        ).join('') +
-        (SK && SK.all && SK.all.length > 1
-          ? SK.all
-              .filter(r => r !== SK.all[SK.k])
-              .map(r => `<span><i class="skdot" style="background:${SKM[r.k]}"></i>${skName(r.k)}</span>`)
-              .join('')
-          : '');
+      lg.innerHTML = skKey([
+        ['ln', '#ff5d5d', 'bomb fall', 2, '6 5'],
+        ['dot', '#f0b040', st.ref == 'vip' ? 'VIP' : 'VRP'],
+      ]);
     if (!SK || !SK.path || !root.querySelector('#wph')) return;
     if (!M) {
       if (!failed && !pend)
@@ -4556,42 +4600,37 @@ export function createWeaponsPage(deps) {
         keyboard: false,
       }).addTo(WL);
     };
+    // the arrows of a path: the member shown on its first leg and on each leg after it, the others only after the common leg (one colour, beta.76)
     const legArrows = (r, c) => {
       const seg = k => (r.path.segs.find(z => z[0] == k) || [])[1];
-      const i = seg('ingress'),
-        e = seg('escape');
-      if (i) arrow(i[0], i[1], c || '#34d399', 0.55, c ? 16 : 22);
-      if (e) arrow(e[0], e[1], c || '#a78bfa', 0.6, c ? 16 : 22);
+      const i = seg('ingress') || [],
+        e = seg('escape'),
+        col = c || SKC1,
+        sz = c ? 16 : 22;
+      for (let j = c && i.length > 2 ? 1 : 0; j < i.length - 1; j++) arrow(i[j], i[j + 1], col, 0.55, sz);
+      if (e) arrow(e[0], e[1], col, 0.6, sz);
     };
-    // the other members of a split flight: each in its colour (thin and faded were hard to see, user 2026-12-28), its number at the start of the run-in
+    // 1.5.0-beta.76 (user, 2026-12-28): the path of the member shown is one line, thick to the last release, thin on the egress; the other members of
+    // a split flight are white; the release a dot as large as the VRP, blue (white for the others); the number of a member at its release
+    const path1 = (r, c, w) => {
+      const seg = kk => (r.path.segs.find(z => z[0] == kk) || [])[1];
+      const run = [...(seg('ingress') || []), ...(seg('attack') || []).slice(1)],
+        eg = seg('escape');
+      line(run, c, '', w);
+      if (eg) line(eg, c, '', Math.max(1.5, w / 2.2));
+    };
     (SK.all || []).forEach(r => {
       if (r === SK.all[SK.k] || !r.path) return;
-      const c = SKM[r.k] || SKM[0];
-      r.path.segs.forEach(([k, pts]) => {
-        if (k == 'fall') return;
-        const q = pts.map(ll);
-        L.polyline(q, { renderer: RN, color: '#000', weight: 5, opacity: lt ? 0.7 : 0.45, interactive: false }).addTo(
-          WL
-        );
-        L.polyline(q, {
-          renderer: RN,
-          color: c,
-          weight: 3,
-          opacity: 0.9,
-          dashArray: k == 'escape' ? '2 6' : null,
-          interactive: false,
-        }).addTo(WL);
-      });
-      legArrows(r, c);
-      r.bombs.forEach(b => dot(b, c, 3));
-      lab(r.path.start, skName(r.k), 'left', [-8, 0]);
+      path1(r, SKW, 3);
+      legArrows(r, SKW);
+      r.bombs.forEach(b => dot(b, SKW, 3));
+      dot(r.path.rel, SKW, 6);
+      lab(r.path.rel, skName(r.k), 'bottom', [0, 8]);
     });
-    SK.path.segs.forEach(([k, pts]) => {
-      const p = SKPH.find(x => x[0] == k);
-      if (p) line(pts, p[2], p[3]);
-    });
+    const fl = (SK.path.segs.find(z => z[0] == 'fall') || [])[1];
+    if (fl) line(fl, '#ff5d5d', '6 5', 2);
+    path1(SK, SKC1, 5);
     legArrows(SK);
-    SK.bombs.forEach(b => dot(b, '#ff3b30', 3));
     // Edit points on: the VRP (run-in and heading) and OA2 (egress heading and range) are dragged on the map
     const ed = !!(deps.isEdit && deps.isEdit()) && !!deps.fromLL,
       grab = (p, c, name, f) => {
@@ -4617,18 +4656,16 @@ export function createWeaponsPage(deps) {
           draw(false);
         });
       };
-    if (ed && st.ref != 'vip') grab(SK.path.start, '#f0b040', 'VRP', skDragVrp);
-    else dot(SK.path.start, '#f0b040', 6);
-    lab(
-      SK.path.start,
-      (SK.all && SK.all.length > 1 ? skName(SK.k) + ' · ' : '') + (st.ref == 'vip' ? 'VIP' : 'VRP · run-in')
-    );
-    if (SK.path.tp) {
-      dot(SK.path.tp, '#34d399', 5);
-      lab(SK.path.tp, 'Turn · ' + hm(SK.hdg) + '°', 'right', [8, 0]);
+    // the VRP or VIP: the reference of the Pop-up page (orange, large); the PUP where a split flight splits
+    if (ed && st.ref != 'vip' && skWho() == 0) grab(SK.path.start, '#f0b040', 'VRP', skDragVrp);
+    else dot(SK.path.start, '#f0b040', 7);
+    lab(SK.path.start, st.ref == 'vip' ? 'VIP · reference' : 'VRP · run-in');
+    if (SK.path.via && SK.path.via.length) {
+      dot(SK.path.via[0], '#f0b040', 5);
+      lab(SK.path.via[0], 'PUP · split', 'right', [8, 0]);
     }
-    dot(SK.path.rel, '#38bdf8', 5);
-    lab(SK.path.rel, 'OA1 · release', 'top', [0, -8]);
+    dot(SK.path.rel, '#38bdf8', 6);
+    lab(SK.path.rel, (SK.all && SK.all.length > 1 ? skName(SK.k) + ' · ' : '') + 'OA1 · release', 'top', [0, -8]);
     if (SK.path.oa2) {
       if (ed && skP(skWho()).oa2Mode == 'egress') grab(SK.path.oa2, '#a78bfa', 'OA2', skDragOa2);
       else dot(SK.path.oa2, '#a78bfa', 5);
@@ -4715,7 +4752,17 @@ export function createWeaponsPage(deps) {
       set('input[data-slnum=egressHeading]', hmN(SK.egHdg));
     }
     // the angle and the end that a VIP sets
-    if (SK && SK.dir && st.ref == 'vip') set('input[data-sk=angle]', SK.dir.angle, SK.dir.angle + '°');
+    if (SK && SK.dir && (st.ref == 'vip' || (skN() > 1 && skWho() > 0)))
+      set('input[data-sk=angle]', SK.dir.angle, SK.dir.angle + '°');
+    // the Split point red: the PUP at the VRP / VIP, or a final run under 2 NM (1.5.0-beta.76)
+    const sr = root.querySelector('[data-sksplitrow]');
+    if (sr && SK && SK.all) {
+      const bad = SK.all[0].pupAtStart || SK.all.some(r => r.path && r.k > 0 && r.path.final < VIP_MIN);
+      sr.classList.toggle('bad', !!bad);
+      if (bad)
+        sr.setAttribute('title', 'A member has a final run under 2 NM, or the split point is at the VRP or VIP.');
+      else sr.removeAttribute('title');
+    }
     skMap(root);
     spdSync();
   }
@@ -4747,7 +4794,7 @@ export function createWeaponsPage(deps) {
       /** @type {HTMLInputElement} */ (inp).oninput = () => {
         const f = /** @type {HTMLInputElement} */ (inp).dataset.sk,
           v = +(/** @type {HTMLInputElement} */ (inp).value);
-        skP(skWho())[f] = f == 'runIn' ? v * FT_NM : v;
+        skP(f == 'runIn' && skN() > 1 ? 0 : skWho())[f] = f == 'runIn' ? v * FT_NM : v;
         const em = root.querySelector(`[data-skem="${f}"]`);
         if (em)
           em.textContent =
@@ -4795,6 +4842,15 @@ export function createWeaponsPage(deps) {
         st.strikeM.gap = +gp.value;
         const em = root.querySelector('[data-skgapem]');
         if (em) em.textContent = gp.value + ' s';
+        upd();
+      };
+    const sd = /** @type {HTMLInputElement|null} */ (root.querySelector('[data-sksplitd]'));
+    if (sd)
+      sd.oninput = () => {
+        st.strikeM.split = +sd.value;
+        const em = root.querySelector('[data-sksplitem]');
+        if (em) em.textContent = (+sd.value).toFixed(1) + ' nm';
+        st.applied = st.cleared = null;
         upd();
       };
     root.querySelectorAll('[data-skrun]').forEach(b => {
@@ -4992,13 +5048,19 @@ export function createWeaponsPage(deps) {
     const others = (SK.all || []).filter(o => o !== R);
     const rows = [
       ['Aim', R.aim.label],
-      ...(R.path.tp
+      // a split flight (1.5.0-beta.76): together to the PUP, then the member's own legs to the release
+      ...(R.path.via && R.path.via.length
         ? [
             [
-              'From the VIP',
-              `${hm(brgFt(R.path.start, R.path.tp))}° · ${nm(dist(R.path.start, R.path.tp))} to the turn point`,
+              st.ref == 'vip' ? 'From the VIP' : 'From the VRP',
+              `${hm(brgFt(R.path.start, R.path.via[0]))}° · ${nm(dist(R.path.start, R.path.via[0]))} to the PUP`,
             ],
-            ['Turn point', `turn to ${hm(R.hdg)}° · ${nm(dist(R.path.tp, R.path.rel))} to the release`],
+            R.path.via.length > 1
+              ? [
+                  'PUP',
+                  `${hm(brgFt(R.path.via[0], R.path.via[1]))}° · ${nm(dist(R.path.via[0], R.path.via[1]))}, turn to ${hm(R.hdg)}° · ${nm(R.path.final)} to the release`,
+                ]
+              : ['PUP', `${hm(R.hdg)}° · ${nm(R.path.final)} to the release`],
           ]
         : [[st.ref == 'vip' ? 'From the VIP' : 'Run-in', nm(dist(R.path.start, R.path.rel))]]),
       ['Attack heading', hm(R.hdg) + '°'],
@@ -5025,7 +5087,7 @@ export function createWeaponsPage(deps) {
     const segs = R.path.segs.map(([k, pts]) => [SKPH_CARD[k] || k, pts]),
       marks = [
         [R.path.start, st.ref == 'vip' ? 'VIP' : 'VRP'],
-        ...(R.path.tp ? [[R.path.tp, 'TURN']] : []),
+        ...(R.path.via && R.path.via.length ? [[R.path.via[0], 'PUP']] : []),
         [R.path.rel, 'OA1 · REL'],
         ...(R.path.oa2 ? [[R.path.oa2, 'OA2']] : []),
       ];
@@ -5082,8 +5144,8 @@ export function createWeaponsPage(deps) {
         ...skRunwayLines().map((pts, i, A) =>
           pts.length > 2 ? { pts, c: '#444444', w: 1, close: true, fill: '#c4c4c4' } : { pts, c: '#ffffff', w: 2 }
         ),
-        ...others.flatMap(o =>
-          o.path.segs.filter(z => z[0] != 'fall').map(([, pts]) => ({ pts, c: '#b0b0b0', w: 1.5, dash: [5, 4] }))
+        ...others.flatMap(
+          o => o.path.segs.filter(z => z[0] != 'fall').map(([, pts]) => ({ pts, c: '#9a9a9a', w: 1 })) // thin, not dashed (user, 2026-12-28)
         ),
       ],
       dots: [
@@ -5095,7 +5157,7 @@ export function createWeaponsPage(deps) {
         ...others.map(o => {
           const q = skP(o.k);
           return {
-            a: o.path.tp || o.path.start,
+            a: o.path.via && o.path.via.length ? o.path.via[o.path.via.length - 1] : o.path.start,
             b: o.path.rel,
             f: 0.6,
             text:
@@ -5103,7 +5165,13 @@ export function createWeaponsPage(deps) {
             c: '#666666',
           };
         }),
-        { a: R.path.tp || R.path.start, b: R.path.rel, f: 0.5, text: hm(R.hdg) + '° ' + kc + ' KCAS', bold: true },
+        {
+          a: R.path.via && R.path.via.length ? R.path.via[R.path.via.length - 1] : R.path.start,
+          b: R.path.rel,
+          f: 0.5,
+          text: hm(R.hdg) + '° ' + kc + ' KCAS',
+          bold: true,
+        },
         ...(R.path.oa2 && s.oa2Mode == 'egress'
           ? [
               {
@@ -5187,6 +5255,7 @@ export function createWeaponsPage(deps) {
         ),
       ],
       otherName: split ? 'the other members and the runway' : 'the runway',
+      otherSolid: true, // thin solid lines, not dashed (user, 2026-12-28)
       noSide: true,
       prof: {
         segs: side.segs,
@@ -6452,8 +6521,21 @@ export function createWeaponsPage(deps) {
   function stickPlace() {
     const c = /** @type {HTMLElement|null} */ (deps.root.querySelector('.wpc.wstick'));
     if (!c) return;
-    const h = c.offsetHeight,
-      room = window.innerHeight - 16;
+    let h = c.offsetHeight;
+    const room = window.innerHeight - 16;
+    // Strike (1.5.0-beta.76, user: the side columns scroll with the page as on Pop-up): the map and the runway pattern are taller than the
+    // Pop-up pictures, so the map gets lower (not under 320 px) until the centre column fits the window and stays in view
+    const mb = /** @type {HTMLElement|null} */ (st.mode == 'strike' ? c.querySelector('#wph') : null);
+    if (mb && !(window.matchMedia && window.matchMedia('(min-width: 1181px)').matches)) mb.style.height = '';
+    else if (mb) {
+      const cur = mb.offsetHeight,
+        want = Math.max(320, Math.min(540, cur - (h - room)));
+      if (Math.abs(want - cur) > 2) {
+        mb.style.height = want + 'px';
+        if (M && M.map) M.map.invalidateSize();
+        h = c.offsetHeight;
+      }
+    }
     c.style.top = (h > room ? Math.round(room - h + 8) : 8) + 'px';
     if (!stickRO && window.ResizeObserver) {
       stickRO = new ResizeObserver(() => stickPlace());
@@ -7364,7 +7446,8 @@ export function createWeaponsPage(deps) {
               hdg: r.hdg,
               tot: r.tot || 0,
               hits: r.hits,
-              tp: !!r.path.tp,
+              via: r.path.via.length,
+              final: Math.round(r.path.final),
             })),
             flight: SK.flight || [],
             kept: !SK.auto,
