@@ -8,21 +8,10 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-beta.73: the four points of the review of 71-72 (range model from the bomb; split from the VIP as a fan, user 2026-12-28; a failed airbase read tried again; RBK-500 out of Strike).
-
 ## Cause and decisions
-
-- VIP fan: #1 straight; Abreast / Cross members by a turn point on the formation heading; Trail straight. The first nm after the VIP is not a "same place" fault (the flight is in formation there).
-- Found: `refresh` kept the panel of the old mode after a mode change by setState (the old strike test read Strike's ripple box and passed).
 
 ## Results
 
-rwyatk 56, strike 66, tasmo (tab order with Strike), weapons, agrules, tgtpage, card, smartcard, tour; node 93.
-
 ## Done
 
-Code and tests.
-
 ## Next step
-
-Publish beta.73 on dev.
