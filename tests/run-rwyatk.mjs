@@ -208,7 +208,26 @@ ck('release: the fall range before the first impact', near(P1.rel.e, bs[0].e - 3
 ck('VRP: the run-in before the release', near(P1.start.e, P1.rel.e - 6 * 6076));
 ck('egress: from the last release on its heading', near(P1.oa2.n, -30000) && near(P1.oa2.e, P1.relLast.e));
 const vh = vipHeading(L[1], { n: -20000, e: -1025 });
-ck('a VIP south of Section 1: heading 000, 90° to the runway', near(vh.hdg, 0, 1e-6) && vh.angle == 90);
+ck(
+  'a VIP south of Section 1: heading 000, -90° (to the left of the run from 09)',
+  near(vh.hdg, 0, 1e-6) && vh.angle == -90
+);
+// beta.71: the angle of a VIP keeps its sign, attackHeading gives the heading back (both sides, both ends)
+ck(
+  'VIP angle with its sign: attackHeading gives back the heading',
+  [
+    [-20000, -1025],
+    [20000, -1025],
+    [-8000, -15000],
+    [8000, -15000],
+    [-8000, 15000],
+    [8000, 15000],
+  ].every(([n, e]) => {
+    const v = vipHeading(L[1], { n, e }),
+      h = attackHeading(L[1], v.angle, v.fromB);
+    return Math.abs(((((h - v.hdg) % 360) + 540) % 360) - 180) < 0.6;
+  })
+);
 const vw = vipHeading(L[1], { n: 0, e: 20000 });
 ck(
   'a VIP east of the runway: run from 27 (heading 270), angle 0',
@@ -253,6 +272,15 @@ ck(
 ck(
   'abreast: 30° at least, one pass',
   formMember('abreast', 1, ld, SEC).angle == 30 && memberTot('abreast', 3, 20) == 0
+);
+const ldN = { aim: 1, angle: -10, fromB: false };
+ck(
+  'abreast with a negative angle: the members stay on the same side (beta.71)',
+  formMember('abreast', 1, ldN, SEC).angle == -30 && formMember('abreast', 1, { ...ldN, angle: -50 }, SEC).angle == -50
+);
+ck(
+  'cross with a negative angle: the angles of the members on the same side',
+  formMember('cross', 2, ldN, SEC).angle == -25
 );
 ck(
   'cross: other angles and ends',
