@@ -343,7 +343,8 @@ export function vipHeading(aim, vip) {
     ax = brgOf(aim.u),
     d = ((((h - ax) % 360) + 540) % 360) - 180, // -180..180 from end A
     fromB = Math.abs(d) > 90,
-    a = fromB ? 180 - Math.abs(d) : Math.abs(d);
+    // the angle with its sign as attackHeading uses it (plus to the right of the run, minus to the left; beta.71: it lost its sign)
+    a = fromB ? ((((d - 180) % 360) + 540) % 360) - 180 : d;
   return { hdg: h, angle: Math.round(a), fromB };
 }
 // bombs: the impacts of the stick (stick()), in the order of the run; fallRange: the ground run of a bomb (ft); egHdg (true) and egRange (ft) of the
@@ -429,10 +430,12 @@ export const FORMS = ['trail', 'abreast', 'cross'];
 export function formMember(form, k, lead, sec) {
   const i = Math.max(0, sec.indexOf(lead.aim)),
     aim = sec.length ? sec[(i + k) % sec.length] : lead.aim;
-  if (form == 'abreast') return { aim, angle: Math.max(30, lead.angle), fromB: lead.fromB };
+  // the side of the lead's angle (minus = to the left, beta.69): the members keep it, so that abreast runs do not cross (beta.71)
+  const sg = lead.angle < 0 ? -1 : 1;
+  if (form == 'abreast') return { aim, angle: sg * Math.max(30, Math.abs(lead.angle)), fromB: lead.fromB };
   if (form == 'cross') {
     // the picture of the user: four runs from both sides at different angles, crossing over the runway
-    const A = [lead.angle, 45, 25, 60],
+    const A = [lead.angle, sg * 45, sg * 25, sg * 60],
       B = [lead.fromB, !lead.fromB, lead.fromB, !lead.fromB];
     return { aim, angle: A[k] ?? 30, fromB: B[k] ?? lead.fromB };
   }

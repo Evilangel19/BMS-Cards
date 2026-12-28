@@ -421,6 +421,17 @@ const ringOf = m => (m.sam && mapV.samRng ? mapV.samRng(m.name, m.rng) : m.rng);
 // A-G > Strike (1.5.0-beta.63): the airbase at a target point (x, y km): the nearest objective within 2 km that has runways, with its features and
 // runways as the Target page reads them (tgtDeps().features). One answer kept for each objective
 const RWYC = new Map();
+// the cache of the airbases belongs to a BMS folder, a campaign folder and a campaign read (beta.71): another one empties it
+let RWYC_SIG = '',
+  RWYC_C = null,
+  RWYC_N = 0;
+function rwySig() {
+  if (ST.C !== RWYC_C) {
+    RWYC_C = ST.C;
+    RWYC_N++;
+  }
+  return (ST.OBJDIR || '') + '|' + (ST.OBJCAMP || '') + '|' + RWYC_N;
+}
 async function rwyAt(x, y) {
   const td = targetData();
   if (!td) return null;
@@ -428,6 +439,11 @@ async function rwyAt(x, y) {
     .map(o => ({ o, d: Math.hypot(o.e / FT_KM - x, o.n / FT_KM - y) }))
     .filter(q => q.d < 2)
     .sort((p, q) => p.d - q.d);
+  const sg = rwySig();
+  if (sg !== RWYC_SIG) {
+    RWYC.clear();
+    RWYC_SIG = sg;
+  }
   for (const { o } of L) {
     const k = o.id;
     if (!RWYC.has(k))
@@ -437,7 +453,9 @@ async function rwyAt(x, y) {
           .features(o.id)
           .catch(() => null)
       );
-    const r = await RWYC.get(k);
+    const pr = RWYC.get(k),
+      r = await pr;
+    if (!r && RWYC.get(k) === pr) RWYC.delete(k); // a read that failed is not kept: the next look reads again
     if (r && r.air && r.air.rwy && r.air.rwy.length)
       return { ...r, name: o.name, id: o.id, c: [o.e / FT_KM, o.n / FT_KM] };
   }
@@ -2304,6 +2322,7 @@ export async function init9() {
     cas: casPage,
     tgt: ST.tgPage,
     rwyAt, // A-G > Strike: the airbase at the target
+    rwySig, // A-G > Strike: the airbase is read again with another folder or campaign
     threats: campThreats, // A-G > Strike: the enemy units on the runway pattern
     cyclePlan: () => mapV.cyclePlan(),
     planMode: () => mapV.planMode(),
