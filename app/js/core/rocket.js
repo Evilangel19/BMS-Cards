@@ -6,14 +6,54 @@
 // the rockets of the selected launcher at one release). The pull-out loss is the estimate of core/gun.js (1 s at the speed of the dive, then 5 G).
 // The longest release range is ESTIMATED: 3 NM, the Range of the rockets in the WCD (its unit is not known; to be measured with ACMI files).
 // Pure maths, no DOM. Units: ft, kt (KTAS).
-import { slantOf, pullLoss } from './gun.js';
+import { pullLoss, FT_KT } from './gun.js';
 
+// The flight of an M151 rocket (ACMI of the user, 2026-12-28, claude/ACMI-ROCKETS-M151.md; 48 rockets, six profiles: level, dives 1.9 to 15.9 deg and a +25.7 deg climb):
+// a point mass that leaves along the flight path of the aircraft with BOOST ft/s more than the aircraft, falls under gravity and slows by DRAG x density x v^2
+// (density = exp(-altitude / 26 000 ft)). Fit: rms 5.9 %; range within 8 % (the long level shot 6 % short), time up to 12 % short on the 27 s shot, the apex of the climb 3 % low. ESTIMATED for the other rockets (one
+// motor measured). BMS destroys a rocket after LIFE s (the ACMI: 'self-destructed (timed out)'). Altitudes AGL (the target on the ground).
+export const BOOST = 2135,
+  DRAG = 7.0e-5,
+  LIFE = 30;
+/**
+ * The fall of a rocket from the release: {range ft (ground), time s, track}. Same arguments as bombFall (diveDeg > 0 = a dive).
+ * @param {number} alt @param {number} speedKt @param {number} diveDeg
+ */
+export function rocketFall(alt, speedKt, diveDeg) {
+  const dt = 0.05,
+    a = (diveDeg * Math.PI) / 180,
+    v0 = speedKt * FT_KT + BOOST;
+  let vx = Math.cos(a) * v0,
+    vz = -Math.sin(a) * v0, // + up
+    x = 0,
+    z = alt,
+    t = 0;
+  const track = [{ t: 0, x: 0, alt }];
+  while (t < LIFE + 1e-9) {
+    const nx = x + vx * dt,
+      nz = z + vz * dt,
+      v = Math.hypot(vx, vz),
+      k = DRAG * Math.exp(-Math.max(0, z) / 26000) * v;
+    vx -= k * vx * dt;
+    vz -= (32.174 + k * vz) * dt;
+    t += dt;
+    if (nz <= 0 && vz < 0) {
+      const f = z / (z - nz || 1),
+        end = { t: t - dt + f * dt, x: x + (nx - x) * f, alt: 0 };
+      track.push(end);
+      return { range: end.x, time: end.t, track, air: false };
+    }
+    x = nx;
+    z = nz;
+    track.push({ t, x, alt: z });
+  }
+  return { range: x, time: LIFE, track, air: true }; // still in the air at LIFE s: BMS destroys it
+}
 export const MAX_DIVE = 30, // V1 5.5.4.2 and 5.5.4.3
   MIN_REC_LOW = 1000, // ft AGL, low altitude tactical rockets (V1 5.5.4.2)
   MIN_REC_HIGH = 4000, // ft AGL, high altitude tactical rockets (V1 5.5.4.3)
   HIT_LOW = 1000, // ft, the hit criteria of the training (V1 5.5.4.2)
-  HIT_HIGH = 500, // ft (V1 5.5.4.3)
-  MAX_RANGE = 18228; // ft of slant range: 3 NM. ESTIMATED
+  HIT_HIGH = 500; // ft (V1 5.5.4.3)
 const ft = x => Math.round(x).toLocaleString('en-US').replace(/,/g, ' ');
 
 /**
@@ -25,7 +65,8 @@ export function rocketChecks(o) {
   const dive = +o.dive || 0,
     alt = +o.alt || 0,
     tas = +o.tas || 0,
-    slant = slantOf(alt, dive),
+    fall = rocketFall(alt, tas, dive),
+    slant = Math.hypot(fall.range, alt), // the line from the release to the point where the rocket arrives
     loss = pullLoss(tas, dive),
     bottom = alt - loss,
     profile = bottom >= MIN_REC_HIGH ? 'high' : 'low';
@@ -52,15 +93,21 @@ export function rocketChecks(o) {
         ft(MIN_REC_LOW) +
         ' ft AGL. Raise Release alt.'
     );
-  else if (slant > MAX_RANGE)
+  else if (fall.air)
     red(
       'releaseAltitude',
-      'Release at ' + ft(slant) + ' ft slant range: more than ' + ft(MAX_RANGE) + ' ft (3 NM). Lower Release alt.'
+      'Release alt. ' +
+        ft(alt) +
+        ' ft AGL: the rocket is still in the air after ' +
+        LIFE +
+        ' s. BMS destroys it. Lower Release alt.'
     );
   return {
     flags,
     list,
     slant,
+    range: fall.range,
+    time: fall.time,
     profile,
     minRec: profile == 'high' ? MIN_REC_HIGH : MIN_REC_LOW,
     bottom,
