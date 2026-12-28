@@ -50,6 +50,10 @@ ck(
   !['Mk-82', 'Mk-84', 'GBU-12B/B /HE', 'CBU-87/B CEM', 'BLU-109/B'].some(isHighDrag)
 );
 ck('rocket bombs', isRocket('BLU-107/B') && isRocket('BAP-100') && !isRocket('Mk-82 SE'));
+ck(
+  'RBK-500/BetAB is a cluster: not a runway bomb (beta.73)',
+  !isHighDrag('RBK-500/BetAB') && !isRocket('RBK-500/BetAB') && isHighDrag('BetAB-500ShP')
+);
 // direct hits: hp / (strength x Dam_% / 100), rounded up
 ck('BLU-107 (434, heave): 1 hit', directHits(500, 434, 3, DAM) === 1);
 ck('Mk-82 (333, HE): 6 hits (99.9 a hit)', directHits(500, 333, 2, DAM) === 6);
@@ -185,6 +189,13 @@ ck(
   strikeChecks(base).some(c => /Estimated/.test(c[0]))
 );
 ck(
+  'the fall: Mk-82 SE and AIR measured, the others Estimated (beta.72)',
+  !strikeChecks({ ...base, weapon: 'Mk-82 SE' }).some(c => /Estimated/.test(c[0])) &&
+    !strikeChecks({ ...base, weapon: 'Mk-82 AIR' }).some(c => /Estimated/.test(c[0])) &&
+    strikeChecks({ ...base, weapon: 'Mk-84 AIR' }).some(c => /Estimated/.test(c[0])) &&
+    strikeChecks({ ...base, weapon: 'BAP-100' }).some(c => /Estimated/.test(c[0]))
+);
+ck(
   'DTC rows',
   dtcRows({ prof: 1, sub: 'CCRP', ftype: 'NSTL', ad1: 0.55, ad2: 0.55, pulses: 12, pair: false, sp: 180 })
     .map(r => r[1])
@@ -313,5 +324,42 @@ ck(
   'two members 1 s apart on the same path: same place, same time',
   SC2.some(t => /same place at the same time/.test(t))
 );
+// beta.73: the fan from the VIP (a turn point), the time along the legs, the VIP left out of the same-place check
+{
+  const aimF = { o: { n: 0, e: 0 }, u: { n: 0, e: 1 } },
+    bombsF = [{ n: 0, e: 0 }],
+    vipF = { n: -60000, e: -30000 },
+    pf = strikePath({
+      aim: aimF,
+      bombs: bombsF,
+      hdg: 45,
+      fallRange: 3000,
+      runIn: 30000,
+      vip: vipF,
+      egHdg: 45,
+      egRange: 18000,
+      oa2Mode: 'egress',
+      fanRun: 20000,
+    }),
+    ingF = pf.segs.find(z => z[0] == 'ingress')[1];
+  ck(
+    'fan: the ingress is VIP, turn point, release',
+    ingF.length == 3 &&
+      ingF[0] === pf.start &&
+      !!pf.tp &&
+      Math.abs(Math.hypot(pf.tp.n - pf.rel.n, pf.tp.e - pf.rel.e) - 20000) < 1
+  );
+  const tf = pathTimes(pf, 800, 100, () => 500, 1000),
+    t0 = tf[0].t,
+    legs = Math.hypot(pf.tp.n - vipF.n, pf.tp.e - vipF.e) + 20000;
+  ck('fan: the time at the VIP is along the two legs', Math.abs(100 - t0 - legs / 800) < 0.5);
+  const A2 = { name: '#1', pts: [{ n: vipF.n, e: vipF.e, t: 0, alt: 500 }], imp: [], frag: null },
+    B2 = { name: '#2', pts: [{ n: vipF.n + 100, e: vipF.e, t: 1, alt: 500 }], imp: [], frag: null };
+  ck(
+    'same place: at the common VIP it is not a fault, elsewhere it is',
+    splitChecks([A2, B2], vipF).length == 0 && splitChecks([A2, B2]).length == 1
+  );
+}
 console.log(`${n - bad}/${n} rwyatk checks passed`);
+
 process.exit(bad ? 1 : 0);

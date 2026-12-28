@@ -8,17 +8,11 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-High drag bombs: one model measured with the ACMI of the user (Mk-82 AIR, Mk-82 SE, BLU-107 Durandal), the limits of the manuals stay (user, 2026-12-28).
-
 ## Cause and decisions
-
-The old page model was 25-35 % short on range (a constant deceleration of 140 ft/s^2 with no delay); the TOSS physical model was 2-4 times too long. AIR and SE fit one set (see `claude/ACMI-MK82-AIR.md`); the Durandal does not (own law, Estimated). Only the fall changes: envelopes and limits stay. Branch `wip-calcoli` stays isolated, no push to `dev` (user). `origin/wip-calcoli` is an old state (beta.31): no force push, the code is local until the user decides.
 
 ## Results
 
 ## Done
-
-`highDragFall`, `durandalFall`, `dragModelOf` in `core/popup.js`; Strike uses `dragModelOf` (page and fragments); tests on 17 AIR / SE and 8 Durandal releases in `run-bombs`; `run-popup` expected value updated (PUP east 88432.7).
 
 ## Next step
 

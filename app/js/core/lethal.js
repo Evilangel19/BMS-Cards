@@ -86,7 +86,8 @@ export function escapePath(p, tEnd, dt = 0.1) {
     g = -rad(p.diveDeg);
   const out = [{ t, x, alt, g }];
   while (t < tEnd) {
-    if (t >= tPull) g = g < rad(20) ? Math.min(rad(20), g + w * dt) : Math.min(rad(30), g + rad(5) * dt);
+    // p.level: the run goes on level after the release (A-G > Strike, a laydown: the path drawn on the page), no pull-up
+    if (t >= tPull && !p.level) g = g < rad(20) ? Math.min(rad(20), g + w * dt) : Math.min(rad(30), g + rad(5) * dt);
     x += V * Math.cos(g) * dt;
     alt += V * Math.sin(g) * dt;
     t += dt;
@@ -118,7 +119,10 @@ function inside(v, alt, env) {
   if (!D) return { error: true };
   const last = D.imp[D.imp.length - 1],
     tEnd = last.t + D.tof + env.t,
-    path = escapePath({ alt, speedKt: v.releaseSpeed, diveDeg: v.diveAngle, stickDur: D.stickDur, x0: D.x0 }, tEnd);
+    path = escapePath(
+      { alt, speedKt: v.releaseSpeed, diveDeg: v.diveAngle, stickDur: D.stickDur, x0: D.x0, level: !!v.level },
+      tEnd
+    );
   for (const s of path) {
     if (s.alt <= 0) return { t: s.t, x: s.x, alt: 0, ground: true, D, path };
     for (let i = 0; i < D.imp.length; i++) {

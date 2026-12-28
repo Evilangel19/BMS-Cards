@@ -24,9 +24,11 @@ export const CEIL_LEVEL = 1500;
 // the high drag bombs of the WCD (user, 2026-12-27: the page is for them only): Snakeye (SE), ballute (AIR), the runway bombs with a drogue and a
 // rocket (BLU-107 Durandal, BAP-100, BetAB-500ShP)
 const HD = /(^|[\s/])(SE|AIR)(\s|$)|SNAKEYE|BALLUTE|BLU-?107|DURANDAL|BAP-?100|BETAB/i;
-export const isHighDrag = name => HD.test(String(name || ''));
-// the drogue and rocket bombs: their fall is the high drag model, ESTIMATED (no ACMI yet); no fragment class
-export const isRocket = name => /BLU-?107|DURANDAL|BAP-?100|BETAB/i.test(String(name || ''));
+// RBK-500 / BetAB is a cluster of BetAB bomblets, not one runway bomb (beta.73)
+export const isHighDrag = name => HD.test(String(name || '')) && !/RBK/i.test(String(name || ''));
+// the drogue and rocket bombs: no fragment class; their fall is the Durandal law (BLU-107) or the Mk-82 SE / AIR set, ESTIMATED (core/popup.js)
+export const isRocket = name =>
+  /BLU-?107|DURANDAL|BAP-?100|BETAB/i.test(String(name || '')) && !/RBK/i.test(String(name || ''));
 
 // the direct hits that destroy a feature: hp / (strength x Dam_% of the damage type); null when the files do not give them
 // dam: {1: penetration %, 2: high explosive %, 3: heave %} of the feature (FCD)
@@ -318,7 +320,12 @@ export function strikeChecks(o) {
     else if (h.need && h.n < h.need) C.push([`${h.label} gets ${h.n} of the ${h.need} direct hits it needs.`, false]);
   });
   if (o.short) C.push(['The stick does not cover the whole aim.', false]);
-  if (isRocket(o.weapon)) C.push([`The fall of the ${o.weapon} is Estimated (drogue and rocket).`, false]);
+  // the fall (core/popup.js, ACMI of 2026-12-28): Mk-82 SE and AIR measured; the BLU-107 has its own law from 22 releases, mostly low level; the other
+  // high drag bombs take the Mk-82 set with no release of their own
+  if (/BLU-?107|DURANDAL/i.test(o.weapon))
+    C.push([`The fall of the ${o.weapon} is Estimated: few releases above 600 ft AGL.`, false]);
+  else if (!/MK-?82\s*(SE|AIR)/i.test(o.weapon))
+    C.push([`The fall of the ${o.weapon} is Estimated: the model is measured on the Mk-82 SE and AIR.`, false]);
   return C;
 }
 
@@ -349,20 +356,23 @@ export function vipHeading(aim, vip) {
 }
 // bombs: the impacts of the stick (stick()), in the order of the run; fallRange: the ground run of a bomb (ft); egHdg (true) and egRange (ft) of the
 // egress, oa2Mode 'off' | 'target' | 'egress' -> {rel, relLast, start, oa2, segs: [[kind, [p, ...]]]}
-export function strikePath({ aim, bombs, hdg, fallRange, runIn, vip, egHdg, egRange, oa2Mode }) {
+// fanRun (beta.73, a member of a split flight from the VIP): the VIP, then a turn point fanRun ft before the release on the member's own attack heading
+// (the fan of the user: the members leave the VIP on their headings, then turn and converge on their sections)
+export function strikePath({ aim, bombs, hdg, fallRange, runIn, vip, egHdg, egRange, oa2Mode, fanRun }) {
   const first = bombs[0],
     last = bombs[bombs.length - 1],
     rel = go(first, hdg, -fallRange),
     relLast = go(last, hdg, -fallRange),
     start = vip ? { n: vip.n, e: vip.e } : go(rel, hdg, -runIn),
+    tp = vip && fanRun > 0 ? go(rel, hdg, -fanRun) : null,
     oa2 = oa2Mode == 'egress' ? go(relLast, egHdg, egRange) : oa2Mode == 'target' ? { n: aim.o.n, e: aim.o.e } : null,
     segs = [
-      ['ingress', [start, rel]],
+      ['ingress', tp ? [start, tp, rel] : [start, rel]],
       ['attack', [rel, relLast]],
       ['fall', [rel, first]],
     ];
   if (oa2Mode == 'egress') segs.push(['escape', [relLast, oa2]]);
-  return { rel, relLast, start, oa2, segs };
+  return { rel, relLast, start, tp, oa2, segs };
 }
 // the points of the path flown (no fall) every `step` ft, at `alt(k)` ft above the target, for the ground check (core/terrclear.js groundClear)
 export function pathPoints(path, alt, step = 330) {
@@ -451,9 +461,27 @@ export function pathTimes(path, gsFps, tRel, alt, step = 330) {
     out = [];
   let acc = 0,
     prev = null;
+  // the ingress: the time back from the release along its legs (VIP, turn point, release; beta.73), not the straight line
+  const ing = (path.segs.find(z => z[0] == 'ingress') || [, []])[1],
+    toRel = p => {
+      let d = 0,
+        on = false;
+      for (let i = 0; i < ing.length - 1; i++) {
+        const a = ing[i],
+          b = ing[i + 1],
+          L = Math.hypot(b.n - a.n, b.e - a.e) || 1,
+          s = ((p.n - a.n) * (b.n - a.n) + (p.e - a.e) * (b.e - a.e)) / (L * L),
+          off = Math.abs((p.n - a.n) * (b.e - a.e) - (p.e - a.e) * (b.n - a.n)) / L;
+        if (!on && s >= -1e-6 && s <= 1 + 1e-6 && off < 1) {
+          on = true;
+          d += (1 - s) * L;
+        } else if (on) d += L;
+      }
+      return on ? d : Math.hypot(rel.n - p.n, rel.e - p.e);
+    };
   for (const p of P) {
     if (p.k == 'ingress') {
-      out.push({ ...p, t: tRel - Math.hypot(rel.n - p.n, rel.e - p.e) / gsFps });
+      out.push({ ...p, t: tRel - toRel(p) / gsFps });
       continue;
     }
     if (!prev || prev.k == 'ingress') {
@@ -470,7 +498,9 @@ export function pathTimes(path, gsFps, tRel, alt, step = 330) {
 // THE CHECKS BETWEEN THE MEMBERS: M [{name, pts (pathTimes), imp: [{n, e, t}] (the impacts with their time), frag (inFrags of the bomb, or null)}]
 // -> [[text, red]]: a member in the fragments of a bomb of another (as lethal.js: r from the impact, z above it, t after it), two members at the same
 // place at the same time (500 ft, 3 s, ESTIMATED)
-export function splitChecks(M) {
+// common (beta.73): the VIP all the members leave from; they fly there together as a formation, so the first nm after it is not checked for the same place
+export function splitChecks(M, common = null) {
+  const atVip = p => !!common && Math.hypot(p.n - common.n, p.e - common.e) < 6076;
   const C = [];
   for (const a of M)
     for (const b of M) {
@@ -493,7 +523,10 @@ export function splitChecks(M) {
     for (let j = i + 1; j < M.length; j++) {
       const a = M[i],
         b = M[j];
-      const near = a.pts.some(p => b.pts.some(q => Math.abs(p.t - q.t) < 3 && Math.hypot(p.n - q.n, p.e - q.e) < 500));
+      const near = a.pts.some(
+        p =>
+          !atVip(p) && b.pts.some(q => !atVip(q) && Math.abs(p.t - q.t) < 3 && Math.hypot(p.n - q.n, p.e - q.e) < 500)
+      );
       if (near) C.push([`${a.name} and ${b.name} are at the same place at the same time.`, true]);
     }
   return C;

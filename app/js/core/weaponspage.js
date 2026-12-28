@@ -351,8 +351,11 @@ export function createWeaponsPage(deps) {
   let FFC = null;
   const fallIn = () => {
     const k = String(st.bomb || 'auto') + '|' + st.fz.mode + '|' + st.mode;
-    if (!FFC || FFC.k !== k) FFC = { k, f: bombSel().fallFn };
-    return FFC.f ? { fallFn: FFC.f } : {};
+    if (!FFC || FFC.k !== k) {
+      const b = bombSel();
+      FFC = { k, f: b.fallFn, d: b.drag || null };
+    }
+    return { ...(FFC.f ? { fallFn: FFC.f } : {}), ...(FFC.d ? { rangeModel: FFC.d } : {}) };
   };
 
   // ---------- the flight and its split: one attack for the whole flight (the lead's), or, after Split, a second one for the ELEMENT (3-4; 3 in a three-ship)
@@ -1045,6 +1048,8 @@ export function createWeaponsPage(deps) {
           kind: p.kind,
           bomb: p.bomb,
           fallFn: p.kind == 'jdam' || p.kind == 'iam' || p.kind == 'wcmd' ? fallFnFor(p.bomb) : null,
+          // the range model of a bomb of the loadout follows its name (beta.73): Snakeye / ballute high drag, the Durandal its own law, the others low drag
+          drag: p.kind == 'ff' ? (isHighDrag(p.name) ? dragModelOf(p.name) : 'low_drag') : null,
         }
       : {
           env: null,
@@ -3581,23 +3586,23 @@ export function createWeaponsPage(deps) {
     const t = ((deps.bombTable && deps.bombTable()) || []).find(b => b.name == w.name);
     return { name: w.name, n: w.n || 1, str: t ? t.str || 0 : 0, dt: t ? t.dt || 0 : 0, all: L };
   }
+  const SK_RETRY = 10000;
   function skLoad() {
     if (!ctx || !ctx.t || !deps.rwyAt) return;
     // the place, and the folder and the campaign (beta.71: an airbase read before, or not found, was kept after a change of folder)
     const key = Math.round(ctx.t.n) + ',' + Math.round(ctx.t.e) + '|' + (deps.rwySig ? deps.rwySig() : '');
-    if (RWY.key === key) return;
-    RWY = { key, data: null, busy: true };
+    // nothing read (no airbase, or a read that failed): read again at the next calculation after SK_RETRY ms, not in a loop (beta.73)
+    if (RWY.key === key && (RWY.busy || RWY.again || !(RWY.miss && Date.now() - RWY.at > SK_RETRY))) return;
+    // a new place: "Reading the airbase…"; a read again of the same place: the page stays as it is until the answer
+    RWY = RWY.key === key ? { ...RWY, again: true } : { key, data: null, busy: true };
+    const done = d => {
+      if (RWY.key !== key) return;
+      RWY = { key, data: d || null, busy: false, miss: !d, at: Date.now() };
+      if (st.mode == 'strike') draw(false);
+    };
     Promise.resolve(deps.rwyAt(ctx.t.e / FT_KM, ctx.t.n / FT_KM))
-      .then(d => {
-        if (RWY.key !== key) return;
-        RWY = { key, data: d || null, busy: false };
-        if (st.mode == 'strike') draw(false);
-      })
-      .catch(() => {
-        if (RWY.key !== key) return;
-        RWY = { key, data: null, busy: false };
-        if (st.mode == 'strike') draw(false);
-      });
+      .then(done)
+      .catch(() => done(null));
   }
   // keep the automatic settings A: the stick of Strike, the arming delays, and the same stick on Pop-up, HADB and TOSS (user, 2026-12-27)
   function skStore(A, k = A.k || 0) {
@@ -3652,7 +3657,7 @@ export function createWeaponsPage(deps) {
           frag: env ? (rr, z, t) => inFrags(env, rr, z, t) : null,
         };
       });
-      SK.flight = splitChecks(M);
+      SK.flight = splitChecks(M, st.ref == 'vip' ? ctx.vipPos : null);
       SK.checks = [...SK.flight, ...SK.checks];
     }
   }
@@ -3664,9 +3669,19 @@ export function createWeaponsPage(deps) {
       aim = L[ai],
       // the direction of the run: the slider and Run from, or the line from the VIP to the aim
       vipP = st.ref == 'vip' && ctx.vipPos && dist(ctx.vipPos, aim.o) > 1000 ? ctx.vipPos : null,
-      dir = vipP
-        ? vipHeading(aim, vipP)
-        : { hdg: attackHeading(aim, s.angle, s.fromB), angle: s.angle, fromB: s.fromB },
+      // beta.73, a split flight from the VIP (user: the fan): #1 runs from the VIP to its aim; the others take the heading of the formation (abreast,
+      // cross) on their aim, leave the VIP to a turn point on that heading and converge; trail runs straight from the VIP like #1
+      fan = !!vipP && k > 0 && skN() > 1 && st.strikeM.form != 'trail',
+      dir = fan
+        ? (() => {
+            const a0 = L[Math.min(L.length - 1, Math.max(0, Math.round(+skP(0).aim || 0)))],
+              ld = vipHeading(a0, vipP),
+              fm = formMember(st.strikeM.form, k, { aim: 0, angle: ld.angle, fromB: ld.fromB }, []);
+            return { hdg: attackHeading(aim, fm.angle, fm.fromB), angle: fm.angle, fromB: fm.fromB };
+          })()
+        : vipP
+          ? vipHeading(aim, vipP)
+          : { hdg: attackHeading(aim, s.angle, s.fromB), angle: s.angle, fromB: s.fromB },
       hdg = dir.hdg,
       dragM = dragModelOf(w.name),
       fall = bombFall(s.releaseAltitude, s.releaseSpeed, 0, dragM),
@@ -3727,6 +3742,7 @@ export function createWeaponsPage(deps) {
             releaseSpeed: s.releaseSpeed,
             diveAngle: 0,
             rangeModel: dragM,
+            level: true, // the run goes on level after the release, as drawn (no pull-up)
             ripplePulses: E.ripplePulses,
             stickSpacing: E.stickSpacing,
             stickMode: s.stickMode,
@@ -3751,6 +3767,8 @@ export function createWeaponsPage(deps) {
         fallRange: fall ? fall.range : 0,
         runIn: s.runIn,
         vip: vipP,
+        // the leg of the turn point: the run-in, at most 60 % of the way from the VIP (a VIP near the runway keeps a leg before the turn)
+        fanRun: fan ? Math.min(s.runIn, 0.6 * dist(vipP, aim.o)) : 0,
         egHdg,
         egRange: s.egressRange,
         oa2Mode: s.oa2Mode,
@@ -4246,7 +4264,8 @@ export function createWeaponsPage(deps) {
         q.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
         g.stroke();
         g.setLineDash([]);
-        if (k != 'attack') skArrowOn(g, q[0], q[q.length - 1], c, W, H, own ? 26 : 18, k == 'ingress');
+        if (k != 'attack')
+          skArrowOn(g, q[Math.max(0, q.length - 2)], q[q.length - 1], c, W, H, own ? 26 : 18, k == 'ingress'); // the last leg (after a turn point)
       });
     };
     const other = r => r.k !== R.k;
@@ -4586,6 +4605,10 @@ export function createWeaponsPage(deps) {
       SK.path.start,
       (SK.all && SK.all.length > 1 ? skName(SK.k) + ' · ' : '') + (st.ref == 'vip' ? 'VIP' : 'VRP · run-in')
     );
+    if (SK.path.tp) {
+      dot(SK.path.tp, '#34d399', 5);
+      lab(SK.path.tp, 'Turn · ' + hm(SK.hdg) + '°', 'right', [8, 0]);
+    }
     dot(SK.path.rel, '#38bdf8', 5);
     lab(SK.path.rel, 'OA1 · release', 'top', [0, -8]);
     if (SK.path.oa2) {
@@ -4951,7 +4974,15 @@ export function createWeaponsPage(deps) {
     const others = (SK.all || []).filter(o => o !== R);
     const rows = [
       ['Aim', R.aim.label],
-      [st.ref == 'vip' ? 'From the VIP' : 'Run-in', nm(dist(R.path.start, R.path.rel))],
+      ...(R.path.tp
+        ? [
+            [
+              'From the VIP',
+              `${hm(brgFt(R.path.start, R.path.tp))}° · ${nm(dist(R.path.start, R.path.tp))} to the turn point`,
+            ],
+            ['Turn point', `turn to ${hm(R.hdg)}° · ${nm(dist(R.path.tp, R.path.rel))} to the release`],
+          ]
+        : [[st.ref == 'vip' ? 'From the VIP' : 'Run-in', nm(dist(R.path.start, R.path.rel))]]),
       ['Attack heading', hm(R.hdg) + '°'],
       ['Release', `${fmt(s.releaseAltitude)} ft AGL · ${kc} KCAS`],
       ['Release before the aim', fmt(Math.round(R.fall ? R.fall.range : 0)) + ' ft · TOF ' + R.fallT.toFixed(1) + ' s'],
@@ -4976,6 +5007,7 @@ export function createWeaponsPage(deps) {
     const segs = R.path.segs.map(([k, pts]) => [SKPH_CARD[k] || k, pts]),
       marks = [
         [R.path.start, st.ref == 'vip' ? 'VIP' : 'VRP'],
+        ...(R.path.tp ? [[R.path.tp, 'TURN']] : []),
         [R.path.rel, 'OA1 · REL'],
         ...(R.path.oa2 ? [[R.path.oa2, 'OA2']] : []),
       ];
@@ -5045,7 +5077,7 @@ export function createWeaponsPage(deps) {
         ...others.map(o => {
           const q = skP(o.k);
           return {
-            a: o.path.start,
+            a: o.path.tp || o.path.start,
             b: o.path.rel,
             f: 0.6,
             text:
@@ -5053,7 +5085,7 @@ export function createWeaponsPage(deps) {
             c: '#666666',
           };
         }),
-        { a: R.path.start, b: R.path.rel, f: 0.5, text: hm(R.hdg) + '° ' + kc + ' KCAS', bold: true },
+        { a: R.path.tp || R.path.start, b: R.path.rel, f: 0.5, text: hm(R.hdg) + '° ' + kc + ' KCAS', bold: true },
         ...(R.path.oa2 && s.oa2Mode == 'egress'
           ? [
               {
@@ -5352,6 +5384,8 @@ export function createWeaponsPage(deps) {
       ba = k == 'c2ba';
     return `<div class="slr"><label>${k == 'c2ba' ? 'Burst alt.' : 'AD' + (k.endsWith('2') ? '2' : '1')}</label><input type="range" min="${a}" max="${b}" step="${q}" value="${v}" data-fz="${k}"><em data-fzem="${k}">${ba ? fmt(v) + ' ft' : v.toFixed(2) + ' s'}</em></div>`;
   };
+  // the range model given by the bomb of the loadout (Auto or a loadout line), or null when the pilot chooses it (a bomb class, no loadout)
+  const dragSet = () => (wpn() ? null : fallIn().rangeModel || null);
   const moffT = () =>
     rkt()
       ? 'Not used with the rockets: no fall, no fuze, no stick'
@@ -5986,6 +6020,7 @@ export function createWeaponsPage(deps) {
           ''
         )}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the Interdiction, CAS, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
         root.appendChild(sub.root);
+        DRAWN = st.mode;
         root.querySelectorAll('[data-mode]').forEach(
           b =>
             (b.onclick = () => {
@@ -6019,6 +6054,7 @@ export function createWeaponsPage(deps) {
       i = cur();
     btn();
     if (!keepLeft || !root.querySelector('.wpl')) {
+      DRAWN = st.mode;
       detachMap();
       failed = false;
       pend = null;
@@ -6105,13 +6141,13 @@ export function createWeaponsPage(deps) {
           ${st.src == 'dtc' && !routeOk() ? `<p class="wwarn">The game loads offsets only on the route steerpoints 1-24 (25 is the bullseye). This point is not one, so Apply writes no offsets: add a route steerpoint, or use Manual.</p>` : st.src == 'dtc' ? '' : `<p class="hint">Any steerpoint 1-99, offsets typed in the DED in flight.</p>`}
           <div class="wrow wvip"${st.ref == 'vip' ? '' : ' hidden'}><label>VIP point</label><select data-pick="refpt">${refOpts}</select></div>
           ${md == 'popup' ? `<div class="wvrp"${st.ref == 'vrp' ? '' : ' hidden'}>${slider('vrpToPup', 'VRP to PUP', ' nm', 1)}</div>` : ''}
-          <div class="wrow${wpn() ? ' woff' : ''}"${wpn() ? ` title="${moffT()}"` : ''}><label>Range model</label>${seg(
+          <div class="wrow${wpn() || dragSet() ? ' woff' : ''}"${wpn() ? ` title="${moffT()}"` : dragSet() ? ' title="Set by the bomb of the loadout."' : ''}><label>Range model</label>${seg(
             'rangeModel',
             [
               ['low_drag', 'Low drag'],
               ['high_drag', 'High drag'],
             ],
-            i.rangeModel
+            dragSet() ? (dragSet() == 'low_drag' ? 'low_drag' : 'high_drag') : i.rangeModel
           )}</div></div>`;
       const sideRow = lab =>
           `<div class="wrow"><label>${lab}</label>${seg(
@@ -6936,6 +6972,7 @@ export function createWeaponsPage(deps) {
       m = o && sameAt(o, newL);
     return m ? m.v : key;
   };
+  let DRAWN = ''; // the mode of the panel on the page
   function refresh() {
     TW.clear();
     if (st.mode == 'harm' || st.mode == 'tasmo' || st.mode == 'int' || st.mode == 'cas') {
@@ -6957,7 +6994,8 @@ export function createWeaponsPage(deps) {
       compute();
       if (deps.root.closest('.hide')) return;
       // the panel is drawn again when the targets change, or a Maverick comes in or goes out
-      draw(sig(ctx) === was && !!deps.root.querySelector('input[data-sl=mAlt]') == !!mav());
+      // ... or the mode changed without a tab click (setState: the tests, a mission received; beta.73: the panel of the mode before stayed)
+      draw(sig(ctx) === was && !!deps.root.querySelector('input[data-sl=mAlt]') == !!mav() && DRAWN == st.mode);
     } catch (e) {
       /* none */
     }
@@ -7303,7 +7341,13 @@ export function createWeaponsPage(deps) {
             fragMra: SK.fragMra,
             st: { ...skP(skWho()), ripplePulses: SK.E.ripplePulses, stickSpacing: SK.E.stickSpacing },
             who: skWho(),
-            members: (SK.all || [SK]).map(r => ({ aim: r.aim.label, hdg: r.hdg, tot: r.tot || 0, hits: r.hits })),
+            members: (SK.all || [SK]).map(r => ({
+              aim: r.aim.label,
+              hdg: r.hdg,
+              tot: r.tot || 0,
+              hits: r.hits,
+              tp: !!r.path.tp,
+            })),
             flight: SK.flight || [],
             kept: !SK.auto,
             fallT: SK.fallT,
