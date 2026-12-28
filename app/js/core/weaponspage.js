@@ -39,6 +39,7 @@ import {
   splitPoint,
   splitLeg,
   VIP_MIN,
+  turnRadius,
 } from './rwyatk.js';
 import { planPicture, rotBox, toUV, geoWidth } from './tgtdraw.js';
 import {
@@ -218,9 +219,21 @@ export function createWeaponsPage(deps) {
       egressHeading: 360,
       egressRange: 18000,
       egressAltitude: 500,
+      turnG: 3, // beta.77: the turns of the run-in corners and of the egress
     },
     // beta.65: the split flight of Strike: on, members (2-4), the member shown, the formation, the gap between the TOTs (s), the profiles of #2-#4
-    strikeM: { on: false, n: 2, who: 0, form: 'trail', gap: 30, split: 4, m: [] },
+    strikeM: {
+      on: false,
+      n: 2,
+      who: 0,
+      form: 'trail',
+      gap: 30,
+      split: 4,
+      egSplit: false,
+      xOff: null,
+      xDist: null,
+      m: [],
+    },
     mat: { on: 0, ppt: '', samMax: 30000, samMin: 500 },
     map: { on: true, op: 80 },
     fz: {
@@ -3594,6 +3607,11 @@ export function createWeaponsPage(deps) {
   // the Split point slider, NM from the aim of #1: min, max, step, default (1.5.0-beta.76; ESTIMATED: the pilot's choice; 2 NM is the shortest final
   // run, VIP_MIN, so the PUP starts past it)
   const SK_SPLIT = [2, 10, 0.5, 4];
+  // the Turn G of the Strike turns (1.5.0-beta.77): the 3-5 G of the Pop-up Turn G, 3 G by default (the default of core/popup.js)
+  const SK_G = 3;
+  // the Cross off (deg, plus to the right of the run-in) and Cross leg (NM) sliders of the member that extends: min, max, step (ESTIMATED, the pilot's choice)
+  const SK_XOFF = [-90, 90, 5],
+    SK_XDIST = [0.5, 6, 0.5];
   let RWY = { key: '', data: null, busy: false }, // the airbase at the target
     SK = null, // the strike computed (skCompute)
     SKGR = { key: '', H: null }, // the ground under the path: its key and heights (skGround)
@@ -3625,6 +3643,34 @@ export function createWeaponsPage(deps) {
     return M[k];
   }
   const skName = k => '#' + (k + 1);
+  // the egress of a split flight (1.5.0-beta.77): one for the flight (the profile of #1) unless Split is on in the Egress card
+  const EGK = ['oa2Mode', 'egressTurn', 'egressHeading', 'egressRange', 'egressAltitude', 'turnG'];
+  const skEgCommon = () => skN() > 1 && !st.strikeM.egSplit;
+  // the member shown is the one that extends in a cross: its Attack angle and Run from are set by the pilot (1.5.0-beta.77, user)
+  const skExtShown = () => skN() > 1 && st.strikeM.form == 'cross' && skWho() == skN() - 1;
+  const skEgP = k => (skEgCommon() ? skP(0) : skP(k));
+  // the egress shown is the one set: with one egress for the flight the member shown gives it to the others (only the member shown is set on the page)
+  function skEgSync() {
+    if (!skEgCommon()) return;
+    const a = skP(skWho());
+    for (let k = 0; k < skN(); k++) if (k != skWho()) EGK.forEach(f => (skP(k)[f] = a[f]));
+  }
+  // the Split button of the Egress card (a split flight): off, one egress for the flight; on, each member its own
+  const skEgRow = () =>
+    skN() > 1
+      ? `<div class="wrow wegsh"><label>Egress</label><button type="button" class="btn g wegb${st.strikeM.egSplit ? ' on' : ''}" data-skegsplit title="${st.strikeM.egSplit ? 'On: each member has its own egress. Press for one egress for the flight.' : 'Off: one egress for the flight, all to the OA2 of #1. Press to give each member its own.'}">Split</button></div>`
+      : '';
+  // the Turn G of the turns of the Strike path (the egress turn, the corners of the run-in)
+  const skTurnRow = i =>
+    `<div class="wrow"><label>Turn G</label>${seg(
+      'turnG',
+      [
+        [3, '3 G'],
+        [4, '4 G'],
+        [5, '5 G'],
+      ],
+      +i.turnG || SK_G
+    )}</div>`;
   // a point of the page (ft) as the coordinates of the game, "N 37° 05.000'  E 127° 01.000'"
   const skPos = p => fmtLL(...kmLL(p.e / FT_KM, p.n / FT_KM));
   // the member of the seat chosen on the Datacard (Apply writes its DTC): the seat, or #1 when the flight is not split
@@ -3680,6 +3726,7 @@ export function createWeaponsPage(deps) {
   }
   function skCompute() {
     skLoad();
+    skEgSync();
     const w0 = skWeapon(0),
       d = RWY.data;
     SK = { w: skWeapon(skWho()) || w0, d, busy: RWY.busy };
@@ -3735,7 +3782,24 @@ export function createWeaponsPage(deps) {
       split = k > 0 && skN() > 1 && lead && lead.path,
       start0 = split ? lead.path.start : null,
       pup0 = split ? lead.pup : null,
-      leg = split ? splitLeg(start0, pup0, aim.o, st.strikeM.form == 'cross' && k == skN() - 1) : null,
+      // the member that extends in a cross (1.5.0-beta.77, user): its Attack angle and Run from once the pilot sets them (extAuto off), its leg after
+      // the PUP from the Cross off and Cross leg sliders (null: straight to the start of its final)
+      ext = split && st.strikeM.form == 'cross' && k == skN() - 1,
+      leg = split
+        ? splitLeg(
+            start0,
+            pup0,
+            aim.o,
+            ext,
+            ext
+              ? {
+                  hdg: s.extAuto === false ? attackHeading(aim, s.angle, s.fromB) : null,
+                  off: st.strikeM.xOff == null ? null : +st.strikeM.xOff,
+                  dist: st.strikeM.xDist == null ? null : +st.strikeM.xDist * FT_NM,
+                }
+              : {}
+          )
+        : null,
       dir = leg
         ? {
             ...vipHeading(aim, {
@@ -3824,7 +3888,11 @@ export function createWeaponsPage(deps) {
       base = WXB != null ? WXB - (tE || 0) : null,
       ad = st.fz.ftype == 'NOSE' ? E.ad1 : E.ad2;
     // beta.64: the path, the threats of the DTC on it, the ground under it, the aim against the target steerpoint
-    const egHdg = s.egressTurn == 'set' ? s.egressHeading : hdg,
+    // the egress (1.5.0-beta.77, user): one for the flight unless Split is on in the Egress card: every member to the OA2 of #1; a turn of the Turn G
+    // of the Egress card from the attack heading (the corners of the run-in too)
+    const eg = skEgP(k),
+      egHdg = eg.egressTurn == 'set' ? eg.egressHeading : hdg,
+      turnR = turnRadius(s.releaseSpeed, +eg.turnG || SK_G),
       pin = {
         aim,
         bombs,
@@ -3835,14 +3903,16 @@ export function createWeaponsPage(deps) {
         vip: split ? start0 : vipP,
         via: leg ? leg.via : [],
         egHdg,
-        egRange: s.egressRange,
-        oa2Mode: s.oa2Mode,
+        egRange: eg.egressRange,
+        oa2Mode: eg.oa2Mode,
+        oa2At: split && skEgCommon() && lead.path.oa2 && eg.oa2Mode == 'egress' ? lead.path.oa2 : null,
+        turnR,
       },
       p1 = strikePath(pin),
       // #1 of a split flight: the PUP on its own run-in, then the path again with it
       sp1 = !k && skN() > 1 ? splitPoint(p1.start, aim.o, (+st.strikeM.split || SK_SPLIT[3]) * FT_NM) : null,
       path = sp1 ? strikePath({ ...pin, via: [sp1] }) : p1,
-      altOf = k => (k == 'escape' ? s.egressAltitude : s.releaseAltitude),
+      altOf = k => (k == 'escape' ? eg.egressAltitude : s.releaseAltitude),
       thr = threatsOn(
         path,
         ctx.TA.filter(x => x.ringFt > 0 && String(x.v).startsWith('ppt:')).map(p => {
@@ -3864,6 +3934,8 @@ export function createWeaponsPage(deps) {
       d,
       busy: RWY.busy,
       pup: sp1 ? { n: sp1.n, e: sp1.e } : pup0,
+      leg,
+      ext,
       pupAtStart: !!(sp1 && sp1.atStart),
       ai,
       dir,
@@ -4000,7 +4072,7 @@ export function createWeaponsPage(deps) {
       r = a && a.kind == 'rwy' ? SK.rw[a.r] : SK && SK.rw && SK.rw[0],
       vip = st.ref == 'vip',
       // a member of a split flight after #1: its heading and end come from the split point, its run-in is the one of #1 (1.5.0-beta.76)
-      sm = skN() > 1 && skWho() > 0,
+      sm = skN() > 1 && skWho() > 0 && !skExtShown(),
       lock = vip || sm,
       lockT = sm ? 'Set by the split point' : 'Set by the VIP',
       ri = Math.round(((skN() > 1 ? skP(0) : s).runIn / FT_NM) * 2) / 2,
@@ -4031,6 +4103,17 @@ export function createWeaponsPage(deps) {
   const skSeg = (key, opts, cur) =>
     `<span class="seg">${opts.map(([v, l]) => `<button type="button" class="${String(cur) === String(v) ? 'on' : ''}" data-skm="${key}" data-v="${v}">${l}</button>`).join('')}</span>`;
   const SKAPP = new Set(); // the split rows already shown
+  // the leg after the PUP of the member that extends in a cross (1.5.0-beta.77, user): its angle off the run-in and its length; the default
+  // (null) flies straight to the start of its final and the sliders show it
+  function skCrossRows(nw) {
+    const M = st.strikeM,
+      lg = SK && SK.all && SK.all[skN() - 1] && SK.all[skN() - 1].leg,
+      off = M.xOff != null ? +M.xOff : lg && lg.off != null ? Math.round(lg.off / 5) * 5 : 0,
+      d = M.xDist != null ? +M.xDist : lg && lg.dist != null ? Math.round((lg.dist / FT_NM) * 2) / 2 : 2,
+      f = nw('xoff');
+    return `<div class="slr${f}"><label>Cross off</label><input type="range" min="${SK_XOFF[0]}" max="${SK_XOFF[1]}" step="${SK_XOFF[2]}" value="${off}" data-skx="off"><em data-skxem="off">${off}°</em></div>
+      <div class="slr${f}"><label>Cross leg</label><input type="range" min="${SK_XDIST[0]}" max="${SK_XDIST[1]}" step="${SK_XDIST[2]}" value="${d}" data-skx="dist"><em data-skxem="dist">${d.toFixed(1)} nm</em></div>`;
+  }
   function skFlightRows() {
     const M = st.strikeM,
       size = Math.max(1, seatInfo().size),
@@ -4068,7 +4151,7 @@ export function createWeaponsPage(deps) {
         M.form
       )}</div>
       ${M.form == 'abreast' ? (SKAPP.delete('gap'), '') : `<div class="slr${nw('gap')}"><label>Gap</label><input type="range" min="0" max="90" step="1" value="${+M.gap || 0}" data-skgap><em data-skgapem>${+M.gap || 0} s</em></div>`}
-      <div class="slr${nw('split')}" data-sksplitrow><label>Split point</label><input type="range" min="${SK_SPLIT[0]}" max="${SK_SPLIT[1]}" step="${SK_SPLIT[2]}" value="${+M.split || SK_SPLIT[3]}" data-sksplitd><em data-sksplitem>${(+M.split || SK_SPLIT[3]).toFixed(1)} nm</em></div>
+      <div class="slr${nw('split')}" data-sksplitrow><label>Split point</label><input type="range" min="${SK_SPLIT[0]}" max="${SK_SPLIT[1]}" step="${SK_SPLIT[2]}" value="${+M.split || SK_SPLIT[3]}" data-sksplitd><em data-sksplitem>${(+M.split || SK_SPLIT[3]).toFixed(1)} nm</em></div>${M.form == 'cross' ? skCrossRows(nw) : (SKAPP.delete('xoff'), '')}
       <p class="hint wnote${fm}">Show: the member you set. The members fly together to the split point (PUP), then each one attacks its section. Trail: one after the other. Abreast: all together. Cross: the last member extends and crosses the others. Gap: the time between the TOTs. Apply writes the profile of your seat.</p>`;
     return h;
   }
@@ -4088,8 +4171,11 @@ export function createWeaponsPage(deps) {
         ...clone(lead),
         ...formMember(form, k, { aim: lead.aim, angle: lead.angle, fromB: lead.fromB }, sec),
         akey: '',
+        extAuto: true, // the member that extends in a cross: the default final until the pilot sets it (beta.77)
         __ok: 1,
       };
+    // a new formation: the leg of the member that extends goes back to its default (beta.77)
+    if (from <= 1) st.strikeM.xOff = st.strikeM.xDist = null;
   }
   const skBaseText = () =>
     RWY.busy
@@ -4811,8 +4897,14 @@ export function createWeaponsPage(deps) {
       set('input[data-slnum=egressHeading]', hmN(SK.egHdg));
     }
     // the angle and the end that a VIP sets
-    if (SK && SK.dir && (st.ref == 'vip' || (skN() > 1 && skWho() > 0)))
+    if (SK && SK.dir && (st.ref == 'vip' || (skN() > 1 && skWho() > 0))) {
       set('input[data-sk=angle]', SK.dir.angle, SK.dir.angle + '°');
+      root
+        .querySelectorAll('[data-skrun]')
+        .forEach(b =>
+          b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.skrun == (SK.dir.fromB ? '1' : '0'))
+        );
+    }
     // the Split point red: the PUP at the VRP / VIP, or a final run under 2 NM (1.5.0-beta.76)
     const sr = root.querySelector('[data-sksplitrow]');
     if (sr && SK && SK.all) {
@@ -4854,6 +4946,7 @@ export function createWeaponsPage(deps) {
         const f = /** @type {HTMLInputElement} */ (inp).dataset.sk,
           v = +(/** @type {HTMLInputElement} */ (inp).value);
         skP(f == 'runIn' && skN() > 1 ? 0 : skWho())[f] = f == 'runIn' ? v * FT_NM : v;
+        if (f == 'angle') skP(skWho()).extAuto = false; // the member that extends in a cross: its angle set by the pilot
         const em = root.querySelector(`[data-skem="${f}"]`);
         if (em)
           em.textContent =
@@ -4903,6 +4996,36 @@ export function createWeaponsPage(deps) {
         if (em) em.textContent = gp.value + ' s';
         upd();
       };
+    const eb = /** @type {HTMLElement|null} */ (root.querySelector('[data-skegsplit]'));
+    if (eb)
+      eb.onclick = () => {
+        const M = st.strikeM;
+        M.egSplit = !M.egSplit;
+        // back to one egress: the one of #1 for all
+        if (!M.egSplit) for (let k = 1; k < skN(); k++) EGK.forEach(f => (skP(k)[f] = skP(0)[f]));
+        st.applied = st.cleared = null;
+        save();
+        draw(false);
+      };
+    root.querySelectorAll('input[data-skx]').forEach(inp => {
+      /** @type {HTMLInputElement} */ (inp).oninput = () => {
+        const f = /** @type {HTMLInputElement} */ (inp).dataset.skx,
+          v = +(/** @type {HTMLInputElement} */ (inp).value);
+        // the other slider keeps the value shown (the default of the leg) once one is set
+        const lg = SK && SK.all && SK.all[skN() - 1] && SK.all[skN() - 1].leg;
+        if (f == 'off') {
+          st.strikeM.xOff = v;
+          if (st.strikeM.xDist == null && lg) st.strikeM.xDist = Math.round((lg.dist / FT_NM) * 2) / 2;
+        } else {
+          st.strikeM.xDist = v;
+          if (st.strikeM.xOff == null && lg) st.strikeM.xOff = Math.round(lg.off / 5) * 5;
+        }
+        const em = root.querySelector(`[data-skxem="${f}"]`);
+        if (em) em.textContent = f == 'off' ? v + '°' : v.toFixed(1) + ' nm';
+        st.applied = st.cleared = null;
+        upd();
+      };
+    });
     const sd = /** @type {HTMLInputElement|null} */ (root.querySelector('[data-sksplitd]'));
     if (sd)
       sd.oninput = () => {
@@ -4915,6 +5038,10 @@ export function createWeaponsPage(deps) {
     root.querySelectorAll('[data-skrun]').forEach(b => {
       /** @type {HTMLElement} */ (b).onclick = () => {
         skP(skWho()).fromB = /** @type {HTMLElement} */ (b).dataset.skrun == '1';
+        if (skP(skWho()).extAuto !== false) {
+          skP(skWho()).angle = SK && SK.dir ? SK.dir.angle : skP(skWho()).angle;
+          skP(skWho()).extAuto = false;
+        }
         b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
         st.applied = st.cleared = null;
         upd();
@@ -6325,7 +6452,7 @@ export function createWeaponsPage(deps) {
           })
           .join('');
       // Egress: OA2 (off / target / egress) and where the egress goes
-      const egrBody = `${slider('egressHeading', 'Egress heading', '°', 0)}${slider('egressRange', 'Egress range', ' nm', 1)}${i.egressAltitude !== undefined && md != 'toss' ? slider('egressAltitude', 'Egress alt.', ' ft', 0) : ''}`;
+      const egrBody = `${slider('egressHeading', 'Egress heading', '°', 0)}${slider('egressRange', 'Egress range', ' nm', 1)}${i.egressAltitude !== undefined && md != 'toss' ? slider('egressAltitude', 'Egress alt.', ' ft', 0) : ''}${md == 'strike' ? skTurnRow(i) : ''}`;
       const oa2Seg = seg(
         'oa2Mode',
         [
@@ -6336,9 +6463,12 @@ export function createWeaponsPage(deps) {
         i.oa2Mode
       );
       const ge = grpOf(st.inMode),
-        egShare = ge.split
-          ? `<div class="wrow wegsh"><label>Egress</label><button type="button" class="btn g wegb${ge.egr == 'shared' ? '' : ' on'}${APPEAR.eg ? '' : ' wnew'}" data-egsplit title="${ge.egr == 'shared' ? `Off: one egress for the flight, the ${secName()} goes out to the egress point of the lead and rejoins visually. Press to split it.` : `On: each its own egress (the mirror turns the ${secName()}'s to the other side). Press for one egress for the flight, a visual rejoin.`}">Split</button></div>`
-          : '';
+        egShare =
+          md == 'strike'
+            ? skEgRow()
+            : ge.split
+              ? `<div class="wrow wegsh"><label>Egress</label><button type="button" class="btn g wegb${ge.egr == 'shared' ? '' : ' on'}${APPEAR.eg ? '' : ' wnew'}" data-egsplit title="${ge.egr == 'shared' ? `Off: one egress for the flight, the ${secName()} goes out to the egress point of the lead and rejoins visually. Press to split it.` : `On: each its own egress (the mirror turns the ${secName()}'s to the other side). Press for one egress for the flight, a visual rejoin.`}">Split</button></div>`
+              : '';
       const egressCard =
         md == 'toss'
           ? `<div class="wcard" data-egcard><h3>Egress</h3>${egShare}<div class="woa2"${+i.angleOff > 0 ? ' hidden' : ''}><div class="wrow"><label>OA2</label>${oa2Seg}</div></div>${egrBody}<div class="wegalt"${i.oa2Mode == 'egress' && !(+i.angleOff > 0) ? '' : ' hidden'}>${slider('egressAltitude', 'Egress alt.', ' ft', 0)}</div><p class="hint wnote">The heading flown after the release, drawn from the release point. Without a turn (angle off 0) OA2 can serve the egress.</p></div>`

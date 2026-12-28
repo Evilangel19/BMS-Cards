@@ -26,6 +26,8 @@ import {
   splitPoint,
   splitLeg,
   CROSS_ANGLE,
+  fillet,
+  turnTo,
 } from '../app/js/core/rwyatk.js';
 let n = 0,
   bad = 0;
@@ -187,10 +189,7 @@ ck(
     .map(c => c[0])
     .filter(t => /3 of the 6|no damage/.test(t)).length == 2
 );
-ck(
-  'the BLU-107: no Estimated line (beta.77, user)',
-  !strikeChecks(base).some(c => /Estimated/.test(c[0]))
-);
+ck('the BLU-107: no Estimated line (beta.77, user)', !strikeChecks(base).some(c => /Estimated/.test(c[0])));
 ck(
   'the fall: Mk-82 SE and AIR measured, the others Estimated (beta.72)',
   !strikeChecks({ ...base, weapon: 'Mk-82 SE' }).some(c => /Estimated/.test(c[0])) &&
@@ -411,11 +410,58 @@ ck(
   );
   const q = x.via[1];
   ck(
-    'cross: the last member extends to the side away from its aim (left), then runs 45° to the right of the run-in, as far as the PUP from the aim',
+    'cross (beta.77): by default the last member flies from the PUP to the start of its final, 3.5 NM before its aim on a heading 45° right of the run-in, from the left',
     x.via.length == 2 &&
       q.e < 0 &&
       Math.abs(x.hdg - CROSS_ANGLE) < 0.01 &&
-      Math.abs(Math.hypot(aR.n - q.n, aR.e - q.e) - Math.hypot(aR.n - P.n, aR.e - P.e)) < 1
+      Math.abs(Math.hypot(aR.n - q.n, aR.e - q.e) - 3.5 * 6076.12) < 1 &&
+      x.off < 0 &&
+      x.dist > 0
+  );
+  const xs = splitLeg(st0, P, aR, true, { off: -60, dist: 12000, hdg: 45 }),
+    q2 = xs.via[1],
+    t2 = xs.via[2];
+  ck(
+    'cross set: the leg after the PUP at 60° left, 12 000 ft, then north, a 45° intercept onto the final (045°), not nearer than 2.6 NM',
+    xs.via.length == 3 &&
+      Math.abs(Math.hypot(q2.n - P.n, q2.e - P.e) - 12000) < 1 &&
+      Math.abs((((Math.atan2(t2.e - q2.e, t2.n - q2.n) * 180) / Math.PI + 360) % 360) - 0) < 1 &&
+      Math.hypot(aR.n - t2.n, aR.e - t2.e) >= 2.6 * 6076.12 - 1
+  );
+  // the turns: a corner made an arc (the ends kept), the egress turning then straight to OA2
+  const F = fillet(
+    [
+      { n: 0, e: 0 },
+      { n: 20000, e: 0 },
+      { n: 20000, e: 20000 },
+    ],
+    5000
+  );
+  ck(
+    'fillet: the corner is an arc of radius 5 000 ft, the ends stay',
+    F.length > 5 && F[0].n == 0 && F[F.length - 1].e == 20000 && F.every(p => !(p.n == 20000 && p.e == 0))
+  );
+  const T = turnTo({ n: 0, e: 0 }, 0, { n: 20000, e: 20000 }, 8000),
+    hz = (a, b) => ((Math.atan2(b.e - a.e, b.n - a.n) * 180) / Math.PI + 360) % 360;
+  ck(
+    'turnTo: an arc from the heading, then straight to the point',
+    T.length > 4 && Math.abs(hz(T[0], T[1]) - 0) < 10 && T[T.length - 1].n == 20000
+  );
+  const sp = strikePath({
+    aim: { o: { n: 0, e: 0 } },
+    bombs: [{ n: 0, e: 0 }],
+    hdg: 90,
+    fallRange: 3000,
+    runIn: 30000,
+    vip: null,
+    egHdg: 180,
+    egRange: 30000,
+    oa2Mode: 'egress',
+    turnR: 8000,
+  });
+  ck(
+    'strikePath: the egress with a turn is more than two points and ends at OA2',
+    sp.segs.find(z => z[0] == 'escape')[1].length > 3
   );
   // its final run crosses the line of a member that runs straight to an aim on the left
   const aL = { n: 0, e: -3000 },
