@@ -55,8 +55,8 @@ import {
 import { attackTrack, fragZone, deconflict, fromSplit } from './deconf.js';
 import { fragOutline } from './frag.js';
 import { drawAtkCard, ATC_W, ATC_H, ATC_PH_TALL } from './atkcard.js';
-import { drawSmartAttack, SC_W, SC_H, planBox, mslKey, SC_PLAN_TALL } from './smartcard.js';
-import { drawSmartCombined } from './smartcombo.js';
+import { drawSmartAttack, SC_W, SC_H, planBox, mslKey, SC_PLAN_STRIKE, SC_RWY } from './smartcard.js';
+import { drawSmartCombined, SC_COMBO_PLAN } from './smartcombo.js';
 import { cloudCheck, windLevel, wxAtTarget } from './smartwx.js';
 import { chooseCards } from './tgdlg.js';
 import {
@@ -2165,8 +2165,8 @@ export function createWeaponsPage(deps) {
   }
   // the card itself: the grid of the terrain of the plan view and the ground under the path, the references near the attack, then the drawing
   const PLAN_AR = 436 / 246;
-  async function smartCard(sm) {
-    const AR = sm.noSide ? SC_PLAN_TALL[2] / SC_PLAN_TALL[3] : PLAN_AR,
+  async function smartCard(sm, ar = 0) {
+    const AR = ar || (sm.noSide ? SC_PLAN_STRIKE[2] / SC_PLAN_STRIKE[3] : PLAN_AR),
       T = sm.T,
       pts = [...sm.segs.flatMap(z => z[1]), ...sm.marks.map(m => m[0]), T].filter(p => p && isFinite(p.n)),
       [e0, e1, n0, n1] = sm.view ? planBox(sm.view, AR, 0) : planBox(pts, AR), // the zoom of the page, else the attack
@@ -2235,7 +2235,28 @@ export function createWeaponsPage(deps) {
         refs,
         under: sm.under, // A-G > Strike: the runway, its sections, the other members
         dots: sm.dots,
+        axes: sm.axes,
       },
+      // A-G > Strike: the runway close, its sections, the impacts of each member and their axes
+      rwy:
+        sm.rwyView && sm.rwyView.length
+          ? (() => {
+              const [r0, r1, , r3] = planBox(sm.rwyView, SC_RWY[2] / SC_RWY[3], 0.1);
+              return {
+                title: 'RUNWAY · SECTIONS AND IMPACTS',
+                box: [r0, r1, r3],
+                segs: [], // the own run thin under the impacts: the runway and the sections stay readable
+                marks: sm.rwyMarks || [],
+                target: null,
+                under: [
+                  ...sm.under,
+                  ...sm.segs.filter(z => z[0] != 'fall').map(([, pts]) => ({ pts, c: '#000000', w: 1.5 })),
+                ],
+                dots: (sm.dots || []).map(d => ({ ...d, r: (d.r || 2.5) + 1.5 })),
+                axes: sm.rwyAxes,
+              };
+            })()
+          : null,
       foot: sm.foot,
       noSide: !!sm.noSide,
       // the path under the ground (groundFill): its line in red in place of the last line
@@ -2244,7 +2265,7 @@ export function createWeaponsPage(deps) {
     };
   }
   // the combined Smart card of a role: the attack (its key numbers, its side profile) over the target, the weather over it and the ROE / SOP
-  function comboOf(sm, A, B) {
+  function comboOf(sm, A, B, A2 = null) {
     const tops = sm.side.segs.filter(z => z[0] != 'fall').flatMap(z => z[1].map(p => p[1])),
       top = tops.length ? Math.max(...tops) : 0,
       elev = A.side.elev,
@@ -2264,6 +2285,7 @@ export function createWeaponsPage(deps) {
         kind: 'attack',
         label: 'ATTACK · ' + sm.title.replace(/^ATK · /, ''),
         side: A.side,
+        plan: A2 ? { ...A2.plan, marks: A2.plan.marks } : null, // A-G > Strike: the plan in place of the side view (user, 2026-12-28)
         rows: [sm.foot.slice(0, 2), sm.foot.slice(2)].map(L => L.map(c => c.slice(1).join(' ')).join(' · ')), // the card makes them fit
       },
       tgt: B.tgt,
@@ -2297,7 +2319,12 @@ export function createWeaponsPage(deps) {
         m1 = mk(drawSmartAttack, A);
       out.push({ name: nm, label: nm, c: m1(), alt: otherLook(m1), dark: cardDark(), sk: 'smart' });
       if (B) {
-        const C = comboOf(D.sm, A, B),
+        const C = comboOf(
+            D.sm,
+            A,
+            B,
+            D.sm.kind == 'strike' ? await smartCard(D.sm, SC_COMBO_PLAN[2] / SC_COMBO_PLAN[3]) : null
+          ),
           m2 = mk(drawSmartCombined, C),
           n2 = 'Smart · Mission · ' + D.role + (D.target ? ' · ' + D.target : '');
         out.push({ name: n2, label: n2, c: m2(), alt: otherLook(m2), dark: cardDark(), sk: 'combo' });
@@ -5003,6 +5030,74 @@ export function createWeaponsPage(deps) {
       dots: [
         ...others.flatMap(o => o.bombs.map(b => ({ ...b, r: 2, c: '#9a9a9a' }))),
         ...I.map(b => ({ ...b, r: 2.5 })),
+      ],
+      // the routes and speeds of each attack axis (user, 2026-12-28): the plan on the run-in and the egress, the runway on the impacts
+      axes: [
+        ...others.map(o => {
+          const q = skP(o.k);
+          return {
+            a: o.path.start,
+            b: o.path.rel,
+            f: 0.6,
+            text:
+              skName(o.k) + ' ' + hm(o.hdg) + '° ' + Math.round(kcas(q.releaseSpeed, q.releaseAltitude + tm)) + ' KCAS',
+            c: '#666666',
+          };
+        }),
+        { a: R.path.start, b: R.path.rel, f: 0.5, text: hm(R.hdg) + '° ' + kc + ' KCAS', bold: true },
+        ...(R.path.oa2 && s.oa2Mode == 'egress'
+          ? [
+              {
+                a: R.path.relLast,
+                b: R.path.oa2,
+                f: 0.6,
+                text: hm(egH) + '° ' + nm(s.egressRange).toUpperCase(),
+                bold: true,
+              },
+            ]
+          : []),
+      ],
+      rwyAxes: [R, ...others].map(o => {
+        const q = skP(o.k),
+          own = o === R;
+        return {
+          a: o.bombs[0],
+          b: o.bombs[o.bombs.length - 1],
+          f: 0.5,
+          text:
+            (split ? skName(o.k) + ' ' : '') +
+            hm(o.hdg) +
+            '° ' +
+            Math.round(kcas(q.releaseSpeed, q.releaseAltitude + tm)) +
+            ' KCAS',
+          bold: own,
+          c: own ? undefined : '#666666',
+        };
+      }),
+      // the names of the sections of the runway of the aim, beside it (the runway box)
+      rwyMarks: (() => {
+        const r = SK.rw[R.aim.kind == 'rwy' ? R.aim.r : 0];
+        if (!r) return [];
+        const ri = SK.rw.indexOf(r);
+        return r.secs.map((q, si) => {
+          const a = (q.a + q.b) / 2,
+            t = -r.wid / 2 - 250,
+            L = SK.L.find(x => x.kind == 'rwy' && x.r == ri && x.s == si);
+          return [
+            { n: r.o.n + r.u.n * a - r.u.e * t, e: r.o.e + r.u.e * a + r.u.n * t },
+            L ? L.label.replace(/^RWY [^·]*· /, '').toUpperCase() : '',
+            'txt',
+          ];
+        });
+      })(),
+      // the view of the runway box: the runway of the aim and the impacts of all the members
+      rwyView: [
+        ...(skRunwayLines().find(
+          l => l.length > 2 && l.some(p => dist(p, R.aim.o) < (SK.rw[R.aim.r] || SK.rw[0]).len)
+        ) ||
+          skRunwayLines()[0] ||
+          []),
+        ...(SK.all || [R]).flatMap(o => o.bombs),
       ],
     };
     return {

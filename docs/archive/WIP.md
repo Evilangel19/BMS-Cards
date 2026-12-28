@@ -22,8 +22,8 @@ Aim slider, 4 members: about 10 ms of Strike work a step (compute 3, map 5.5, ca
 
 ## Done
 
-beta.69 code and tests.
+beta.69 published. beta.70 code and tests (strike 61).
 
 ## Next step
 
-Publish beta.69 on dev, then beta.70 (cards).
+Publish beta.70 on dev.
