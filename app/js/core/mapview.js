@@ -552,7 +552,7 @@ export function createMap(host, deps) {
     map.on('zoomend', () => st.on.hm && !away && harmDraw()); // the texts of the HARM drawing placed again for the scale
     map.on(
       'zoomend',
-      () => (st.on.fa || st.on.oc || st.on.ar || st.on.ts || st.on.ib || st.on.cs) && !away && faorDraw()
+      () => (st.on.fa || st.on.oc || st.on.ar || st.on.ts || st.on.sk || st.on.ib || st.on.cs) && !away && faorDraw()
     );
     zc();
     // on the map container (not the page): the labels answer a click also on a map lent to another page (the Briefing room selects a flight with it)
@@ -632,6 +632,7 @@ export function createMap(host, deps) {
     fa: 'DCA',
     oc: 'OCA',
     ts: 'TASMO',
+    sk: 'Strike',
     ib: 'Interdiction',
     cs: 'CAS',
     ar: 'Tanker and rendezvous',
@@ -655,6 +656,7 @@ export function createMap(host, deps) {
     fa: 'The FAOR of the selected CAP flight (A-A > DCA): the FEZ, COMMIT, STOP and the HARDWALL',
     oc: 'The SWEEP or ESCORT of the selected flight (A-A > OCA): the package, your track, the sweep area, COMMIT, STOP and the target area',
     ts: 'The ship attacked by the selected flight (A-G > TASMO): its SAM rings, its area, the radar horizon, the launch and the descent',
+    sk: 'The runway attack of the selected flight (A-G > Strike): the run-in, the release, the impacts and the egress of each member',
     ib: 'The kill box of the selected AI, BAI or SCAR flight (A-G > Interdiction): the box, the intel, the search pattern',
     cs: 'The keyhole of the selected CAS flight (A-G > CAS): the Echo point, the hold and the IP, the final attack heading, the egress',
     ar: 'The tanker of the selected flight (Performance > AAR): its racetrack, the anchor, the ARIP, the join and your path to it',
@@ -1187,7 +1189,7 @@ export function createMap(host, deps) {
     const f = fly(
       el,
       'mpdsp',
-      `<div class="mph"><b>Display</b></div>${layerRow(['rc', DSPTXT.rc])}<label class="mpr sub" title="Altitude (MSL) of the target the radars are asked to see"><span class="lt" id="mprcv"></span><input type="range" id="mprca" min="0" max="${RC_LEVELS.length - 1}" step="1" value="${RC_LEVELS.indexOf(rcAlt())}" style="flex:1;min-width:0"></label>${layerRow(['msa', DSPTXT.msa])}<label class="mpr sub" title="Opacity of the bands: red = 5 NM each side of the route (MSA), blue = 22 NM (ERAA). 0 = no bands, the labels stay"><span class="lt">Band opacity</span><input type="range" id="mpmsao" min="0" max="40" value="${st.on.msaop == null ? 14 : st.on.msaop}" style="flex:1;min-width:0"></label><div class="mpsh">A-A</div>${layerRow(['fa', DSPTXT.fa])}${layerRow(['oc', DSPTXT.oc])}<div class="mpsh">A-G</div>${layerRow(['da', DSPTXT.da])}${layerRow(['hm', DSPTXT.hm])}${layerRow(['ts', DSPTXT.ts])}${layerRow(['ib', DSPTXT.ib])}${layerRow(['cs', DSPTXT.cs])}<div class="mpsh">AAR</div>${layerRow(['ar', DSPTXT.ar])}`
+      `<div class="mph"><b>Display</b></div>${layerRow(['rc', DSPTXT.rc])}<label class="mpr sub" title="Altitude (MSL) of the target the radars are asked to see"><span class="lt" id="mprcv"></span><input type="range" id="mprca" min="0" max="${RC_LEVELS.length - 1}" step="1" value="${RC_LEVELS.indexOf(rcAlt())}" style="flex:1;min-width:0"></label>${layerRow(['msa', DSPTXT.msa])}<label class="mpr sub" title="Opacity of the bands: red = 5 NM each side of the route (MSA), blue = 22 NM (ERAA). 0 = no bands, the labels stay"><span class="lt">Band opacity</span><input type="range" id="mpmsao" min="0" max="40" value="${st.on.msaop == null ? 14 : st.on.msaop}" style="flex:1;min-width:0"></label><div class="mpsh">A-A</div>${layerRow(['fa', DSPTXT.fa])}${layerRow(['oc', DSPTXT.oc])}<div class="mpsh">A-G</div>${layerRow(['da', DSPTXT.da])}${layerRow(['hm', DSPTXT.hm])}${layerRow(['ts', DSPTXT.ts])}${layerRow(['sk', DSPTXT.sk])}${layerRow(['ib', DSPTXT.ib])}${layerRow(['cs', DSPTXT.cs])}<div class="mpsh">AAR</div>${layerRow(['ar', DSPTXT.ar])}`
     );
     if (!f) return;
     const lab2 = () => {
@@ -3557,7 +3559,7 @@ export function createMap(host, deps) {
       HMON = !!st.on.hm;
       harmDraw();
     }
-    ['fa', 'oc', 'ar', 'ts', 'ib', 'cs'].forEach(k => {
+    ['fa', 'oc', 'ar', 'ts', 'sk', 'ib', 'cs'].forEach(k => {
       if (!!st.on[k] !== AAON[k]) {
         AAON[k] = !!st.on[k];
         aaDraw(k);
@@ -4627,7 +4629,7 @@ export function createMap(host, deps) {
   // NAV OFFSETS belong to the selected flight: hidden meanwhile (VIEWHIDE)
   let VIEWF = null,
     VIEWC = null;
-  const VIEWHIDE = ['da', 'hm', 'fa', 'oc', 'ts', 'ib', 'cs', 'ar'];
+  const VIEWHIDE = ['da', 'hm', 'fa', 'oc', 'ts', 'sk', 'ib', 'cs', 'ar'];
   const shownSel = () => (VIEWF && VIEWC === deps.getC() ? VIEWF : deps.getSel());
   const colHex = id => {
     const v = (RCOL || MSTY.col)[id];
@@ -5091,9 +5093,9 @@ export function createMap(host, deps) {
     HMON = false;
   // Display > DCA, OCA and AAR: the pages of A-A and Performance > AAR draw the plan of the flight in a group given to them (deps.faor, deps.oca, deps.aar),
   // as the HARM page does
-  const AAN = { fa: 0, oc: 0, ar: 0, ts: 0, ib: 0, cs: 0 },
-    AAON = { fa: false, oc: false, ar: false, ts: false, ib: false, cs: false },
-    AADEP = { fa: 'faor', oc: 'oca', ar: 'aar', ts: 'tasmo', ib: 'int', cs: 'cas' };
+  const AAN = { fa: 0, oc: 0, ar: 0, ts: 0, sk: 0, ib: 0, cs: 0 },
+    AAON = { fa: false, oc: false, ar: false, ts: false, sk: false, ib: false, cs: false },
+    AADEP = { fa: 'faor', oc: 'oca', ar: 'aar', ts: 'tasmo', sk: 'strike', ib: 'int', cs: 'cas' };
   function aaDraw(k) {
     const n = ++AAN[k],
       dep = deps[AADEP[k]];
@@ -5118,6 +5120,7 @@ export function createMap(host, deps) {
     aaDraw('oc');
     aaDraw('ar');
     aaDraw('ts');
+    aaDraw('sk');
     aaDraw('ib');
     aaDraw('cs');
   };
