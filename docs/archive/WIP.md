@@ -8,10 +8,18 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
+1.5.0-beta.85: the A-G pages and their cards agree (check of 2026-12-29 on the real flights).
+
 ## Cause and decisions
+
+- Strike never read the elevation of its target: `compute()` ends before `loadElev`, `tgtElv()` gave the height kept by another page.
+- User, 2026-12-29: the ROE of a Smart mission card of an attack follow the attack of the card; the datacard changes only with Fill datacard. OA1 of HADB / TOSS at the ingress altitude (it was put to 0 because it is on the PUP).
+- A CAS or a kill box flight keeps its own rules on the card, with the minimum release of the attack.
 
 ## Results
 
 ## Done
 
 ## Next step
+
+The corrections, then the minor points (NM, thousands, AGL / MSL, VIP / VRP, DEAD weather, Target ELEV, weapons-test).
