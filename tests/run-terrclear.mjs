@@ -295,5 +295,28 @@ ck(
   ck('no ground line: nothing', !none.flags.ingressAltitude && none.list.length == 0);
 }
 
+// 1.5.0-beta.83: a point with its own least clearance (the line of sight of a Maverick, 0 ft) and its line
+{
+  const P = [
+    { n: 0, e: 0, x: -3000, alt: 1000, k: 'dive' },
+    { n: 0, e: 0, x: -1000, alt: 300, k: 'los', min: 0 },
+  ];
+  const a = groundClear(P, [500, 250], 0),
+    b = groundClear(P, [500, 350], 0);
+  ck('line of sight: 50 ft over the ground is enough (least 0 ft)', a && !a.bad);
+  ck('line of sight: under the ground, the los point', b && b.bad && b.low.k == 'los' && b.min == 0);
+  const L = groundLine(b, { kind: 'popup', T: { n: 0, e: 0 } });
+  ck('line of sight: the line ' + L, /^The ground hides the target from the launch point/.test(L));
+  const ag = agChecks({
+    mode: 'popup',
+    v: { releaseAltitude: 2000, diveAngle: 20, releaseSpeed: 450 },
+    ground: { line: L, slider: 'mAlt', label: 'Launch alt.' },
+  });
+  ck(
+    'line of sight: Launch alt. red, one line without the 100 ft rule',
+    ag.flags.mAlt == L && ag.list.some(x => x == L + '.') && !ag.list.some(x => /Keep 100/.test(x))
+  );
+}
+
 console.log(`terrclear: ${n - bad}/${n} passed`);
 if (bad) process.exit(1);
