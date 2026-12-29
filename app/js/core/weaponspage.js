@@ -103,6 +103,16 @@ import { rocketChecks, rocketFall } from './rocket.js';
 import { slantOf, minRecovery, gunChecks, FOUL_FT, IN_RANGE_M56, IN_RANGE_PGU28, KCAS_MAX_LOW } from './gun.js';
 import { lightMap, coreOf, edgeOf } from './mapink.js';
 import { unitSign } from './mapsymbols.js';
+import {
+  laserKind,
+  laserStart,
+  isTgp,
+  codeOk,
+  laseCheck as laserWho,
+  LASER_CODE_DEF,
+  CODE_MIN,
+  CODE_MAX,
+} from './laser.js';
 import { rmax as misRmax } from '../bmsdata/missiledata.js';
 
 const KEY = 'wppopup3';
@@ -207,6 +217,9 @@ export function createWeaponsPage(deps) {
     hadb: { ...HADB_DEFAULTS, ...MAV_DEF.hadb, mN: 1, mGap: 4 },
     // the boresight point of the Maverick (Pop-up / HADB): off, OA1 on a route steerpoint, or a PPT named Boresight; from the steerpoint stpt, a bearing and a range
     bs: { mode: 'off', stpt: 0, brg: 0, nm: 0 },
+    // the laser of the TGP (1.5.0-beta.87, user): the codes and the start time of the Laser section of the DTC; loaded from the DTC once (loaded),
+    // start set: the pilot moved the start time (else it follows the weapon)
+    lz: { tgp: null, lst: null, start: null, startSet: false, loaded: false },
     toss: { ...TOSS_DEFAULTS },
     // A-G > Strike: the Attack profile (aim = index in the aim list, angle to the axis, run from end B, release altitude AGL and speed KTAS) and the
     // stick of the Weapon settings card; akey = the profile the automatic weapon settings were made for (skCompute)
@@ -280,6 +293,7 @@ export function createWeaponsPage(deps) {
         mat: g('mat'),
         fz: g('fz'),
         bs: g('bs'),
+        lz: g('lz'),
       };
     // the sets of the lead and of the element belong to the state they came with (an older file has none: the flight only)
     r.grp = o.grp && typeof o.grp == 'object' ? o.grp : {};
@@ -312,7 +326,7 @@ export function createWeaponsPage(deps) {
     el = null,
     elKey = '',
     elTok = 0,
-    AGC = { flags: {}, list: [] }, // the checks of the manuals (core/agrules.js)
+    AGC = { flags: {}, list: [] }, // the checks of the manuals (core/agrules.js); amb: yellow lines (1.5.0-beta.87: the laser of the JTAC)
     GP = null, // the ground under the attack shown (core/terrclear.js): its points, their key
     gSeen = { g: '', l: false }, // the side view: the attack whose ground is drawn, the circle of the point too low drawn
     GRU = '', // the line of the ground the checks were made with
@@ -621,6 +635,69 @@ export function createWeaponsPage(deps) {
       w = ATK.includes(m) ? grpOf(m).who : 'lead';
     return w == 'elem' ? (seatInfo().size <= 2 ? 1 : 2) : 0;
   };
+  // ---- THE LASER (core/laser.js, 1.5.0-beta.87, user) ----
+  // the laser kind of the weapon of the attack: a laser bomb of the loadout (Paveway, KAB-L, BGL, GBU-49, GBU-54) or the AGM-65L
+  const lzKind = () => {
+    const mn = mav();
+    if (mn) return laserKind(mn);
+    if (gun()) return null;
+    const s = bombSel();
+    return s.manual || !s.bomb ? null : laserKind(s.bomb.name || s.label, s.bomb.guid);
+  };
+  // the aircraft that lases: the designator of a buddy lasing (the element), else the aircraft of the attack shown
+  const lzAc = () => (laseSplit() ? (seatInfo().size <= 2 ? 1 : 2) : acOf());
+  // a TGP in the loadout of aircraft k: true / false, null when the loadout is not known
+  const tgpOf = k => {
+    if (!(deps.loadKnown && deps.loadKnown())) return null;
+    const L = (deps.loadout && deps.loadout(k)) || [];
+    return L.some(w => isTgp(w.name));
+  };
+  // the Laser section of the DTC, once (the default code 1688 when the DTC has none: Training Manual 11.1)
+  function lzLoad() {
+    const g = k => String(deps.G('Laser', k, '') || '').trim(),
+      t = g('LaserTGP'),
+      l = g('LaserLST'),
+      a = g('LaserST');
+    st.lz.tgp = codeOk(t) ? +t : st.lz.tgp && codeOk(st.lz.tgp) ? st.lz.tgp : LASER_CODE_DEF;
+    st.lz.lst = codeOk(l) ? +l : st.lz.lst && codeOk(st.lz.lst) ? st.lz.lst : LASER_CODE_DEF;
+    if (a !== '' && isFinite(+a) && st.lz.startSet) st.lz.start = +a;
+    st.lz.loaded = true;
+  }
+  // the start time used: the pilot's, else the one of the weapon (Paveway II 12 s, III 20 s, the others 8 s), else the DTC's
+  const lzStart = () => {
+    if (st.lz.startSet && isFinite(+st.lz.start)) return +st.lz.start;
+    const k = lzKind(),
+      d = laserStart(k);
+    if (d != null) return d;
+    const a = String(deps.G('Laser', 'LaserST', '') || '').trim();
+    return a !== '' && isFinite(+a) ? +a : 0;
+  };
+  // who lases, and the line of the checks (red with no TGP, yellow with a JTAC)
+  const lzCheck = () => laserWho({ kind: lzKind(), tgp: tgpOf(lzAc()), jtac: !!(deps.jtac && deps.jtac()) });
+  // the Laser section written by Apply
+  function lzWrite() {
+    if (!lzKind() || !deps.lines().some(l => l.s == 'Laser')) return [];
+    if (!st.lz.loaded) lzLoad();
+    wr('Laser', 'LaserTGP', st.lz.tgp);
+    wr('Laser', 'LaserLST', st.lz.lst);
+    wr('Laser', 'LaserST', lzStart());
+    return ['LaserTGP', 'LaserLST', 'LaserST'];
+  }
+  // the laser on the cards (1.5.0-beta.87): the TGP code, the LST code and the start time; the JTAC when nobody in the flight has a TGP
+  const lzCard = () => {
+    const lk = lzKind();
+    if (!lk) return '';
+    if (!st.lz.loaded) lzLoad();
+    if (lzCheck().level == 'yellow') return 'JTAC laser (radio menu 5), the code of the weapons';
+    return (
+      'TGP ' +
+      st.lz.tgp +
+      (lk == 'mav' ? '' : ' · LST ' + st.lz.lst) +
+      (lk == 'ljdam' ? ' · receiver AFTER' : lk == 'mav' ? '' : ' · on ' + lzStart() + ' s before the impact')
+    );
+  };
+  // the Maverick boresight is the handoff with the TGP (user, 2026-12-29): no TGP in the loadout, no boresight
+  const bsNoTgp = () => !!mav() && tgpOf(acOf()) === false;
   // a change of the element's own values ends its mirror
   const own = () => {
     const m = st.inMode;
@@ -1490,6 +1567,12 @@ export function createWeaponsPage(deps) {
           })
         : { flags: {}, list: [] };
       res.an.flags = { ...(res.an.flags || {}), ...AGC.flags };
+      // the laser (1.5.0-beta.87, user): a laser weapon and no TGP on the aircraft that lases: red (the Weapon row), yellow with a JTAC
+      const lzc = lzCheck();
+      if (lzc.level == 'red') {
+        res.an.flags = { ...res.an.flags, weapon: lzc.text };
+        AGC = { ...AGC, list: [...AGC.list, lzc.text + '.'] };
+      } else if (lzc.level == 'yellow') AGC = { ...AGC, amb: [...(AGC.amb || []), lzc.text + '.'] };
       // the line of sight of a Maverick (1.5.0-beta.83, user): Launch alt. red, its own line
       if (gr && gr.los && mav()) {
         res.an.flags = { ...res.an.flags, mAlt: gr.los };
@@ -1663,7 +1746,7 @@ export function createWeaponsPage(deps) {
       x => x.group == 'Flight plan' && x.stpt >= 1 && x.stpt <= 24 && !(ctx.sp && x.stpt == ctx.sp.n)
     );
   const bsPoint = () => {
-    if (!mav() || st.bs.mode == 'off') return null;
+    if (!mav() || st.bs.mode == 'off' || bsNoTgp()) return null;
     const L = bsStpts(),
       s = L.find(x => x.stpt == st.bs.stpt) || L[0];
     if (!s) return null;
@@ -2061,6 +2144,8 @@ export function createWeaponsPage(deps) {
               ['Release', `${aglT(c.rh)} · ${c.rs} KCAS`],
               ['Egress', `${hm(v.egressHeading)}° · ${nm(v.egressRange || 0)}`],
             ];
+    const lzT = lzCard();
+    if (lzT) rows.push(['Laser', lzT]);
     // the spacing (split) and the safety
     const T = dcTexts(),
       LV = { bad: '#d03030', warn: '#c27c0e', ok: '#1f8a4c' },
@@ -2340,7 +2425,14 @@ export function createWeaponsPage(deps) {
       right: (deps.tag && deps.tag()) || ((deps.title && deps.title()) || '').split(' · ')[0] || '',
       key,
       foot,
-      last: (oa ? oa + ' · ' : '') + 'EGR ' + eg + ' · GS ' + Math.round(v.groundSpeed || 0) + ' kt',
+      last:
+        (lzCard() ? 'LASER ' + lzCard().replace(' before the impact', '').toUpperCase() + ' · ' : '') +
+        (oa ? oa + ' · ' : '') +
+        'EGR ' +
+        eg +
+        ' · GS ' +
+        Math.round(v.groundSpeed || 0) +
+        ' kt',
       T,
       ingress: v.ingressAltitude,
       attack: v.attackHeading,
@@ -3736,6 +3828,7 @@ export function createWeaponsPage(deps) {
               ' the fuze, burst altitude and stick settings of bomb profile ' +
               st.fz.prof
             : '') +
+          (lzKind() && deps.lines().some(l => l.s == 'Laser') ? ', and the laser codes and start time' : '') +
           '?'
       ))
     )
@@ -3755,6 +3848,7 @@ export function createWeaponsPage(deps) {
       tell.push('Modesel');
     }
     if (agb) (tell.push('Profile ' + st.fz.prof + ' (fuze, stick)'), fzWrite());
+    if (lzWrite().length) tell.push('Laser');
     st.applied = tell;
     st.cleared = clr;
     st.card = cardInfo();
@@ -3795,6 +3889,7 @@ export function createWeaponsPage(deps) {
       wr('NAV OFFSETS', 'Modesel', st.ref);
       // a Maverick, the gun or the rockets have no bomb profile: Apply writes none (1.5.0-beta.85: the button was never dimmed with them)
       if (deps.lines().some(l => l.s == 'FCC_AGB') && !wpn()) fzWrite();
+      lzWrite();
     } catch (e) {
       return true;
     } finally {
@@ -6578,7 +6673,8 @@ export function createWeaponsPage(deps) {
             ? rocketCard(v, GN, turn, kv)
             : gunCard(v, GN, turn, kv)
           : fuzeCard(v, r.fuze, turn, kv);
-    return `${AGC.list.length ? `<div class="wcard"><h3>Checks</h3>${AGC.list.map(t => `<div class="wbad">${esc(t)}</div>`).join('')}</div>` : ''}<div class="wpt">${tiles}</div>${matResult(r)}
+    const amb = AGC.amb || [];
+    return `${AGC.list.length || amb.length ? `<div class="wcard"><h3>Checks</h3>${AGC.list.map(t => `<div class="wbad">${esc(t)}</div>`).join('')}${amb.map(t => `<div class="wamb">${esc(t)}</div>`).join('')}</div>` : ''}<div class="wpt">${tiles}</div>${matResult(r)}
     <div class="wcard"><div class="wh"><h3>Vertical envelope</h3><span class="hint">${el && has(el.tgt) && el.tgt > 0 ? `altitudes above the target (${fmt(el.tgt)} ft MSL)` : 'altitudes AGL'} · distances to scale</span></div>${profile(r)}</div>
     <div class="wcard"><h3>NAV OFFSETS</h3><table class="dt"><tr><th></th><th>Bearing</th><th>Range ft</th><th>Elev. MSL</th></tr>${rowsH}</table>
     <p class="hint wnote">${doneText() || (st.src == 'man' ? 'Manual entry: Apply writes the weapon settings only and clears the offsets of the DTC. Type these rows in the DED.' : 'Apply to the DTC (top right) writes these rows and the weapon settings, and clears the other offsets. Missing rows are created.')}</p></div>
@@ -7015,24 +7111,39 @@ export function createWeaponsPage(deps) {
           : '';
       // the boresight of the Maverick to the TGP (Dash-34 4.2.4.1.9), a part of Weapon settings (1.4.0-beta.69; a card of its own before): in flight, once a launcher; on a point of the route
       const BL = mav() ? bsStpts() : [],
-        bsRows = mav()
-          ? `<h4 class="wsub">Boresight · TGP</h4><div class="wrow"><label>Point</label>${seg(
-              'bsmode',
-              [
-                ['off', 'Off'],
-                ['oa', 'OA1'],
-                ['ppt', 'PPT'],
-              ],
-              st.bs.mode
-            )}</div>${
-              st.bs.mode != 'off'
-                ? `<div class="wrow"><label>From STPT</label><select data-pick="bsstpt">${BL.map(x => `<option value="${x.stpt}"${(bsPoint() || {}).n == x.stpt ? ' selected' : ''}>STPT ${x.stpt}</option>`).join('') || '<option>no route steerpoint</option>'}</select></div><div class="slr"><label>Bearing</label><input type="range" min="0" max="359" step="1" value="${+st.bs.brg || 0}" data-bs="brg"><em data-bsem="brg">${String(+st.bs.brg || 0).padStart(3, '0')}° T</em></div><div class="slr"><label>Range</label><input type="range" min="0" max="${BS_NM}" step="0.1" value="${+st.bs.nm || 0}" data-bs="nm"><em data-bsem="nm">${(+st.bs.nm || 0).toFixed(1)} NM</em></div>${
-                    st.bs.mode == 'ppt' ? `<div class="wbtns">${bsBtn()}</div>` : ''
-                  }`
-                : ''
-            }<p class="hint wnote">In flight (the dome covers): a point the TGP can track, before the push. With Edit points on, drag it on the map. OA1: written with the attack by Apply. Then PWR OFF, and on again by AUTO PWR.</p>`
+        bsRows = bsNoTgp()
+          ? '<h4 class="wsub wdim">Boresight · TGP</h4><p class="hint wnote">No TGP in the loadout: the boresight aligns the launchers with the TGP, so it is not needed.</p>'
+          : mav()
+            ? `<h4 class="wsub">Boresight · TGP</h4><div class="wrow"><label>Point</label>${seg(
+                'bsmode',
+                [
+                  ['off', 'Off'],
+                  ['oa', 'OA1'],
+                  ['ppt', 'PPT'],
+                ],
+                st.bs.mode
+              )}</div>${
+                st.bs.mode != 'off'
+                  ? `<div class="wrow"><label>From STPT</label><select data-pick="bsstpt">${BL.map(x => `<option value="${x.stpt}"${(bsPoint() || {}).n == x.stpt ? ' selected' : ''}>STPT ${x.stpt}</option>`).join('') || '<option>no route steerpoint</option>'}</select></div><div class="slr"><label>Bearing</label><input type="range" min="0" max="359" step="1" value="${+st.bs.brg || 0}" data-bs="brg"><em data-bsem="brg">${String(+st.bs.brg || 0).padStart(3, '0')}° T</em></div><div class="slr"><label>Range</label><input type="range" min="0" max="${BS_NM}" step="0.1" value="${+st.bs.nm || 0}" data-bs="nm"><em data-bsem="nm">${(+st.bs.nm || 0).toFixed(1)} NM</em></div>${
+                      st.bs.mode == 'ppt' ? `<div class="wbtns">${bsBtn()}</div>` : ''
+                    }`
+                  : ''
+              }<p class="hint wnote">In flight (the dome covers): a point the TGP can track, before the push. With Edit points on, drag it on the map. OA1: written with the attack by Apply. Then PWR OFF, and on again by AUTO PWR.</p>`
+            : '';
+      // the laser of the TGP (1.5.0-beta.87, user): the codes and the start time of the Laser section of the DTC, written by Apply; the TGP code goes on
+      // the datacard too (the CONF-LSR of the seat). Only with a laser weapon
+      const lk = lzKind();
+      if (lk && !st.lz.loaded) lzLoad();
+      const lzIn = (k, v, t) =>
+          `<input data-lz="${k}" type="number" min="${CODE_MIN}" max="${CODE_MAX}" step="1" value="${esc(String(v))}" title="${t}">`,
+        lzRows = lk
+          ? `<h4 class="wsub">Laser · TGP</h4><div class="wrow"><label>TGP code</label>${lzIn('tgp', st.lz.tgp, 'The code you lase with: the code of your weapons, or of the weapons of the aircraft you lase for. 1111-1788')}</div><div class="wrow"><label>LST code</label>${lzIn('lst', st.lz.lst, 'The code of the laser spot you want to see with the TGP. 1111-1788')}</div>${
+              lk == 'mav' || lk == 'ljdam'
+                ? ''
+                : `<div class="wrow"><label>Laser start</label><input data-lz="start" type="number" min="0" max="99" step="1" value="${lzStart()}" title="The laser of the TGP starts this many seconds before the impact"><span class="hint">s before the impact</span></div>`
+            }${lk == 'ljdam' ? '<p class="hint wnote">GBU-54: set the laser receiver to AFTER (SMS CNTL page 2). On a target that does not move, a short lasing is enough.</p>' : ''}<p class="hint wnote">Apply writes the codes and the start time into the DTC. The TGP code goes on the datacard too.</p>`
           : '';
-      const weaponCard = `<div class="wcard"><h3>Weapon settings</h3><p class="wload" data-wload hidden></p>${selRow}${rkt() ? '<p class="hint wnote">Rockets: the pass is on the dive line. Release alt. is the altitude of the release. BMS fires all the rockets of the launcher at one release.</p>' : gun() ? '<p class="hint wnote">Gun: the pass is on the dive line. Release alt. is the altitude of the open fire. In low angle strafe, stop firing at 2 000 ft slant range: the ground avoidance can pull up there.</p>' : ''}${mavRows}${agmRows}${bsRows}${wpn() ? `<div class="woff" hidden title="${moffT()}">` : ''}
+      const weaponCard = `<div class="wcard"><h3>Weapon settings</h3><p class="wload" data-wload hidden></p>${selRow}${rkt() ? '<p class="hint wnote">Rockets: the pass is on the dive line. Release alt. is the altitude of the release. BMS fires all the rockets of the launcher at one release.</p>' : gun() ? '<p class="hint wnote">Gun: the pass is on the dive line. Release alt. is the altitude of the open fire. In low angle strafe, stop firing at 2 000 ft slant range: the ground avoidance can pull up there.</p>' : ''}${mavRows}${agmRows}${bsRows}${lzRows}${wpn() ? `<div class="woff" hidden title="${moffT()}">` : ''}
           <div class="wrow"><label>Pulses</label><input data-num="ripplePulses" type="number" min="1" max="12" value="${i.ripplePulses}"></div>
           ${slider('stickSpacing', 'Spacing', ' ft', 0)}
           <div class="wrow"><label>Release</label>${seg(
@@ -7295,7 +7406,12 @@ export function createWeaponsPage(deps) {
     Object.entries(an.flags || {}).forEach(([k, m]) => {
       if (/^ad\d$/.test(k)) mark(`input[data-fz="${fzKeys()[+k.slice(2)]}"]`, m);
       else if (k == 'c2ba') mark('input[data-fz="c2ba"]', m);
-      else mark(`input[data-sl="${k}"]`, m);
+      else if (k == 'weapon') {
+        // the Weapon row (1.5.0-beta.87: a laser weapon and no TGP)
+        const w = root.querySelector('select[data-pick=bomb]'),
+          row = w && w.closest('.wrow');
+        if (row) ((row.title = m), row.classList.add('bad'));
+      } else mark(`input[data-sl="${k}"]`, m);
     });
     const ri = root.querySelector('input[data-sl=releaseAltitude]');
     if (ri && an.mra && an.mra.value != null) {
@@ -7536,6 +7652,21 @@ export function createWeaponsPage(deps) {
         if (em) em.textContent = k == 'brg' ? String(v).padStart(3, '0') + '° T' : v.toFixed(1) + ' NM';
         st.applied = st.cleared = null;
         upd();
+      };
+    });
+    // the laser rows (1.5.0-beta.87): a code 1111-1788 (each digit 1-8 after the first), a start time 0-99 s; kept in the page, written by Apply
+    root.querySelectorAll('input[data-lz]').forEach(e => {
+      const x = /** @type {HTMLInputElement} */ (e);
+      x.onchange = () => {
+        const k = x.dataset.lz;
+        if (k == 'start') {
+          const n = Math.round(+x.value);
+          if (x.value !== '' && n >= 0 && n <= 99) ((st.lz.start = n), (st.lz.startSet = true));
+          x.value = String(lzStart());
+        } else if (codeOk(x.value)) st.lz[k] = +x.value;
+        else x.value = String(st.lz[k]);
+        save();
+        draw(true);
       };
     });
     const an = /** @type {HTMLInputElement|null} */ (root.querySelector('input[data-agmn]'));
@@ -8092,6 +8223,7 @@ export function createWeaponsPage(deps) {
         'bombTable',
         'rwyAt',
         'objAt',
+        'jtac',
         'seat',
         'threats',
         'combo',

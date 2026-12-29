@@ -441,6 +441,17 @@ textarea {
   color: #ff6b6b;
   font-weight: 600;
 }
+/* the Weapon row red (1.5.0-beta.87: a laser weapon and nobody with a TGP) */
+.wpg .wrow.bad > label {
+  color: #ff6b6b;
+  font-weight: 600;
+}
+.wpg .wrow.bad select {
+  border-color: #ff5d5d;
+}
+.wpg .wsub.wdim {
+  opacity: 0.55;
+}
 .wpg .slr.bad input[type='range'] {
   accent-color: #ff5d5d;
 }
