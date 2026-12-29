@@ -2287,9 +2287,11 @@ export async function init9() {
   };
   // A-G > Strike (1.5.0-beta.81): the cards of the member of the seat
   KBX.src.strike = async () => {
-    if (!ST.wpPage || !ST.wpPage.strikeUsable()) return [];
+    if (!ST.wpPage || !agAttackFlight()) return [];
     await wpGo('strike');
-    return ST.wpPage.strikeAllCards();
+    // the runway of the target is read when the tab opens: up to 3 s for it
+    for (let i = 0; i < 10 && !ST.wpPage.strikeUsable(); i++) await new Promise(r => setTimeout(r, 300));
+    return ST.wpPage.strikeUsable() ? ST.wpPage.strikeAllCards() : [];
   };
   KBX.src.tasmo = async () => {
     if (!tasmoPage.usable()) return [];
