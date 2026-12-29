@@ -577,12 +577,8 @@ export function pathChecks({ threats, aimFt, stpt }) {
         : [`${leg} enters the ring of ${t.name}.`, true]
     );
   }
-  // the cursor slews move the CCRP aim from the steerpoint (TO 1F-16CMAM-34-1-1 4.2.2.2.1.1; CZ zeroes them, 2.3.1.6.2.9)
-  if (aimFt > 300)
-    C.push([
-      `The target is ${ftx(aimFt)} ft from STPT ${stpt}. Move the steerpoint to the target. Or, in the cockpit, slew the cursor onto the target.`,
-      false,
-    ]);
+  // no line when the target is far from the steerpoint (1.5.0-beta.79, user): OA1 and the NAV OFFSETS give the aim (the CCRP cursor slews
+  // move the aim from the steerpoint, TO 1F-16CMAM-34-1-1 4.2.2.2.1.1)
   return C;
 }
 
@@ -657,7 +653,10 @@ export function pathTimes(path, gsFps, tRel, alt, step = 330) {
 // end the same place is not checked (ESTIMATED: the formation spreads there)
 // together (abreast, 1.5.0-beta.76): the members fly the run-in side by side at the same time, so the same place is checked from the release on
 // rejoin: an egress point the members fly to together, where they rejoin: the last nm before it is not checked either (not used by the page now)
-export function splitChecks(M, common = null, together = false, rejoin = null) {
+// hint (1.5.0-beta.79): what to change, added to the line of two members at the same place (the page gives it for the formation)
+const PHASE = { ingress: 'run-in', attack: 'release run', escape: 'egress' };
+const phaseOf = p => PHASE[p && p.k] || 'path';
+export function splitChecks(M, common = null, together = false, rejoin = null, hint = '') {
   const C0 = !common ? [] : Array.isArray(common) ? common : [common],
     end = C0[C0.length - 1],
     onLeg = p => {
@@ -673,19 +672,26 @@ export function splitChecks(M, common = null, together = false, rejoin = null) {
   for (const a of M)
     for (const b of M) {
       if (a === b || !b.frag) continue;
-      let hit = null;
+      let hit = null,
+        hp = null;
       for (const p of a.pts) {
         for (const q of b.imp) {
           const dt = p.t - q.t;
           if (dt < 0 || dt > 60) continue;
           if (b.frag(Math.hypot(p.n - q.n, p.e - q.e), p.alt, dt)) {
             hit = Math.round(dt);
+            hp = p;
             break;
           }
         }
         if (hit != null) break;
       }
-      if (hit != null) C.push([`${a.name} flies into the fragments of ${b.name}, ${hit} s after an impact.`, true]);
+      // where (1.5.0-beta.79, user): the phase of the member that flies into them
+      if (hit != null)
+        C.push([
+          `${a.name} flies into the fragments of ${b.name} on its ${phaseOf(hp)}, ${hit} s after an impact.`,
+          true,
+        ]);
     }
   for (let i = 0; i < M.length; i++)
     for (let j = i + 1; j < M.length; j++) {
@@ -695,11 +701,24 @@ export function splitChecks(M, common = null, together = false, rejoin = null) {
           atVip(p) ||
           (together && p.k == 'ingress') ||
           (!!rejoin && p.k == 'escape' && Math.hypot(p.n - rejoin.n, p.e - rejoin.e) < 6076),
-        near = a.pts.some(
-          p =>
-            !skip(p) && b.pts.some(q => !skip(q) && Math.abs(p.t - q.t) < 3 && Math.hypot(p.n - q.n, p.e - q.e) < 500)
-        );
-      if (near) C.push([`${a.name} and ${b.name} are at the same place at the same time.`, true]);
+        at = (() => {
+          for (const p of a.pts) {
+            if (skip(p)) continue;
+            const q = b.pts.find(q => !skip(q) && Math.abs(p.t - q.t) < 3 && Math.hypot(p.n - q.n, p.e - q.e) < 500);
+            if (q) return [p, q];
+          }
+          return null;
+        })();
+      // where and how far apart in time (1.5.0-beta.79, user): the phase of each member, and what to change
+      if (at) {
+        const [p, q] = at,
+          ph = phaseOf(p) == phaseOf(q) ? `on the ${phaseOf(p)}` : `(${a.name} ${phaseOf(p)}, ${b.name} ${phaseOf(q)})`,
+          dt = Math.round(Math.abs(p.t - q.t));
+        C.push([
+          `${a.name} and ${b.name} pass the same place ${dt ? dt + ' s apart' : 'at the same time'} ${ph}.${hint ? ' ' + hint : ''}`,
+          true,
+        ]);
+      }
     }
   return C;
 }

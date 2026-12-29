@@ -812,18 +812,10 @@ export function scPlan(x, P, box) {
   );
   (P.dots || []).forEach(d => d && isFinite(d.n) && dot(x, PX(d), PY(d), d.r || 2.5, d.c || RED));
   // the direction of the runs (A-G > Strike runway box, 1.5.0-beta.78): an arrow from a toward b
-  (P.arrows || []).forEach(q => {
-    if (!q) return;
-    const tx = PX(q.b),
-      ty = PY(q.b),
-      dx = tx - PX(q.a),
-      dy = ty - PY(q.a),
-      d = Math.hypot(dx, dy) || 1,
-      ux = dx / d,
-      uy = dy / d,
-      s = 20, // long and narrow: the direction reads at a glance
-      w = 6;
-    // the corners worked out here (no canvas rotation): the tip at b, the base s back along the run
+  // the arrows of a line (pts): where it comes into the box and where it goes out, 30 px inside, pointing along the line
+  const head = (tx, ty, ux, uy, c) => {
+    const s = 20,
+      w = 6; // long and narrow: the direction reads at a glance; corners worked out here (no canvas rotation)
     line(
       x,
       [
@@ -832,8 +824,28 @@ export function scPlan(x, P, box) {
         [tx - ux * s * 0.7, ty - uy * s * 0.7],
         [tx - ux * s + uy * w, ty - uy * s - ux * w],
       ],
-      { close: true, fill: q.c || INK, w: 0 }
+      { close: true, fill: c, w: 0 }
     );
+  };
+  const inBox = ([u, v]) => u > bx + 4 && u < bx + bw - 4 && v > by + 4 && v < by + bh - 4;
+  (P.arrows || []).forEach(q => {
+    if (!q || !q.pts) return;
+    const Q = q.pts.filter(p => p && isFinite(p.n)).map(p => [PX(p), PY(p)]);
+    // the line cut into 5 px steps, then the first and the last step inside the box
+    const S = [];
+    for (let i = 1; i < Q.length; i++) {
+      const [a0, b0] = Q[i - 1],
+        [a1, b1] = Q[i],
+        n = Math.max(1, Math.ceil(Math.hypot(a1 - a0, b1 - b0) / 5));
+      for (let j = 0; j < n; j++) S.push([a0 + ((a1 - a0) * j) / n, b0 + ((b1 - b0) * j) / n, a1 - a0, b1 - b0]);
+    }
+    const I = S.map((p, i) => (inBox(p) ? i : -1)).filter(i => i >= 0);
+    if (!I.length) return;
+    [I[0] + 6, I[I.length - 1] - 2].forEach(k => {
+      const p = S[Math.max(I[0], Math.min(I[I.length - 1], k))],
+        d = Math.hypot(p[2], p[3]) || 1;
+      head(p[0], p[1], p[2] / d, p[3] / d, q.c || INK);
+    });
   });
   // the attack: a white edge under the lines (they read over the contours)
   for (const [k, pts] of P.segs) {
