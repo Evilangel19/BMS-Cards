@@ -337,7 +337,7 @@ export function strikeChecks(o) {
     if (h.immune) C.push([`${h.label}: in BMS this taxiway takes no damage.`, false]);
     else if (h.need && h.n < h.need) C.push([`${h.label} gets ${h.n} of the ${h.need} direct hits it needs.`, false]);
   });
-  if (o.short) C.push(['The stick does not cover the whole target.', false]);
+  // no line when the stick does not cover the whole target (1.5.0-beta.78, user): the hits per section say it
   // the fall (core/popup.js, ACMI of 2026-12-28): Mk-82 SE and AIR measured; the BLU-107 has its own law from 22 releases, mostly low level (no line
   // for it since 1.5.0-beta.77, user: it is the bomb of the page); the other high drag bombs take the Mk-82 set with no release of their own
   if (!/MK-?82\s*(SE|AIR)|BLU-?107|DURANDAL/i.test(o.weapon))
@@ -577,8 +577,12 @@ export function pathChecks({ threats, aimFt, stpt }) {
         : [`${leg} enters the ring of ${t.name}.`, true]
     );
   }
+  // the cursor slews move the CCRP aim from the steerpoint (TO 1F-16CMAM-34-1-1 4.2.2.2.1.1; CZ zeroes them, 2.3.1.6.2.9)
   if (aimFt > 300)
-    C.push([`The target is ${ftx(aimFt)} ft from STPT ${stpt}. Move the steerpoint or designate the target.`, false]);
+    C.push([
+      `The target is ${ftx(aimFt)} ft from STPT ${stpt}. Move the steerpoint to the target. Or, in the cockpit, slew the cursor onto the target.`,
+      false,
+    ]);
   return C;
 }
 

@@ -2337,6 +2337,7 @@ export function createWeaponsPage(deps) {
                 ],
                 dots: (sm.dots || []).map(d => ({ ...d, r: (d.r || 2.5) + 1.5 })),
                 axes: sm.rwyAxes,
+                arrows: sm.rwyArrows || [],
               };
             })()
           : null,
@@ -4271,7 +4272,7 @@ export function createWeaponsPage(deps) {
     const b = skBlock();
     if (b && !b.busy)
       return `${tabs}<div class="wcard sdnone fx${b.none ? '' : ' wlow'}"><h3>Strike</h3><p class="hint">${esc(b.why)}</p>${b.pick ? `<div class="wrow"><label>Target STPT</label><select data-pick="tgt">${tOpts || '<option>none set</option>'}</select></div>` : ''}</div>`;
-    return `${tabs}<div class="wpg"><div class="wpl">${left}</div><div class="wpc wstick"><div class="wcard" id="wpmc">${mapHead('Map')}<div id="wph" class="wmapbox"></div><div class="wleg" data-skleg></div><p class="hint wnote">The layer and the flight plan are those of the Map page. Click the map, then scroll to zoom. Drag to move. With Edit points on, drag the VRP or OA2.</p></div><div class="wcard"><div class="wh"><h3>Runway pattern</h3><span class="hint" data-skhint></span></div><canvas class="skcv" width="2160" height="1040" role="img" aria-label="The runway, its sections, the run-in, the impacts of the stick and the egress"></canvas><div class="wleg" data-skleg2></div></div></div><div class="wpr" id="wpr"></div></div>`;
+    return `${tabs}<div class="wpg"><div class="wpl">${left}</div><div class="wpc wstick"><div class="wcard" id="wpmc">${mapHead('Horizontal envelope')}<div id="wph" class="wmapbox"></div><div class="wleg" data-skleg></div><p class="hint wnote">The layer and the flight plan are those of the Map page. Click the map, then scroll to zoom. Drag to move. With Edit points on, drag the VRP or OA2.</p></div><div class="wcard"><div class="wh"><h3>Runway pattern</h3><span class="hint" data-skhint></span></div><canvas class="skcv" width="2160" height="1040" role="img" aria-label="The runway, its sections, the run-in, the impacts of the stick and the egress"></canvas><div class="wleg" data-skleg2></div></div></div><div class="wpr" id="wpr"></div></div>`;
   };
   // the picture of the airbase (the Target page's planPicture), the runway of the aim across it, end A on the left
   function skPic(R = SK) {
@@ -4792,6 +4793,8 @@ export function createWeaponsPage(deps) {
     if (fl) line(fl, '#ff5d5d', '6 5', 2);
     path1(SK, SKC1, 5);
     legArrows(SK);
+    // the impacts of the member shown (1.5.0-beta.78, user): red on a section, grey off the runway, as on the runway pattern
+    SK.bombs.forEach(b => dot(b, SK.L && SK.L.some(q => onAim(q, b)) ? '#ff3b30' : '#9aa3ad', 3.5));
     // Edit points on: the VRP (run-in and heading) and OA2 (egress heading and range) are dragged on the map
     const ed = !!(deps.isEdit && deps.isEdit()) && !!deps.fromLL,
       grab = (p, c, name, f) => {
@@ -5198,7 +5201,7 @@ export function createWeaponsPage(deps) {
       // the band of the runway (the middle 40 % of the picture, the runway lies across it), in the bottom left corner over the note of the map
       const sh = Math.round(1040 * 0.4),
         sy = Math.round((1040 - sh) / 2),
-        w = 900,
+        w = 1488, // the width of the map (1.5.0-beta.78, user: the runway larger; it was 900)
         h = Math.round((w * sh) / 2160),
         x0 = 56,
         y0 = 164 + ATC_PH_TALL - 60 - h; // over the note line of the map (164: the top of the map)
@@ -5250,6 +5253,12 @@ export function createWeaponsPage(deps) {
       ad = st.fz.ftype == 'NOSE' ? R.E.ad1 : R.E.ad2,
       stick = R.E.ripplePulses > 1 ? R.E.ripplePulses + ' × ' + fmt(R.E.stickSpacing) + ' ft' : 'single',
       egH = R.egHdg,
+      // the turn of the egress (1.5.0-beta.78, user): "L 3G" / "R 3G" from the last release to OA2, nothing when it is straight on
+      egT = (() => {
+        if (!R.path.oa2 || s.oa2Mode != 'egress') return '';
+        const th = ((((brgFt(R.path.relLast, R.path.oa2) - R.hdg) % 360) + 540) % 360) - 180;
+        return Math.abs(th) < 2 ? '' : (th < 0 ? 'L ' : 'R ') + (+skEgP(R.k).turnG || SK_G) + 'G';
+      })(),
       offs = skRows(R).map(o => [o.label, h3(+o.row.brg) + '°', fmt(Math.round(+o.row.rng)), fmt(Math.round(o.alt))]);
     const others = (SK.all || []).filter(o => o !== R);
     const rows = [
@@ -5280,7 +5289,9 @@ export function createWeaponsPage(deps) {
       ...(split ? [['TOT', tot + ' after #1']] : []),
       [
         'Egress',
-        s.oa2Mode == 'egress' ? `${hm(egH)}° · ${nm(s.egressRange)} · ${fmt(s.egressAltitude)} ft AGL` : 'not planned',
+        s.oa2Mode == 'egress'
+          ? `${hm(egH)}°${egT ? ' · ' + egT : ''} · ${nm(s.egressRange)} · ${fmt(s.egressAltitude)} ft AGL`
+          : 'not planned',
       ],
       // the space of the side profile (not on this card): the bombs on each aim and the fragments
       ...R.hits.map(x => [
@@ -5328,7 +5339,7 @@ export function createWeaponsPage(deps) {
         s.oa2Mode == 'egress'
           ? [
               'EGRESS',
-              'HDG ' + hm(egH) + '°',
+              'HDG ' + hm(egH) + '°' + (egT ? ' ' + egT : ''),
               (s.egressRange / FT_NM).toFixed(1) + ' NM',
               fmt(s.egressAltitude) + ' ft AGL',
             ]
@@ -5388,7 +5399,7 @@ export function createWeaponsPage(deps) {
                 a: R.path.relLast,
                 b: R.path.oa2,
                 f: 0.6,
-                text: hm(egH) + '° ' + nm(s.egressRange).toUpperCase(),
+                text: hm(egH) + '° ' + (egT ? egT + ' ' : '') + nm(s.egressRange).toUpperCase(),
                 bold: true,
               },
             ]
@@ -5430,6 +5441,16 @@ export function createWeaponsPage(deps) {
       // the view of the runway box: the runway of the aim and the impacts of all the members
       // the position of the target section (1.5.0-beta.77, user): in the title of the runway box
       rwyTitle: 'RUNWAY · TARGET ' + skPos(R.aim.o),
+      // the direction of each run over the runway (1.5.0-beta.78, user): an arrow just past the last impact, the member of the card black
+      rwyArrows: (SK.all || [R]).map(o => {
+        const L = o.bombs[o.bombs.length - 1],
+          u = { n: Math.cos((o.hdg * Math.PI) / 180), e: Math.sin((o.hdg * Math.PI) / 180) };
+        return {
+          a: { n: L.n + u.n * 300, e: L.e + u.e * 300 },
+          b: { n: L.n + u.n * 900, e: L.e + u.e * 900 },
+          c: o === R ? '#000000' : '#8a8a8a',
+        };
+      }),
       rwyView: [
         ...(skRunwayLines().find(
           l => l.length > 2 && l.some(p => dist(p, R.aim.o) < (SK.rw[R.aim.r] || SK.rw[0]).len)
@@ -6736,21 +6757,9 @@ export function createWeaponsPage(deps) {
   function stickPlace() {
     const c = /** @type {HTMLElement|null} */ (deps.root.querySelector('.wpc.wstick'));
     if (!c) return;
-    let h = c.offsetHeight;
-    const room = window.innerHeight - 16;
-    // Strike (1.5.0-beta.76, user: the side columns scroll with the page as on Pop-up): the map and the runway pattern are taller than the
-    // Pop-up pictures, so the map gets lower (not under 320 px) until the centre column fits the window and stays in view
-    const mb = /** @type {HTMLElement|null} */ (st.mode == 'strike' ? c.querySelector('#wph') : null);
-    if (mb && !(window.matchMedia && window.matchMedia('(min-width: 1181px)').matches)) mb.style.height = '';
-    else if (mb) {
-      const cur = mb.offsetHeight,
-        want = Math.max(320, Math.min(540, cur - (h - room)));
-      if (Math.abs(want - cur) > 2) {
-        mb.style.height = want + 'px';
-        if (M && M.map) M.map.invalidateSize();
-        h = c.offsetHeight;
-      }
-    }
+    const h = c.offsetHeight,
+      room = window.innerHeight - 16;
+    // (1.5.0-beta.76 made the Strike map lower to fit the window; taken out in 1.5.0-beta.78, user: the map as large as on Pop-up)
     c.style.top = (h > room ? Math.round(room - h + 8) : 8) + 'px';
     if (!stickRO && window.ResizeObserver) {
       stickRO = new ResizeObserver(() => stickPlace());

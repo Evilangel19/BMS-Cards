@@ -811,6 +811,30 @@ export function scPlan(x, P, box) {
     )
   );
   (P.dots || []).forEach(d => d && isFinite(d.n) && dot(x, PX(d), PY(d), d.r || 2.5, d.c || RED));
+  // the direction of the runs (A-G > Strike runway box, 1.5.0-beta.78): an arrow from a toward b
+  (P.arrows || []).forEach(q => {
+    if (!q) return;
+    const tx = PX(q.b),
+      ty = PY(q.b),
+      dx = tx - PX(q.a),
+      dy = ty - PY(q.a),
+      d = Math.hypot(dx, dy) || 1,
+      ux = dx / d,
+      uy = dy / d,
+      s = 20, // long and narrow: the direction reads at a glance
+      w = 6;
+    // the corners worked out here (no canvas rotation): the tip at b, the base s back along the run
+    line(
+      x,
+      [
+        [tx, ty],
+        [tx - ux * s - uy * w, ty - uy * s + ux * w],
+        [tx - ux * s * 0.7, ty - uy * s * 0.7],
+        [tx - ux * s + uy * w, ty - uy * s - ux * w],
+      ],
+      { close: true, fill: q.c || INK, w: 0 }
+    );
+  });
   // the attack: a white edge under the lines (they read over the contours)
   for (const [k, pts] of P.segs) {
     const Q = pts.filter(p => p && isFinite(p.n)).map(p => [PX(p), PY(p)]);

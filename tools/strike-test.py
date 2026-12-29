@@ -112,7 +112,7 @@ try:
         pg.locator('input[data-sk=angle]').evaluate("e=>{e.value=30;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(500)
         s = sk()
         check('the Attack angle sets the spacing again: 30° inside the width (the rack floor, 60 ft)', s['st']['angle'] == 30 and s['st']['stickSpacing'] == 60 and pg.input_value('input[data-sl=stickSpacing]') == '60')
-        check('at 30° the stick does not cover the section (amber line)', any('does not cover' in c[0] and not c[1] for c in s['checks']))
+        check('beta.78: at 30° no line about the stick (user): the hits per section say it', not any('does not cover' in c[0] for c in s['checks']))
         # the taxiway: no damage in BMS
         pg.locator('input[data-sk=angle]').evaluate("e=>{e.value=0;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(300)
         pg.locator('input[data-sk=aim]').evaluate("e=>{e.value=4;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(500)
