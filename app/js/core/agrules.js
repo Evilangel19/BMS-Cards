@@ -90,14 +90,17 @@ export function agChecks(o) {
   // the path under the ground, or less than TERR_MIN_FT over it (1.5.0-beta.29): the line of the cards, then what to change
   if (o.ground && o.ground.line) {
     flags[o.ground.slider || 'ingressAltitude'] = o.ground.line;
-    list.push(
-      o.ground.line +
-        '. Keep ' +
-        TERR_MIN_FT +
-        ' ft or more above the ground: raise ' +
-        (o.ground.label || 'Ingress alt.') +
-        ' or change the Heading.'
-    );
+    // the line of sight of a Maverick says itself what to change (1.5.0-beta.83)
+    if (/hides the target/.test(o.ground.line)) list.push(o.ground.line + '.');
+    else
+      list.push(
+        o.ground.line +
+          '. Keep ' +
+          TERR_MIN_FT +
+          ' ft or more above the ground: raise ' +
+          (o.ground.label || 'Ingress alt.') +
+          ' or change the Heading.'
+      );
   }
   return { flags, list };
 }

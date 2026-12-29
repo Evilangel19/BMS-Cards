@@ -69,7 +69,7 @@ try:
         check('TOSS: no Gun line, a bomb', pg.locator('select[data-pick=bomb] option[value^=gun]').count() == 0)
         # Pop-up again: a bomb by hand brings the bomb controls back
         pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(700)
-        pg.select_option('select[data-pick=bomb]', '500'); pg.wait_for_timeout(700)
+        pg.select_option('select[data-pick=bomb]', pg.evaluate("()=>{const o=[...document.querySelectorAll('select[data-pick=bomb] option')].map(o=>o.value);return o.find(v=>v.startsWith('ld:'))||(o.includes('500')?'500':'auto')}"))  # a bomb by hand: its loadout line (1.5.0-beta.83: the classes only without a weapon in the loadout); pg.wait_for_timeout(700)
         check('a bomb chosen: the bomb controls on again', pg.locator('.woff [data-num=ripplePulses]').count() == 0)
         check('no JavaScript error (%s)' % errs[:2], not errs)
         b.close()
