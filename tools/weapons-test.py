@@ -117,7 +117,7 @@ try:
         # distances in nm, egress altitude written as the elevation of OA2, fuze
         pg.click('[data-set=ref][data-v="vrp"]'); pg.wait_for_timeout(150)
         vr = pg.locator('input[data-sl=vrpToPup]')
-        check('distances run in nm (VRP to PUP, egress range), altitudes in ft', vr.get_attribute('max') == '10' and 'nm' in pg.inner_text('[data-em=vrpToPup]') and 'nm' in pg.inner_text('[data-em=egressRange]') and 'ft' in pg.inner_text('[data-em=egressAltitude]') and 'nm' in pg.inner_text('#wpr .wres .kv'))
+        check('distances run in nm (VRP to PUP, egress range), altitudes in ft', vr.get_attribute('max') == '10' and 'nm' in pg.inner_text('[data-em=vrpToPup]') and 'nm' in pg.inner_text('[data-em=egressRange]') and 'AGL' in pg.inner_text('[data-em=egressAltitude]') and 'nm' in pg.inner_text('#wpr .wres .kv'))
         check('Pop-up with bombs: one card Turn data, fuze and results (the turn data and the Results side by side), no Results card', pg.evaluate("()=>{const c=[...document.querySelectorAll('#wpr .wcard')];const m=c.find(x=>/^Turn data, fuze and results$/i.test(x.querySelector('h3').textContent));return !!m&&!!m.querySelector('.wduo .wres .kv')&&/FUZE/.test(m.innerText)&&!c.some(x=>x.querySelector('h3').textContent=='Results')}"))
         pg.click('[data-set=oa2Mode][data-v="egress"]'); pg.wait_for_timeout(150)
         pg.locator('input[data-sl=egressAltitude]').evaluate("e=>{e.value=3500;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(200)
@@ -256,7 +256,7 @@ try:
         pg.click('[data-set=oa2Mode][data-v=egress]'); pg.wait_for_timeout(300)
         check('loft without a turn: OA2 can serve the egress (row in NAV OFFSETS, drawn from the target outwards)', 'OA2' in pg.inner_text('#wpr .dt') and pg.is_visible('input[data-sl=egressAltitude]'))
         pg.click('#wpapply'); pg.wait_for_timeout(400)
-        check('...and Apply writes OA2 with the egress altitude as elevation', ln('OA2-%d' % n_) not in (None, '0,0,0') and ln('OA2-%d' % n_).split(',')[2].strip() == '2000')
+        check('...and Apply writes OA2 with the egress altitude and the elevation of the target (MSL, beta.84) %s' % ln('OA2-%d' % n_), ln('OA2-%d' % n_) not in (None, '0,0,0') and 2900 < int(ln('OA2-%d' % n_).split(',')[2].strip()) < 3300)
         pg.click('[data-set=oa2Mode][data-v=off]'); pg.wait_for_timeout(300)
         check('loft: the datacard gets the OA1 too', pg.evaluate("__app.F.oa0") != '' and pg.evaluate("__app.F.oa1") != '' and 'TOSS' in pg.evaluate("__app.F.dlab"))
         pg.evaluate("()=>{const e=document.querySelector('input[data-sl=angleOff]');e.value=45;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(300)
@@ -477,6 +477,15 @@ try:
         pg.evaluate("()=>__app.wpPage._test({loadout:()=>[],loadKnown:()=>true,flightGun:()=>'M61A1'})"); pg.wait_for_timeout(600)
         opts = pg.evaluate("()=>[...document.querySelectorAll('#wp select[data-pick=bomb] option')].map(o=>o.value)")
         check('beta.83: only the gun: the classes and Not calculated %s' % opts, all(v in opts for v in ('500', '1000', '2000', 'off')))
+        # 1.5.0-beta.84: Egress alt. is AGL; the OA2 of the DTC gets the elevation of the target added (MSL), as OA1 and Strike
+        pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(400)
+        pg.evaluate("()=>__app.wpPage.setElev(async P=>P.map(()=>500))"); pg.wait_for_timeout(1500)
+        pg.click('[data-set=oa2Mode][data-v="egress"]'); pg.wait_for_timeout(300)
+        pg.locator('input[data-sl=egressAltitude]').evaluate("e=>{e.value=2000;e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'))}"); pg.wait_for_timeout(1500)
+        em = pg.inner_text('[data-em=egressAltitude]')
+        pg.click('#wpapply'); pg.wait_for_timeout(500)
+        oa2 = [l for l in pg.evaluate("()=>__app.lines.filter(l=>/^OA2-/.test(l.k)&&!/^0,0/.test(l.v)).map(l=>l.v)")]
+        check('beta.84: Egress alt. 2 000 AGL over a target at 500 ft: the slider %r, the OA2 of the DTC at 2 500 ft %s' % (em, oa2), '2 000 AGL' in em and '2 500 MSL' in em and any(v.split(',')[2].strip() == '2500' for v in oa2))
         # 1.5.0-beta.82: the buildings of the target under the Impact pattern, only when a feature of the objective is near the target (500 m)
         OB = "(d)=>async(x,y)=>({name:'Test site',id:99,c:[x,y],air:null,around:[],wood:[],feats:[{name:'Warehouse',x:x+d,y,h:10,st:0,hp:300,value:5}]})"
         pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(500)
