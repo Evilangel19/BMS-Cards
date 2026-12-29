@@ -1498,11 +1498,14 @@ export function createWeaponsPage(deps) {
       o.map.createPane('wpP').style.zIndex = 470;
       o.map._wpR = o.L.canvas({ pane: 'wpP' });
     }
+    // the wheel zoom of the Map page, read once: at a new attach this page may have turned it off already (1.5.0-beta.81: after a redraw of the
+    // page the wheel never came back)
+    if (o.map._wpWheel0 == null) o.map._wpWheel0 = !!(o.map.scrollWheelZoom && o.map.scrollWheelZoom.enabled());
     M = {
       ...o,
       WL: o.L.layerGroup().addTo(o.map),
       box,
-      wheel: !!(o.map.scrollWheelZoom && o.map.scrollWheelZoom.enabled()),
+      wheel: o.map._wpWheel0,
     };
     // the wheel scrolls the page, not the map, until the map is clicked (1.5.0-beta.77, user: from the bottom of the page the wheel over the map
     // zoomed it and the top of the columns could not be reached); the pointer out of the map gives the wheel back to the page
@@ -3639,7 +3642,7 @@ export function createWeaponsPage(deps) {
       RWY.busy ? 'busy' : RWY.data ? RWY.data.id : '',
       (SK && SK.L && SK.L.length) || 0,
       (skBlock() || {}).tab || '', // the orange page (no high drag bomb, no runway)
-      st.ref, // VIP: the angle and the end are set by it
+      st.ref + (st.strike.vipSet ? '+' : ''), // VIP: the angle and the end set by it, or by the pilot (beta.81: the Run-in row)
       st.strikeM.on ? [skN(), skWho(), st.strikeM.form].join(',') : '', // the split flight
       tabWarn('strike'),
     ].join('|');
@@ -3785,6 +3788,14 @@ export function createWeaponsPage(deps) {
             ? 'Make the Gap larger, or change Cross off.'
             : 'Make the Gap larger.'
       );
+      // the final runs after the split, of every member (1.5.0-beta.81, user: the Split point was red with no line when #1 was shown)
+      all.forEach(r => {
+        if (r.k > 0 && r.path && r.path.final < VIP_MIN)
+          SK.flight.push([
+            `The final run of ${skName(r.k)} after the split is ${(r.path.final / FT_NM).toFixed(1)} NM. Move the split point away from the target.`,
+            true,
+          ]);
+      });
       if (all[0].pupAtStart)
         SK.flight.unshift([
           st.ref == 'vip'
@@ -3835,9 +3846,12 @@ export function createWeaponsPage(deps) {
             }),
             hdg: leg.hdg,
           }
-        : vipP
+        : vipP && !s.vipSet
           ? vipHeading(aim, vipP)
           : { hdg: attackHeading(aim, s.angle, s.fromB), angle: s.angle, fromB: s.fromB },
+      // 1.5.0-beta.81 (user): with a VIP the pilot can set the Attack angle and Run from (vipSet); the run goes from the VIP to a turn point on the
+      // attack line (Run-in before the release, or the PUP of a split flight), then straight to the release
+      vipTurn = !!(vipP && s.vipSet && !leg),
       hdg = dir.hdg,
       dragM = dragModelOf(w.name),
       fall = bombFall(s.releaseAltitude, s.releaseSpeed, 0, dragM),
@@ -3937,8 +3951,23 @@ export function createWeaponsPage(deps) {
       },
       p1 = strikePath(pin),
       // #1 of a split flight: the PUP on its own run-in, then the path again with it
-      sp1 = !k && skN() > 1 ? splitPoint(p1.start, aim.o, (+st.strikeM.split || SK_SPLIT[3]) * FT_NM) : null,
-      path = sp1 ? strikePath({ ...pin, via: [sp1] }) : p1,
+      spFt = (+st.strikeM.split || SK_SPLIT[3]) * FT_NM,
+      onLine = (q, ft) => ({
+        n: q.n - Math.cos((hdg * Math.PI) / 180) * ft,
+        e: q.e - Math.sin((hdg * Math.PI) / 180) * ft,
+      }),
+      // the PUP: on the line from the start to the aim of #1; with a VIP set by the pilot, on the attack line of #1 (not past the VIP)
+      sp1 =
+        !k && skN() > 1
+          ? vipTurn
+            ? { ...onLine(aim.o, Math.min(spFt, dist(vipP, aim.o))), atStart: spFt >= dist(vipP, aim.o) }
+            : splitPoint(p1.start, aim.o, spFt)
+          : null,
+      path = sp1
+        ? strikePath({ ...pin, via: [sp1] })
+        : vipTurn
+          ? strikePath({ ...pin, via: [onLine(p1.rel, s.runIn)] })
+          : p1,
       altOf = k => (k == 'escape' ? eg.egressAltitude : s.releaseAltitude),
       thr = threatsOn(
         path,
@@ -3998,8 +4027,8 @@ export function createWeaponsPage(deps) {
         base,
         fragMra,
         // #1 from the VIP; a member of a split flight: its final run after the PUP (or after its extension)
-        vipRun: vipP && !split ? dist(vipP, path.rel) : null,
-        finalRun: split ? path.final : null,
+        vipRun: vipP && !split ? (vipTurn ? path.final : dist(vipP, path.rel)) : null,
+        finalRun: null, // the line of the flight (skCompute) gives it for every member
       })
         .concat(gLine ? [[gLine + '.', true]] : [])
         .concat(pathChecks({ threats: thr, aimFt, stpt: ctx.sp ? ctx.sp.n : 0 })),
@@ -4040,7 +4069,7 @@ export function createWeaponsPage(deps) {
     if (P.via && P.via.length)
       R.push({
         key: st.ref == 'vip' ? 'VIPPUP' : 'VRPPUP',
-        label: (st.ref == 'vip' ? 'VIP → PUP' : 'TGT → PUP') + ' · split',
+        label: (st.ref == 'vip' ? 'VIP → PUP' : 'TGT → PUP') + (skN() > 1 ? ' · split' : ' · turn'),
         row: offsetRow(st.ref == 'vip' && ctx.vipPos ? ctx.vipPos : ctx.tPos, P.via[0]),
         stpt: n,
         alt: tg + skP(0).releaseAltitude,
@@ -4100,8 +4129,8 @@ export function createWeaponsPage(deps) {
       vip = st.ref == 'vip',
       // a member of a split flight after #1: its heading and end come from the split point, its run-in is the one of #1 (1.5.0-beta.76)
       sm = skN() > 1 && skWho() > 0 && !skExtShown(),
-      lock = vip || sm,
-      lockT = sm ? 'Set by the split point' : 'Set by the VIP',
+      lock = sm, // 1.5.0-beta.81 (user): with a VIP the Attack angle and Run from of #1 are free
+      lockT = 'Set by the split point',
       ri = Math.round(((skN() > 1 ? skP(0) : s).runIn / FT_NM) * 2) / 2,
       tgt = `<div class="wcard"><h3>Reference</h3><div class="wrow"><label>Target STPT</label><select data-pick="tgt">${tOpts || '<option>none set</option>'}</select></div><p class="hint wnote" data-skbase>${esc(skBaseText())}</p>
       <div class="wrow"><label>Reference</label>${seg(
@@ -4114,8 +4143,8 @@ export function createWeaponsPage(deps) {
       )}</div>
       <div class="wrow wvip"${vip ? '' : ' hidden'}><label>VIP point</label><select data-pick="refpt">${refOpts}</select></div>
       ${skFlightRows()}
-      <div class="wvrp"${vip ? ' hidden' : ''}><div class="slr"><label>Run-in</label><input type="range" min="${SK_RUNIN[0]}" max="${SK_RUNIN[1]}" step="${SK_RUNIN[2]}" value="${ri}" data-sk="runIn"><em data-skem="runIn">${ri.toFixed(1)} nm</em></div></div>
-      <p class="hint wnote">VRP: the run-in starts this far before the release, on the attack heading. VIP: the run-in starts at the VIP, and the line from the VIP to the aim sets the attack heading. Apply writes the VRP or VIP, OA1 (the first release) and OA2 (the egress point).</p></div>`;
+      <div class="wsri"${vip && !(st.strike.vipSet && skN() == 1) ? ' hidden' : ''}><div class="slr"><label>Run-in</label><input type="range" min="${SK_RUNIN[0]}" max="${SK_RUNIN[1]}" step="${SK_RUNIN[2]}" value="${ri}" data-sk="runIn"><em data-skem="runIn">${ri.toFixed(1)} nm</em></div></div>
+      <p class="hint wnote">VRP: the run-in starts this far before the release, on the attack heading. VIP: the run-in starts at the VIP, and the line from the VIP to the target sets the attack heading. Move the Attack angle to turn onto your own attack line, the Run-in before the release. Apply writes the VRP or VIP, OA1 (the first release) and OA2 (the egress point).</p></div>`;
     if (!SK || !SK.w || !L.length)
       return tgt + `<div class="wcard"><h3>Strike</h3><p class="hint">${esc(skNone())}</p></div>`;
     const ends = r ? r.ends : ['A', 'B'];
@@ -4824,7 +4853,7 @@ export function createWeaponsPage(deps) {
     lab(SK.path.start, st.ref == 'vip' ? 'VIP · reference' : 'VRP · run-in');
     if (SK.path.via && SK.path.via.length) {
       dot(SK.path.via[0], '#f0b040', 5);
-      lab(SK.path.via[0], 'PUP · split', 'right', [8, 0]);
+      lab(SK.path.via[0], skN() > 1 ? 'PUP · split' : 'PUP · turn', 'right', [8, 0]);
     }
     dot(SK.path.rel, '#38bdf8', 6);
     lab(SK.path.rel, (SK.all && SK.all.length > 1 ? skName(SK.k) + ' · ' : '') + 'OA1 · release', 'top', [0, -8]);
@@ -4960,6 +4989,20 @@ export function createWeaponsPage(deps) {
         sr.setAttribute('title', 'A member has a final run under 2 NM, or the split point is at the VRP or VIP.');
       else sr.removeAttribute('title');
     }
+    // the sliders of a red line (1.5.0-beta.81, user): Release alt. for the altitude lines (the BLU-107 200-1 000 ft AGL, the fragments, the
+    // terrain), Release speed for the speed line; the line itself in the title
+    const red = (SK && SK.checks ? SK.checks : []).filter(c => c[1]);
+    [
+      ['releaseAltitude', /Release altitude|fragments reach|below the ground|terrain/i],
+      ['releaseSpeed', /Speed is|KTAS/],
+    ].forEach(([f, re]) => {
+      const row = root.querySelector(`.wpl input[data-sl="${f}"]`)?.closest('.slr');
+      if (!row) return;
+      const hit = red.find(c => re.test(c[0]));
+      row.classList.toggle('bad', !!hit);
+      if (hit) row.setAttribute('title', hit[0]);
+      else row.removeAttribute('title');
+    });
     skMap(root);
     spdSync();
   }
@@ -4996,6 +5039,11 @@ export function createWeaponsPage(deps) {
         if (f == 'angle' && skP(skWho()).extAuto !== false) {
           if (skExtShown() && SK && SK.dir) skP(skWho()).fromB = SK.dir.fromB;
           skP(skWho()).extAuto = false;
+        }
+        // with a VIP (1.5.0-beta.81): the angle set by the pilot from the end the VIP gave; the Run-in row comes
+        if (f == 'angle' && st.ref == 'vip' && skWho() == 0 && !st.strike.vipSet) {
+          if (SK && SK.dir) st.strike.fromB = SK.dir.fromB;
+          st.strike.vipSet = true;
         }
         const em = root.querySelector(`[data-skem="${f}"]`);
         if (em)
@@ -5087,6 +5135,10 @@ export function createWeaponsPage(deps) {
       };
     root.querySelectorAll('[data-skrun]').forEach(b => {
       /** @type {HTMLElement} */ (b).onclick = () => {
+        if (st.ref == 'vip' && skWho() == 0 && !st.strike.vipSet && SK && SK.dir) {
+          st.strike.angle = SK.dir.angle; // with a VIP (beta.81): from the angle the VIP gave
+          st.strike.vipSet = true;
+        }
         skP(skWho()).fromB = /** @type {HTMLElement} */ (b).dataset.skrun == '1';
         if (skP(skWho()).extAuto !== false) {
           skP(skWho()).angle = SK && SK.dir ? SK.dir.angle : skP(skWho()).angle;
@@ -5563,6 +5615,42 @@ export function createWeaponsPage(deps) {
       D.sm.gr = { c: { elev: Math.max(0, H[P.length]) }, P, H: H.slice(0, P.length) };
     } catch (e) {
       /* no ground */
+    }
+  }
+  // Add all cards of the Kneeboard (1.5.0-beta.81, user): the Strike cards of the member of the seat only (classic, Smart Strike, Smart mission); none
+  // when the flight has no Strike plan. The page is on the Strike tab (the picture of the map is taken from it).
+  const skUsable = () => {
+    try {
+      sync();
+      return !skBlock();
+    } catch (e) {
+      return false;
+    }
+  };
+  async function skAllCards() {
+    try {
+      if (!skUsable()) return [];
+      skCompute();
+      if (!SK || !SK.aim) return [];
+      const seat = skSeat(),
+        R0 = (SK.all || [SK]).find(r => r.k == seat) || SK,
+        D = skCardData(R0),
+        out = [];
+      await skCardGround(D, R0);
+      D.px = await snapPlan(D);
+      const mk = () => {
+        const c = document.createElement('canvas');
+        c.width = ATC_W;
+        c.height = ATC_H;
+        drawAtkCard(/** @type {CanvasRenderingContext2D} */ (c.getContext('2d')), D);
+        skInset(c, R0);
+        return c;
+      };
+      const nm = 'Strike · ' + D.role + ' · ' + D.target;
+      out.push({ name: nm, label: nm, c: mk(), alt: otherLook(mk), dark: cardDark() });
+      return out.concat(await smartCards([D]));
+    } catch (e) {
+      return [];
     }
   }
   async function skAddCards(btn) {
@@ -7307,8 +7395,10 @@ export function createWeaponsPage(deps) {
             draw(true);
             return;
           }
-          if (s.dataset.pick == 'refpt') st.refPt = s.value;
-          else st.tgt = s.value;
+          if (s.dataset.pick == 'refpt') {
+            st.refPt = s.value;
+            st.strike.vipSet = false; // another VIP: the Strike run goes straight from it again (beta.81)
+          } else st.tgt = s.value;
           fit = true;
           st.applied = st.cleared = null;
           upd();
@@ -7472,6 +7562,8 @@ export function createWeaponsPage(deps) {
     amode: () => (ATK.includes(st.mode) ? st.mode : ATK.includes(st.amode) ? st.amode : 'popup'), // the attack page last shown
     lethal,
     allCards,
+    strikeUsable: skUsable,
+    strikeAllCards: skAllCards,
     refresh,
     render: () => {
       if (deps.root.closest('.hide')) return;

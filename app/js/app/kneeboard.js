@@ -649,6 +649,7 @@ const ALL_SRC = [
   ['int', 'Interdiction'],
   ['cas', 'CAS'],
   ['atk', 'Attack'],
+  ['strike', 'Strike'],
   ['faor', 'DCA'],
   ['oca', 'OCA'],
   ['aar', 'AAR'],
