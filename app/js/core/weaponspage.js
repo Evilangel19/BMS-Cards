@@ -1088,7 +1088,9 @@ export function createWeaponsPage(deps) {
       .catch(() => {});
   }
   const has = v => v !== null && v !== undefined && !isNaN(v);
-  const msl = (agl, t) => (has(t) ? `${fmt(agl)} AGL · ${fmt(agl + t)} MSL` : fmt(agl) + ' AGL');
+  // (the two halves stay whole: over 10 000 ft the MSL goes under the AGL, it went out of the card before 1.5.0-beta.85)
+  const msl = (agl, t) =>
+    has(t) ? `<i class="nwr">${fmt(agl)} AGL ·</i> <i class="nwr">${fmt(agl + t)} MSL</i>` : fmt(agl) + ' AGL';
 
   // the bomb of the lethality model: from the loadout of the selected flight (the heaviest general-purpose bomb), or chosen by hand (500 / 1000 / 2000 lb class, or off)
   const BOMBS = [
@@ -5782,7 +5784,7 @@ export function createWeaponsPage(deps) {
       agb: skBlockOf(R),
       k: R.k,
       role: name,
-      roleCol: SK_COL[R.k] || SK_COL[0],
+      roleCol: split ? SK_COL[R.k] || SK_COL[0] : '#1f8a4c', // FLIGHT in green, as on the other attack cards
       title: (deps.title && deps.title()) || '',
       kind: 'STRIKE',
       target:

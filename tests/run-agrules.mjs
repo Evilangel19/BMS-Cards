@@ -155,10 +155,19 @@ ck('toss release angle ends at ' + TOSS_MAX + '°', TOSS_LIMITS.releaseAngle[1] 
 {
   const b = agAttack('strike', 200, true),
     L = agLines(b, true).join('|');
-  ck('Strike: its own block ' + L, b.kind == 'STRIKE' && /Minimum release altitude 200 ft AGL/.test(L) && /Night/.test(L));
+  ck(
+    'Strike: its own block ' + L,
+    b.kind == 'STRIKE' && /Minimum release altitude 200 ft AGL/.test(L) && /Night/.test(L)
+  );
   ck('Strike: no pop-up abort, no ceiling of a dive', !/Pop-up|diving/.test(L));
 }
 // 1.5.0-beta.85: the altitudes of the blocks say MSL
-ck('CAS and kill box: the altitudes say MSL', /18 000 ft MSL/.test(agLines({ kind: 'CAS', lo: 60, hi: 90, floor: 18000 }, true).join('|')) && /5 000 to 15 000 ft MSL/.test(agLines({ kind: 'INT', box: '616LT3', open: false, floor: 5000, ceil: 15000 }, true).join('|')));
+ck(
+  'CAS and kill box: the altitudes say MSL',
+  /18 000 ft MSL/.test(agLines({ kind: 'CAS', lo: 60, hi: 90, floor: 18000 }, true).join('|')) &&
+    /5 000 to 15 000 ft MSL/.test(
+      agLines({ kind: 'INT', box: '616LT3', open: false, floor: 5000, ceil: 15000 }, true).join('|')
+    )
+);
 console.log(bad ? 'FAIL - ' + bad + ' of ' + n : 'OK - ' + n + ' A-G rule checks');
 process.exit(bad ? 1 : 0);

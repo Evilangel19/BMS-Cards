@@ -480,8 +480,6 @@ try:
         pg.evaluate("()=>__app.wpPage._test({loadout:()=>[],loadKnown:()=>true,flightGun:()=>'M61A1'})"); pg.wait_for_timeout(600)
         opts = pg.evaluate("()=>[...document.querySelectorAll('#wp select[data-pick=bomb] option')].map(o=>o.value)")
         check('beta.83: only the gun: the classes and Not calculated %s' % opts, all(v in opts for v in ('500', '1000', '2000', 'off')))
-        pg.evaluate("()=>{setTimeout(()=>document.querySelector('#wpapply').click(),0)}"); pg.wait_for_timeout(900)
-        check('beta.85: the gun: Apply is dimmed after it wrote', 'nil' in (pg.get_attribute('#wpapply', 'class') or '').split())
         # 1.5.0-beta.84: Egress alt. is AGL; the OA2 of the DTC gets the elevation of the target added (MSL), as OA1 and Strike
         pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(400)
         pg.evaluate("()=>__app.wpPage.setElev(async P=>P.map(()=>500))"); pg.wait_for_timeout(1500)
@@ -491,6 +489,8 @@ try:
         pg.click('#wpapply'); pg.wait_for_timeout(500)
         oa2 = [l for l in pg.evaluate("()=>__app.lines.filter(l=>/^OA2-/.test(l.k)&&!/^0,0/.test(l.v)).map(l=>l.v)")]
         check('beta.84: Egress alt. 2 000 AGL over a target at 500 ft: the slider %r, the OA2 of the DTC at 2 500 ft %s' % (em, oa2), '2 000 AGL' in em and '2 500 MSL' in em and any(v.split(',')[2].strip() == '2500' for v in oa2))
+        pg.evaluate("()=>{setTimeout(()=>document.querySelector('#wpapply').click(),0)}"); pg.wait_for_timeout(900)
+        check('beta.85: the gun: Apply is dimmed after it wrote', 'nil' in (pg.get_attribute('#wpapply', 'class') or '').split())
         # 1.5.0-beta.82: the buildings of the target under the Impact pattern, only when a feature of the objective is near the target (500 m)
         OB = "(d)=>async(x,y)=>({name:'Test site',id:99,c:[x,y],air:null,around:[],wood:[],feats:[{name:'Warehouse',x:x+d,y,h:10,st:0,hp:300,value:5}]})"
         pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(500)
