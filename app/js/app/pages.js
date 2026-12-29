@@ -2326,6 +2326,15 @@ export async function init9() {
   // the desktop program takes the files dropped on its window: a picture dropped on A-G > Target is its screenshot
   if (isDesktop()) onFilesDropped(files => ST.tgPage.drop(files));
   ST.wpPage = createWeaponsPage({
+    // the JTAC of the flight chosen (rules/support.js jtacPick): the laser of the JTAC when nobody in the flight has a TGP (1.5.0-beta.87)
+    jtac: () => {
+      try {
+        const x = ST.C && ST.CL.length && ST.CL[+$('fsel').value || 0];
+        return !!(x && x.f && jtacPick(ST.C, x.f));
+      } catch (e) {
+        return false;
+      }
+    },
     hasCamp: () => !!ST.C || lines.length > 0, // A-G with neither a campaign nor a DTC: the grey card (1.5.0-beta.83; with a DTC the pages plan on its steerpoints)
     misFit,
     ...agDeps(),
