@@ -146,7 +146,10 @@ ck('toss release angle ends at ' + TOSS_MAX + '°', TOSS_LIMITS.releaseAngle[1] 
     'the box: 5 lines, the A-G ones kept ' + L.join('|'),
     L.length == 5 && L.includes('MIN RLS 900 AGL · ABORT <350KCAS') && L.includes('PID BEF RLS')
   );
-  ck('the box: no MIN RLS 15K, no PID twice', !L.includes('MIN RLS 15K AGL') && L.filter(x => /PID/.test(x)).length == 1);
+  ck(
+    'the box: no MIN RLS 15K, no PID twice',
+    !L.includes('MIN RLS 15K AGL') && L.filter(x => /PID/.test(x)).length == 1
+  );
 }
 console.log(bad ? 'FAIL - ' + bad + ' of ' + n : 'OK - ' + n + ' A-G rule checks');
 process.exit(bad ? 1 : 0);
