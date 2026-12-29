@@ -4069,7 +4069,7 @@ export function createWeaponsPage(deps) {
     if (P.via && P.via.length)
       R.push({
         key: st.ref == 'vip' ? 'VIPPUP' : 'VRPPUP',
-        label: (st.ref == 'vip' ? 'VIP → PUP' : 'TGT → PUP') + ' · split',
+        label: (st.ref == 'vip' ? 'VIP → PUP' : 'TGT → PUP') + (skN() > 1 ? ' · split' : ' · turn'),
         row: offsetRow(st.ref == 'vip' && ctx.vipPos ? ctx.vipPos : ctx.tPos, P.via[0]),
         stpt: n,
         alt: tg + skP(0).releaseAltitude,
@@ -4853,7 +4853,7 @@ export function createWeaponsPage(deps) {
     lab(SK.path.start, st.ref == 'vip' ? 'VIP · reference' : 'VRP · run-in');
     if (SK.path.via && SK.path.via.length) {
       dot(SK.path.via[0], '#f0b040', 5);
-      lab(SK.path.via[0], 'PUP · split', 'right', [8, 0]);
+      lab(SK.path.via[0], skN() > 1 ? 'PUP · split' : 'PUP · turn', 'right', [8, 0]);
     }
     dot(SK.path.rel, '#38bdf8', 6);
     lab(SK.path.rel, (SK.all && SK.all.length > 1 ? skName(SK.k) + ' · ' : '') + 'OA1 · release', 'top', [0, -8]);
