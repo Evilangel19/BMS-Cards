@@ -117,13 +117,14 @@ const MODES = [
   ['strike', 'Strike'], // 1.5.0-beta.63: runways and high drag bombs (core/rwyatk.js)
   ['tgt', 'Target'],
 ];
-// the pages that need a campaign, and their grey line without one (1.5.0-beta.83, user); Interdiction, CAS, TASMO and Strike say it themselves
+// the pages that need a campaign or a DTC, and their grey line with neither (1.5.0-beta.83, user: with a DTC they plan on its steerpoints);
+// Interdiction, CAS, TASMO and Strike say it themselves
 const NOCAMP = {
-  popup: 'Pop-up plans the attack of a flight of its ATO.',
-  hadb: 'HADB plans the attack of a flight of its ATO.',
-  toss: 'TOSS plans the attack of a flight of its ATO.',
-  harm: 'HARM plans the shots of a flight of its ATO.',
-  tgt: 'Target shows the target of a flight of its ATO.',
+  popup: 'Pop-up plans the attack on a target steerpoint.',
+  hadb: 'HADB plans the attack on a target steerpoint.',
+  toss: 'TOSS plans the attack on a target steerpoint.',
+  harm: 'HARM plans the shot on a steerpoint or a PPT.',
+  tgt: 'Target shows the target of a steerpoint.',
 };
 const ATK = ['popup', 'hadb', 'toss']; // the modes that plan an attack (HARM, TASMO and Target are pages of their own under the same tabs)
 const SL = [
@@ -888,8 +889,10 @@ export function createWeaponsPage(deps) {
     return h;
   }
   const groundRes = (g, h) => {
-    const c = groundClear(g.P, h.H, h.tH);
-    return { c, line: groundLine(c, g), P: g.P, H: h.H, A: h.A };
+    // the path (100 ft), and apart the line of sight of a Maverick (0 ft): both lines can show (1.5.0-beta.83)
+    const c = groundClear(g.P, h.H, h.tH, undefined, p => p.k != 'los'),
+      ls = g.P.some(p => p.k == 'los') ? groundClear(g.P, h.H, h.tH, undefined, p => p.k == 'los') : null;
+    return { c, line: groundLine(c, g), los: groundLine(ls, g), P: g.P, H: h.H, A: h.A };
   };
   /** the answer for a path: from its heights when read, else the last answer of the same attack (null: none yet, or the terrain not known) */
   function groundNow(g) {
@@ -1459,7 +1462,7 @@ export function createWeaponsPage(deps) {
       // the ground under the path (1.5.0-beta.29): its heights when read, else the last answer of this attack while the new path is read
       GP = groundOf(res);
       const gr = groundNow(GP),
-        gs = gr && gr.line ? groundSl(gr.c.low.k) : null;
+        gs = gr && gr.line && gr.c.low.k != 'los' ? groundSl(gr.c.low.k) : null;
       GRU = gs ? gr.line : '';
       // the rules of the manuals (pop-up speed, rack interval, ceiling, the ground): their sliders red with the others, their lines over the results
       AGC = ATK.includes(st.mode)
@@ -1475,6 +1478,11 @@ export function createWeaponsPage(deps) {
           })
         : { flags: {}, list: [] };
       res.an.flags = { ...(res.an.flags || {}), ...AGC.flags };
+      // the line of sight of a Maverick (1.5.0-beta.83, user): Launch alt. red, its own line
+      if (gr && gr.los && mav()) {
+        res.an.flags = { ...res.an.flags, mAlt: gr.los };
+        AGC = { ...AGC, list: [...AGC.list, gr.los + '.'] };
+      }
       // C2 (1.5.0-beta.83, user): AD1, Burst alt. and Release alt. red when the CBU opens before it is armed, or at the release (Release alt. at or
       // under Burst alt.)
       const bu = !wpn() && st.fz.mode == 'c2' && res.fuze && res.fuze.burst;
@@ -3509,11 +3517,18 @@ export function createWeaponsPage(deps) {
     // the HADB finds the altitude of its ingress: without a result there is none
     return has(agl) ? spdHtml(cur()[f], agl + tgtMsl()) : Math.round(cur()[f]) + ' KTAS<small>-- KCAS</small>';
   };
-  const spdSync = () =>
+  const spdSync = () => {
     ['ingressSpeed', 'releaseSpeed'].forEach(f => {
       const e = deps.root.querySelector(`.slr em[data-em="${f}"]`);
       if (e) e.innerHTML = spdEm(f);
     });
+    // the altitudes too: their MSL comes with the elevation of the target (1.5.0-beta.83)
+    AGL_F.forEach(f => {
+      const e = deps.root.querySelector(`.slr em[data-em="${f}"]`),
+        v = cur()[f];
+      if (e && has(v) && st.mode != 'strike') e.innerHTML = altEm(v);
+    });
+  };
   // the slider of the zone of a JDAM (TOSS): under the value, the distance of the release from the target and the impact angle of the path
   const jdamSel = () => !mav() && !!fallIn().fallFn && !!fallIn().fallFn.zoned; // a JDAM chosen
   const zoned = () => st.mode == 'toss' && jdamSel(); // the slider of the zone: the toss only
@@ -5868,7 +5883,7 @@ export function createWeaponsPage(deps) {
   const AGL_F = ['releaseAltitude', 'ingressAltitude', 'mAlt'];
   const altEm = v => {
     const e = tgtElv();
-    return fmt(v) + ' ft AGL' + (e != null ? '<small>' + fmt(+v + e) + ' MSL</small>' : '');
+    return fmt(v) + ' ft<small>AGL' + (e != null ? ' · ' + fmt(+v + e) + ' MSL' : '') + '</small>';
   };
   const slider = (f, label, unit, dec) => {
     if (NM[f]) {
@@ -6616,7 +6631,7 @@ export function createWeaponsPage(deps) {
           `<button type="button" role="tab" class="${st.mode == k ? 'on' : ''}" data-mode="${k}">${l}</button>`
       ).join(
         ''
-      )}</div><div class="wcard sdnone fx"><h3>${lab}</h3><p class="hint">Open a campaign: ${esc(nc)}</p></div>`;
+      )}</div><div class="wcard sdnone fx"><h3>${lab}</h3><p class="hint">Open a campaign or a DTC: ${esc(nc)}</p></div>`;
       DRAWN = st.mode;
       root.querySelectorAll('[data-mode]').forEach(
         b =>
@@ -7954,6 +7969,15 @@ export function createWeaponsPage(deps) {
     },
     // A-G > Strike, the cards for the tests: each member's classic and Smart card as PNG data (no Kneeboard, no dialog)
     // the objective under the Impact pattern (tests): its name, the features and their distance from the target (m)
+    // the ground under the attack (tests): the points of the line of sight of a Maverick, and the lines
+    _gr: () => {
+      const g = groundNow(GP);
+      return {
+        los: GP ? GP.P.filter(p => p.k == 'los').length : 0,
+        line: g ? g.line : null,
+        losLine: g ? g.los : null,
+      };
+    },
     _obj: () =>
       OBJ.data && ctx && ctx.t
         ? {

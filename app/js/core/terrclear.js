@@ -125,7 +125,7 @@ export const groundKey = P => P.map(p => Math.round(p.n / 10) + ',' + Math.round
  * @returns {null | {low: {n: number, e: number, x: number, alt: number, k: string, i: number, clr: number}, bad: boolean, min: number, elev: number}}
  *   null when the terrain is not known (the target or any point); low the point nearest the ground (clr ft above it, negative: under it)
  */
-export function groundClear(P, H, elev, min = TERR_MIN_FT) {
+export function groundClear(P, H, elev, min = TERR_MIN_FT, pick = null) {
   if (
     elev == null ||
     !isFinite(elev) ||
@@ -140,6 +140,7 @@ export function groundClear(P, H, elev, min = TERR_MIN_FT) {
   // a point can have its own least clearance (p.min: the line of sight of a Maverick, 0 ft); the point shown is the one with the least margin
   const mn = p => (p.min != null ? p.min : min);
   P.forEach((p, i) => {
+    if (pick && !pick(p)) return; // only some points (the path, or the line of sight of a Maverick): the index i stays the one in P
     const clr = el + p.alt - Math.max(0, /** @type {number} */ (H[i]));
     if (!low || clr - mn(p) < low.clr - mn(low)) low = { ...p, i, clr };
   });

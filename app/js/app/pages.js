@@ -2321,7 +2321,7 @@ export async function init9() {
   // the desktop program takes the files dropped on its window: a picture dropped on A-G > Target is its screenshot
   if (isDesktop()) onFilesDropped(files => ST.tgPage.drop(files));
   ST.wpPage = createWeaponsPage({
-    hasCamp: () => !!ST.C, // A-G without a campaign: the grey card (1.5.0-beta.83)
+    hasCamp: () => !!ST.C || lines.length > 0, // A-G with neither a campaign nor a DTC: the grey card (1.5.0-beta.83; with a DTC the pages plan on its steerpoints)
     misFit,
     ...agDeps(),
     mis: misLoad, // the Misdata of the Maverick (its range)
