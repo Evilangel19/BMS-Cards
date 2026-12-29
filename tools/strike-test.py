@@ -164,7 +164,12 @@ try:
         # a VIP: the line from the VIP to the aim sets the run
         pg.evaluate("()=>__app.wpPage.setState({mode:'strike',ref:'vip',refPt:'r:2',strike:{aim:1,angle:0,fromB:false,releaseAltitude:500,releaseSpeed:520,akey:''}})"); pg.wait_for_timeout(800)
         s = sk()
-        check('VIP to the north-east: the run comes from the VIP (heading about 225), angle and Run from locked', abs(s['hdg'] - 225) < 10 and pg.locator('input[data-sk=angle]').is_disabled() and pg.locator('[data-skrun]').first.is_disabled())
+        check('VIP to the north-east: the run comes from the VIP (heading about 225); beta.81: angle and Run from free', abs(s['hdg'] - 225) < 10 and not pg.locator('input[data-sk=angle]').is_disabled() and not pg.locator('[data-skrun]').first.is_disabled())
+        a0 = sk()['st']['angle']
+        pg.locator('input[data-sk=angle]').evaluate("e=>{e.value=+e.value+20;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(700)
+        s2 = sk()
+        check('beta.81: VIP and the angle moved: the run turns onto the attack line (VIP, turn point, release), the Run-in row shows', abs(((s2['hdg'] - s['hdg'] + 540) % 360) - 180) > 10 and pg.locator('.wsri:not([hidden])').count() == 1)
+        pg.select_option('#wp select[data-pick=refpt]', index=pg.evaluate("()=>document.querySelector('#wp select[data-pick=refpt]').selectedIndex")); pg.wait_for_timeout(300)
         if shots: pg.screenshot(path=shots + '/strike-vip.png', full_page=True)
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup'})"); pg.wait_for_timeout(500)
         pg.click('#wp .wtabs [data-mode=popup]'); pg.wait_for_timeout(600)

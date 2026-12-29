@@ -825,7 +825,7 @@ export function scPlan(x, P, box) {
         [tx - ux * s * 0.7, ty - uy * s * 0.7],
         [tx - ux * s + uy * w, ty - uy * s - ux * w],
       ],
-      hollow ? { close: true, fill: '#ffffff', c, w: 2 } : { close: true, fill: c, w: 0 }
+      hollow ? { close: true, fill: '#ffffff', c, w: 1 } : { close: true, fill: c, w: 0 } // hollow: the width of the line (beta.81)
     );
   };
   const inBox = ([u, v]) => u > bx + 4 && u < bx + bw - 4 && v > by + 4 && v < by + bh - 4;
@@ -877,26 +877,34 @@ export function scPlan(x, P, box) {
   P.marks.forEach(([p, lab]) => p && isFinite(p.n) && lab && L.put(PX(p), PY(p), lab, { s: 12, box: lbox }));
   if (P.target) L.put(PX(P.target), PY(P.target), P.tlabel || 'TGT', { s: 12, w: 700, box: lbox, r: 11 });
   // the routes and speeds of each attack axis (A-G > Strike, beta.70): beside the middle of its line, inside the box
+  // a label of an axis: at its place (f), else further along the leg, last near its start (the VRP or the PUP, where the drawing has room;
+  // 1.5.0-beta.81, user: a run-in label could find no free place and was left out)
   (P.axes || []).forEach(a => {
-    const p = { n: a.a.n + (a.b.n - a.a.n) * (a.f ?? 0.5), e: a.a.e + (a.b.e - a.a.e) * (a.f ?? 0.5) },
-      u = PX(p),
-      v = PY(p);
-    if (u < bx + 4 || u > bx + bw - 4 || v < by + 4 || v > by + bh - 4) return;
-    const w = tw(x, 11, a.text);
-    L.put(u, v, a.text, {
-      s: 11,
-      w: a.bold ? 700 : 400,
-      c: a.c || INK,
-      box: lbox,
-      at: [
-        [8, -6],
-        [-8 - w, -6],
-        [8, 15],
-        [-8 - w, 15],
-        [-w / 2, -10],
-        [-w / 2, 20],
-      ],
-    });
+    const f0 = a.f ?? 0.5,
+      w = tw(x, 11, a.text);
+    for (const f of [f0, 0.3, 0.7, 0.2, 0.8, 0.1, 0.05]) {
+      const p = { n: a.a.n + (a.b.n - a.a.n) * f, e: a.a.e + (a.b.e - a.a.e) * f },
+        u = PX(p),
+        v = PY(p);
+      if (u < bx + 4 || u > bx + bw - 4 || v < by + 4 || v > by + bh - 4) continue;
+      if (
+        L.put(u, v, a.text, {
+          s: 11,
+          w: a.bold ? 700 : 400,
+          c: a.c || INK,
+          box: lbox,
+          at: [
+            [8, -6],
+            [-8 - w, -6],
+            [8, 15],
+            [-8 - w, 15],
+            [-w / 2, -10],
+            [-w / 2, 20],
+          ],
+        })
+      )
+        break;
+    }
   });
   (P.refs || []).forEach(r => {
     const a = PX(r),
