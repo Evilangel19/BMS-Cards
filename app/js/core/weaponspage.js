@@ -3773,7 +3773,18 @@ export function createWeaponsPage(deps) {
       });
       // the leg flown together, VRP / VIP to the PUP (1.5.0-beta.76); a split point at the start is red
       const P0 = all[0].path;
-      SK.flight = splitChecks(M, P0.via.length ? [P0.start, P0.via[0]] : [P0.start], st.strikeM.form == 'abreast');
+      SK.flight = splitChecks(
+        M,
+        P0.via.length ? [P0.start, P0.via[0]] : [P0.start],
+        st.strikeM.form == 'abreast',
+        null,
+        // what to change (1.5.0-beta.79): abreast near the runway axis puts the members one behind the other on the same line
+        st.strikeM.form == 'abreast'
+          ? 'Make the Attack angle of #1 larger to spread the runs, or use Trail.'
+          : st.strikeM.form == 'cross'
+            ? 'Make the Gap larger, or change Cross off.'
+            : 'Make the Gap larger.'
+      );
       if (all[0].pupAtStart)
         SK.flight.unshift([
           st.ref == 'vip'
@@ -4272,7 +4283,7 @@ export function createWeaponsPage(deps) {
     const b = skBlock();
     if (b && !b.busy)
       return `${tabs}<div class="wcard sdnone fx${b.none ? '' : ' wlow'}"><h3>Strike</h3><p class="hint">${esc(b.why)}</p>${b.pick ? `<div class="wrow"><label>Target STPT</label><select data-pick="tgt">${tOpts || '<option>none set</option>'}</select></div>` : ''}</div>`;
-    return `${tabs}<div class="wpg"><div class="wpl">${left}</div><div class="wpc wstick"><div class="wcard" id="wpmc">${mapHead('Horizontal envelope')}<div id="wph" class="wmapbox"></div><div class="wleg" data-skleg></div><p class="hint wnote">The layer and the flight plan are those of the Map page. Click the map, then scroll to zoom. Drag to move. With Edit points on, drag the VRP or OA2.</p></div><div class="wcard"><div class="wh"><h3>Runway pattern</h3><span class="hint" data-skhint></span></div><canvas class="skcv" width="2160" height="1040" role="img" aria-label="The runway, its sections, the run-in, the impacts of the stick and the egress"></canvas><div class="wleg" data-skleg2></div></div></div><div class="wpr" id="wpr"></div></div>`;
+    return `${tabs}<div class="wpg"><div class="wpl">${left}</div><div class="wpc wstick"><div class="wcard" id="wpmc">${mapHead('Horizontal envelope')}<div id="wph" class="wmapbox"></div><div class="wleg" data-skleg></div><p class="hint wnote">The layer and the flight plan are those of the Map page. Click the map, then scroll to zoom. Drag to move. With Edit points on, drag the VRP or OA2.</p></div><div class="wcard"><div class="wh"><h3>Runway pattern</h3><span class="hint" data-skhint></span></div><canvas class="skcv" width="2160" height="600" role="img" aria-label="The runway, its sections, the run-in, the impacts of the stick and the egress"></canvas><div class="wleg" data-skleg2></div></div></div><div class="wpr" id="wpr"></div></div>`;
   };
   // the picture of the airbase (the Target page's planPicture), the runway of the aim across it, end A on the left
   function skPic(R = SK) {
@@ -4288,9 +4299,10 @@ export function createWeaponsPage(deps) {
     return p;
   }
   // an arrow on the leg a-b of a canvas (the part of it inside the picture), pointing along it
-  function skArrowOn(g, a, b, c, W, H, sz, nearEnd) {
-    // the part of the leg inside the picture, then the arrow at 60 % of it (the run-in: near its end, where it comes to the runway)
-    const ins = p => p[0] >= 0 && p[1] >= 0 && p[0] <= W && p[1] <= H;
+  function skArrowOn(g, a, b, c, W, H, sz, nearEnd, y0 = 0) {
+    // the part of the leg inside the picture (y0 to y0 + H: the band shown), then the arrow at 60 % of it (the run-in: near its end, where it
+    // comes to the runway)
+    const ins = p => p[0] >= 0 && p[1] >= y0 && p[0] <= W && p[1] <= y0 + H;
     let p0 = a,
       p1 = b;
     for (let i = 0; i < 2; i++) {
@@ -4372,12 +4384,16 @@ export function createWeaponsPage(deps) {
       g.fillText(String(name), px, py + sz + 26);
     }
   }
+  // the picture is 2160 x 1040; a lower canvas (the page, 1.5.0-beta.79: 2160 x 600 so the centre column fits the window as on Pop-up) shows its
+  // middle band, where the runway lies (the middle 40 % of the picture)
   function skDraw(cv, R = SK) {
     const g = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d')),
       W = cv.width,
-      H = cv.height;
+      Hc = cv.height,
+      H = 1040,
+      off = Math.max(0, (H - Hc) / 2);
     g.fillStyle = '#0b1015';
-    g.fillRect(0, 0, W, H);
+    g.fillRect(0, 0, W, Hc);
     if (!R || !R.aim) return;
     let p;
     try {
@@ -4385,6 +4401,12 @@ export function createWeaponsPage(deps) {
     } catch (e) {
       return;
     }
+    g.save();
+    g.translate(0, -off);
+    skDrawIn(g, p, R, W, H, Hc, off);
+    g.restore();
+  }
+  function skDrawIn(g, p, R, W, H, Hc, off) {
     g.drawImage(p.c, 0, 0, W, H);
     const P = q => {
         const [u, v] = toUV(p.geo, q.e / FT_KM, q.n / FT_KM);
@@ -4455,11 +4477,11 @@ export function createWeaponsPage(deps) {
         run = [...ing, ...(seg('attack') || []).slice(1).map(P)],
         eg = seg('escape');
       poly(run, c, w);
-      if (ing.length > 1) skArrowOn(g, ing[ing.length - 2], ing[ing.length - 1], c, W, H, own ? 26 : 18, true);
+      if (ing.length > 1) skArrowOn(g, ing[ing.length - 2], ing[ing.length - 1], c, W, Hc, own ? 26 : 18, true, off);
       if (eg) {
         const q = eg.map(P);
         poly(q, c, own ? 4.5 : 2.5);
-        skArrowOn(g, q[0], q[1], c, W, H, own ? 26 : 18, false);
+        skArrowOn(g, q[0], q[1], c, W, Hc, own ? 26 : 18, false, off);
       }
       const [x, y] = P(r.path.rel);
       g.fillStyle = '#000';
@@ -4480,7 +4502,7 @@ export function createWeaponsPage(deps) {
       const th = deps.threats ? deps.threats() : null;
       (th ? th.units || [] : []).forEach(u => {
         const [x, y] = P({ e: u.x * FT_KM, n: u.y * FT_KM });
-        if (x < 24 || y < 24 || x > W - 24 || y > H - 24) return;
+        if (x < 24 || y < off + 24 || x > W - 24 || y > off + Hc - 24) return;
         SKU.push(u);
         skUnit(g, x, y, u.glyph, u.name);
       });
@@ -5442,15 +5464,15 @@ export function createWeaponsPage(deps) {
       // the position of the target section (1.5.0-beta.77, user): in the title of the runway box
       rwyTitle: 'RUNWAY · TARGET ' + skPos(R.aim.o),
       // the direction of each run over the runway (1.5.0-beta.78, user): an arrow just past the last impact, the member of the card black
-      rwyArrows: (SK.all || [R]).map(o => {
-        const L = o.bombs[o.bombs.length - 1],
-          u = { n: Math.cos((o.hdg * Math.PI) / 180), e: Math.sin((o.hdg * Math.PI) / 180) };
-        return {
-          a: { n: L.n + u.n * 300, e: L.e + u.e * 300 },
-          b: { n: L.n + u.n * 900, e: L.e + u.e * 900 },
-          c: o === R ? '#000000' : '#8a8a8a',
-        };
-      }),
+      // the direction of each run over the runway (1.5.0-beta.78-79, user): an arrow where its line comes into the box and one where it goes out,
+      // the member of the card black
+      rwyArrows: (SK.all || [R]).map(o => ({
+        pts: o.path.segs
+          .filter(z => z[0] != 'fall')
+          .flatMap(z => z[1])
+          .filter((q, i, A) => !i || q !== A[i - 1]),
+        c: o === R ? '#000000' : '#8a8a8a',
+      })),
       rwyView: [
         ...(skRunwayLines().find(
           l => l.length > 2 && l.some(p => dist(p, R.aim.o) < (SK.rw[R.aim.r] || SK.rw[0]).len)

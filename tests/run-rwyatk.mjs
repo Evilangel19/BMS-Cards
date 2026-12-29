@@ -266,8 +266,8 @@ ck(
 );
 const PC = pathChecks({ threats: T, aimFt: 1200, stpt: 7 });
 ck(
-  'threat lines: amber under the floor, red inside; the aim far from the STPT',
-  !PC[0][1] && PC[1][1] && /1 200 ft from STPT 7/.test(PC[2][0])
+  'threat lines: amber under the floor, red inside; no line for the aim far from the STPT (beta.79)',
+  PC.length == 2 && !PC[0][1] && PC[1][1]
 );
 
 // beta.65: the split flight
@@ -324,7 +324,7 @@ const SC2 = splitChecks([
 ]).map(c => c[0]);
 ck(
   'two members 1 s apart on the same path: same place, same time',
-  SC2.some(t => /same place at the same time/.test(t))
+  SC2.some(t => /pass the same place .* on the /.test(t))
 );
 // beta.73: the fan from the VIP (a turn point), the time along the legs, the VIP left out of the same-place check
 {
