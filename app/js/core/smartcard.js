@@ -812,8 +812,9 @@ export function scPlan(x, P, box) {
   );
   (P.dots || []).forEach(d => d && isFinite(d.n) && dot(x, PX(d), PY(d), d.r || 2.5, d.c || RED));
   // the direction of the runs (A-G > Strike runway box, 1.5.0-beta.78): an arrow from a toward b
-  // the arrows of a line (pts): where it comes into the box and where it goes out, 30 px inside, pointing along the line
-  const head = (tx, ty, ux, uy, c) => {
+  // the arrows of a line (pts): where it comes into the box and where it goes out, 30 px inside, pointing along the line; hollow (the other
+  // members, 1.5.0-beta.80, user): white with an outline
+  const head = (tx, ty, ux, uy, c, hollow) => {
     const s = 20,
       w = 6; // long and narrow: the direction reads at a glance; corners worked out here (no canvas rotation)
     line(
@@ -824,7 +825,7 @@ export function scPlan(x, P, box) {
         [tx - ux * s * 0.7, ty - uy * s * 0.7],
         [tx - ux * s + uy * w, ty - uy * s - ux * w],
       ],
-      { close: true, fill: c, w: 0 }
+      hollow ? { close: true, fill: '#ffffff', c, w: 2 } : { close: true, fill: c, w: 0 }
     );
   };
   const inBox = ([u, v]) => u > bx + 4 && u < bx + bw - 4 && v > by + 4 && v < by + bh - 4;
@@ -844,7 +845,7 @@ export function scPlan(x, P, box) {
     [I[0] + 6, I[I.length - 1] - 2].forEach(k => {
       const p = S[Math.max(I[0], Math.min(I[I.length - 1], k))],
         d = Math.hypot(p[2], p[3]) || 1;
-      head(p[0], p[1], p[2] / d, p[3] / d, q.c || INK);
+      head(p[0], p[1], p[2] / d, p[3] / d, q.c || INK, !!q.hollow);
     });
   });
   // the attack: a white edge under the lines (they read over the contours)

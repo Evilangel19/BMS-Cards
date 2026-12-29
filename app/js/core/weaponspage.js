@@ -4683,34 +4683,10 @@ export function createWeaponsPage(deps) {
     );
   }
   let SKU = []; // the enemy units drawn on the runway pattern (for its key)
-  function skMap(root) {
-    const lg = root.querySelector('[data-skleg]');
-    if (lg)
-      lg.innerHTML = skKey([
-        ['ln', '#ff5d5d', 'bomb fall', 2, '6 5'],
-        ['dot', '#f0b040', st.ref == 'vip' ? 'VIP' : 'VRP'],
-        ...(SK && SK.fc ? [['ln', '#ff3b3b', 'fragments (lethal radius)', 2, '']] : []),
-      ]);
-    if (!SK || !SK.path || !root.querySelector('#wph')) return;
-    if (!M) {
-      if (!failed && !pend)
-        pend = ensureMap().then(() => {
-          pend = null;
-          if (M && st.mode == 'strike') skMap(deps.root);
-          else if (failed) {
-            const n = deps.root.querySelector('#wpmn');
-            if (n) n.textContent = mapNote;
-          }
-        });
-      return;
-    }
-    const { L, map, WL } = M,
-      RN = map._wpR,
-      ll = p => deps.ll(p.n, p.e),
+  // the drawing of the attack on a map (1.5.0-beta.80: also the Strike layer of the Map page, page false: nothing to drag); SK computed
+  function skLayersOn(L, map, WL, RN, page) {
+    const ll = p => deps.ll(p.n, p.e),
       lt = lightMap(map);
-    map.invalidateSize();
-    applyOp();
-    WL.clearLayers();
     const line = (pts, c, d, w = 4) => {
       const q = pts.map(ll);
       L.polyline(q, { renderer: RN, color: '#000', weight: w + 2, opacity: lt ? 0.85 : 0.4, interactive: false }).addTo(
@@ -4818,7 +4794,7 @@ export function createWeaponsPage(deps) {
     // the impacts of the member shown (1.5.0-beta.78, user): red on a section, grey off the runway, as on the runway pattern
     SK.bombs.forEach(b => dot(b, SK.L && SK.L.some(q => onAim(q, b)) ? '#ff3b30' : '#9aa3ad', 3.5));
     // Edit points on: the VRP (run-in and heading) and OA2 (egress heading and range) are dragged on the map
-    const ed = !!(deps.isEdit && deps.isEdit()) && !!deps.fromLL,
+    const ed = page && !!(deps.isEdit && deps.isEdit()) && !!deps.fromLL,
       grab = (p, c, name, f) => {
         const m = L.marker(ll(p), {
           icon: L.divIcon({
@@ -4861,6 +4837,35 @@ export function createWeaponsPage(deps) {
       dot(ctx.stPos, '#fff', 5);
       lab(ctx.stPos, ctx.t.name || 'Target', 'bottom', [0, 8]);
     }
+  }
+  function skMap(root) {
+    const lg = root.querySelector('[data-skleg]');
+    if (lg)
+      lg.innerHTML = skKey([
+        ['ln', '#ff5d5d', 'bomb fall', 2, '6 5'],
+        ['dot', '#f0b040', st.ref == 'vip' ? 'VIP' : 'VRP'],
+        ...(SK && SK.fc ? [['ln', '#ff3b3b', 'fragments (lethal radius)', 2, '']] : []),
+      ]);
+    if (!SK || !SK.path || !root.querySelector('#wph')) return;
+    if (!M) {
+      if (!failed && !pend)
+        pend = ensureMap().then(() => {
+          pend = null;
+          if (M && st.mode == 'strike') skMap(deps.root);
+          else if (failed) {
+            const n = deps.root.querySelector('#wpmn');
+            if (n) n.textContent = mapNote;
+          }
+        });
+      return;
+    }
+    const { L, map, WL } = M,
+      RN = map._wpR,
+      ll = p => deps.ll(p.n, p.e);
+    map.invalidateSize();
+    applyOp();
+    WL.clearLayers();
+    skLayersOn(L, map, WL, RN, true);
     if (seen && seen != viewKey()) fit = true;
     if (fit) {
       fit = false;
@@ -5471,7 +5476,8 @@ export function createWeaponsPage(deps) {
           .filter(z => z[0] != 'fall')
           .flatMap(z => z[1])
           .filter((q, i, A) => !i || q !== A[i - 1]),
-        c: o === R ? '#000000' : '#8a8a8a',
+        c: o === R ? '#000000' : '#6b6b6b',
+        hollow: o !== R,
       })),
       rwyView: [
         ...(skRunwayLines().find(
@@ -7513,6 +7519,24 @@ export function createWeaponsPage(deps) {
     // AUTO ATTACK of the Map page: the attack of the page now (its mode, its target) as two lines of the DTC, km: {label, path: the IP (the start of
     // the ingress), the PUP, the apex, the release, the target, the end of the egress (6 points at most: the turns of the attack, the smallest go
     // first), vee: the run-in V (a line from the IP side to the target and back, RUNIN_DEG either side of the axis IP -> target)} | {error}
+    // Display > Strike of the Map page (1.5.0-beta.80, user): the attack of A-G > Strike for the selected flight, as on the page; false when the
+    // flight has no Strike plan (no high drag bomb, no runway) or the runway is still being read (the next drawing has it)
+    strikeOverlay: o => {
+      try {
+        sync();
+        if (skBlock()) return false; // null when the flight can have a Strike plan
+        skCompute();
+        if (!SK || !SK.path) return false;
+        if (!o.map._skR) {
+          o.map.createPane('skP').style.zIndex = 470;
+          o.map._skR = o.L.canvas({ pane: 'skP' });
+        }
+        skLayersOn(o.L, o.map, o.WL, o.map._skR, false);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    },
     attackLines: () => {
       const m = ATK.includes(st.mode) ? st.mode : ATK.includes(st.amode) ? st.amode : 'popup',
         keep = st.mode,

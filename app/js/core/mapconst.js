@@ -94,6 +94,7 @@ export const MAP_LAYERS = [
   ['fa', 'DCA', false, 'Display'],
   ['oc', 'OCA', false, 'Display'],
   ['ts', 'TASMO', false, 'Display'],
+  ['sk', 'Strike', false, 'Display'], // 1.5.0-beta.80
   ['ib', 'Interdiction', false, 'Display'],
   ['cs', 'CAS', false, 'Display'], // 1.5.0-beta.3
   ['ar', 'Tanker and rendezvous', false, 'Display'],
