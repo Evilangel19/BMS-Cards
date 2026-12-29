@@ -76,7 +76,7 @@ import {
 } from './strike.js';
 import { toMag, toTrue } from './magvar.js';
 import { agChecks, agAttack, TOSS_MAX } from './agrules.js';
-import { groundPoints, groundClear, groundLine, groundKey } from './terrclear.js';
+import { groundPoints, groundClear, groundLine, groundKey, STEP_FT } from './terrclear.js';
 import { BASIC } from './fuelplan.js';
 import {
   isMav,
@@ -117,6 +117,14 @@ const MODES = [
   ['strike', 'Strike'], // 1.5.0-beta.63: runways and high drag bombs (core/rwyatk.js)
   ['tgt', 'Target'],
 ];
+// the pages that need a campaign, and their grey line without one (1.5.0-beta.83, user); Interdiction, CAS, TASMO and Strike say it themselves
+const NOCAMP = {
+  popup: 'Pop-up plans the attack of a flight of its ATO.',
+  hadb: 'HADB plans the attack of a flight of its ATO.',
+  toss: 'TOSS plans the attack of a flight of its ATO.',
+  harm: 'HARM plans the shots of a flight of its ATO.',
+  tgt: 'Target shows the target of a flight of its ATO.',
+};
 const ATK = ['popup', 'hadb', 'toss']; // the modes that plan an attack (HARM, TASMO and Target are pages of their own under the same tabs)
 const SL = [
   // sliders: [field, label, unit, decimals]
@@ -339,6 +347,36 @@ export function createWeaponsPage(deps) {
       r = L.find(w => RT.has(w.name)),
       g = deps.flightGun ? deps.flightGun(acOf()) : '';
     return r ? 'rkt:' + r.name : g ? 'gun:' + g : null;
+  };
+  // the loadout has a weapon of the attack pages (a bomb, a Maverick, rockets): the Weapon list shows only the loadout, the three classes and Not
+  // calculated only without one (only the gun, or no flight) (1.5.0-beta.83, user); a class chosen before goes back to Auto
+  const armsInLoad = () => {
+    if (!(deps.loadKnown && deps.loadKnown())) return false;
+    const L = (deps.loadout && deps.loadout(acOf())) || [],
+      RT = new Set(((deps.rocketTable && deps.rocketTable()) || []).map(r => r.name));
+    return !!(
+      loadBombs(L, deps.bombTable && deps.bombTable()).length ||
+      mavsOf().length ||
+      L.some(w => RT.has(w.name))
+    );
+  };
+  const CLASSES = ['500', '1000', '2000', 'off'];
+  // the fuze follows the bomb of the loadout (1.5.0-beta.83, user): C2 for a cluster bomb, C1 for the others; only when the bomb changes, so a choice
+  // of the pilot stays until another bomb is chosen
+  let FZW = null;
+  const bombNorm = () => {
+    if (CLASSES.includes(String(st.bomb)) && armsInLoad()) st.bomb = 'auto';
+    const b = String(st.bomb || 'auto');
+    if (!(b == 'auto' || b.startsWith('ld:')) || mav() || gun() || !(deps.loadKnown && deps.loadKnown())) return;
+    const p = pickLoadBomb(
+      deps.loadout(acOf()) || [],
+      deps.bombTable && deps.bombTable(),
+      b.startsWith('ld:') ? b.slice(3) : null
+    );
+    if (!p || p.name == FZW) return;
+    if (FZW != null || st.fz.mode != (p.kind == 'cbu' || p.kind == 'wcmd' ? 'c2' : 'c1'))
+      st.fz.mode = p.kind == 'cbu' || p.kind == 'wcmd' ? 'c2' : 'c1';
+    FZW = p.name;
   };
   const armOf = () => autoArm() || String(st.bomb);
   const gunOf = m => (m == 'popup' || m == 'hadb') && /^(gun|rkt)/.test(armOf());
@@ -710,7 +748,7 @@ export function createWeaponsPage(deps) {
     c1ad1: [0, 10, 0.05, 'C1_AD1'],
     c1ad2: [0, 10, 0.05, 'C1_AD2'],
     c2ad: [0, 10, 0.05, 'C2_AD'],
-    c2ba: [100, 10000, 100, 'C2_BA'],
+    c2ba: [100, 3000, 100, 'C2_BA'], // 3 000 ft at most (1.5.0-beta.83, user)
   };
   const fuzeInputs = () => {
     const f = st.fz;
@@ -723,7 +761,8 @@ export function createWeaponsPage(deps) {
     // the DTC keeps the delays in 1/100 s
     Object.keys(FZ).forEach(k => {
       const v = deps.G('FCC_AGB', fzKey(k), '');
-      if (v !== '' && !isNaN(+v)) st.fz[k] = k == 'c2ba' ? +v : Math.round(+v) / 100;
+      if (v !== '' && !isNaN(+v))
+        st.fz[k] = k == 'c2ba' ? Math.max(FZ.c2ba[0], Math.min(FZ.c2ba[1], +v)) : Math.round(+v) / 100;
     });
     // fuze type (0 NSTL, 1 NOSE, 2 TAIL) and sub mode (7 CCIP, 8 CCRP) of the profile
     const ft = { 0: 'NSTL', 1: 'NOSE', 2: 'TAIL' }[+deps.G('FCC_AGB', 'Profile' + st.fz.prof + '_Fuze', '')],
@@ -807,6 +846,26 @@ export function createWeaponsPage(deps) {
     });
     if (!P.length) return null;
     const T = r.target;
+    // a Maverick (1.5.0-beta.83, user): the line of sight from the launch point to the target must clear the ground (a hill in front of the target
+    // asks for a steeper dive). Points every 330 ft, up to LOS_END before the target (the ground at the target is the target's own); least clearance
+    // 0 ft (ESTIMATED: the manuals give no margin for the line of sight)
+    const rel = mav() ? r.release : null;
+    if (rel && isFinite(rel.n) && isFinite(rel.e)) {
+      const d = Math.hypot(T.n - rel.n, T.e - rel.e),
+        h = +(r.v && (r.v.mAlt || r.v.releaseAltitude)) || 0,
+        A = (r.v.attackHeading * Math.PI) / 180;
+      for (let s = STEP_FT; s < d - LOS_END; s += STEP_FT) {
+        const f = s / d;
+        P.push({
+          n: rel.n + (T.n - rel.n) * f,
+          e: rel.e + (T.e - rel.e) * f,
+          x: -(d - s) * Math.cos(Math.atan2(T.e - rel.e, T.n - rel.n) - A),
+          alt: h * (1 - f),
+          k: 'los',
+          min: 0,
+        });
+      }
+    }
     return {
       P,
       key: groundKey(P) + '|' + Math.round(T.n / 10) + ',' + Math.round(T.e / 10),
@@ -845,12 +904,15 @@ export function createWeaponsPage(deps) {
   }
   // the slider that lifts the part of the path that is too low: the ingress and the climb go up with Ingress alt. (all of a TOSS); the pull-down, the
   // dive and the escape of a pop-up, and all of a HADB, with the release (the launch of a Maverick)
+  const LOS_END = 500; // ft before the target where the line of sight check stops (ESTIMATED)
   const groundSl = k =>
-    st.mode == 'toss' || (st.mode == 'popup' && (k == 'ingress' || k == 'climb'))
-      ? ['ingressAltitude', 'Ingress alt.']
-      : mav()
-        ? ['mAlt', 'Launch alt.']
-        : ['releaseAltitude', 'Release alt.'];
+    k == 'los'
+      ? ['mAlt', 'Launch alt.'] // with a Maverick the dive angle comes from the launch altitude and range: a higher launch dives steeper
+      : st.mode == 'toss' || (st.mode == 'popup' && (k == 'ingress' || k == 'climb'))
+        ? ['ingressAltitude', 'Ingress alt.']
+        : mav()
+          ? ['mAlt', 'Launch alt.']
+          : ['releaseAltitude', 'Release alt.'];
   /** the ground for the cards of the roles (each D.gp from atkData): the line on the three cards, the ground of the Smart side views */
   async function groundFill(L) {
     for (const D of L) {
@@ -977,10 +1039,12 @@ export function createWeaponsPage(deps) {
   // cluster bomb damage data (BMS Bombdata folder; nothing without it)
   let BD = { ...D0.bfb },
     bdAsk = false;
+  // the Bombdata file of the CBU: from the weapon of the loadout (1.5.0-beta.83, user: no Weapon line in the C2 fuze), CBU-87 without one
   const cbuName = () => {
-    if (st.fz.cbu && st.fz.cbu != 'auto') return st.fz.cbu;
-    const s = bombSel();
-    return (s.bomb && cbuDatName(s.bomb.name)) || 'CBU-87';
+    const s = bombSel(),
+      n = s.cbu || (s.bomb && s.bomb.name) || '',
+      d = cbuDatName(n);
+    return d && BD[d] ? d : 'CBU-87';
   };
   // the JSOW-A (BLU-97 bomblets like the CBU-87): its EGEA is the burst altitude, the footprint of the CBU-87 file (ESTIMATED: no Bombdata file for the JSOW)
   const jsowA = () => {
@@ -1001,17 +1065,6 @@ export function createWeaponsPage(deps) {
     const f = cbuFootprint(d, b.alt);
     return f ? { ...f, shortBy: b.shortBy, d, name: BD[name] ? name : 'CBU-87' } : null;
   };
-  const cbuOpts = () =>
-    ['auto', ...Object.keys(BD)]
-      .map(
-        k =>
-          `<option value="${esc(k)}"${k === st.fz.cbu ? ' selected' : ''}>${k == 'auto' ? 'Auto (loadout)' : esc(k)}</option>`
-      )
-      .join('');
-  function cbuFill() {
-    const e = deps.root.querySelector('select[data-pick=cbu]');
-    if (e) e.innerHTML = cbuOpts();
-  }
   function bombData() {
     if (bdAsk || !deps.bombs) return;
     bdAsk = true;
@@ -1019,7 +1072,6 @@ export function createWeaponsPage(deps) {
       .then(m => {
         if (m && Object.keys(m).length) {
           BD = { ...D0.bfb, ...m };
-          cbuFill();
           if (res && !res.error) draw(true);
         }
       })
@@ -1036,15 +1088,21 @@ export function createWeaponsPage(deps) {
     ['off', 'Not calculated'],
   ];
   function bombSel() {
+    bombNorm();
     const mn = mav();
     if (mn) return { env: null, label: mn, loadout: true, msl: true };
     if (gun())
       return { env: null, label: gunName() || (rkt() ? 'Rockets' : 'Gun'), loadout: true, msl: true, gun: true };
     if (st.fz.mode == 'c2') {
       // C2: the burst of a cluster bomb; the WCMD keeps its kit (zone, azimuth)
-      const p2 = pickLoadBomb(deps.loadout ? deps.loadout(acOf()) : [], deps.bombTable && deps.bombTable(), null);
+      const L2 = deps.loadout ? deps.loadout(acOf()) : [],
+        T2 = deps.bombTable && deps.bombTable(),
+        b2 = String(st.bomb || 'auto'),
+        c2 = loadBombs(L2, T2).find(e => e.kind == 'cbu' || e.kind == 'wcmd'),
+        p2 = pickLoadBomb(L2, T2, b2.startsWith('ld:') ? b2.slice(3) : c2 ? c2.name : null);
       return {
         env: null,
+        cbu: p2 ? p2.name : '', // the Bombdata file of the footprint comes from it (cbuName)
         label: p2 ? p2.name : 'Cluster bomb', // only the name (1.5.0-beta.82, user: no notes in the Weapon list nor on the cards)
         ...(p2 && p2.kind == 'wcmd' ? { kind: 'wcmd', bomb: p2.bomb, fallFn: fallFnFor(p2.bomb), loadout: true } : {}),
       };
@@ -1119,7 +1177,9 @@ export function createWeaponsPage(deps) {
         ? `The ${name} is released level at low altitude: practice only. Use Strike`
         : '';
   const iamText = m =>
-    'JSOW and SDB are not made for ' + (m == 'toss' ? 'a loft' : 'a dive release') + ': practice only';
+    'JSOW and SDB are not made for ' + (m == 'toss' ? 'a loft' : 'a dive over 30°') + ': practice only';
+  // JSOW and SDB in Pop-up and HADB: orange only above 30 deg of dive, where the JIZ is blanked (TO 4.2.9.8.2; 1.5.0-beta.83, user); always in TOSS
+  const iamOff = m => m == 'toss' || +(m == 'hadb' ? st.hadb : st.inp).diveAngle > 30;
   function loadCheck(m = st.mode) {
     const L = (deps.loadout && deps.loadout(acOf())) || [];
     if (!(deps.loadKnown ? deps.loadKnown() : L.length)) return null;
@@ -1143,7 +1203,7 @@ export function createWeaponsPage(deps) {
           ? cnt(x => x == p.name)
           : cnt(isBomb);
     if (!n) return (cls ? 'No ' + cls + ' lb class bomb' : 'No bomb') + ' in the loadout: practice only';
-    if (ld && p && p.kind == 'iam' && st.fz.mode != 'c2') return iamText(m);
+    if (ld && p && p.kind == 'iam' && st.fz.mode != 'c2' && iamOff(m)) return iamText(m);
     if (ld && p && hdText(m, p.name)) return hdText(m, p.name);
     const want = (+i.ripplePulses || 1) * (i.releaseMode == 'pair' ? 2 : 1);
     return want > n ? want + ' bombs set, ' + n + ' in the loadout' : null;
@@ -1182,7 +1242,8 @@ export function createWeaponsPage(deps) {
       /^(auto|ld:)/.test(String(st.bomb || 'auto')) &&
       !mavOf(k) &&
       st.fz.mode != 'c2' &&
-      bombSel().kind == 'iam'
+      bombSel().kind == 'iam' &&
+      iamOff(k)
     )
       return iamText(k) + '.';
     if (ATK.includes(k) && /^(auto|ld:)/.test(String(st.bomb || 'auto')) && !mavOf(k) && !gunOf(k)) {
@@ -1246,6 +1307,7 @@ export function createWeaponsPage(deps) {
     );
   };
   const bombOpts = () => {
+    bombNorm();
     const M = mavsOf(),
       cur0 = mav();
     // Auto first, then the Mavericks of the load, then the bombs (1.4.0-beta.70: the Mavericks under Auto)
@@ -1268,7 +1330,7 @@ export function createWeaponsPage(deps) {
             )
             .join('')}</optgroup>`
         : ''
-    }${st.mode == 'popup' || st.mode == 'hadb' ? gunRktOpts() : ''}${ldOpts}${bombs}`;
+    }${st.mode == 'popup' || st.mode == 'hadb' ? gunRktOpts() : ''}${ldOpts}${armsInLoad() ? '' : bombs}`;
   };
   // the shared egress (visual): the element goes out to the egress point of the lead (its OA2 Egress: the egress heading and range from the lead's
   // release), on the heading from its own release; the lead's egress altitude, or 1 000 ft above it
@@ -1413,6 +1475,22 @@ export function createWeaponsPage(deps) {
           })
         : { flags: {}, list: [] };
       res.an.flags = { ...(res.an.flags || {}), ...AGC.flags };
+      // C2 (1.5.0-beta.83, user): AD1, Burst alt. and Release alt. red when the CBU opens before it is armed, or at the release (Release alt. at or
+      // under Burst alt.)
+      const bu = !wpn() && st.fz.mode == 'c2' && res.fuze && res.fuze.burst;
+      if (bu) {
+        const ra = +cur().releaseAltitude,
+          ms =
+            ra <= st.fz.c2ba
+              ? 'Release alt. is at or under Burst alt.: the CBU opens at the release. Raise Release alt. or lower Burst alt.'
+              : !bu.armedFirst
+                ? 'The CBU opens before AD1: it is not armed. Lower Burst alt., raise Release alt. or shorten AD1.'
+                : '';
+        if (ms) {
+          res.an.flags = { ...res.an.flags, ad0: ms, c2ba: ms, releaseAltitude: ms };
+          AGC = { ...AGC, list: [...AGC.list, ms] };
+        }
+      }
       // the Maverick: its launch, the limits of the Dash-34 and its range in the Misdata of BMS (core/maverick.js)
       if (mav()) {
         const i = cur(),
@@ -3008,24 +3086,26 @@ export function createWeaponsPage(deps) {
       q =>
         `<text x="${X(q.d).toFixed(1)}" y="${y - 16}" text-anchor="middle" fill="#8b98a8">${q.d >= 0 ? '+' : '−'}${fmt(Math.abs(q.d))}</text>`
     ).join('');
-    const foot = cb
-      ? I.map(q => {
-          const c = q.d - cb.shortBy;
-          return `<path d="M${X(c - cb.diameter / 2).toFixed(1)} ${y + 40} H${X(c + cb.diameter / 2).toFixed(1)}" stroke="#ff5d5d" stroke-width="3" stroke-dasharray="6 5" opacity=".7"/>`;
-        }).join('')
-      : '';
+    // a CBU (1.5.0-beta.83, user): the area of the bomblets to scale, a circle around the point under the burst, over the buildings of the target
+    const pxFt = (W - 60) / (x1 - x0),
+      foot = cb
+        ? `<g clip-path="url(#wppc)">${I.map(q => {
+            const c = X(q.d - cb.shortBy).toFixed(1);
+            return `<circle cx="${c}" cy="${y}" r="${((cb.diameter / 2) * pxFt).toFixed(1)}" fill="#ff5d5d" fill-opacity=".16" stroke="#ff5d5d" stroke-width="1.5" stroke-dasharray="6 4"/><path d="M${+c - 5} ${y - 5} l10 10 m0 -10 l-10 10" stroke="#ff5d5d" stroke-width="2"/>`;
+          }).join('')}</g>`
+        : '';
     const gap = I.length > 1 ? v.stickSpacing / v.groundSpeed / FT_KT : 0;
     // the buildings of the target at the scale of the pattern, the target at X(0), the attack heading to the right
     const op = ctx && ctx.t && isFinite(v.attackHeading) ? objPic(ctx.t, v.attackHeading, x1 - x0) : null,
       pw = op ? (op.wk * 1000 * 3.28084 * (W - 60)) / (x1 - x0) : 0,
       bg = op
-        ? `<clipPath id="wppc"><rect width="${W}" height="${H}" rx="6"/></clipPath><image class="wppimg${op.id != OBJSEEN ? ' wnew' : ''}" clip-path="url(#wppc)" href="${op.url}" x="${(X(0) - pw / 2).toFixed(1)}" y="${(y - (pw * 1040) / 2160 / 2).toFixed(1)}" width="${pw.toFixed(1)}" height="${((pw * 1040) / 2160).toFixed(1)}" preserveAspectRatio="none" opacity=".55"/>`
+        ? `<image class="wppimg${op.id != OBJSEEN ? ' wnew' : ''}" clip-path="url(#wppc)" href="${op.url}" x="${(X(0) - pw / 2).toFixed(1)}" y="${(y - (pw * 1040) / 2160 / 2).toFixed(1)}" width="${pw.toFixed(1)}" height="${((pw * 1040) / 2160).toFixed(1)}" preserveAspectRatio="none" opacity=".55"/>`
         : '';
     OBJSEEN = op ? op.id : '';
-    return `<svg viewBox="0 0 ${W} ${H}" class="wpp" role="img" aria-label="Where the bombs of the stick hit"><rect width="${W}" height="${H}" rx="6" fill="#0f1419"/>${bg}
+    return `<svg viewBox="0 0 ${W} ${H}" class="wpp" role="img" aria-label="Where the bombs of the stick hit"><rect width="${W}" height="${H}" rx="6" fill="#0f1419"/><clipPath id="wppc"><rect width="${W}" height="${H}" rx="6"/></clipPath>${bg}
       <path d="M30 ${y} H${W - 30}" stroke="#2a3441" stroke-width="2"/><path d="M${W - 30} ${y} l-9 -5 v10z" fill="#2a3441"/>
       <g font-family="system-ui,sans-serif" font-size="11" fill="#cfd8e2"><path d="M${X(0)} ${y - 26} V${y + 20}" stroke="#fff" stroke-dasharray="3 3"/><path d="M${X(0)} ${H - 24} l6 6 l-6 6 l-6 -6z" fill="#fff" stroke="#111"/><text x="${X(0) + 10}" y="${H - 8}" fill="#fff">target</text><text x="${W - 34}" y="${y - 30}" text-anchor="end" fill="#8b98a8">attack heading →</text>${ticks}${marks}${foot}</g></svg>
-      <div class="hint" style="margin-top:6px">${I.length} pulse${I.length > 1 ? 's' : ''} × ${pair ? 'pair' : 'single'} · stick ${fmt(v.stickLength)} ft${I.length > 1 ? ` · every ${gap.toFixed(2)} s` : ''} ${cb ? ` · CBU footprint ${fmt(cb.diameter)} ft` : ''}${r.an && r.an.env ? ` · lethal radius ${fmt(r.an.env.out)} ft around each impact for ${Math.round(r.an.env.t)} s after the last (red circles on the map)` : ''} · ${v.stickMode == 'mid' ? 'target in the middle of the stick' : 'first bomb on the target'}${pair ? ' · the sideways gap of a pair is not shown' : ''}</div>`;
+      <div class="hint" style="margin-top:6px">${I.length} pulse${I.length > 1 ? 's' : ''} × ${pair ? 'pair' : 'single'} · stick ${fmt(v.stickLength)} ft${I.length > 1 ? ` · every ${gap.toFixed(2)} s` : ''} ${cb ? ` · CBU footprint ${fmt(cb.diameter)} ft (red circles, × under the burst)` : ''}${r.an && r.an.env ? ` · lethal radius ${fmt(r.an.env.out)} ft around each impact for ${Math.round(r.an.env.t)} s after the last (red circles on the map)` : ''} · ${v.stickMode == 'mid' ? 'target in the middle of the stick' : 'first bomb on the target'}${pair ? ' · the sideways gap of a pair is not shown' : ''}</div>`;
   }
 
   // ---------- side profile ----------
@@ -4210,7 +4290,7 @@ export function createWeaponsPage(deps) {
       <div class="slr"><label>Target</label><input type="range" min="0" max="${L.length - 1}" step="1" value="${SK.ai}" data-sk="aim"><em data-skem="aim">${esc(a ? a.label : '')}</em></div>
       <div class="wrow"${lock ? ` title="${lockT}"` : ''}><label>Run from</label><span class="seg"><button type="button" class="${(SK.dir ? SK.dir.fromB : s.fromB) ? '' : 'on'}" data-skrun="0"${lock ? ' disabled' : ''}>${esc(a && a.kind == 'taxi' ? 'End A' : 'RWY ' + ends[0])}</button><button type="button" class="${(SK.dir ? SK.dir.fromB : s.fromB) ? 'on' : ''}" data-skrun="1"${lock ? ' disabled' : ''}>${esc(a && a.kind == 'taxi' ? 'End B' : 'RWY ' + ends[1])}</button></span></div>
       <div class="slr"${lock ? ` title="${lockT}"` : ''}><label>Attack angle</label><input type="range" min="-90" max="90" step="1" value="${SK.dir ? SK.dir.angle : s.angle}" data-sk="angle"${lock ? ' disabled' : ''}><em data-skem="angle">${SK.dir ? SK.dir.angle : s.angle}°</em></div>
-      ${slider('releaseAltitude', 'Release alt. AGL', ' ft', 0)}${slider('releaseSpeed', 'Release speed', ' kt', 0)}
+      ${slider('releaseAltitude', 'Release alt.', ' ft', 0)}${slider('releaseSpeed', 'Release speed', ' kt', 0)}
       <p class="hint wnote">Target: the runway sections first, then the taxiways. Attack angle: 0° is along the runway, plus to the right, minus to the left. With a VIP, the VIP sets the angle and the end. In a split flight, the split point sets them for #2 to #4. The release altitude is AGL, as the radar altimeter shows it. The profile sets Pulses, Spacing and the arming delays of the Weapon settings, also for Pop-up, HADB and TOSS. You can change them after.</p></div>${egressCard}${weaponCard}`;
   }
   // the split flight (beta.65): Split, the members, the member shown, the formation and the gap between the TOTs
@@ -4987,7 +5067,9 @@ export function createWeaponsPage(deps) {
     root
       .querySelectorAll('[data-skrun]')
       .forEach(b => b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.skrun == (s.fromB ? '1' : '0')));
-    set('input[data-sl=releaseAltitude]', s.releaseAltitude, fmt(s.releaseAltitude) + ' ft');
+    set('input[data-sl=releaseAltitude]', s.releaseAltitude);
+    const rem = root.querySelector('[data-em=releaseAltitude]');
+    if (rem) rem.innerHTML = altEm(s.releaseAltitude);
     set('input[data-sl=releaseSpeed]', s.releaseSpeed);
     const E = (SK && SK.E) || {
       ripplePulses: s.ripplePulses,
@@ -5782,6 +5864,12 @@ export function createWeaponsPage(deps) {
     `<span class="seg">${opts.map(([v, l]) => `<button type="button" class="${String(cur) === String(v) ? 'on' : ''}" data-set="${f}" data-v="${v}">${l}</button>`).join('')}</span>`;
   // distances are shown in nm (the engine keeps feet): these sliders move in nm, altitudes stay in ft
   const NM = { vrpToPup: [0.5, 10, 0.1], egressRange: [0.5, 15, 0.1], oa1ToVip: [0.5, 10, 0.1] };
+  // the altitude sliders of the attack (ft above the target): "ft AGL", the MSL under it when the elevation of the target is known (1.5.0-beta.83, user)
+  const AGL_F = ['releaseAltitude', 'ingressAltitude', 'mAlt'];
+  const altEm = v => {
+    const e = tgtElv();
+    return fmt(v) + ' ft AGL' + (e != null ? '<small>' + fmt(+v + e) + ' MSL</small>' : '');
+  };
   const slider = (f, label, unit, dec) => {
     if (NM[f]) {
       const [a, b, q] = NM[f],
@@ -5791,7 +5879,7 @@ export function createWeaponsPage(deps) {
     const [a, b, s] = lim(f),
       fine = isHd(f),
       v0 = fine ? hmN(cur()[f]) : cur()[f]; // headings: a number box beside the slider for exact values
-    return `<div class="slr${fine ? ' fine' : ''}"><label>${label}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v0}" data-sl="${f}">${fine ? `<span class="wnumw"><input type="number" class="wnum" data-slnum="${f}" min="${a}" max="${b}" step="1" value="${v0}">°</span>` : `<em data-em="${f}">${isSpd(f) ? spdEm(f) : f == 'zonePos' ? zoneEm() : fmt(cur()[f], dec) + unit}</em>`}</div>`;
+    return `<div class="slr${fine ? ' fine' : ''}"><label>${label}</label><input type="range" min="${a}" max="${b}" step="${s}" value="${v0}" data-sl="${f}">${fine ? `<span class="wnumw"><input type="number" class="wnum" data-slnum="${f}" min="${a}" max="${b}" step="1" value="${v0}">°</span>` : `<em data-em="${f}">${isSpd(f) ? spdEm(f) : f == 'zonePos' ? zoneEm() : AGL_F.includes(f) ? altEm(cur()[f]) : fmt(cur()[f], dec) + unit}</em>`}</div>`;
   };
   // impact / attack azimuth (JDAM, JSOW, SDB, WCMD) and the EGEA of the JSOW-A: sliders of the weapon card (data-fz keys, not a DTC value)
   const AZS = { az: [0, 360, 1], egea: [500, 2500, 100], rob: [2.5, 9, 0.5], sp: [0, 9999, 100] };
@@ -6514,6 +6602,31 @@ export function createWeaponsPage(deps) {
       TW.clear();
       LSZ.clear();
     }
+    // no campaign (1.5.0-beta.83, user): the tabs and the grey card of the other pages (TASMO, SEAD...), not a plan of nothing
+    const nc = NOCAMP[st.mode];
+    if (nc && deps.hasCamp && !deps.hasCamp()) {
+      subLeave(null);
+      detachMap();
+      document.body.classList.add('onharm');
+      if (deps.applyBtn) deps.applyBtn.classList.add('nil');
+      const root = deps.root,
+        lab = (MODES.find(m => m[0] == st.mode) || [0, ''])[1];
+      root.innerHTML = `<div class="wtabs" role="tablist">${MODES.map(
+        ([k, l]) =>
+          `<button type="button" role="tab" class="${st.mode == k ? 'on' : ''}" data-mode="${k}">${l}</button>`
+      ).join(
+        ''
+      )}</div><div class="wcard sdnone fx"><h3>${lab}</h3><p class="hint">Open a campaign: ${esc(nc)}</p></div>`;
+      DRAWN = st.mode;
+      root.querySelectorAll('[data-mode]').forEach(
+        b =>
+          (b.onclick = () => {
+            if (tabGo(b.dataset.mode)) draw(false);
+          })
+      );
+      res = null;
+      return;
+    }
     if (ATK.includes(st.mode)) wxAsk();
     const sub = subOf(st.mode);
     if (sub) {
@@ -6822,7 +6935,7 @@ export function createWeaponsPage(deps) {
             st.fz.mode
           )}</div>
           <div class="wfz" data-m="c1"${st.fz.mode == 'c1' ? '' : ' hidden'}><p class="hint wguide"${guided() ? '' : ' hidden'}>${guidedNote()}</p><div class="wads"${guided() ? ' hidden' : ''}>${fzSlider('c1ad1', 'AD1')}${fzSlider('c1ad2', 'AD2')}</div></div>
-          <div class="wfz" data-m="c2"${st.fz.mode == 'c2' ? '' : ' hidden'}><div class="wrow"><label>Weapon</label><select data-pick="cbu">${cbuOpts()}</select></div>${fzSlider('c2ad', 'AD1')}${fzSlider('c2ba', 'Burst alt.')}</div>
+          <div class="wfz" data-m="c2"${st.fz.mode == 'c2' ? '' : ' hidden'}>${fzSlider('c2ad', 'AD1')}${fzSlider('c2ba', 'Burst alt.')}</div>
           ${azBlock()}
           ${wpn() ? '' : '<p class="hint wnote">Arming delay: seconds after release. AD1 is used with the NOSE fuze, AD2 with TAIL or NSTL. Burst altitude: ft above the target.</p>'}${wpn() ? '</div>' : ''}</div>`;
       const PL = ctx.TA.filter(x => x.v.startsWith('ppt:')),
@@ -7031,6 +7144,7 @@ export function createWeaponsPage(deps) {
     };
     Object.entries(an.flags || {}).forEach(([k, m]) => {
       if (/^ad\d$/.test(k)) mark(`input[data-fz="${fzKeys()[+k.slice(2)]}"]`, m);
+      else if (k == 'c2ba') mark('input[data-fz="c2ba"]', m);
       else mark(`input[data-sl="${k}"]`, m);
     });
     const ri = root.querySelector('input[data-sl=releaseAltitude]');
@@ -7312,6 +7426,7 @@ export function createWeaponsPage(deps) {
         const em = root.querySelector(`[data-em="${f}"]`);
         if (em && isSpd(f)) em.innerHTML = spdEm(f);
         else if (em && f == 'zonePos') em.innerHTML = zoneEm();
+        else if (em && AGL_F.includes(f)) em.innerHTML = altEm(inp.value);
         else if (em) em.textContent = fmt(inp.value, x[3]) + x[2];
         const dd = (f == 'mAlt' || f == 'mRange') && root.querySelector('[data-em="diveDim"]');
         if (dd) {
@@ -7453,12 +7568,6 @@ export function createWeaponsPage(deps) {
           if (s.dataset.pick == 'bsstpt') {
             st.bs.stpt = +s.value;
             st.applied = st.cleared = null;
-            save();
-            draw(true);
-            return;
-          }
-          if (s.dataset.pick == 'cbu') {
-            st.fz.cbu = s.value;
             save();
             draw(true);
             return;

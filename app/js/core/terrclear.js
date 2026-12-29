@@ -137,12 +137,14 @@ export function groundClear(P, H, elev, min = TERR_MIN_FT) {
     return null;
   const el = Math.max(0, elev);
   let low = null;
+  // a point can have its own least clearance (p.min: the line of sight of a Maverick, 0 ft); the point shown is the one with the least margin
+  const mn = p => (p.min != null ? p.min : min);
   P.forEach((p, i) => {
     const clr = el + p.alt - Math.max(0, /** @type {number} */ (H[i]));
-    if (!low || clr < low.clr) low = { ...p, i, clr };
+    if (!low || clr - mn(p) < low.clr - mn(low)) low = { ...p, i, clr };
   });
   // the answer on the clearance shown (in whole feet): 99.6 ft is 100 ft, enough
-  return low ? { low, bad: Math.round(low.clr) < min, min, elev: el } : null;
+  return low ? { low, bad: Math.round(low.clr) < mn(low), min: mn(low), elev: el } : null;
 }
 
 const ft = v => Math.round(v).toLocaleString('en-US').replace(/,/g, ' ');
@@ -167,6 +169,9 @@ export function groundLine(c, o) {
       o.pup && dist(w, o.pup) <= PUP_FT ? 'at the PUP' : (dist(w, o.T) / FT_NM).toFixed(1) + ' NM from the target',
     ph = phaseName(w.k, o.kind);
   const f = Math.round(w.clr);
+  // the line of sight of a Maverick (1.5.0-beta.83): the ground between the launch point and the target
+  if (w.k == 'los')
+    return 'The ground hides the target from the launch point, ' + where + ': launch higher or nearer (a steeper dive)';
   return f < 0
     ? ph + ' ' + ft(-f) + ' ft below the ground, ' + where
     : f == 0
