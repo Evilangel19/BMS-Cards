@@ -53,6 +53,14 @@ try:
         check('the page: three columns, the map 640 px, five cards on the left',
               pg.locator('#wpcas .wpg.cs .wpl').count() == 1 and pg.evaluate("()=>document.querySelector('#csmap').getBoundingClientRect().height") == 640
               and pg.locator('#wpcas .wpl > .wcard').count() == 5 and pg.locator('#wpcas .wpr #csvals > div').count() == 3)
+        # beta.86: the target of the task for the Smart mission card of an attack; the place of a battalion not seen is not given
+        T = pg.evaluate("()=>__app.casPage.target()")
+        check('beta.86: the target of the CAS for the attack cards %s' % T, T and T['name'] == '502ND MOTOR RIFLE' and 'SEEN' in T['seen'] and 'BMP-2' in T['seen'] and T['at'] == {'x': 642, 'y': 168} and len(T['pts']) == 2)
+        pg.evaluate(SETUP, {'unseen': 1}); T = pg.evaluate("()=>__app.casPage.target()")
+        check('beta.86: not seen: no position', T and T['seen'] == 'NOT SEEN' and T['at'] is None)
+        pg.evaluate(SETUP, {'notgt': 1}); T = pg.evaluate("()=>__app.casPage.target()")
+        check('beta.86: no battalion: the card says it', T and T['name'] == '' and 'NO ENEMY BATTALION' in T['seen'])
+        pg.evaluate(SETUP, {}); pg.evaluate("()=>__app.casPage.target()")
         P = plan()
         check('AUTO: the Echo on the target seen', P['echo'] == 'tgt' and abs(P['E']['x'] - 642) < 1e-9)
         check('AUTO: C, the letter nearest the way in (STPT 2 south-west), 8 NM (%s)' % P['call'], P['letter'] == 'C' and P['call'] == 'C8')
