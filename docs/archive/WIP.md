@@ -8,10 +8,22 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
+1.5.0-beta.82 (user, 2026-12-29): the JDAM loft slider without a jump from +99 to +100; the TOSS tab that stays lit; every altitude with AGL or MSL; the Weapon list without "Auto ·" and without notes (also the CBU note, everywhere); the buildings of the target in the Impact pattern (page only, no preview).
+
 ## Cause and decisions
+
+- Tabs: `allCards` changes `st.mode` for a moment over awaits and put the old mode back after a tab click: page and tab did not agree. `tabGo` counts the clicks (`TABS`); `allCards` puts the mode back only with no click; `tabsSync` lights the tab of `st.mode` at each `cardSync`. The user's exact case was not seen; this is the race found.
+- JDAM loft: the slider was the range; two kits give the same range near the end (the range peaks near 0.8-0.9 of the kit), so +99 took a weak kit and +100 the full kit. Now above 0 the slider is the kit (0 free fall, +100 the full kit); the longest range of the zone is the peak.
+- Impact pattern: `deps.objAt` (pages.js, the nearest objective within 2 km, as `rwyAt` without the runway); drawn only with a feature within 500 m of the target; picture of the Target page turned to the attack heading, at the scale of the pattern; pattern 2 400 ft wide at least.
 
 ## Results
 
+- Loft 8 087 ft / 40 deg: +99 to +100 time 94.5 to 95.1 s (before 79.6 to 95.1), apex +80 ft (before +2 900).
+
 ## Done
 
+- Tabs, Weapon list text, JDAM slider, Impact pattern. Tests: run-bombs 287, weapons-test (tab race, picture), agrules updated.
+
 ## Next step
+
+- Altitudes without AGL / MSL: look at the pages and the cards. Then verify, screenshots, publish.

@@ -799,7 +799,12 @@ textarea {
     opacity: 0;
   }
 }
+/* the buildings of the target in the Impact pattern fade in when they come (1.5.0-beta.82), not at each step of a slider */
+.wpp .wppimg.wnew {
+  animation: aroff 0.4s ease-out;
+}
 @media (prefers-reduced-motion: reduce) {
+  .wpp .wppimg.wnew,
   .wpg .aroff,
   .wpg .wload {
     animation: none;

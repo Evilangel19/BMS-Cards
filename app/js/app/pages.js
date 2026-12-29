@@ -435,6 +435,11 @@ function rwySig() {
   return (ST.OBJDIR || '') + '|' + (ST.OBJCAMP || '') + '|' + RWYC_N;
 }
 async function rwyAt(x, y) {
+  return objAt(x, y, true);
+}
+// the objective at a point (campaign km), the nearest within 2 km, with its features as the Target page reads them; rwy: only an airbase with a runway.
+// A-G > Strike (its runway) and the Impact pattern of Pop-up, HADB and TOSS (1.5.0-beta.82: the buildings of the target under the impacts)
+async function objAt(x, y, rwy = false) {
   const td = targetData();
   if (!td) return null;
   const L = (await td.objectives())
@@ -458,7 +463,7 @@ async function rwyAt(x, y) {
     const pr = RWYC.get(k),
       r = await pr;
     if (!r && RWYC.get(k) === pr) RWYC.delete(k); // a read that failed is not kept: the next look reads again
-    if (r && r.air && r.air.rwy && r.air.rwy.length)
+    if (r && (!rwy || (r.air && r.air.rwy && r.air.rwy.length)))
       return { ...r, name: o.name, id: o.id, c: [o.e / FT_KM, o.n / FT_KM] };
   }
   return null;
@@ -2332,6 +2337,7 @@ export async function init9() {
     cas: casPage,
     tgt: ST.tgPage,
     rwyAt, // A-G > Strike: the airbase at the target
+    objAt, // A-G > Pop-up, HADB, TOSS: the objective at the target, its buildings in the Impact pattern
     rwySig, // A-G > Strike: the airbase is read again with another folder or campaign
     threats: campThreats, // A-G > Strike: the enemy units on the runway pattern
     cyclePlan: () => mapV.cyclePlan(),

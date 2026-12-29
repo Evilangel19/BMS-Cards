@@ -448,13 +448,33 @@ for (const name of ['GBU-31(v)1/B /HE', 'GBU-38', 'AGM-154A', 'GBU-39', 'CBU-103
       hi = jdamFall(alt, sp, dv, 'low_drag', 100);
     ck(nm + ': the zone has a shortest, the free fall and a longest release', z.rMin < z.rFF && z.rFF < z.rMax);
     ck(
-      nm + ': the longest is the full kit of a loft, the flat gain over the free fall for a level release or a dive',
-      Math.abs(z.rMax - (dv < 0 ? liftFall(alt, sp, dv, 'low_drag', 1).range : levelGain(alt, sp) * ff.range)) < 1
+      nm +
+        ': the longest is the kit at its peak in a loft (beta.82), the flat gain over the free fall for a level release or a dive',
+      dv < 0
+        ? Math.abs(
+            z.rMax - Math.max(...[0.5, 0.6, 0.7, 0.8, 0.9, 1].map(l => liftFall(alt, sp, dv, 'low_drag', l).range))
+          ) <
+            0.01 * z.rMax
+        : Math.abs(z.rMax - levelGain(alt, sp) * ff.range) < 1
     );
     ck(
-      nm + ': slider 0 is the free fall, -100 and +100 are the ends of the zone',
-      Math.abs(mid.range - ff.range) < 1 && Math.abs(lo.range - z.rMin) < 1 && Math.abs(hi.range - z.rMax) < 1
+      nm + ': slider 0 is the free fall, -100 the shortest, +100 the longest (a loft: the full kit, beta.82)',
+      Math.abs(mid.range - ff.range) < 1 &&
+        Math.abs(lo.range - z.rMin) < 1 &&
+        Math.abs(hi.range - (dv < 0 ? liftFall(alt, sp, dv, 'low_drag', 1).range : z.rMax)) < 1
     );
+    if (dv < 0) {
+      // 1.5.0-beta.82 (user): no jump of the time or the apex from +99 to +100
+      const ap = f => Math.max(...f.track.map(q => q.alt)),
+        S = [90, 95, 99, 100].map(p => jdamFall(alt, sp, dv, 'low_drag', p)),
+        step = S.slice(1).map((f, i) => [f.time / S[i].time, ap(f) - ap(S[i])]);
+      ck(
+        nm +
+          ': the time and the apex grow smoothly to +100 ' +
+          JSON.stringify(step.map(x => [x[0].toFixed(3), Math.round(x[1])])),
+        step.every(([r, d]) => r >= 0.999 && r < 1.06 && d > -1 && d < 600)
+      );
+    }
     ck(
       nm + ': the path never goes back, from the release to the target',
       mono(lo.track) && mono(mid.track) && mono(hi.track)
