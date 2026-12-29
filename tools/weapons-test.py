@@ -341,7 +341,7 @@ try:
         check('a Mk-82 is the 500 lb class', '500 lb' in pick('Viper 2 ') and 'Mk-82' in pg.inner_text('#wpr'))
         check('a free-fall bomb (Mk-82) keeps the arming delay sliders', pg.locator('input[data-fz=c1ad1]:visible').count() == 1 and 'GUIDED' not in pg.inner_text('#wpr'))
         opencam('beartrap/PSI_BEAR_TRAP_26.cam')
-        check('a flight with a CBU only (user, 2026-12-24: all the bombs of the loadout): Auto takes the CBU, says its lethality is not calculated and draws no lethal zone', 'CBU' in pick('Jackal 2') and 'lethality not calculated' in pg.inner_text('#wp select[data-pick=bomb]') and pg.evaluate("()=>{const l=__app.wpPage.lethal();return l?l.circles:0}") == 0)
+        check('a flight with a CBU only (user, 2026-12-24: all the bombs of the loadout): Auto takes the CBU, shows only its name (beta.82) and draws no lethal zone', 'CBU' in pick('Jackal 2') and 'lethality not calculated' not in pg.inner_text('#wp select[data-pick=bomb]') and 'Auto' not in pg.inner_text('#wp select[data-pick=bomb]') and pg.evaluate("()=>{const l=__app.wpPage.lethal();return l?l.circles:0}") == 0)
         check('a flight without bombs says so too', 'no covered bomb' in pick('Warhawk 7'))
         # DTC / Manual entry, clearing the other offsets (0.9.9)
         pg.evaluate("t=>__app.parse(t)", ini); pg.wait_for_timeout(300)
@@ -459,6 +459,21 @@ try:
                 pg.evaluate("e=>__app.wpPage.setElev(p=>new Promise(r=>setTimeout(()=>r(p.map(()=>e)),500)))", e); pg.wait_for_timeout(1300)
                 q = pg.inner_text('#wp'); t = u(pg.evaluate(TX)); hit = [x for x in t if 'BASE' in x or 'IN CLOUD' in x]
                 check('clouds, target at %d ft: the page %s, the card %s' % (e, want or 'no line', hit), ((want in q) if want else 'Cloud base' not in q) and any(card in x for x in hit))
+        # 1.5.0-beta.82: the buildings of the target under the Impact pattern, only when a feature of the objective is near the target (500 m)
+        OB = "(d)=>async(x,y)=>({name:'Test site',id:99,c:[x,y],air:null,around:[],wood:[],feats:[{name:'Warehouse',x:x+d,y,h:10,st:0,hp:300,value:5}]})"
+        pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(500)
+        for d, want in ((0.1, 1), (1.5, 0)):
+            pg.evaluate("([f,d])=>__app.wpPage._test({objAt:eval(f)(d)})", [OB, d]); pg.wait_for_timeout(1200)
+            n = pg.evaluate("()=>document.querySelectorAll('#wpp image.wppimg').length")
+            check('beta.82: Impact pattern, a building %s km from the target: %d picture' % (d, n), n == want)
+        # 1.5.0-beta.82: a tab clicked while the attack cards are made stays the page, and its tab is the one lit (allCards changes the mode for a moment)
+        ON = "()=>[...document.querySelectorAll('#wp .wtabs [data-mode].on')].map(b=>b.dataset.mode)"
+        for a0, b0 in (('toss', 'popup'), ('tgt', 'hadb')):
+            pg.click('#wp [data-mode=toss]'); pg.wait_for_timeout(500); pg.click('#wp [data-mode=%s]' % a0); pg.wait_for_timeout(500)
+            pg.evaluate("()=>{window.__p=__app.wpPage.allCards()}"); pg.click('#wp [data-mode=%s]' % b0)
+            pg.evaluate("async()=>{await window.__p}"); pg.wait_for_timeout(600)
+            x = [pg.evaluate(ON), pg.evaluate("()=>__app.wpPage.state().mode")]
+            check('beta.82: %s, a click on %s while the cards are made: tab and page %s' % (a0, b0, x), x == [[b0], b0])
         check('no page errors', not errs); print(errs)
 finally:
     srv.terminate()

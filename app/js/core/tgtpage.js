@@ -1757,7 +1757,7 @@ export function createTargetPage(deps) {
       const R = D.route;
       if (R.src == 'attack') {
         L(
-          `${R.mode || 'Attack'} · run-in ${R.hdg != null ? brgM(R.hdg) : '—'}${R.kcas ? ' · ' + R.kcas + ' KCAS' : ''}${R.rel ? ' · release ' + Math.round(R.rel).toLocaleString('en-US') + ' ft' : ''}`
+          `${R.mode || 'Attack'} · run-in ${R.hdg != null ? brgM(R.hdg) : '—'}${R.kcas ? ' · ' + R.kcas + ' KCAS' : ''}${R.rel ? ' · release ' + Math.round(R.rel).toLocaleString('en-US') + ' ft AGL' : ''}`
         );
         L(`Egress ${R.ehdg != null ? brgM(R.ehdg) : '—'}${R.wpn ? ' · ' + R.wpn : ''}`);
       } else {

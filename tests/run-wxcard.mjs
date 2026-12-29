@@ -31,7 +31,7 @@ const ok = (c, m) => {
 {
   const d = decodeWx('RKJK 010342Z 06005KT 8000 -RA BKN096 10/07 Q1032 A3047 NOSIG');
   ok(
-    d == 'wind 060° 5 kt · vis 8.0 km · light rain · broken 9600 ft · temp 10 / dew 07 · QNH 1032 · alt 30.47',
+    d == 'wind 060° 5 kt · vis 8.0 km · light rain · broken 9600 ft AGL · temp 10 / dew 07 · QNH 1032 · alt 30.47',
     'a METAR in plain words: ' + d
   );
   ok(/calm/.test(decodeWx('00000KT CAVOK')) && /CAVOK/.test(decodeWx('00000KT CAVOK')), 'calm and CAVOK');
