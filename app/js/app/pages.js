@@ -236,6 +236,8 @@ export async function init6() {
     int: o => (intPage ? intPage.overlay(o) : false),
     // Display > CAS: the keyhole of the flight (A-G > CAS)
     cas: o => (casPage ? casPage.overlay(o) : false),
+    // Display > Strike: the runway attack of the flight (A-G > Strike, 1.5.0-beta.80)
+    strike: o => (ST.wpPage ? ST.wpPage.strikeOverlay(o) : false),
     // AUTO > FEZ of the DTC editing: the lines of the A-A page of the flight (DCA, QRA or OCA)
     aaCan: () => [dcaPage(), ocaPage].some(p => p && p.usable()),
     attackLines: () => (ST.wpPage ? ST.wpPage.attackLines() : null),
