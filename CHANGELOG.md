@@ -59,6 +59,7 @@ What changed for the people who use BMS Cards, version by version. The detailed 
 - **Squadron > Me**: new pictures of the six medals and of the ten officer ranks. They look like the real ones, with the correct colors of the ribbons.
 - **Loading bar**: one bar for all the program, at the bottom centre of the window. It shows only when a load takes more than one second. It does not show each time you move or zoom the BMS map.
 - **A-G cards**: the Smart mission card of an attack has the ROE of that attack. The datacard changes only with **Fill datacard**. The cards of a gun or rocket attack give the recovery altitude and the warnings of the page.
+- Fixed: the Smart mission card of an attack of a CAS flight could name a friendly objective as the target. It now gives the enemy battalion of the CAS page.
 - **A-G > HADB and TOSS**: the OA1 on the pull-up point is at the ingress altitude, as in Pop-up. It was on the ground. The cards show the VRP.
 - **A-G**: all the distances are in NM, and the altitudes on the cards say AGL or MSL.
 - Fixed: **Apply to the DTC** stayed bright after a write with a Maverick or the gun. The DEAD card gave the weather at the altitude of the flight plan, not of the attack. The classic Target cards had no elevation.

@@ -1600,6 +1600,30 @@ export function createCasPage(deps) {
       COMBO = null;
     }
   }
+  // what the cards say of the target of the task: seen (when, its vehicle), not seen, or no battalion
+  const seenTxt = () =>
+    X.tgt
+      ? X.tgt.spotted
+        ? 'SEEN ' + hm(X.tgt.spot) + (X.tgt.veh ? ' · ' + X.tgt.veh.toUpperCase() : '')
+        : 'NOT SEEN'
+      : 'NO ENEMY BATTALION AT THE STPT';
+  /** the target of the task for the Smart mission card of an attack (A-G > Pop-up, HADB, TOSS; 1.5.0-beta.86, user), without the page shown: {name ('' = no
+   *  battalion), seen, at (km, only when it is seen), pts (the CAS steerpoints), lines} or null when the flight is no CAS */
+  function target() {
+    try {
+      compute();
+      if (!X || !X.ok || !P) return null;
+      return {
+        name: X.tgt ? short(X.tgt.name).toUpperCase() : '',
+        seen: seenTxt(),
+        at: X.tgt && X.tgt.spotted ? { x: X.tgt.x, y: X.tgt.y } : null,
+        pts: X.cas.map(i => ({ x: X.route[i].x, y: X.route[i].y })),
+        lines: ['FRIENDLIES ' + P.l8 + (P.near ? ' M' : ''), ...thrRows().slice(0, 2).map(thrLine)],
+      };
+    } catch (e) {
+      return null;
+    }
+  }
   function comboData() {
     const D = smartData(),
       B = COMBO || {},
@@ -1637,15 +1661,7 @@ export function createCasPage(deps) {
       sam: {
         label: 'TARGET',
         name: X.tgt ? short(X.tgt.name).toUpperCase() : 'STPT ' + P.st0.n,
-        text: [
-          X.tgt
-            ? X.tgt.spotted
-              ? 'SEEN ' + hm(X.tgt.spot) + (X.tgt.veh ? ' · ' + X.tgt.veh.toUpperCase() : '')
-              : 'NOT SEEN'
-            : 'NO ENEMY BATTALION AT THE STPT',
-          'FRIENDLIES ' + P.l8 + (P.near ? ' M' : ''),
-          ...thr.map(thrLine),
-        ],
+        text: [seenTxt(), 'FRIENDLIES ' + P.l8 + (P.near ? ' M' : ''), ...thr.map(thrLine)],
         sketch: false,
       },
       wx: W0,
@@ -1706,6 +1722,7 @@ export function createCasPage(deps) {
       shown = false;
       detachMap();
     },
+    target,
     usable: () => {
       const c = deps.ctx();
       return !!(c && c.ok);
