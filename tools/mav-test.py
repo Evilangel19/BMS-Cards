@@ -38,7 +38,7 @@ try:
         check('the Weapon list: the bombs, then the Maverick of the load (%s)' % opts, 'msl:AGM-65D Maverick' in opts and 'auto' in opts)
         # Auto is the Maverick of the loadout, also with bombs on board (user, 1.5.0-beta.31; before it was the bomb); the bomb is chosen by hand
         check('Auto with a Maverick and bombs in the loadout: the Maverick, its panel', pg.locator('input[data-sl=mAlt]').count() == 1 and 'AGM-65D' in pg.evaluate("()=>document.querySelector('select[data-pick=bomb]').selectedOptions[0].textContent"))
-        pg.select_option('select[data-pick=bomb]', '500'); pg.wait_for_timeout(600)
+        pg.select_option('select[data-pick=bomb]', pg.evaluate("()=>{const o=[...document.querySelectorAll('select[data-pick=bomb] option')].map(o=>o.value);return o.find(v=>v.startsWith('ld:'))||(o.includes('500')?'500':'auto')}"))  # a bomb by hand: its loadout line (1.5.0-beta.83: the classes only without a weapon in the loadout); pg.wait_for_timeout(600)
         check('a bomb chosen by hand: no Maverick panel', pg.locator('input[data-sl=mAlt]').count() == 0)
         # the loadout against the weapon (1.4.0-beta.72): 6 MK-82 on board
         W = "()=>{const c=document.querySelector('#wp [data-wload]');return [c&&!c.hidden?c.textContent:'',!!(c&&c.closest('.wcard').classList.contains('wlow'))]}"
@@ -83,7 +83,7 @@ try:
         pg.evaluate("()=>{const e=document.querySelector('[data-bs=nm]');e.value=1;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(500)
         check('the boresight: OA1 of STPT 2 in the NAV OFFSETS and on the map', 'OA1 · STPT 2 · boresight' in pg.inner_text('#wpr') and pg.locator('.wpbsg').count() == 1)
         check('the tips next to their titles: Weapon settings (two launches), A-G missiles (written at once), Boresight (in flight); none for the hidden bomb rows (1.4.0-beta.70)', pg.evaluate("()=>{const c=[...document.querySelectorAll('#wp .wpl .wcard')].find(c=>/^WEAPON/i.test(c.querySelector('h3').textContent));const t=e=>[...e.querySelectorAll('.wtip')].map(x=>x.title);const h=c.querySelectorAll('h4');const a=t(c.querySelector('h3')),g=t(h[0]),b=t(h[1]);return a.length==1&&/Two launches/.test(a[0])&&g.length==1&&/Written into the DTC/.test(g[0])&&b.length==1&&/In flight/.test(b[0])&&!t(c).some(x=>/Arming delay/.test(x))}"))
-        check('the Weapon list: Auto, then the Mavericks, the gun of the flight, the bombs (no rockets in the loadout, beta.77)', pg.evaluate("()=>{const s=document.querySelector('select[data-pick=bomb]');const k=[...s.children].map(e=>e.tagName=='OPTION'?e.value:e.label);return k[0]=='auto'&&k[1]=='Maverick'&&k[2]=='Gun'&&k[3]=='Bombs'}"))
+        check('the Weapon list: Auto, then the Mavericks, the gun of the flight, the bomb of the loadout; no bomb classes (beta.77, beta.83)', pg.evaluate("()=>{const s=document.querySelector('select[data-pick=bomb]');const k=[...s.children].map(e=>e.tagName=='OPTION'?e.value:e.label);return k[0]=='auto'&&k[1]=='Maverick'&&k[2]=='Gun'&&k[3]=='Loadout'&&!k.includes('Bombs')}"))
         check('Boresight · TGP inside the Weapon settings, after the A-G missiles (1.4.0-beta.69)', pg.evaluate("()=>{const c=[...document.querySelectorAll('#wp .wpl .wcard')].find(c=>/^WEAPON/i.test(c.querySelector('h3').textContent));if(!c)return false;const h=[...c.querySelectorAll('h4')].map(e=>e.textContent.toUpperCase());return h.length==2&&h[0].startsWith('A-G MISSILES')&&h[1].startsWith('BORESIGHT')&&![...document.querySelectorAll('#wp .wpl .wcard > h3')].some(e=>/^BORESIGHT/i.test(e.textContent))}"))
         check('the Results beside the turn data, in the Maverick card; no Results card of its own', pg.evaluate("()=>{const c=[...document.querySelectorAll('#wpr .wcard')];const m=c.find(x=>/^Turn data and results$/i.test(x.querySelector('h3').textContent)&&!x.querySelector('.wres h4'));if(!m)return false;const a=m.querySelector('.wduo > .kv'),r=m.querySelector('.wduo > .wres');return !!a&&!!r&&r.getBoundingClientRect().left>a.getBoundingClientRect().right-1&&/LAUNCH ALT/.test(r.innerText)&&!c.some(x=>x.querySelector('h3').textContent=='Results')}"))
         # drag the boresight point with Edit points on
@@ -153,7 +153,7 @@ try:
         check('Auto with only Mavericks: the Maverick panel, Auto names it (%s)' % sel, pg.locator('input[data-sl=mAlt]').count() == 1 and sel[0] == 'auto' and 'AGM-65D' in sel[1])
         check('only Mavericks: the TOSS tab orange (no bomb)', pg.locator('#wp .wtabs [data-mode=toss].warn').count() == 1)
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',bomb:'500'})"); pg.wait_for_timeout(600)
-        check('a 500 lb bomb set by hand, none on board: practice only %s' % pg.evaluate(W), pg.evaluate(W) == ['No 500 lb class bomb in the loadout: practice only', True])
+        check('a bomb class set from outside, a Maverick on board: back to Auto, the Maverick (beta.83) %s' % pg.evaluate(W), pg.evaluate(W) == ['', False] and pg.locator('input[data-sl=mAlt]').count() == 1)
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',bomb:'auto'})"); pg.wait_for_timeout(600)
         pg.evaluate(SETUP, {})
         # the laser Maverick: no handoff
@@ -176,8 +176,8 @@ try:
         check('...the cards: the lead MSL, the element LASE', 'LAUNCH' in feet and 'LASE' in feet)
         pg.click('[data-who=lead]'); pg.wait_for_timeout(500)
         pg.click('[data-split]'); pg.wait_for_timeout(500)
-        pg.evaluate("()=>__app.wpPage.setState({mode:'popup',bomb:'500'})"); pg.wait_for_timeout(600)
-        check('back to a bomb: the fuze controls on again', pg.locator('.woff').count() == 0 and pg.locator('input[data-sl=releaseAltitude]').count() == 1)
+        pg.evaluate("()=>{const o=[...document.querySelectorAll('select[data-pick=bomb] option')].map(o=>o.value).find(v=>v.startsWith('ld:'));__app.wpPage.setState({mode:'popup',bomb:o})}"); pg.wait_for_timeout(600)
+        check('back to a bomb: the fuze controls on again', pg.locator('.woff:not(:has([data-set=rangeModel]))').count() == 0 and pg.locator('input[data-sl=releaseAltitude]').count() == 1)
         check('no page errors %s' % errs[:3], not errs)
         b.close()
 finally:

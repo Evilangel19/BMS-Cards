@@ -169,9 +169,9 @@ try:
         pg.click('[data-t=wp]'); pg.wait_for_timeout(500)
         # impact pattern
         check('impact pattern is drawn', pg.locator('#wp svg.wpp').count() == 1)
-        n1 = pg.locator('#wp svg.wpp circle').count()
+        n1 = pg.locator('#wp svg.wpp circle[r="5"]').count()  # the impacts (beta.83: the CBU footprints are circles too)
         pg.click('[data-set=releaseMode][data-v="pair"]'); pg.wait_for_timeout(150)
-        check('pair shows two bombs per pulse', pg.locator('#wp svg.wpp circle').count() == 2 * n1)
+        check('pair shows two bombs per pulse %s' % [n1, pg.locator('#wp svg.wpp circle[r="5"]').count()], pg.locator('#wp svg.wpp circle[r="5"]').count() == 2 * n1)
         sp = pg.locator('input[data-sl=stickSpacing]'); sp.evaluate("e=>{e.value=300;e.dispatchEvent(new Event('input'))}"); pg.click('[data-set=releaseMode][data-v="single"]'); pg.wait_for_timeout(150)
         check('spacing slider changes the stick', 'every' in pg.inner_text('#wpp') or n1 == 1)
         pg.click('[data-set=oa2Mode][data-v="off"]'); pg.wait_for_timeout(150)
@@ -458,7 +458,9 @@ try:
         # AD1, Burst alt. and Release alt. red when the CBU opens before it is armed or at the release
         pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(400)
         pg.click('[data-set=fzmode][data-v="c1"]'); pg.wait_for_timeout(200)
-        pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'CBU-87',n:4}],loadKnown:()=>true})"); pg.wait_for_timeout(600)
+        pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'Mk-82',n:4}],loadKnown:()=>true})"); pg.wait_for_timeout(600)
+        check('beta.83: a Mk-82 in the loadout: the C1 fuze', not pg.is_visible('input[data-fz=c2ba]'))
+        pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'CBU-87',n:4}]})"); pg.wait_for_timeout(600)
         opts = pg.evaluate("()=>[...document.querySelectorAll('#wp select[data-pick=bomb] option')].map(o=>o.value)")
         check('beta.83: a CBU in the loadout: the C2 fuze, no bomb classes in the Weapon list %s' % opts, pg.is_visible('input[data-fz=c2ba]') and not any(v in opts for v in ('500', '1000', '2000', 'off')))
         fp = lambda: int(re.search(r'FOOTPRINT\s*([\d ]+) ft across', pg.inner_text('#wpr')).group(1).replace(' ', ''))

@@ -364,7 +364,8 @@ export function createWeaponsPage(deps) {
   const CLASSES = ['500', '1000', '2000', 'off'];
   // the fuze follows the bomb of the loadout (1.5.0-beta.83, user): C2 for a cluster bomb, C1 for the others; only when the bomb changes, so a choice
   // of the pilot stays until another bomb is chosen
-  let FZW = null;
+  let FZW = null,
+    FZNEW = false; // the fuze changed by itself: the next draw builds the left column again
   const bombNorm = () => {
     if (CLASSES.includes(String(st.bomb)) && armsInLoad()) st.bomb = 'auto';
     const b = String(st.bomb || 'auto');
@@ -374,9 +375,15 @@ export function createWeaponsPage(deps) {
       deps.bombTable && deps.bombTable(),
       b.startsWith('ld:') ? b.slice(3) : null
     );
-    if (!p || p.name == FZW) return;
-    if (FZW != null || st.fz.mode != (p.kind == 'cbu' || p.kind == 'wcmd' ? 'c2' : 'c1'))
-      st.fz.mode = p.kind == 'cbu' || p.kind == 'wcmd' ? 'c2' : 'c1';
+    if (!p) {
+      // no bomb in the loadout any more: back to C1 when the fuze was set by a CBU
+      if (FZW != null && st.fz.mode == 'c2') ((st.fz.mode = 'c1'), (FZNEW = true));
+      FZW = null;
+      return;
+    }
+    if (p.name == FZW) return;
+    const want = p.kind == 'cbu' || p.kind == 'wcmd' ? 'c2' : 'c1';
+    if (st.fz.mode != want) ((st.fz.mode = want), (FZNEW = true));
     FZW = p.name;
   };
   const armOf = () => autoArm() || String(st.bomb);
@@ -1320,7 +1327,9 @@ export function createWeaponsPage(deps) {
     // in front of the names (1.5.0-beta.82, user)
     const LB = loadBombs((deps.loadout && deps.loadout(acOf())) || [], deps.bombTable && deps.bombTable()),
       ldOpts =
-        LB.length > 1
+        // one line for each bomb: two bombs or more, or one bomb beside a Maverick or rockets (Auto is then the other weapon; 1.5.0-beta.83: with no bomb
+        // class in the list, the bomb had no line)
+        LB.length > 1 || (LB.length && (M.length || cur0 || autoArm()))
           ? `<optgroup label="Loadout">${LB.map(e => `<option value="ld:${esc(e.name)}"${st.bomb == 'ld:' + e.name ? ' selected' : ''}>${esc(e.name)}${e.lb ? ' (' + e.lb + ' lb)' : ''} × ${e.n}</option>`).join('')}</optgroup>`
           : '';
     const aa = autoArm();
@@ -6641,6 +6650,12 @@ export function createWeaponsPage(deps) {
       );
       res = null;
       return;
+    }
+    // the fuze set by a CBU of the loadout (bombNorm): the left column built again when it changes (its C1 / C2 rows)
+    if (ATK.includes(st.mode)) bombNorm();
+    if (FZNEW) {
+      FZNEW = false;
+      keepLeft = false;
     }
     if (ATK.includes(st.mode)) wxAsk();
     const sub = subOf(st.mode);

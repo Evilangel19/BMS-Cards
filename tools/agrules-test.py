@@ -35,7 +35,9 @@ try:
         pg.click('#wp [data-mode=hadb]'); pg.wait_for_timeout(400); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(600)
         tt = lambda m: pg.evaluate("m=>{const b=document.querySelector('#wp .wtabs [data-mode='+m+']');return [b.classList.contains('warn'),b.title]}", m)
         if len(sys.argv) > 1: pg.click('#wp [data-mode=toss]'); pg.wait_for_timeout(500); pg.screenshot(path=sys.argv[1] + '/jsow-toss.png'); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(300)
-        check('JSOW in the loadout: the three attack tabs are orange (loft for TOSS, dive for Pop-up and HADB)', all(tt(m)[0] and 'JSOW and SDB' in tt(m)[1] for m in ('popup', 'hadb', 'toss')) and 'loft' in tt('toss')[1] and 'dive' in tt('popup')[1])
+        # beta.83 (user): Pop-up and HADB orange only above 30 deg of dive; TOSS always
+        pg.evaluate("()=>__app.wpPage.setState({hadb:{diveAngle:45}})"); pg.wait_for_timeout(500)
+        check('JSOW in the loadout: TOSS and HADB at 45 deg orange, Pop-up at 30 deg not %s' % [tt(m) for m in ('popup', 'hadb', 'toss')], tt('toss')[0] and tt('hadb')[0] and not tt('popup')[0] and 'loft' in tt('toss')[1] and 'dive over 30' in tt('hadb')[1])
         # more than one bomb in the loadout (user, 2026-12-24): a line "NAME" for each, the first line the heaviest, or the Maverick when there is one
         pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'Mk-82',n:4},{name:'GBU-39/B SDB /HE',n:4}],loadKnown:()=>true})"); pg.wait_for_timeout(500)
         pg.click('#wp [data-mode=hadb]'); pg.wait_for_timeout(300); pg.click('#wp [data-mode=toss]'); pg.wait_for_timeout(600)
