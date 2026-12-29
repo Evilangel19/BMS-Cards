@@ -199,7 +199,7 @@ export function computeHadb(target, ref, inp) {
     marks: [
       [[along(pup), ingressAlt], 'PUP', '#ffe680'],
       [[along(endTurn), v.releaseAltitude + trackV], 'Roll out', '#ffe680'],
-      [[-relRange, v.releaseAltitude], 'Release · ' + Math.round(v.releaseAltitude) + ' ft', '#4aa3ff'],
+      [[-relRange, v.releaseAltitude], 'Release · ' + Math.round(v.releaseAltitude) + ' ft AGL', '#4aa3ff'],
     ],
   };
   const t = tail(target, attack, v, fall, pulses, gsFps, {}, release);
@@ -368,7 +368,7 @@ export function computeToss(target, ref, inp) {
     ],
     marks: [
       [[along(pup), v.ingressAltitude], 'PUP', '#ffe680'],
-      [[xRel, relAlt], 'Release · ' + Math.round(relAlt) + ' ft', '#4aa3ff'],
+      [[xRel, relAlt], 'Release · ' + Math.round(relAlt) + ' ft AGL', '#4aa3ff'],
     ],
   };
   const tl = tail(target, attack, { ...v, releaseAltitude: relAlt }, fall, pulses, gsFps, {}, release);

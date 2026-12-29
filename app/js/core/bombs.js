@@ -282,6 +282,12 @@ export function jdamZone(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
     if (goesBack(stretch(ff, m).track)) lo = m;
     else hi = m;
   }
+  const top = kit ? liftTop(alt, speedKt, diveDeg, model, lk) : 0;
+  if (kit) {
+    // the longest range of the loft is the kit near its peak, not the full kit (1.5.0-beta.82: the slider is the kit, see jdamFall)
+    const pk = liftFall(alt, speedKt, diveDeg, model, top, lk);
+    if (pk && pk.range > kit.range) gain = Math.max(1, pk.range / ff.range);
+  }
   return {
     ff,
     kMin: hi,
@@ -290,14 +296,17 @@ export function jdamZone(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
     rMin: hi * ff.range,
     rMax: gain * ff.range,
     tf,
-    lift: kit ? { alt, speedKt, diveDeg, model, kit: lk, top: liftTop(alt, speedKt, diveDeg, model, lk) } : null,
+    lift: kit ? { alt, speedKt, diveDeg, model, kit: lk, top } : null,
   };
 }
 
-// the path of a JDAM released with the length k of the zone (k = range over the free fall range), from its zone z
-function pathAt(z, k) {
+// the path of a JDAM released with the length k of the zone (k = range over the free fall range), from its zone z; lam (a loft): the kit itself, 0 .. 1
+function pathAt(z, k, lam = null) {
   let st;
-  if (z.lift && k > 1) {
+  if (z.lift && lam != null) {
+    const L = z.lift;
+    st = liftFall(L.alt, L.speedKt, L.diveDeg, L.model, lam, L.kit) || stretch(z.ff, 1, z.tf);
+  } else if (z.lift && k > 1) {
     // the lam of the kit that goes k times the free fall (the range grows with lam up to L.top; the longest release is the full kit, lam 1)
     const L = z.lift;
     let lo = 0,
@@ -339,7 +348,10 @@ export function jdamFall(alt, speedKt, diveDeg, model, pos = 0, gain = JDAM_KIT.
   const z = jdamZone(alt, speedKt, diveDeg, model, gain);
   if (!z) return null;
   const p = Math.max(-100, Math.min(100, +pos || 0)) / 100,
-    f = pathAt(z, p >= 0 ? 1 + p * (z.kMax - 1) : 1 + p * (1 - z.kMin));
+    // a loft above 0: the slider is the kit (0 the free fall, +100 the full kit of the ACMI). 1.5.0-beta.82 (user): before, it was the range, and two kits
+    // give the same range near the end (the range peaks near 0.8-0.9 of the kit): from +99 to +100 the time jumped about 20 % and the apex about 2 000 ft.
+    // Now time, apex and impact angle grow smoothly; the range peaks a little before +100 (about 3 % more).
+    f = z.lift && p > 0 ? pathAt(z, 0, p) : pathAt(z, p >= 0 ? 1 + p * (z.kMax - 1) : 1 + p * (1 - z.kMin));
   f.zone.pos = p * 100;
   return f;
 }

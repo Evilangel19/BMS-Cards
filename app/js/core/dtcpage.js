@@ -1003,7 +1003,7 @@ export function createDtcPage(deps) {
           card(
             'navv',
             'Offsets',
-            `<table class="dt"><tr><th></th><th>Steerpoint</th><th>Bearing</th><th>Range</th><th>Elevation</th></tr>${['VRP', 'VRPPUP', 'VIP', 'VIPPUP'].map(k => tr(k, 4)).join('')}</table>`,
+            `<table class="dt"><tr><th></th><th>Steerpoint</th><th>Bearing</th><th>Range</th><th>Elevation MSL</th></tr>${['VRP', 'VRPPUP', 'VIP', 'VIPPUP'].map(k => tr(k, 4)).join('')}</table>`,
             {}
           ) +
           '</div>';

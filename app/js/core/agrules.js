@@ -206,7 +206,7 @@ export function agBox(b) {
   if (b.kind == 'DEAD')
     return b.noArm ? ['PID BEF RLS', 'RIFLE (MAVERICK)'] : ['PID BEF RLS · HAD PGM 1-2', 'MAGNUM/RIFLE · ARIZONA'];
   return [
-    [b.mra != null ? 'MIN RLS ' + ft(b.mra) : '', b.abort ? 'ABORT <' + b.abort + 'KCAS' : '']
+    [b.mra != null ? 'MIN RLS ' + ft(b.mra) + ' AGL' : '', b.abort ? 'ABORT <' + b.abort + 'KCAS' : '']
       .filter(Boolean)
       .join(' · '),
     'PID BEF RLS' + (b.night ? ' · NIGHT +1 CUE' : ''),

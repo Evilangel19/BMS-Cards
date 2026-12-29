@@ -86,7 +86,7 @@ export const ROE = [
       ],
       ['jtac', 'CAS: no release without the clearance of the JTAC ("cleared hot")', 'CAS: JTAC CLR'],
       ['border', 'No fire across the border / beyond the FLOT', 'NO FIRE X-BORDER'],
-      ['minrls', 'Minimum release altitude 15,000 ft (out of the MANPADS)', 'MIN RLS 15K'],
+      ['minrls', 'Minimum release altitude 15,000 ft AGL (out of the MANPADS)', 'MIN RLS 15K AGL'], // AGL: the MANPADS reach is above the ground (1.5.0-beta.82)
       ['radio', 'Training: no missile or gun firing without two-way radio', 'NO FIRE NORDO'],
       ['nightcue', 'Night visual attack: one more cue besides the eyes (radar, TGP, GPS, marks)', 'NIGHT: +1 CUE'],
       ['doubt', 'No release with any doubt on the friendlies or on the target', 'NO RLS IF DOUBT'],
