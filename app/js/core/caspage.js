@@ -31,6 +31,7 @@ import {
   CROSS_DEG,
 } from './cas.js';
 import { mslHtml } from './airspeed.js';
+import { kBlock } from './alt.js';
 import { gunElev } from './gunelev.js';
 import { KM_NM, BUFFER_FT, kft, topOf } from './interdiction.js';
 import { pptAct, pptCls, pptLook } from './pageppt.js';
@@ -79,7 +80,7 @@ const PP = {
 const PPK = ['ech', 'ip1', 'jta', 'fri'];
 const TGT_NM = 7; // Zoom Target: 7 NM around the Echo
 const FIT_FR_NM = 8; // Zoom Keyhole: the friendly units within 8 NM of the Echo in the view
-const fmt = v => (v == null || !isFinite(v) ? '--' : Math.round(v).toLocaleString('en-US'));
+const fmt = v => (v == null || !isFinite(v) ? '--' : Math.round(v).toLocaleString('en-US').replace(/,/g, ' '));
 const pad3 = d => h3(d);
 // the name of a unit, short: "22nd Spec Ops Battalion" -> "22nd Spec Ops"
 const short = n =>
@@ -179,7 +180,7 @@ export function createCasPage(deps) {
   };
   const elevNow = () => (EL.k == ekey() ? EL.v : null);
   const ekey = () => (P ? P.E.x.toFixed(2) + ',' + P.E.y.toFixed(2) : '');
-  const block2 = () => P.block / 1000 + '-' + (P.block + BLOCK_FT) / 1000;
+  const block2 = () => kBlock([P.block, P.block + BLOCK_FT]);
   const llE = () => fmtLL(...kmLL(P.E.x, P.E.y));
   const tgtDesc = () =>
     X.tgt
@@ -1513,7 +1514,7 @@ export function createCasPage(deps) {
         ],
         [
           'MIN ALT',
-          fmt(P.floor) + ' ft',
+          fmt(P.floor) + ' MSL',
           P.aaaE.length ? 'over the AAA seen' : 'no AAA seen',
           P.bad.floor || P.bad.block,
         ],

@@ -457,8 +457,9 @@ try:
         # 1.5.0-beta.83: a CBU of the loadout sets the C2 fuze and the file of its footprint; the classes only without a weapon in the loadout;
         # AD1, Burst alt. and Release alt. red when the CBU opens before it is armed or at the release
         pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(400)
-        pg.click('[data-set=fzmode][data-v="c1"]'); pg.wait_for_timeout(200)
+        # (a bomb first: the flight of the real file, Gamble 1, has only the gun, and its page has no fuze)
         pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'Mk-82',n:4}],loadKnown:()=>true})"); pg.wait_for_timeout(600)
+        pg.evaluate("()=>{const b=document.querySelector('[data-set=fzmode][data-v=\"c1\"]');if(b&&!b.disabled)b.click()}"); pg.wait_for_timeout(300)
         check('beta.83: a Mk-82 in the loadout: the C1 fuze', not pg.is_visible('input[data-fz=c2ba]'))
         pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'CBU-87',n:4}]})"); pg.wait_for_timeout(600)
         opts = pg.evaluate("()=>[...document.querySelectorAll('#wp select[data-pick=bomb] option')].map(o=>o.value)")

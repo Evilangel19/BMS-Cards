@@ -2242,11 +2242,13 @@ export async function init9() {
           ? 'hadb'
           : k == 'TOSS'
             ? 'toss'
-            : k == 'INT'
-              ? 'int'
-              : k == 'CAS'
-                ? 'cas'
-                : 'popup',
+            : k == 'STRIKE'
+              ? 'strike'
+              : k == 'INT'
+                ? 'int'
+                : k == 'CAS'
+                  ? 'cas'
+                  : 'popup',
       k == 'SEAD' ? 'sead' : k == 'DEAD' ? 'dead' : undefined
     );
   };
@@ -2455,6 +2457,7 @@ export async function init9() {
     fromLL: (lat, lon) => mFromLL(lat, lon),
     tag: () => flightTag(),
     combo: () => comboBase(),
+    comboRoe: b => roeSmartNow(b), // the ROE / SOP of a Smart mission card with the block of its attack
     changed: (sec, key) => dtcChanged(sec, key),
     confirm: m => confirm(m),
     alert: (m, k) => alert(m, k),

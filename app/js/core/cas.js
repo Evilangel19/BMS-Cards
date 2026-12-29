@@ -18,6 +18,7 @@
 //   too, from the DEST page). The DTC (callsign.ini) keeps them only for the steerpoints 1-24 of the flight plan: on a PPT they are typed on board
 //   (user, 2026-12-21).
 import { KM_NM, BUFFER_FT, kft, topOf } from './interdiction.js';
+import { kBlock } from './alt.js';
 
 export const JTAC_NM = 30, // the JTAC of BMS answers within 30 NM (Comms & Nav Book 2.2.3)
   FRONT_NM = 10, // AUTO final attack heading parallel to the FLOT when it passes within 10 NM of the Echo (estimated)
@@ -125,7 +126,7 @@ export function racetrack(E, rad, d, leg, turn) {
   return [far, ip, ...arc(cI, brg(cI, ip)), ip2, far2, ...arc(cF, brg(cF, far2)), far];
 }
 const pad3 = d => String(Math.round(n360(d)) || 360).padStart(3, '0');
-const fmt = v => Math.round(v).toLocaleString('en-US');
+const fmt = v => Math.round(v).toLocaleString('en-US').replace(/,/g, ' ');
 
 // ---- the choices of a flight
 /** the choices with their defaults: echo '' (AUTO: the target seen, else the CAS steerpoint) | 'tgt' | 'stpt' | 'jtac' | 'drag' (ex, ey);
@@ -437,7 +438,7 @@ export function roeLines(o, long) {
   return long
     ? [
         'Release only after CLEARED HOT',
-        'Final attack heading ' + fah + ', at or above ' + fmt(o.floor) + ' ft',
+        'Final attack heading ' + fah + ', at or above ' + fmt(o.floor) + ' ft MSL',
         'Abort in the clear: ABORT ABORT ABORT',
       ]
     : ['CLEARED HOT BEFORE RELEASE', 'FAH ' + fah + ' · ABOVE ' + kft(o.floor), 'ABORT IN THE CLEAR'];
@@ -463,7 +464,7 @@ export function nineLine(P, o) {
 export function checkIn(P, o) {
   return [
     'MSN ' + o.pkg + ' · ' + o.n + ' × ' + o.ac,
-    P.call.toUpperCase() + ' · BLOCK ' + P.block / 1000 + '-' + (P.block + BLOCK_FT) / 1000,
+    P.call.toUpperCase() + ' · BLOCK ' + kBlock([P.block, P.block + BLOCK_FT]),
     [o.gun, o.ag && o.ag.length ? o.ag.join(' + ') + ' EACH' : ''].filter(Boolean).join(' · ') || 'NO A-G STORES',
     [
       o.tgp ? 'TGP ' + o.tgp : 'NO TGP',

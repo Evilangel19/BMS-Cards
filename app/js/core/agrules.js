@@ -109,7 +109,7 @@ export function agChecks(o) {
 // No weapon and no tactic: they are on the datacard already (the HARM page, the attack, the stores)
 // INT (A-G > Interdiction, 1.4.0-beta.86): the kill box (box: its GARS name, open, floor, ceil ft) and bai (no release on the friendly side of the FLOT)
 // CAS (A-G > CAS, 1.5.0-beta.3): the restrictions of the keyhole: the cone of the final attack heading (lo, hi: magnetic, clockwise) and the floor (ft)
-const KINDS = ['POP-UP', 'HADB', 'TOSS', 'SEAD', 'DEAD', 'INT', 'CAS'];
+const KINDS = ['POP-UP', 'HADB', 'TOSS', 'STRIKE', 'SEAD', 'DEAD', 'INT', 'CAS'];
 export function cleanAg(b) {
   if (!b || typeof b != 'object' || !KINDS.includes(b.kind)) return null;
   const n = (x, a, c) => Math.max(a, Math.min(c, Math.round(+x || 0)));
@@ -218,10 +218,10 @@ export function agBox(b) {
 /** the block of an attack page */
 export function agAttack(mode, mra, night) {
   return cleanAg({
-    kind: mode == 'popup' ? 'POP-UP' : mode == 'hadb' ? 'HADB' : 'TOSS',
+    kind: mode == 'popup' ? 'POP-UP' : mode == 'hadb' ? 'HADB' : mode == 'strike' ? 'STRIKE' : 'TOSS',
     mra,
     abort: mode == 'popup' ? POPUP_KCAS : null,
     night,
-    ceil: CEIL_AGL,
+    ceil: mode == 'strike' ? null : CEIL_AGL, // Strike: a level attack, not a diving or climbing delivery (1.5.0-beta.85)
   });
 }

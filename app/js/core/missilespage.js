@@ -339,7 +339,7 @@ export function createMissilesPage(deps) {
         : '<p class="hint">No missile data.</p>';
     if (r.error) return `<p class="hint">${esc(r.error)}</p>`;
     if (st.mode == 'harm') {
-      const tiles = `<div class="tile"><span>Rmax</span><b>${(r.rMax / NM).toFixed(1)} nm</b></div><div class="tile"><span>Range at ${fmt(r.v.offNose)}° off the nose</span><b>${(r.rTh / NM).toFixed(1)} nm</b></div>`,
+      const tiles = `<div class="tile"><span>Rmax</span><b>${(r.rMax / NM).toFixed(1)} NM</b></div><div class="tile"><span>Range at ${fmt(r.v.offNose)}° off the nose</span><b>${(r.rTh / NM).toFixed(1)} NM</b></div>`,
         v = r.v,
         sub = HARM_SUB[v.sub];
       const o = harmOpt(v),
@@ -353,14 +353,14 @@ export function createMissilesPage(deps) {
               ? 'EOMG is still possible.'
               : 'no EOMG either (TI and GI both on): the missile neither glides nor flexes.');
       return (
-        `<div class="wpt">${tiles}</div><div class="wcard"><h3>Shot</h3><div class="kv">${kv('LAUNCH POINT', r.shot ? h3(toMag(bearing(r.em, r.launch))) + '° · ' + (r.shot / NM).toFixed(1) + ' nm from the emitter' : 'none: outside the envelope')}${kv('ATTACK HDG', h3(toMag(v.heading)) + '°')}${kv('LOFT ANGLE', r.loft == null ? 'none (no loft table)' : Math.round(r.loft) + '°')}${kv('FLIGHT TIME', fmt(r.flight) + ' s')}` +
+        `<div class="wpt">${tiles}</div><div class="wcard"><h3>Shot</h3><div class="kv">${kv('LAUNCH POINT', r.shot ? h3(toMag(bearing(r.em, r.launch))) + '° · ' + (r.shot / NM).toFixed(1) + ' NM from the emitter' : 'none: outside the envelope')}${kv('ATTACK HDG', h3(toMag(v.heading)) + '°')}${kv('LOFT ANGLE', r.loft == null ? 'none (no loft table)' : Math.round(r.loft) + '°')}${kv('FLIGHT TIME', fmt(r.flight) + ' s')}` +
         (r.ringFt
-          ? kv('SAM RING', (r.ringFt / NM).toFixed(1) + ' nm') +
+          ? kv('SAM RING', (r.ringFt / NM).toFixed(1) + ' NM') +
             kv(
               'MARGIN',
               (r.margin >= 0 ? '+' : '−') +
                 (Math.abs(r.margin) / NM).toFixed(1) +
-                ' nm ' +
+                ' NM ' +
                 (r.outside ? '(shot from outside the ring)' : '(INSIDE the ring)'),
               !r.outside
             )
@@ -380,13 +380,13 @@ export function createMissilesPage(deps) {
         <div class="wcard"><h3>Seeker options<span class="wtip" title="In POS and HAD the missile flies to the steerpoint and only then opens its seeker; the submode decides where and how wide. The HAS seeker sees 120° in all. Target Isolate (TI) and Glide Inhibit (GI) are two independent switches (the HARM page shows TI, TI highlighted, NC or SD): TI stops the flex, GI stops the glide.">ⓘ</span></h3><div class="kv wkv1">` +
         (r.has
           ? kv('HAS', 'the missile is the sensor: ±60°, only radars that emit are seen')
-          : kv('SEEKER ON', sub.on + ' nm from the steerpoint · ' + sub.fov + ' FOV') +
+          : kv('SEEKER ON', sub.on + ' NM from the steerpoint · ' + sub.fov + ' FOV') +
             kv(
               'SUBMODE',
               {
                 EOM: 'EOM: well known position (a steerpoint), narrow FOV',
                 PB: 'PB: long range, wide FOV, shot within about ±11° of the nose',
-                RUK: 'RUK: range unknown, degraded EOM, wide FOV, opened about 30 nm out',
+                RUK: 'RUK: range unknown, degraded EOM, wide FOV, opened about 30 NM out',
               }[v.sub]
             )) +
         kv('TARGET ISOLATE (TI)', tiTxt) +
@@ -409,13 +409,13 @@ export function createMissilesPage(deps) {
     }
     const mar = marShot(st.bvr.msl, r.rHead, r.v.tgtSpeed, r.v.tgtAlt),
       mv = mar.variable !== null ? mar.variable : mar.uniform;
-    const tiles = `<div class="tile"><span>Rmax at ${r.v.aspect}° aspect</span><b>${(r.rMax / NM).toFixed(1)} nm</b></div><div class="tile"><span>Enemy MAR at ${stxt('tgtSpeed', st.bvr.tgtSpeed)}</span><b>${Math.max(0, mv).toFixed(1)} nm</b></div>`;
+    const tiles = `<div class="tile"><span>Rmax at ${r.v.aspect}° aspect</span><b>${(r.rMax / NM).toFixed(1)} NM</b></div><div class="tile"><span>Enemy MAR at ${stxt('tgtSpeed', st.bvr.tgtSpeed)}</span><b>${Math.max(0, mv).toFixed(1)} NM</b></div>`;
     return `<div class="wpt">${tiles}</div><div class="wcard"><h3>Rmax against aspect</h3>${chart(r)}</div>
       <div class="wcard"><h3>DLZ · launch zone and shot<span class="wtip" title="Cues of the AIM-120 dynamic launch zone (manual 4.3.2.5.1.1). RAERO: the range at this aspect (table range, target not manoeuvring). RTR: the same for a target turned to tail aspect (no-escape). A-pole: range between the aircraft when the seeker goes active, at the pitbull range of the missile file for the target size. F-pole: range at impact. ROPT, RPI and RMIN depend on the termination criteria of the missile and are not in the files, so they are not shown.">ⓘ</span></h3><div class="kv">
-      ${kv('RAERO', (r.dlz.raero / NM).toFixed(1) + ' nm')}${kv('RTR', (r.dlz.rtr / NM).toFixed(1) + ' nm')}${kv('A-POLE', r.dlz.aPole === null ? 'no pitbull range in the file' : (r.dlz.aPole / NM).toFixed(1) + ' nm (active ' + fmt(r.flight - (r.dlz.timeToActive || 0)) + ' s before impact)')}${kv('F-POLE', (r.dlz.fPole / NM).toFixed(1) + ' nm')}${kv('CLOSURE', fmt(r.dlz.closure) + ' KTAS')}${kv('PITBULL RANGE', r.dlz.pitbullNm ? r.dlz.pitbullNm + ' nm (' + { small: 'small fighter', fighter: 'fighter', bomber: 'bomber' }[r.v.tgtSize || 'fighter'] + ')' : '-')}${kv('RMAX HEAD-ON', (r.rHead / NM).toFixed(1) + ' nm (table)')}${kv('SHOT RANGE', (r.shot / NM).toFixed(1) + ' nm')}${kv('FLIGHT TIME', fmt(r.flight) + ' s')}${kv('MEAN MISSILE SPEED', 'Mach ' + (r.vm / 1000).toFixed(1) + '+ (assumed)')}</div></div>
+      ${kv('RAERO', (r.dlz.raero / NM).toFixed(1) + ' NM')}${kv('RTR', (r.dlz.rtr / NM).toFixed(1) + ' NM')}${kv('A-POLE', r.dlz.aPole === null ? 'no pitbull range in the file' : (r.dlz.aPole / NM).toFixed(1) + ' NM (active ' + fmt(r.flight - (r.dlz.timeToActive || 0)) + ' s before impact)')}${kv('F-POLE', (r.dlz.fPole / NM).toFixed(1) + ' NM')}${kv('CLOSURE', fmt(r.dlz.closure) + ' KTAS')}${kv('PITBULL RANGE', r.dlz.pitbullNm ? r.dlz.pitbullNm + ' NM (' + { small: 'small fighter', fighter: 'fighter', bomber: 'bomber' }[r.v.tgtSize || 'fighter'] + ')' : '-')}${kv('RMAX HEAD-ON', (r.rHead / NM).toFixed(1) + ' NM (table)')}${kv('SHOT RANGE', (r.shot / NM).toFixed(1) + ' NM')}${kv('FLIGHT TIME', fmt(r.flight) + ' s')}${kv('MEAN MISSILE SPEED', 'Mach ' + (r.vm / 1000).toFixed(1) + '+ (assumed)')}</div></div>
       <div class="wcard"><h3>MAR · minimum abort range<span class="wtip" title="The closest the shooter can be and the target still turn and run, so that the missile falls to the stall speed before it arrives (BVR1 paper, turn-and-run). Uniform: constant deceleration from the missile's maximum speed so that it covers its Rmax. Variable: deceleration growing with the square of the speed, with the paper's measured maximum deceleration (only for the missiles it covers). The target's speed is the aborting aircraft's speed.">ⓘ</span></h3><div class="kv">
-      ${kv('MAR, UNIFORM DECEL', Math.max(0, mar.uniform).toFixed(1) + ' nm')}${kv('MAR, VARIABLE DECEL', mar.variable !== null ? Math.max(0, mar.variable).toFixed(1) + ' nm' : 'not available for this missile')}
-      ${kv('STALL SPEED', fmt(mar.stall) + ' KTAS' + (r.v.tgtSpeed > mar.vStall ? ' (the target speed)' : ' (400 KIAS)'))}${kv('MISSILE MAX SPEED', fmt(mar.vMax) + ' KTAS' + (mar.known ? (mar.est ? ' (estimated)' : '') : ' (assumed)'))}${kv('RMAX USED', mar.mor.toFixed(1) + ' nm')}</div></div>`;
+      ${kv('MAR, UNIFORM DECEL', Math.max(0, mar.uniform).toFixed(1) + ' NM')}${kv('MAR, VARIABLE DECEL', mar.variable !== null ? Math.max(0, mar.variable).toFixed(1) + ' NM' : 'not available for this missile')}
+      ${kv('STALL SPEED', fmt(mar.stall) + ' KTAS' + (r.v.tgtSpeed > mar.vStall ? ' (the target speed)' : ' (400 KIAS)'))}${kv('MISSILE MAX SPEED', fmt(mar.vMax) + ' KTAS' + (mar.known ? (mar.est ? ' (estimated)' : '') : ' (assumed)'))}${kv('RMAX USED', mar.mor.toFixed(1) + ' NM')}</div></div>`;
   }
 
   // BVR timeline card: your conditions + up to 4 enemy classes (each with its missile and, if you want, its own altitude and speed) -> MTR / TR / DOR / DR / MAR / STERN WEZ (+ FR), a scheme of the selected one and the datacard fill
@@ -508,7 +508,7 @@ export function createMissilesPage(deps) {
     };
     const lines = L.map(
       ([k, v, t]) =>
-        `<path d="M${X0} ${y(v).toFixed(1)}H${W - 10}" stroke="${col[k]}" stroke-dasharray="4 4" opacity=".7"/><text x="${W - 12}" y="${(y(v) - 4).toFixed(1)}" text-anchor="end" fill="${col[k]}" font-weight="700" font-size="11">${k} ${f1(v)} nm</text>`
+        `<path d="M${X0} ${y(v).toFixed(1)}H${W - 10}" stroke="${col[k]}" stroke-dasharray="4 4" opacity=".7"/><text x="${W - 12}" y="${(y(v) - 4).toFixed(1)}" text-anchor="end" fill="${col[k]}" font-weight="700" font-size="11">${k} ${f1(v)} NM</text>`
     ).join('');
     const arrow = (x, y1, y2, c) =>
       `<path d="M${x} ${y1.toFixed(1)}V${y2.toFixed(1)}" stroke="${c}" stroke-width="2" fill="none"/>`;
@@ -636,7 +636,7 @@ export function createMissilesPage(deps) {
     let g = '';
     const step = mx / NM > 80 ? 40 : mx / NM > 40 ? 20 : 10;
     for (let k = step; k * NM < mx; k += step)
-      g += `<path d="M30 ${py(k * NM).toFixed(1)} H${W - 14}"/><text x="2" y="${(py(k * NM) + 3).toFixed(1)}" stroke="none">${k} nm</text>`;
+      g += `<path d="M30 ${py(k * NM).toFixed(1)} H${W - 14}"/><text x="2" y="${(py(k * NM) + 3).toFixed(1)}" stroke="none">${k} NM</text>`;
     const x = px(r.v.aspect),
       y = py(r.rMax);
     return `<svg viewBox="0 0 ${W} ${H}" class="wpp" role="img" aria-label="Maximum range against target aspect"><rect width="${W}" height="${H}" rx="6" fill="#0f1419"/><g stroke="#2a3441" stroke-dasharray="2 4" fill="#8b98a8" font-size="9" font-family="system-ui,sans-serif">${g}</g>
@@ -924,7 +924,7 @@ export function createMissilesPage(deps) {
             ],
             c.gi
           )}</div>
-          <div class="wrow"><label>Emitter</label><select data-pick="em">${E.map(x => `<option value="${x.v}"${(st.em ? st.em === x.v : x === E[0]) ? ' selected' : ''}>${esc(x.label)}${x.ringNm ? ' · ' + x.ringNm.toFixed(0) + ' nm' : ''}</option>`).join('') || '<option>no SAM PPT or flight steerpoint</option>'}</select></div>${msel}
+          <div class="wrow"><label>Emitter</label><select data-pick="em">${E.map(x => `<option value="${x.v}"${(st.em ? st.em === x.v : x === E[0]) ? ' selected' : ''}>${esc(x.label)}${x.ringNm ? ' · ' + x.ringNm.toFixed(0) + ' NM' : ''}</option>`).join('') || '<option>no SAM PPT or flight steerpoint</option>'}</select></div>${msel}
           ${['heading', 'alt', 'speed', 'tgtAlt', 'shotPct', 'offNose'].map(slider).join('')}</div>`
           : `<div class="wcard"><div class="wh"><h3>Your shot<span class="wtip" title="Your missile, launched from your altitude and speed at the target (the enemy). Maximum range from the BMS table for the launch altitude, speed and target altitude (head-on). Against another aspect it is scaled with the target speed and a mean missile speed: R = Rhead (Vm + Vt cos aspect) / (Vm + Vt). An estimate, not BMS code. Enemy MAR: the range at which that target has to turn and run. The speeds are in knots (true airspeed) or in Mach, as chosen at the top right.">ⓘ</span></h3>${hdrCtl('bvr')}</div>${msel}
           ${['alt', 'speed', 'tgtAlt', 'tgtSpeed', 'aspect', 'shotPct'].map(slider).join('')}<div class="wrow"><label>Target</label>${seg(

@@ -209,7 +209,13 @@ export function drawDeadCard(x, D, kind = 'map') {
         text(k, C[0], y + 26);
         text(String(a.brg).padStart(3, '0') + '°', C[1], y + 26);
         text(a.nm.toFixed(1) + ' NM', C[2], y + 26);
-        text(Math.round(a.el || 0).toLocaleString('en-US') + ' FT', C[3], y + 26);
+        text(
+          Math.round(a.el || 0)
+            .toLocaleString('en-US')
+            .replace(/,/g, ' ') + ' FT',
+          C[3],
+          y + 26
+        );
         text(l, C[4], y + 26, c);
         y += 40;
       });

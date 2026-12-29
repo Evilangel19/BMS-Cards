@@ -19,6 +19,7 @@ import {
 import { toMag } from './magvar.js';
 import { mavFall } from './maverick.js';
 
+const thou = v => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, '\u2009'); // 12 000, as the pages write it
 const rad = d => (d * Math.PI) / 180,
   deg = r => (r * 180) / Math.PI,
   G0 = 32.2;
@@ -199,7 +200,7 @@ export function computeHadb(target, ref, inp) {
     marks: [
       [[along(pup), ingressAlt], 'PUP', '#ffe680'],
       [[along(endTurn), v.releaseAltitude + trackV], 'Roll out', '#ffe680'],
-      [[-relRange, v.releaseAltitude], 'Release · ' + Math.round(v.releaseAltitude) + ' ft AGL', '#4aa3ff'],
+      [[-relRange, v.releaseAltitude], 'Release · ' + thou(v.releaseAltitude) + ' ft AGL', '#4aa3ff'],
     ],
   };
   const t = tail(target, attack, v, fall, pulses, gsFps, {}, release);
@@ -368,7 +369,7 @@ export function computeToss(target, ref, inp) {
     ],
     marks: [
       [[along(pup), v.ingressAltitude], 'PUP', '#ffe680'],
-      [[xRel, relAlt], 'Release · ' + Math.round(relAlt) + ' ft AGL', '#4aa3ff'],
+      [[xRel, relAlt], 'Release · ' + thou(relAlt) + ' ft AGL', '#4aa3ff'],
     ],
   };
   const tl = tail(target, attack, { ...v, releaseAltitude: relAlt }, fall, pulses, gsFps, {}, release);
