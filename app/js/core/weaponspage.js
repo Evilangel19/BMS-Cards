@@ -3755,7 +3755,8 @@ export function createWeaponsPage(deps) {
         );
       });
       wr('NAV OFFSETS', 'Modesel', st.ref);
-      if (deps.lines().some(l => l.s == 'FCC_AGB')) fzWrite();
+      // a Maverick, the gun or the rockets have no bomb profile: Apply writes none (1.5.0-beta.85: the button was never dimmed with them)
+      if (deps.lines().some(l => l.s == 'FCC_AGB') && !wpn()) fzWrite();
     } catch (e) {
       return true;
     } finally {

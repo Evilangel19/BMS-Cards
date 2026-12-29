@@ -75,7 +75,7 @@ try:
         check('the DTC: two buttons of one size side by side %s' % [[round(v) for v in x] for x in bb],
               len(bb) == 2 and abs(bb[0][0] - bb[1][0]) <= 1 and abs(bb[0][1] - bb[1][1]) <= 1 and bb[0][0] < 0.6 * bb[0][2] and abs(bb[0][3] - bb[1][3]) <= 1)
         oa = pg.inner_text('#csoa')
-        check('the offsets of the PPT ECH: OA1 the IP, OA2 the end of the hold (%s)' % oa.replace('\n', ' | '), 'OA1 · IP' in oa and '180.0°' in oa and '8.0 NM' in oa and '18.0 NM' in oa and '18,000 FT' in oa)
+        check('the offsets of the PPT ECH: OA1 the IP, OA2 the end of the hold (%s)' % oa.replace('\n', ' | '), 'OA1 · IP' in oa and '180.0°' in oa and '8.0 NM' in oa and '18.0 NM' in oa and '18 000 FT' in oa)
         # the tags of the map do not cover each other
         def tagHits():
             return pg.evaluate("""()=>{const r=[...document.querySelectorAll('#csmap .cstag:not(.cslt):not(.cssm) span')].map(s=>s.getBoundingClientRect()).filter(b=>b.width);
@@ -200,7 +200,7 @@ try:
         r = pg.evaluate("""async()=>{const g=__app.casPage,w=[],wait=n=>new Promise(r=>setTimeout(r,n)),fl=()=>g.plan().floor;const f0=fl();let go;const pr=new Promise(r=>go=r);
           g._test({gunElev:async L=>{await pr;return L.map(()=>2300)},roeSet:b=>{w.push(b.floor);return true}});g.roeNow();await wait(50);const a=[fl(),w.slice()];go();await wait(200);
           const o=[f0,a,fl(),w,document.querySelector('#wp [data-cse=floor]').innerText];g._test({gunElev:null,roeSet:()=>false});return o}""")
-        check('the guns on a hill of 2 300 ft: 17 500 ft, then 20 000 on the page and in the ROE block %s' % r, r[0] == 17500 and r[1] == [17500, [17500]] and r[2] == 20000 and r[3] == [17500, 20000] and r[4].startswith('20,000 ft'))
+        check('the guns on a hill of 2 300 ft: 17 500 ft, then 20 000 on the page and in the ROE block %s' % r, r[0] == 17500 and r[1] == [17500, [17500]] and r[2] == 20000 and r[3] == [17500, 20000] and r[4].startswith('20 000 ft'))
         check('no error on the page: %s' % errs[:3], not errs)
     print('ALL OK' if ok else 'SOME FAILED'); sys.exit(0 if ok else 1)
 finally:

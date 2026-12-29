@@ -72,7 +72,7 @@ try:
         pg.evaluate("()=>{const e=document.querySelector('[data-tssl=dist]');window.__sl=e;e.value=50;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(200)
         check('the distance slider in real time: the shot, the profile, the text, the same slider', plan()['S']['dist'] == 50 and pg.inner_text('#tssh') != s0 and pg.inner_html('#tsprof') != p0 and '50 NM' in pg.inner_text('#tsal') and pg.evaluate("()=>window.__sl===document.querySelector('[data-tssl=dist]')"))
         pg.evaluate("()=>{const e=document.querySelector('[data-tssl=alt]');e.value=3000;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(200)
-        check('the altitude slider in real time', plan()['S']['alt'] == 3000 and '3,000 ft' in pg.inner_text('#tsal'))
+        check('the altitude slider in real time', plan()['S']['alt'] == 3000 and '3 000 ft' in pg.inner_text('#tsal'))
         # the launch speed (1.4.0-beta.38): by default the speed of the route; red outside Mach 0.45-0.95 (Harpoon)
         check('the Launch speed slider: the speed of the route by default (%s)' % pg.input_value('[data-tssl=kt]'), pg.input_value('[data-tssl=kt]') == str(plan()['G']['kt']) and 'Mach 0.' in pg.inner_text('#tsal'))
         pg.evaluate("()=>{const e=document.querySelector('[data-tssl=kt]');e.value=250;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(300)
