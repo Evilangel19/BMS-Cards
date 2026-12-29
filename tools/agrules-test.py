@@ -33,7 +33,8 @@ try:
           const pts=[{x,y}];
           W._test({combo:async()=>({tgt:T,wx:null,roe:null,cas:{name:'113TH ROCKET',seen:'SEEN 23:04 · BM-24',at:{x:x+2,y},pts,lines:['FRIENDLIES SE 9 400 M']}})});
           P.fillText=function(t){r.push(String(t));return o.apply(this,arguments)};
-          try{await W.allCards()}finally{P.fillText=o}W._test({combo:null});return r}"""
+          try{await W.allCards()}finally{P.fillText=o}return r}"""
+        pg.evaluate("()=>__app.wpPage.setState({tgt:'r:1'})"); pg.wait_for_timeout(500)
         tg = pg.evaluate("()=>{const t=__app.wpPage.attack().t;return [t.e/3280.84,t.n/3280.84]}")
         tx = pg.evaluate(CASC, tg); far = pg.evaluate(CASC, [tg[0] + 40, tg[1]])
         check('beta.86: the attack card of a CAS flight has the target of the CAS page', '113TH ROCKET' in tx and not any('ROK ARMY' in t for t in tx) and any('SEEN 23:04' in t for t in tx) and any("N35°51.741'" in t for t in tx))

@@ -53,14 +53,6 @@ try:
         check('the page: three columns, the map 640 px, five cards on the left',
               pg.locator('#wpcas .wpg.cs .wpl').count() == 1 and pg.evaluate("()=>document.querySelector('#csmap').getBoundingClientRect().height") == 640
               and pg.locator('#wpcas .wpl > .wcard').count() == 5 and pg.locator('#wpcas .wpr #csvals > div').count() == 3)
-        # beta.86: the target of the task for the Smart mission card of an attack; the place of a battalion not seen is not given
-        T = pg.evaluate("()=>__app.casPage.target()")
-        check('beta.86: the target of the CAS for the attack cards %s' % T, T and T['name'] == '502ND MOTOR RIFLE' and 'SEEN' in T['seen'] and 'BMP-2' in T['seen'] and T['at'] == {'x': 642, 'y': 168} and len(T['pts']) == 2)
-        pg.evaluate(SETUP, {'unseen': 1}); T = pg.evaluate("()=>__app.casPage.target()")
-        check('beta.86: not seen: no position', T and T['seen'] == 'NOT SEEN' and T['at'] is None)
-        pg.evaluate(SETUP, {'notgt': 1}); T = pg.evaluate("()=>__app.casPage.target()")
-        check('beta.86: no battalion: the card says it', T and T['name'] == '' and 'NO ENEMY BATTALION' in T['seen'])
-        pg.evaluate(SETUP, {}); pg.evaluate("()=>__app.casPage.target()")
         P = plan()
         check('AUTO: the Echo on the target seen', P['echo'] == 'tgt' and abs(P['E']['x'] - 642) < 1e-9)
         check('AUTO: C, the letter nearest the way in (STPT 2 south-west), 8 NM (%s)' % P['call'], P['letter'] == 'C' and P['call'] == 'C8')
@@ -203,6 +195,14 @@ try:
         check('Map > Display: CAS in A-G, after Interdiction', 'CAS' in dsp and dsp.index('CAS') > dsp.index('Interdiction'))
         check('Display > CAS draws (overlay)', pg.evaluate("()=>{const L=window.L,g=L.layerGroup();return __app.casPage.overlay({L,map:{createPane:()=>({style:{}}),_csR:L.canvas()},WL:g})&&g.getLayers().length>20}"))
         pg.wait_for_timeout(300)
+        # beta.86: the target of the task for the Smart mission card of an attack; the place of a battalion not seen is not given
+        T = pg.evaluate("()=>__app.casPage.target()")
+        check('beta.86: the target of the CAS for the attack cards %s' % T, T and T['name'] == '502ND MOTOR RIFLE' and 'SEEN' in T['seen'] and 'BMP-2' in T['seen'] and T['at'] == {'x': 642, 'y': 168} and len(T['pts']) == 2)
+        pg.evaluate(SETUP, {'unseen': 1}); T = pg.evaluate("()=>__app.casPage.target()")
+        check('beta.86: not seen: no position', T and T['seen'] == 'NOT SEEN' and T['at'] is None)
+        pg.evaluate(SETUP, {'notgt': 1}); T = pg.evaluate("()=>__app.casPage.target()")
+        check('beta.86: no battalion: the card says it', T and T['name'] == '' and 'NO ENEMY BATTALION' in T['seen'])
+        pg.evaluate(SETUP, {}); pg.evaluate("()=>__app.casPage.target()")
         # the guns on a hill (1.5.0-beta.42): the terrain is read after the plan; the slider, the minimum altitude and the block written on the card follow
         pg.evaluate(SETUP, {}); pg.click('[data-t=wp]'); pg.wait_for_timeout(300); pg.click('#wp [data-mode=cas]'); pg.wait_for_timeout(600)
         r = pg.evaluate("""async()=>{const g=__app.casPage,w=[],wait=n=>new Promise(r=>setTimeout(r,n)),fl=()=>g.plan().floor;const f0=fl();let go;const pr=new Promise(r=>go=r);
