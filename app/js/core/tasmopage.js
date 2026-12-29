@@ -885,7 +885,7 @@ export function createTasmoPage(deps) {
   }
   function oaHtml() {
     const O = oas();
-    return `<h3>Nav offsets · STPT ${G.near ? G.near.n : '--'}</h3>${O.length ? `<table class="oat"><tr><th>OA</th><th>Point</th><th>Bearing</th><th>Range</th><th>Elev</th></tr>${O.map(o => `<tr><td>${o.k}</td><td>${o.l}</td><td>${h3(o.brg)}° T</td><td>${o.nm.toFixed(1)} nm</td><td>${fmt(o.el)}</td></tr>`).join('')}</table>` : '<p class="hint">No point for an offset.</p>'}<div class="ddbtns"><button class="btn" type="button" data-tsoa${O.length ? '' : ' disabled'}>Write OA1 / OA2</button><button class="btn" type="button" data-tshpn title="The ship (the centre of its area) as the Harpoon target, steerpoint 90 of the DTC">Write HPN STPT 90</button></div>`;
+    return `<h3>Nav offsets · STPT ${G.near ? G.near.n : '--'}</h3>${O.length ? `<table class="oat"><tr><th>OA</th><th>Point</th><th>Bearing</th><th>Range</th><th>Elev MSL</th></tr>${O.map(o => `<tr><td>${o.k}</td><td>${o.l}</td><td>${h3(o.brg)}° T</td><td>${o.nm.toFixed(1)} nm</td><td>${fmt(o.el)}</td></tr>`).join('')}</table>` : '<p class="hint">No point for an offset.</p>'}<div class="ddbtns"><button class="btn" type="button" data-tsoa${O.length ? '' : ' disabled'}>Write OA1 / OA2</button><button class="btn" type="button" data-tshpn title="The ship (the centre of its area) as the Harpoon target, steerpoint 90 of the DTC">Write HPN STPT 90</button></div>`;
   }
   function legend() {
     const it = (c, t, d) =>
@@ -1020,7 +1020,7 @@ export function createTasmoPage(deps) {
           G.near.n +
           ':\n\n' +
           O.map(
-            o => o.k + ' = ' + o.l.toLowerCase() + ': ' + o.brg + '°, ' + o.nm.toFixed(1) + ' nm, ' + o.el + ' ft'
+            o => o.k + ' = ' + o.l.toLowerCase() + ': ' + o.brg + '°, ' + o.nm.toFixed(1) + ' nm, ' + o.el + ' ft MSL'
           ).join('\n')
       ))
     )

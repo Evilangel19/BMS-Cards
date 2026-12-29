@@ -1917,41 +1917,48 @@ export function createWeaponsPage(deps) {
       if (cur.length > 1) hot.push(cur);
     }
     const mra = an && an.mra && an.mra.value ? an.mra.value : null;
+    // an altitude of the attack (ft above the target): AGL, the MSL beside it when the elevation of the target is known (1.5.0-beta.82, user: every
+    // altitude says its reference)
+    const elA = tgtElv(),
+      aglT = t => {
+        const h = +String(t).replace(/\D/g, '');
+        return t + ' ft AGL' + (elA != null && isFinite(h) ? ' (' + fmt(h + elA) + ' MSL)' : '');
+      };
     // the parameters of this attack
     const rows =
       st.mode == 'popup'
         ? [
-            ['Ingress', `${c.ia} ft · ${c.is} KCAS`],
+            ['Ingress', `${aglT(c.ia)} · ${c.is} KCAS`],
             ['Climb heading', c.ph],
             ['Climb angle', c.cl],
             ['Turn', c.tn],
-            ['Pull-down alt.', c.pd + ' ft'],
+            ['Pull-down alt.', aglT(c.pd)],
             ['Attack heading', c.ah],
             ['Dive angle', v.diveAngle + '°'],
             ['Tracking', v.timeOnFinal + ' s'],
-            ['Release', `${c.rh} ft · ${c.rs} KCAS`],
+            ['Release', `${aglT(c.rh)} · ${c.rs} KCAS`],
             ['Egress', `${hm(v.egressHeading)}° · ${nm(v.egressRange || 0)}`],
           ]
         : st.mode == 'hadb'
           ? [
-              ['Ingress', `${c.ia} ft · ${c.is} KCAS`],
+              ['Ingress', `${aglT(c.ia)} · ${c.is} KCAS`],
               ['Ingress heading', c.ph],
               ['Turn', c.tn],
               ['Aim-off', nm(v.aod)],
               ['Attack heading', c.ah],
               ['Dive angle', v.diveAngle + '°'],
               ['Tracking', v.timeOnFinal + ' s'],
-              ['Release', `${c.rh} ft · ${c.rs} KCAS`],
+              ['Release', `${aglT(c.rh)} · ${c.rs} KCAS`],
               ['Egress', `${hm(v.egressHeading)}° · ${nm(v.egressRange || 0)}`],
             ]
           : [
-              ['Ingress', `${c.ia} ft · ${c.is} KCAS`],
+              ['Ingress', `${aglT(c.ia)} · ${c.is} KCAS`],
               ['Ingress heading', c.ph],
               ['Turn', c.tn],
               ['Attack heading', c.ah],
               ['Release angle', v.releaseAngle + '°'],
               ['Pull-up distance', nm(v.pullDistance)],
-              ['Release', `${c.rh} ft · ${c.rs} KCAS`],
+              ['Release', `${aglT(c.rh)} · ${c.rs} KCAS`],
               ['Egress', `${hm(v.egressHeading)}° · ${nm(v.egressRange || 0)}`],
             ];
     // the spacing (split) and the safety
@@ -1969,7 +1976,7 @@ export function createWeaponsPage(deps) {
       safety = [];
     if (mra)
       safety.push([
-        `MRA ${fmt(Math.round(mra))} ft (${an.mra.by}) · release ${fmt(Math.round(v.releaseAltitude))} ft${an.below ? ': BELOW the MRA' : ''}`,
+        `MRA ${fmt(Math.round(mra))} ft AGL (${an.mra.by}) · release ${fmt(Math.round(v.releaseAltitude))} ft AGL${an.below ? ': BELOW the MRA' : ''}`,
         an.below ? '#d03030' : '#1c2530',
       ]);
     if (an && an.viol && !an.viol.ground)
@@ -4697,7 +4704,7 @@ export function createWeaponsPage(deps) {
   const skOffsHtml = () => {
     const R = skRows();
     return R.length
-      ? `<div class="wcard"><h3>NAV OFFSETS</h3><table class="dt"><tr><th></th><th>Bearing</th><th>Range ft</th><th>Elev.</th></tr>${R.map(x => `<tr><td>${esc(x.label)}</td><td>${b3(x.row.brg)}°</td><td>${fmt(x.row.rng)}</td><td>${fmt(x.alt)} ft</td></tr>`).join('')}</table></div>`
+      ? `<div class="wcard"><h3>NAV OFFSETS</h3><table class="dt"><tr><th></th><th>Bearing</th><th>Range ft</th><th>Elev. MSL</th></tr>${R.map(x => `<tr><td>${esc(x.label)}</td><td>${b3(x.row.brg)}°</td><td>${fmt(x.row.rng)}</td><td>${fmt(x.alt)} ft</td></tr>`).join('')}</table></div>`
       : '';
   };
   // the map: the path over the Map page's own map (the attack pages' ensureMap), the impacts, the threats entered in red
@@ -6347,7 +6354,7 @@ export function createWeaponsPage(deps) {
           : fuzeCard(v, r.fuze, turn, kv);
     return `${AGC.list.length ? `<div class="wcard"><h3>Checks</h3>${AGC.list.map(t => `<div class="wbad">${esc(t)}</div>`).join('')}</div>` : ''}<div class="wpt">${tiles}</div>${matResult(r)}
     <div class="wcard"><div class="wh"><h3>Vertical envelope</h3><span class="hint">${el && has(el.tgt) && el.tgt > 0 ? `altitudes above the target (${fmt(el.tgt)} ft MSL)` : 'altitudes AGL'} · distances to scale</span></div>${profile(r)}</div>
-    <div class="wcard"><h3>NAV OFFSETS</h3><table class="dt"><tr><th></th><th>Bearing</th><th>Range ft</th><th>Elev.</th></tr>${rowsH}</table>
+    <div class="wcard"><h3>NAV OFFSETS</h3><table class="dt"><tr><th></th><th>Bearing</th><th>Range ft</th><th>Elev. MSL</th></tr>${rowsH}</table>
     <p class="hint wnote">${doneText() || (st.src == 'man' ? 'Manual entry: Apply writes the weapon settings only and clears the offsets of the DTC. Type these rows in the DED.' : 'Apply to the DTC (top right) writes these rows and the weapon settings, and clears the other offsets. Missing rows are created.')}</p></div>
     ${st.src == 'man' ? dedCard(O) : ''}${fzc}
 `;

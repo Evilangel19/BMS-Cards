@@ -94,7 +94,7 @@ ck('toss release angle ends at ' + TOSS_MAX + '°', TOSS_LIMITS.releaseAngle[1] 
   ck('a field from outside is dropped', cleanAg({ kind: 'SEAD', harm: '<img src=x>' }).harm == null);
   ck(
     'the datacard box: two lines for an attack',
-    agBox(agAttack('popup', 1200, true)).join('|') == 'MIN RLS 1 200 · ABORT <350KCAS|PID BEF RLS · NIGHT +1 CUE'
+    agBox(agAttack('popup', 1200, true)).join('|') == 'MIN RLS 1 200 AGL · ABORT <350KCAS|PID BEF RLS · NIGHT +1 CUE'
   );
   ck(
     'the datacard box: SEAD, DEAD',
@@ -144,9 +144,9 @@ ck('toss release angle ends at ' + TOSS_MAX + '°', TOSS_LIMITS.releaseAngle[1] 
     L = roeText(c).split('\n');
   ck(
     'the box: 5 lines, the A-G ones kept ' + L.join('|'),
-    L.length == 5 && L.includes('MIN RLS 900 · ABORT <350KCAS') && L.includes('PID BEF RLS')
+    L.length == 5 && L.includes('MIN RLS 900 AGL · ABORT <350KCAS') && L.includes('PID BEF RLS')
   );
-  ck('the box: no MIN RLS 15K, no PID twice', !L.includes('MIN RLS 15K') && L.filter(x => /PID/.test(x)).length == 1);
+  ck('the box: no MIN RLS 15K, no PID twice', !L.includes('MIN RLS 15K AGL') && L.filter(x => /PID/.test(x)).length == 1);
 }
 console.log(bad ? 'FAIL - ' + bad + ' of ' + n : 'OK - ' + n + ' A-G rule checks');
 process.exit(bad ? 1 : 0);

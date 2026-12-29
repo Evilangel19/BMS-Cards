@@ -23,7 +23,8 @@ The log of the work that is not published yet. It goes with the code on the bran
 ## Done
 
 - Tabs, Weapon list text, JDAM slider, Impact pattern. Tests: run-bombs 287, weapons-test (tab race, picture), agrules updated.
+- Altitudes: the text of every page and of every card (Add all cards, classic and Smart) of Bulldog 2, Lancer 2, Hog 2 scanned. Added: AGL on the attack rows of the classic attack card (with the MSL when the target elevation is known), MRA / release line, Release mark of HADB / TOSS, Target page attack line, ROE MIN RLS (box, MANPADS 15K); MSL on the elevation columns (NAV OFFSETS, DTC Offsets, TASMO), the fuel plan Alt, the wind altitude of the Weather page and card, the contrails; AGL on the METAR / TAF cloud bases.
 
 ## Next step
 
-- Altitudes without AGL / MSL: look at the pages and the cards. Then verify, screenshots, publish.
+- Browser tests of the pages touched, screenshots of the cards, publish.

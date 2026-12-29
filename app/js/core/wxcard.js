@@ -300,7 +300,7 @@ export function decodeWx(m) {
     else if (t == 'NSW') o.push('no more weather');
     else if (/^\d{4}$/.test(t)) o.push(t == '9999' ? 'vis 10 km+' : 'vis ' + (+t / 1000).toFixed(1) + ' km');
     else if ((r = /^(FEW|SCT|BKN|OVC)(\d{3})(TCU|CB)?$/.exec(t)))
-      o.push(COV[r[1]] + ' ' + +r[2] * 100 + ' ft' + (r[3] ? ' ' + r[3] : ''));
+      o.push(COV[r[1]] + ' ' + +r[2] * 100 + ' ft AGL' + (r[3] ? ' ' + r[3] : '')); // METAR / TAF: the cloud base above the ground of the place
     else if ((r = /^([-+]?)(SH|TS)?(RASN|RA|SN)$/.exec(t)))
       o.push(
         (r[1] == '-' ? 'light ' : r[1] == '+' ? 'heavy ' : '') +
@@ -1069,7 +1069,7 @@ function contrails(x, D, y) {
   x.textAlign = 'left';
   x.textBaseline = 'alphabetic';
   const c = D.contrail.map(v => Math.round(v / 100) * 100);
-  x.fillText(`CONTRAILS   sunny ${c[0]} · fair ${c[1]} · poor ${c[2]} · inclement ${c[3]} ft`, 40, y);
+  x.fillText(`CONTRAILS   sunny ${c[0]} · fair ${c[1]} · poor ${c[2]} · inclement ${c[3]} ft MSL`, 40, y);
 }
 
 // the levels of the WIND card: layers of the weather maps of BMS (low, medium, high)
@@ -1105,8 +1105,8 @@ export function drawWxCard(x, D, style = 'sigwx') {
       x.fillStyle = '#3a4454';
       x.fillText(
         a.toLocaleString('en-US').replace(/,/g, ' ') +
-          ' ft · wind and temperature' +
-          (k == 0 && z0 != null ? ' · 0 °C over the target at ' + Math.round(z0 / 100) * 100 + ' ft' : ''),
+          ' ft MSL · wind and temperature' +
+          (k == 0 && z0 != null ? ' · 0 °C over the target at ' + Math.round(z0 / 100) * 100 + ' ft MSL' : ''),
         170,
         y0 + 36
       );
@@ -1140,7 +1140,7 @@ export function drawWxCard(x, D, style = 'sigwx') {
   const pw = x.measureText('PROFILE ALONG THE ROUTE').width;
   x.font = `${kbPx(19)}px ${FONT}`;
   x.fillStyle = '#3a4454';
-  x.fillText('clouds · rain · fog · 0 °C · contrails · winds 3, 9, 18, 30 thousand ft', 70 + pw, QY - 14);
+  x.fillText('clouds · rain · fog · 0 °C · contrails · winds 3, 9, 18, 30 thousand ft MSL', 70 + pw, QY - 14);
   x.fillStyle = mode == 'sigwx' ? '#eef6fb' : '#f1f4f7';
   x.fillRect(QX, QY, QW, QH);
   x.strokeStyle = '#d5dde5';
