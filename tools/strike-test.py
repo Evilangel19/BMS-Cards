@@ -2,7 +2,7 @@
 Pop-up, HADB and TOSS, the direct hits of each section, the checks, the orange tab of another mission, the page for a loadout with no high drag bomb,
 Apply to the DTC (the bomb profile only). Made-up steerpoints and a made-up airbase, no BMS file.
 Usage: python3 tools/strike-test.py [screenshot_dir]"""
-import os, subprocess, sys, time
+import os, re, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(HERE)
 sys.path.insert(0, HERE); import dialogs
 from playwright.sync_api import sync_playwright
@@ -270,6 +270,23 @@ try:
                 open(shots + '/card-%s-%s.png' % (c['kind'], ''.join(ch for ch in c['role'] if ch.isalnum())[:20]), 'wb').write(base64.b64decode(c['png'].split(',')[1]))
         check('beta.70: a Smart mission card for each member too', len([c for c in cards if c['kind'] == 'combo']) == 4)
         check('the Add card button is on for Strike', not pg.locator('#wp [data-tabcard]').is_disabled())
+        # beta.85: the elevation of the target is read on Strike too: the one of the target shown, also when Strike is the first page and after a change
+        # of target (it stayed the one of the attack page seen before, or 0 ft); the NAV OFFSETS and the cards have it
+        ELV = "(h)=>{__app.wpPage.setElev(async P=>P.map(()=>h))}"
+        oa1 = lambda: [t for t in pg.inner_text('#wpr').split('\n') if t.startswith('OA1')][:1]
+        n17 = lambda t: int(re.sub(r'[^0-9]', '', t.split('\t')[-1])) if t else -1
+        rel = pg.evaluate("()=>__app.wpPage._sk().st.releaseAltitude")
+        got = []
+        for h in (300, 1900):
+            pg.evaluate(ELV, h); pg.wait_for_timeout(1200); o = oa1(); got.append(n17(o[0]) - h if o else None)
+        check('beta.85: Strike reads the elevation of its target (OA1 = target + release altitude) %s' % got, got == [rel, rel])
+        pg.evaluate("()=>{window.scrollTo(0,0);setTimeout(()=>document.querySelector('#wpapply').click(),0)}"); pg.wait_for_timeout(1500)
+        check('beta.85: Apply writes it %s' % ln('OA1-1'), ln('OA1-1') and int(ln('OA1-1').split(',')[2]) > 1900)
+        TXT = """async()=>{const r=[],P=CanvasRenderingContext2D.prototype,o=P.fillText;P.fillText=function(t){r.push(String(t));return o.apply(this,arguments)};
+          try{await __app.wpPage.strikeAllCards()}finally{P.fillText=o}return r}"""
+        tx = [t.replace('\u2009', ' ') for t in pg.evaluate(TXT)]
+        check('beta.85: the classic card says the release AGL and MSL', any('ft AGL (' in t and 'MSL)' in t for t in tx))
+        check('beta.85: the column of the offsets says MSL', 'Elev. MSL' in tx and 'Elev. ft' not in tx)
         check('no page errors', not errs)
         if errs: print(errs[:3])
         b.close()

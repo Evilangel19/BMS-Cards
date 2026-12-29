@@ -674,10 +674,10 @@ export function roeLines(o, long) {
           ' blue, ' +
           (o.open ? 'open' : 'closed') +
           ', ' +
-          o.floor.toLocaleString('en-US') +
+          o.floor.toLocaleString('en-US').replace(/,/g, ' ') +
           ' to ' +
-          o.ceil.toLocaleString('en-US') +
-          ' ft',
+          o.ceil.toLocaleString('en-US').replace(/,/g, ' ') +
+          ' ft MSL',
         'Positive ID with the eyes or the TGP before every release',
         ...(o.kind == 'BAI' ? ['No release on the friendly side of the FLOT'] : []),
       ]

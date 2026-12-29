@@ -337,7 +337,7 @@ export function createSeadPage(deps) {
         : 'Every flight of the package but the SEAD ones moves by this time; your flight plan stays.';
     }
     q('#sdkn').textContent =
-      `The first HARM on each SAM is for the flight that is the first at ${st.k}% of the ring: yours or a protected flight. The HARM for the package comes next. The HARMs left hit every SAM a second time, then a third time. Two impacts on a SAM are ${MIN_IMPACT_S} s or more apart. A launch is ${MIN_LAUNCH_NM} nm or more from the SAM (estimated). A HARM covers from its launch to its impact. After an impact with the radar on, the SAM is presumed hit (grey). A SAM with a radar on each launcher is never presumed hit. Flight plan times${P.est ? '; ' + BACKUP_NM_MIN + ' nm/min where a steerpoint has no time' : ''}.`;
+      `The first HARM on each SAM is for the flight that is the first at ${st.k}% of the ring: yours or a protected flight. The HARM for the package comes next. The HARMs left hit every SAM a second time, then a third time. Two impacts on a SAM are ${MIN_IMPACT_S} s or more apart. A launch is ${MIN_LAUNCH_NM} NM or more from the SAM (estimated). A HARM covers from its launch to its impact. After an impact with the radar on, the SAM is presumed hit (grey). A SAM with a radar on each launcher is never presumed hit. Flight plan times${P.est ? '; ' + BACKUP_NM_MIN + ' nm/min where a steerpoint has no time' : ''}.`;
     const S = P.seats,
       Z = P.shots.filter(z => !st.skip[z.id]),
       refs = X.refs || [];
@@ -360,7 +360,7 @@ export function createSeadPage(deps) {
         .map(v => `<button type="button" class="${sub() == v ? 'on' : ''}" data-sdsub="${v}">${v}</button>`)
         .join(
           ''
-        )}</span><span class="hint">${md == 'pos' ? 'the SAM within ' + POS_AREA[sub()].toFixed(1) + ' nm of the steerpoint' : X.hts ? 'the HTS must see the radar before the launch' : '<span class="wbad">no HTS pod in the loadout</span>'}</span></div>
+        )}</span><span class="hint">${md == 'pos' ? 'the SAM within ' + POS_AREA[sub()].toFixed(1) + ' NM of the steerpoint' : X.hts ? 'the HTS must see the radar before the launch' : '<span class="wbad">no HTS pod in the loadout</span>'}</span></div>
       <label class="sdout" title="On: you launch before you go into the ring of the SAM, also when the HARM then covers less. Off: the impact for the protected flights comes first, also when you are inside the ring (red)"><input type="checkbox" data-sdout${st.out ? ' checked' : ''}> Launch outside the rings</label>` +
       (Z.length
         ? Z.map(z => {
@@ -712,7 +712,7 @@ export function createSeadPage(deps) {
       tb = tabTxt(z.sam.code);
     return (
       h +
-      `<div class="kv">${kv('LAUNCH', hms(L.t) + ' · ' + L.from.toFixed(1) + ' nm after STPT ' + L.leg + (L.near ? ' <span class="hint">(moved to the nearest valid launch)</span>' : L.moved ? ' <span class="hint">(' + L.moved + ' s earlier: outside its ring)</span>' : ''), me ? 'sdme' : '')}${kv('TURN TO', h3(toMag(L.brg)) + '° (route ' + h3(toMag(L.hdg)) + '°)')}${kv(
+      `<div class="kv">${kv('LAUNCH', hms(L.t) + ' · ' + L.from.toFixed(1) + ' NM after STPT ' + L.leg + (L.near ? ' <span class="hint">(moved to the nearest valid launch)</span>' : L.moved ? ' <span class="hint">(' + L.moved + ' s earlier: outside its ring)</span>' : ''), me ? 'sdme' : '')}${kv('TURN TO', h3(toMag(L.brg)) + '° (route ' + h3(toMag(L.hdg)) + '°)')}${kv(
         'MODE',
         md == 'pos'
           ? 'POS ' +
@@ -722,10 +722,10 @@ export function createSeadPage(deps) {
               (z.ref
                 ? z.ref.inArea
                   ? ''
-                  : ' <span class="sdw">' + z.ref.d.toFixed(1) + ' nm from the SAM: the values are for its PPT</span>'
+                  : ' <span class="sdw">' + z.ref.d.toFixed(1) + ' NM from the SAM: the values are for its PPT</span>'
                 : ' <span class="sdw">no steerpoint</span>')
           : 'HAD · at the SAM' + (X.hts ? '' : ' <span class="wbad">no HTS pod</span>')
-      )}${kv('THREAT', (z.sam.code == null ? 'no ALIC' : 'ALIC ' + z.sam.code + (th ? ' ' + esc(th[1]) : '')) + (tb ? ' · ' + tb : z.sam.code != null && deps.dtc.harm() ? ' <span class="wbad">not in a table</span>' : ''))}${kv('RANGE', L.d.toFixed(1) + ' nm · HARM ' + L.rTh.toFixed(1) + ' nm (' + Math.round(L.altFt).toLocaleString('en-US') + ' ft MSL, ' + kcas(L.gsKt, L.altFt) + ' KCAS)', L.ok ? '' : 'wbad')}${kv('FLIGHT TIME', L.tof + ' s')}${kv('IMPACT', hms(z.imp) + ' · ' + impWhy(z, r))}${kv('COVERS', hms(z.from) + ' – ' + hms(z.cover) + (r.hitAt === z.imp ? ', then presumed hit' : '') + (next ? ', then ' + seatNo(next.seat) : ''))}${kv('YOUR MARGIN', (L.margin >= 0 ? '+' : '−') + Math.abs(L.margin).toFixed(1) + ' nm ' + (L.margin >= 0 ? 'outside' : 'INSIDE') + ' its ring' + (L.margin < 0 ? (L.inside ? (z.kind == 'gap' ? ': it covers more than a launch outside' : ': the time of the impact comes first') + ' (to change it: Launch outside the rings)' : ': no earlier launch outside in range, with the SAM on') : L.useless ? ' · <span class="wbad">it covers none of the time the protected flights need</span>' : ''), L.margin < 0 ? 'wbad' : 'sdok')}${kv('OTHER RINGS', L.rings.length ? 'inside ' + L.rings.map(esc).join(', ') : 'clear', L.rings.length ? 'wbad' : 'sdok')}</div>`
+      )}${kv('THREAT', (z.sam.code == null ? 'no ALIC' : 'ALIC ' + z.sam.code + (th ? ' ' + esc(th[1]) : '')) + (tb ? ' · ' + tb : z.sam.code != null && deps.dtc.harm() ? ' <span class="wbad">not in a table</span>' : ''))}${kv('RANGE', L.d.toFixed(1) + ' NM · HARM ' + L.rTh.toFixed(1) + ' NM (' + Math.round(L.altFt).toLocaleString('en-US').replace(/,/g, ' ') + ' ft MSL, ' + kcas(L.gsKt, L.altFt) + ' KCAS)', L.ok ? '' : 'wbad')}${kv('FLIGHT TIME', L.tof + ' s')}${kv('IMPACT', hms(z.imp) + ' · ' + impWhy(z, r))}${kv('COVERS', hms(z.from) + ' – ' + hms(z.cover) + (r.hitAt === z.imp ? ', then presumed hit' : '') + (next ? ', then ' + seatNo(next.seat) : ''))}${kv('YOUR MARGIN', (L.margin >= 0 ? '+' : '−') + Math.abs(L.margin).toFixed(1) + ' NM ' + (L.margin >= 0 ? 'outside' : 'INSIDE') + ' its ring' + (L.margin < 0 ? (L.inside ? (z.kind == 'gap' ? ': it covers more than a launch outside' : ': the time of the impact comes first') + ' (to change it: Launch outside the rings)' : ': no earlier launch outside in range, with the SAM on') : L.useless ? ' · <span class="wbad">it covers none of the time the protected flights need</span>' : ''), L.margin < 0 ? 'wbad' : 'sdok')}${kv('OTHER RINGS', L.rings.length ? 'inside ' + L.rings.map(esc).join(', ') : 'clear', L.rings.length ? 'wbad' : 'sdok')}</div>`
     );
   }
   // why the HARM arrives at that time
@@ -763,12 +763,12 @@ export function createSeadPage(deps) {
       // POS: one card for all the SAMs with no steerpoint in the area of the seeker, a line for each SAM
       Z.length
         ? card(
-            'POS · no steerpoint within ' + POS_AREA[sub()].toFixed(1) + ' nm (' + sub() + ')',
+            'POS · no steerpoint within ' + POS_AREA[sub()].toFixed(1) + ' NM (' + sub() + ')',
             [...new Set(Z.map(z => z.id))]
               .map(id => {
                 const L = Z.filter(z => z.id == id),
                   f = L[0].ref;
-                return `${esc(L[0].sam.name)} · ${seats(L)}: ${f ? refName(f) + ' at ' + f.d.toFixed(1) + ' nm' : 'no steerpoint'}`;
+                return `${esc(L[0].sam.name)} · ${seats(L)}: ${f ? refName(f) + ' at ' + f.d.toFixed(1) + ' NM' : 'no steerpoint'}`;
               })
               .join('<br>'),
             'press Auto PPT: it adds each SAM as a steerpoint. Or choose another steerpoint, PB or HAD',
@@ -778,7 +778,7 @@ export function createSeadPage(deps) {
       noShot.length
         ? card(
             names(noShot),
-            'no launch in range, ' + MIN_LAUNCH_NM + ' nm or more away, with the SAM ahead of your 3-9 line',
+            'no launch in range, ' + MIN_LAUNCH_NM + ' NM or more away, with the SAM ahead of your 3-9 line',
             'change Package time, or move a steerpoint closer to the SAM'
           )
         : '',

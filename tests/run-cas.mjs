@@ -139,7 +139,7 @@ ck(
   'clear: the grey line',
   P.checks.some(c => c[1] === false && /clear of the threats seen/.test(c[0])) && !P.checks.some(c => c[1] === true)
 );
-ck('line 8: the nearest friendly SW 11 200 m (' + P.l8 + ')', P.l8 == 'SW 11,200' && P.near.name == '31st Armor');
+ck('line 8: the nearest friendly SW 11 200 m (' + P.l8 + ')', P.l8 == 'SW 11 200' && P.near.name == '31st Armor');
 ck('the PPT: ECH, IP1, JTA, FRI', P.ppt.map(p => p.k).join() == 'ech,ip1,jta,fri' && P.ppt[3].label == '31st Armor');
 ck(
   'OA1 the IP, OA2 the end of the hold, the block',
@@ -214,14 +214,14 @@ ck(
 );
 ck(
   '...a grey line, no red line',
-  P.checks.some(c => c[1] === false && /AAA seen near the Echo: minimum altitude 17,500 ft/.test(c[0])) &&
+  P.checks.some(c => c[1] === false && /AAA seen near the Echo: minimum altitude 17 500 ft/.test(c[0])) &&
     !P.checks.some(c => c[1] === true)
 );
 P = casPlan(base({ threats: [aaa] }), S0({ floor: 12000 }), mag);
 ck('...the floor slider red', P.bad.floor);
 ck(
   'the floor 12 000 under the AAA: a red line for the attack',
-  P.checks.some(c => c[1] === true && /ZSU-23-4 .*the attack under 17,400 ft is in it/.test(c[0]))
+  P.checks.some(c => c[1] === true && /ZSU-23-4 .*the attack under 17 400 ft is in it/.test(c[0]))
 );
 // 1.5.0-beta.42: the same gun on a hill of 2 300 ft
 P = casPlan(base({ threats: [{ ...aaa, el: 2300 }] }), S0({}), mag);
@@ -232,7 +232,7 @@ ck(
 P = casPlan(base({ threats: [{ ...aaa, el: 2300 }] }), S0({ floor: 17500 }), mag);
 ck(
   '...17 500 ft is not over it: red',
-  P.bad.floor && P.checks.some(c => c[1] === true && /the attack under 19,700 ft/.test(c[0]))
+  P.bad.floor && P.checks.some(c => c[1] === true && /the attack under 19 700 ft/.test(c[0]))
 );
 P = casPlan(base(), S0({ block: 10000, floor: 12000 }), mag);
 ck(
@@ -350,7 +350,7 @@ const ci = checkIn(P, {
 ck(
   'the check-in',
   ci.join('|') ==
-    'MSN 4021 · 2 × F-16C|D8 · BLOCK 15-17|510 × 20MM · 2 GBU-12 EACH|TGP SNIPER · LASER 1688 · PLAYTIME 22|ABORT IN THE CLEAR'
+    'MSN 4021 · 2 × F-16C|D8 · BLOCK 15-17K|510 × 20MM · 2 GBU-12 EACH|TGP SNIPER · LASER 1688 · PLAYTIME 22|ABORT IN THE CLEAR'
 );
 ck(
   'the check-in with no stores, no TGP',
@@ -366,7 +366,7 @@ ck(
 );
 ck(
   'the long ROE lines',
-  /^Final attack heading 065-095, at or above 17,500 ft$/.test(roeLines({ lo: 65, hi: 95, floor: 17500 }, true)[1])
+  /^Final attack heading 065-095, at or above 17 500 ft MSL$/.test(roeLines({ lo: 65, hi: 95, floor: 17500 }, true)[1])
 );
 const b = cleanAg({ kind: 'CAS', lo: 355, hi: 385, floor: 12000, junk: 1 });
 ck(

@@ -107,7 +107,7 @@ export function tasmoPlan(o) {
       'The ship can see you at the launch (' +
         seen.toFixed(0) +
         ' NM at ' +
-        Math.round(o.alt).toLocaleString('en-US') +
+        Math.round(o.alt).toLocaleString('en-US').replace(/,/g, ' ') +
         ' ft): fly lower or launch farther.',
       false,
     ]);
@@ -169,7 +169,10 @@ export function hpnLaunch(altFt, kt) {
   const W = [],
     mach = kt / soundKt(altFt);
   if (altFt <= HPN_MIN_FT)
-    W.push(['AIRCRAFT TOO LOW: launch above ' + HPN_MIN_FT.toLocaleString('en-US') + ' ft AGL.', true]);
+    W.push([
+      'AIRCRAFT TOO LOW: launch above ' + HPN_MIN_FT.toLocaleString('en-US').replace(/,/g, ' ') + ' ft AGL.',
+      true,
+    ]);
   if (mach < HPN_MACH[0] || mach >= HPN_MACH[1])
     W.push([
       'MACH NUMBER OUT OF RANGE: Mach ' +

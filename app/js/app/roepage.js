@@ -847,13 +847,27 @@ function blockSet(field, fa) {
   return true;
 }
 // the data of the Smart ROE / SOP card for the flight now (the combined Smart cards take their ROE / SOP part from it): null when nothing is chosen
-export function roeSmartNow() {
+// agb (1.5.0-beta.85): the A-G block of the attack of the card in place of the one of the datacard (which stays as it is); the rules of a CAS or of a
+// kill box stay, with the minimum release altitude of the attack
+export function roeSmartNow(agb) {
   syncCustom();
   const seen = R.box && ST.CURK === R.flightKey,
     c0 = seen && R.pick && !dirty() && chipOf(R.pick),
     sub = F.cs && flightOn() ? 'Flight ' + F.cs : c0 ? (c0.std ? 'Standard' : c0.name) : '';
   try {
-    return roeSmart(seen ? R.sel : flightSel(), sub);
+    const sel = seen ? R.sel : flightSel();
+    if (!agb) return roeSmart(sel, sub);
+    const own = sel.ag && ['INT', 'CAS'].includes(sel.ag.kind),
+      D = roeSmart(own ? sel : { ...sel, ag: agb }, sub);
+    if (own && D && agb.mra != null) {
+      const k = D.blocks.findIndex(b => String(b[0]).startsWith('A-G'));
+      if (k >= 0) {
+        const L = D.blocks[k][1].slice();
+        L.splice(2, 0, agLines(agb, true)[0]);
+        D.blocks[k] = [D.blocks[k][0], L];
+      }
+    }
+    return D;
   } catch (e) {
     return null;
   }

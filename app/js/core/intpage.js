@@ -78,7 +78,7 @@ const PFL = ['Map filters', 'No filters', 'Plan', 'Plan + PPT'];
 // the sliders a pattern uses (the others are dimmed): creeping line spacing and leg; sector the leg (its radius x 2); square spacing and size; parallel
 // the spacing (the lanes cross the box)
 const USES = { creep: ['sp', 'leg'], sector: ['leg'], square: ['sp', 'leg'], parallel: ['sp'], pew: ['sp'] };
-const fmt = v => (v == null || !isFinite(v) ? '--' : Math.round(v).toLocaleString('en-US'));
+const fmt = v => (v == null || !isFinite(v) ? '--' : Math.round(v).toLocaleString('en-US').replace(/,/g, ' '));
 const ll = (x, y) => kmLL(x, y),
   xy = (la, lo) => kmXY(la, lo);
 const mag = (a, b) => toMag(bearing(a, b), (a.x + b.x) / 2, (a.y + b.y) / 2);
