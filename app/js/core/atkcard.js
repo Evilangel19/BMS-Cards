@@ -545,7 +545,7 @@ export function drawAtkCard(x, D) {
     const C = [40, 820, 1080, 1340];
     x.font = `bold ${kbPx(20)}px ${FONT}`;
     x.fillStyle = MUTE;
-    ['', 'Bearing', 'Range ft', 'Elev. ft'].forEach((h, i) => {
+    ['', 'Bearing', 'Range ft', 'Elev. MSL'].forEach((h, i) => {
       x.textAlign = i ? 'right' : 'left';
       x.fillText(h, i ? C[i] + 200 : C[0] + 12, y + 28);
     });

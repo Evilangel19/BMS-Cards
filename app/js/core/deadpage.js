@@ -241,13 +241,13 @@ export function createDeadPage(deps) {
           O.push({
             me: mine(z.i),
             t: z.tl,
-            s: `${'#' + (z.i + 1)} launch ${hms(z.tl)}${k ? ' (' + k * 8 + ' s after #' + (P.seats.find(q => q.role == 'shooter').i + 1) + ')' : ''} at ${P.dL.toFixed(0)} nm, ${mode().toUpperCase()}${mode() == 'pos' ? ' ' + sub() : ''}, heading ${h3(toMag(z.brgL))}°`,
+            s: `${'#' + (z.i + 1)} launch ${hms(z.tl)}${k ? ' (' + k * 8 + ' s after #' + (P.seats.find(q => q.role == 'shooter').i + 1) + ')' : ''} at ${P.dL.toFixed(0)} NM, ${mode().toUpperCase()}${mode() == 'pos' ? ' ' + sub() : ''}, heading ${h3(toMag(z.brgL))}°`,
           })
         );
       O.push({
         me: false,
         t: P.tTurn,
-        s: `${hms(P.tTurn)} turn in, ECM as needed, the arc ${P.Rb.toFixed(0)} nm inside the WEZ (bait), the SAM on your ${P.dir > 0 ? 'right' : 'left'}: it switches on, the HARM finds it`,
+        s: `${hms(P.tTurn)} turn in, ECM as needed, the arc ${P.Rb.toFixed(0)} NM inside the WEZ (bait), the SAM on your ${P.dir > 0 ? 'right' : 'left'}: it switches on, the HARM finds it`,
       });
       O.push({
         me: false,
@@ -261,7 +261,7 @@ export function createDeadPage(deps) {
         O.push({
           me: false,
           t: P.tTurn,
-          s: `${list(who('cover'))} cover: the arc ${(P.Ra + 4).toFixed(0)} nm outside the shooters`,
+          s: `${list(who('cover'))} cover: the arc ${(P.Ra + 4).toFixed(0)} NM outside the shooters`,
         });
       O.push({ me: false, t: P.tEnd, s: `${hms(P.tEnd)} leave the arc, egress` });
     } else {
@@ -273,19 +273,19 @@ export function createDeadPage(deps) {
       O.push({
         sh: true,
         t: P.tA,
-        s: `${hms(P.tA)} fighting wing to the anchor (OA1), ${P.Da.toFixed(0)} nm from the SAM, beside the way in`,
+        s: `${hms(P.tA)} fighting wing to the anchor (OA1), ${P.Da.toFixed(0)} NM from the SAM, beside the way in`,
       });
       if (H_.length)
         O.push({
           me: me('hunter'),
           t: P.tArc0,
-          s: `${list(H_)}: ${hms(P.tArc0)} turn in, ECM as needed, the arc ${P.Rb.toFixed(0)} nm inside the WEZ (bait; SAM on the ${P.dir > 0 ? 'right' : 'left'}): ECM off at first, the SAM does not shoot on the edge of its smaller ECM-on WEZ`,
+          s: `${list(H_)}: ${hms(P.tArc0)} turn in, ECM as needed, the arc ${P.Rb.toFixed(0)} NM inside the WEZ (bait; SAM on the ${P.dir > 0 ? 'right' : 'left'}): ECM off at first, the SAM does not shoot on the edge of its smaller ECM-on WEZ`,
         });
       if (K_.length)
         O.push({
           me: me('killer'),
           t: P.tArc0,
-          s: `${list(K_)}: the same way round ${P.Rk.toFixed(0)} nm from the SAM, outside the WEZ`,
+          s: `${list(K_)}: the same way round ${P.Rk.toFixed(0)} NM from the SAM, outside the WEZ`,
         });
       if (H_.length)
         O.push({
@@ -299,7 +299,7 @@ export function createDeadPage(deps) {
             ? {
                 me: me('killer'),
                 t: P.tHL,
-                s: `${list(K_)}: turn in, ${hms(P.tHL)} HARM at ${P.dLk.toFixed(0)} nm (${mode().toUpperCase()}${mode() == 'pos' ? ' ' + sub() : ''}) · ◆ ${hms(P.tImpK)} · back to the anchor`,
+                s: `${list(K_)}: turn in, ${hms(P.tHL)} HARM at ${P.dLk.toFixed(0)} NM (${mode().toUpperCase()}${mode() == 'pos' ? ' ' + sub() : ''}) · ◆ ${hms(P.tImpK)} · back to the anchor`,
               }
             : {
                 me: me('killer'),
@@ -328,7 +328,7 @@ export function createDeadPage(deps) {
         O.push({
           me: me('cover'),
           t: P.tA,
-          s: `${list(C_)}: top cover, an orbit ${(P.Da + 2).toFixed(0)} nm from the SAM on the other side of the way in`,
+          s: `${list(C_)}: top cover, an orbit ${(P.Da + 2).toFixed(0)} NM from the SAM on the other side of the way in`,
         });
     }
     return O;
@@ -389,14 +389,14 @@ export function createDeadPage(deps) {
       X.sams
         .map(
           z =>
-            `<option value="${esc(z.id)}"${z.id == s.id ? ' selected' : ''}>${esc(z.name)}${z.id == X.target ? ' (STPT ' + (P.task ? P.task.n : '') + ' target)' : ''} · ${(z.d || 0).toFixed(0)} nm</option>`
+            `<option value="${esc(z.id)}"${z.id == s.id ? ' selected' : ''}>${esc(z.name)}${z.id == X.target ? ' (STPT ' + (P.task ? P.task.n : '') + ' target)' : ''} · ${(z.d || 0).toFixed(0)} NM</option>`
         )
         .join('')
     );
     q('[data-ddtgt]').value = s.id;
     put(
       q('#ddtgk'),
-      `<div class="kv">${kv('ALIC', s.code == null ? 'none' : s.code + (th ? ' ' + esc(th[1]) : '') + (tb ? ' · ' + tb : deps.dtc.harm() ? ' · <span class="sdw">not in a table</span>' : ''))}${kv('WEZ', P.R.toFixed(0) + ' nm · ECM on ' + P.Recm.toFixed(0) + ' nm (' + st.ecm + '%)')}${kv('SEARCH RADAR', P.Rdet.toFixed(0) + ' nm')}${kv('TRACKING RADAR', s.fcr ? 'alive (the priority)' : 'destroyed', s.fcr ? '' : 'wbad')}${kv('LOCATION', s.spotted ? 'known (spotted)' : 'unknown: not spotted', s.spotted ? '' : 'sdw')}</div>${
+      `<div class="kv">${kv('ALIC', s.code == null ? 'none' : s.code + (th ? ' ' + esc(th[1]) : '') + (tb ? ' · ' + tb : deps.dtc.harm() ? ' · <span class="sdw">not in a table</span>' : ''))}${kv('WEZ', P.R.toFixed(0) + ' NM · ECM on ' + P.Recm.toFixed(0) + ' NM (' + st.ecm + '%)')}${kv('SEARCH RADAR', P.Rdet.toFixed(0) + ' NM')}${kv('TRACKING RADAR', s.fcr ? 'alive (the priority)' : 'destroyed', s.fcr ? '' : 'wbad')}${kv('LOCATION', s.spotted ? 'known (spotted)' : 'unknown: not spotted', s.spotted ? '' : 'sdw')}</div>${
         s.telar >= 0
           ? `<div class="ddtel" data-fx="tel${esc(s.id)}"><b>⚠ ONE FCR ON EACH TELAR</b> · a HARM or a weapon kills one launcher of the battalion (${s.telar} alive): the others keep shooting. Plan one for each.</div>`
           : ''
@@ -444,9 +444,9 @@ export function createDeadPage(deps) {
               t == 'hs'
                 ? z && z.role == 'shooter'
                   ? 'L ' + hms(z.tl) + ' · ◆ ' + hms(z.imp)
-                  : 'the arc ' + (P.Ra + 4).toFixed(0) + ' nm'
+                  : 'the arc ' + (P.Ra + 4).toFixed(0) + ' NM'
                 : r == 'hunter'
-                  ? 'bait arc ' + P.Rb.toFixed(0) + ' nm · SAM shot ' + hms(P.tLaunch)
+                  ? 'bait arc ' + P.Rb.toFixed(0) + ' NM · SAM shot ' + hms(P.tLaunch)
                   : r == 'killer'
                     ? t == 'hk'
                       ? 'HARM ' + hms(P.tHL) + ' · ◆ ' + hms(P.tImpK)
@@ -467,8 +467,8 @@ export function createDeadPage(deps) {
     put(
       q('#ddalt'),
       P.rating.ok && !P.slow
-        ? `<p class="hint">${Math.round(P.alt).toLocaleString('en-US')} ft · ${P.kcas} KCAS: optimal.</p>`
-        : `<div class="ddnote" data-fx="alt"><b>${Math.round(P.alt).toLocaleString('en-US')} ft MSL: ${P.rating.r}${P.rating.ok ? '' : ', not optimal'}.</b> Optimal: above 30 000 ft, or 50–300 ft AGL. ${P.kcas} KCAS ${P.slow ? '<b>slow: ' + P.slowK + ' KCAS or more</b>' : '✓ (' + P.slowK + ' KCAS or more)'}</div>`
+        ? `<p class="hint">${Math.round(P.alt).toLocaleString('en-US').replace(/,/g, ' ')} ft · ${P.kcas} KCAS: optimal.</p>`
+        : `<div class="ddnote" data-fx="alt"><b>${Math.round(P.alt).toLocaleString('en-US').replace(/,/g, ' ')} ft MSL: ${P.rating.r}${P.rating.ok ? '' : ', not optimal'}.</b> Optimal: above 30 000 ft, or 50–300 ft AGL. ${P.kcas} KCAS ${P.slow ? '<b>slow: ' + P.slowK + ' KCAS or more</b>' : '✓ (' + P.slowK + ' KCAS or more)'}</div>`
     );
     put(
       q('#ddst'),
@@ -509,13 +509,13 @@ export function createDeadPage(deps) {
       const z = P.seats.find(w => w.role == 'shooter' && mine(w.i)) || P.seats.find(w => w.role == 'shooter');
       if (!z) return '<h3>Shot</h3><p class="hint">No shooter.</p>';
       const mg = P.dL - P.R;
-      return `<h3>Shot · ${esc(seatName(z.i))}</h3><div class="kv">${kv('MISSILE', esc((H && H.m && H.m.name) || 'AGM-88') + ' · ' + mode().toUpperCase() + (mode() == 'pos' ? ' ' + sub() : ''))}${kv('LAUNCH', hms(z.tl) + ' · ' + P.dL.toFixed(1) + ' nm · ' + Math.round(P.alt).toLocaleString('en-US') + ' ft MSL · ' + P.kcas + ' KCAS', mine(z.i) ? 'sdme' : '')}${kv('RANGE', 'HARM ' + P.rTh.toFixed(1) + ' nm', P.dL <= P.rTh ? '' : 'wbad')}${kv('FLIGHT TIME', z.tof + ' s')}${kv('IMPACT', hms(z.imp) + (z.imp > P.tIn ? ' · you inside the WEZ (the SAM on)' : ' · <span class="sdw">before you are inside the WEZ</span>'))}${kv('YOUR MARGIN', (mg >= 0 ? '+' : '−') + Math.abs(mg).toFixed(1) + ' nm ' + (mg >= 0 ? 'outside' : 'INSIDE') + ' the WEZ · +' + (P.dL - P.Recm).toFixed(1) + ' nm (ECM on)', mg < 0 ? 'wbad' : '')}</div><p class="hint wnote">The missile of the HARM page; aimed at the SAM, from the altitude and speed of your flight plan on the way in.</p>`;
+      return `<h3>Shot · ${esc(seatName(z.i))}</h3><div class="kv">${kv('MISSILE', esc((H && H.m && H.m.name) || 'AGM-88') + ' · ' + mode().toUpperCase() + (mode() == 'pos' ? ' ' + sub() : ''))}${kv('LAUNCH', hms(z.tl) + ' · ' + P.dL.toFixed(1) + ' NM · ' + Math.round(P.alt).toLocaleString('en-US').replace(/,/g, ' ') + ' ft MSL · ' + P.kcas + ' KCAS', mine(z.i) ? 'sdme' : '')}${kv('RANGE', 'HARM ' + P.rTh.toFixed(1) + ' NM', P.dL <= P.rTh ? '' : 'wbad')}${kv('FLIGHT TIME', z.tof + ' s')}${kv('IMPACT', hms(z.imp) + (z.imp > P.tIn ? ' · you inside the WEZ (the SAM on)' : ' · <span class="sdw">before you are inside the WEZ</span>'))}${kv('YOUR MARGIN', (mg >= 0 ? '+' : '−') + Math.abs(mg).toFixed(1) + ' NM ' + (mg >= 0 ? 'outside' : 'INSIDE') + ' the WEZ · +' + (P.dL - P.Recm).toFixed(1) + ' NM (ECM on)', mg < 0 ? 'wbad' : '')}</div><p class="hint wnote">The missile of the HARM page; aimed at the SAM, from the altitude and speed of your flight plan on the way in.</p>`;
     }
     const k = P.seats.find(w => w.role == 'killer'),
       km = k && mine(k.i);
     if (t == 'hk')
-      return `<h3>Killer · HARM${k ? ' · ' + esc(seatName(k.i)) : ''}</h3><div class="kv">${kv('MISSILE', esc((H && H.m && H.m.name) || 'AGM-88') + ' · ' + mode().toUpperCase() + (mode() == 'pos' ? ' ' + sub() : ''))}${kv('LAUNCH', hms(P.tHL) + ' · ' + P.dLk.toFixed(1) + ' nm · ' + h3(toMag(P.attackHdg)) + '°', km ? 'sdme' : '')}${kv('RANGE', 'HARM ' + P.rThK.toFixed(1) + ' nm', P.dLk <= P.rThK ? '' : 'wbad')}${kv('FLIGHT TIME', P.tofK + ' s')}${kv('IMPACT', hms(P.tImpK) + ' · the killer on its way back')}${kv('HUNTER', P.seats.some(w => w.role == 'hunter') ? 'bait arc ' + P.Rb.toFixed(0) + ' nm (ECM as needed) · the SAM shoots ' + hms(P.tLaunch) : '—')}</div><p class="hint wnote">The killer shoots when the SAM shoots at the hunter (its radar on). The missile of the HARM page.</p>`;
-    return `<h3>Attack${k ? ' · ' + esc(seatName(k.i)) : ''}</h3><div class="kv">${kv('MARK', hms(P.tLaunch) + ' · when the SAM shoots at the hunter')}${kv('ATTACK', hms(P.tAtk) + ' · from the anchor' + (st.atk ? ' · ' + ATKN[st.atk] : ''), km ? 'sdme' : '')}${kv('WEZ', 'enters at ' + P.R.toFixed(0) + ' nm · ECM on ' + P.Recm.toFixed(0) + ' nm')}${kv('HUNTER', P.seats.some(w => w.role == 'hunter') ? 'covers from its cover point' : '—')}</div>${
+      return `<h3>Killer · HARM${k ? ' · ' + esc(seatName(k.i)) : ''}</h3><div class="kv">${kv('MISSILE', esc((H && H.m && H.m.name) || 'AGM-88') + ' · ' + mode().toUpperCase() + (mode() == 'pos' ? ' ' + sub() : ''))}${kv('LAUNCH', hms(P.tHL) + ' · ' + P.dLk.toFixed(1) + ' NM · ' + h3(toMag(P.attackHdg)) + '°', km ? 'sdme' : '')}${kv('RANGE', 'HARM ' + P.rThK.toFixed(1) + ' NM', P.dLk <= P.rThK ? '' : 'wbad')}${kv('FLIGHT TIME', P.tofK + ' s')}${kv('IMPACT', hms(P.tImpK) + ' · the killer on its way back')}${kv('HUNTER', P.seats.some(w => w.role == 'hunter') ? 'bait arc ' + P.Rb.toFixed(0) + ' NM (ECM as needed) · the SAM shoots ' + hms(P.tLaunch) : '—')}</div><p class="hint wnote">The killer shoots when the SAM shoots at the hunter (its radar on). The missile of the HARM page.</p>`;
+    return `<h3>Attack${k ? ' · ' + esc(seatName(k.i)) : ''}</h3><div class="kv">${kv('MARK', hms(P.tLaunch) + ' · when the SAM shoots at the hunter')}${kv('ATTACK', hms(P.tAtk) + ' · from the anchor' + (st.atk ? ' · ' + ATKN[st.atk] : ''), km ? 'sdme' : '')}${kv('WEZ', 'enters at ' + P.R.toFixed(0) + ' NM · ECM on ' + P.Recm.toFixed(0) + ' NM')}${kv('HUNTER', P.seats.some(w => w.role == 'hunter') ? 'covers from its cover point' : '—')}</div>${
       t == 'bomb'
         ? `<div class="ddbtns"><span class="hint">On the map:</span><span class="seg sm">${[
             ['', 'None'],
@@ -548,7 +548,7 @@ export function createDeadPage(deps) {
     const a = atkLines();
     return `<p class="hint wnote">${
       !a
-        ? '<span class="wbad">No target steerpoint within 10 nm of ' +
+        ? '<span class="wbad">No target steerpoint within 10 NM of ' +
           esc(sam().name) +
           ': add one (a DTC target or the flight plan).</span>'
         : a.error
@@ -590,7 +590,7 @@ export function createDeadPage(deps) {
       put(q('#dd' + k + 'w'), who);
       put(
         q('#dd' + k + 'v'),
-        `BRG <b>${String(a.brg).padStart(3, '0')}°</b> · RNG <b>${a.nm.toFixed(1)} NM</b> · ELEV <b>${elOf(k).toLocaleString('en-US')} FT</b>`
+        `BRG <b>${String(a.brg).padStart(3, '0')}°</b> · RNG <b>${a.nm.toFixed(1)} NM</b> · ELEV <b>${elOf(k).toLocaleString('en-US').replace(/,/g, ' ')} FT</b>`
       );
       put(
         q('#dd' + k + 'p'),
@@ -598,7 +598,7 @@ export function createDeadPage(deps) {
       );
       const i = q('[data-ddel="' + k + '"]');
       if (i && document.activeElement !== i) i.value = String(elOf(k));
-      put(q('[data-ddele="' + k + '"]'), elOf(k).toLocaleString('en-US') + ' ft');
+      put(q('[data-ddele="' + k + '"]'), elOf(k).toLocaleString('en-US').replace(/,/g, ' ') + ' ft');
     });
     put(
       q('#ddoaf'),
@@ -1108,7 +1108,10 @@ export function createDeadPage(deps) {
         if (kl.length) path(side([wIn[0]], -0.8 * KM_NM).concat([P.A]), ROLE_COL.killer, meK);
         txt(
           wIn[0],
-          (X.me.n == 2 ? '2-SHIP ' : '') + 'FIGHTING WING · ' + Math.round(P.alt).toLocaleString('en-US') + ' FT',
+          (X.me.n == 2 ? '2-SHIP ' : '') +
+            'FIGHTING WING · ' +
+            Math.round(P.alt).toLocaleString('en-US').replace(/,/g, ' ') +
+            ' FT',
           '#e2e8f0'
         );
         if (hn.length) {
@@ -1388,7 +1391,7 @@ export function createDeadPage(deps) {
     if (!deps.dtc.has('NAV OFFSETS')) return deps.toast('This DTC has no NAV OFFSETS section.', true);
     if (
       !(await deps.confirm(
-        `Write the anchor as the nav offset OA1 of STPT ${o.n}?\n\nOA1-${o.n} = ${o.oa1.brg}°, ${o.oa1.nm.toFixed(1)} nm, ${elOf('oa1')} ft`
+        `Write the anchor as the nav offset OA1 of STPT ${o.n}?\n\nOA1-${o.n} = ${o.oa1.brg}°, ${o.oa1.nm.toFixed(1)} NM, ${elOf('oa1')} ft`
       ))
     )
       return;
@@ -1513,7 +1516,7 @@ export function createDeadPage(deps) {
       alt:
         P.rating.ok && !P.slow
           ? ''
-          : Math.round(P.alt).toLocaleString('en-US') +
+          : Math.round(P.alt).toLocaleString('en-US').replace(/,/g, ' ') +
             ' FT: ' +
             P.rating.r +
             (P.rating.ok ? '' : ', NOT OPTIMAL') +
@@ -1853,7 +1856,7 @@ export function createDeadPage(deps) {
   function comboData() {
     const D = inPair(X.seat != null ? X.seat : 0, smartData), // the pair of the player chosen (a 4-ship: its element may fly its own plan)
       B = COMBO || {},
-      cruise = Math.max(0, ...X.me.f.wps.map(w => Math.abs(w.z || 0) * 10)),
+      cruise = P.alt, // the altitude of the plan (1.5.0-beta.85: the weather was at the cruise altitude of the flight plan)
       fl = kft(Math.round(cruise / 1000) * 1000),
       W = B.wx ? wxAtTarget(B.wx, cruise || 20000) : null,
       check = !W

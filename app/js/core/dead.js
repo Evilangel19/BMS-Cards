@@ -163,9 +163,9 @@ export function deadPlan(o) {
     out.warn.push(
       'The arc (' +
         Ra.toFixed(0) +
-        ' nm) is outside the search radar (' +
+        ' NM) is outside the search radar (' +
         Rdet.toFixed(0) +
-        ' nm): the SAM may not switch on.'
+        ' NM): the SAM may not switch on.'
     );
   const roles = o.roles,
     idx = r => roles.map((q, i) => (q == r ? i : -1)).filter(i => i >= 0);
@@ -209,9 +209,9 @@ export function deadPlan(o) {
       out.warn.push(
         'Out of range: the HARM reaches ' +
           h.rTh.toFixed(1) +
-          ' nm, the launch is at ' +
+          ' NM, the launch is at ' +
           dL.toFixed(1) +
-          ' nm from the SAM.'
+          ' NM from the SAM.'
       );
     const tIn = tL + sec(dL - R); // the shooter inside the WEZ
     if (tImp < tIn)
@@ -332,7 +332,7 @@ export function deadPlan(o) {
       impP = alongP(kBack, (tof / 3600) * gs);
     if (dL > h.rTh)
       out.warn.push(
-        `The HARM of the killer: ${dL.toFixed(0)} nm from the SAM, beyond its range (${h.rTh.toFixed(0)} nm).`
+        `The HARM of the killer: ${dL.toFixed(0)} NM from the SAM, beyond its range (${h.rTh.toFixed(0)} NM).`
       );
     Object.assign(out2, {
       kPath: kCut.concat([Lk]),

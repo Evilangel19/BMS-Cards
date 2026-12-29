@@ -135,16 +135,16 @@ const SL = [
   ['releaseSpeed', 'Release speed', ' kt', 0],
   ['timeOnFinal', 'Tracking time', ' s', 0],
   ['stickSpacing', 'Spacing', ' ft', 0],
-  ['vrpToPup', 'VRP to PUP', ' nm', 1],
+  ['vrpToPup', 'VRP to PUP', ' NM', 1],
   ['ingressSpeed', 'Ingress speed', ' kt', 0],
   ['releaseAngle', 'Release angle', '°', 0],
   ['releaseExtra', 'Extra climb', ' ft', 0],
   ['zonePos', 'Release in zone', '', 0],
   ['angleOff', 'Angle off', '°', 0],
-  ['oa1ToVip', 'OA1 to VIP', ' nm', 1],
+  ['oa1ToVip', 'Line-up to PUP', ' NM', 1],
   ['egressHeading', 'Egress heading', '°', 0],
   ['mAlt', 'Launch alt.', ' ft', 0],
-  ['mRange', 'Launch range', ' nm', 1],
+  ['mRange', 'Launch range', ' NM', 1],
   ['mGap', 'Interval', ' s', 0],
 ];
 const NF = {}; // one formatter for each number of decimals (making one is slow, and a drawing writes about a hundred numbers)
@@ -157,7 +157,7 @@ const b3 = b => {
   if (g === 0) g = 360;
   return g.toFixed(1).padStart(5, '0');
 }; // bearings and headings run 1-360
-const nm2 = ft => (ft / FT_NM).toFixed(2) + ' nm';
+const nm2 = ft => (ft / FT_NM).toFixed(2) + ' NM';
 const h3 = h => String(Math.round(h) % 360 || 360).padStart(3, '0');
 // a heading the pilot flies: magnetic (BMS 4.38); the bearings of the NAV OFFSETS and of the VIP stay true, as the DED takes them
 const hm = h => h3(toMag(h));
@@ -1088,7 +1088,9 @@ export function createWeaponsPage(deps) {
       .catch(() => {});
   }
   const has = v => v !== null && v !== undefined && !isNaN(v);
-  const msl = (agl, t) => (has(t) ? `${fmt(agl)} ft AGL · ${fmt(agl + t)} MSL` : fmt(agl) + ' ft AGL');
+  // (the two halves stay whole: over 10 000 ft the MSL goes under the AGL, it went out of the card before 1.5.0-beta.85)
+  const msl = (agl, t) =>
+    has(t) ? `<i class="nwr">${fmt(agl)} AGL ·</i> <i class="nwr">${fmt(agl + t)} MSL</i>` : fmt(agl) + ' AGL';
 
   // the bomb of the lethality model: from the loadout of the selected flight (the heaviest general-purpose bomb), or chosen by hand (500 / 1000 / 2000 lb class, or off)
   const BOMBS = [
@@ -1428,7 +1430,8 @@ export function createWeaponsPage(deps) {
       GP = null;
       GRU = '';
       AGC = { flags: {}, list: [] };
-      skCompute();
+      skTarget();
+      if (!noElev) skElev();
       return;
     }
     FFC = null;
@@ -1939,7 +1942,7 @@ export function createWeaponsPage(deps) {
         ? ''
         : by.air
           ? 'set by the two paths meeting in the air'
-          : `set by ${by.me == mineS ? 'your' : `the ${other}'s`} ${PHN[by.p.k] || 'path'} at ${fmt(Math.round(by.p.alt / 50) * 50)} ft, ${(dist(by.p, by.c) / FT_NM).toFixed(1)} nm from ${by.me == mineS ? `the ${other}'s` : 'your'} impact`;
+          : `set by ${by.me == mineS ? 'your' : `the ${other}'s`} ${PHN[by.p.k] || 'path'} at ${fmt(Math.round(by.p.alt / 50) * 50)} ft, ${(dist(by.p, by.c) / FT_NM).toFixed(1)} NM from ${by.me == mineS ? `the ${other}'s` : 'your'} impact`;
     return { sec, Sec, at, lv, state, other, inside, setBy, joined: grpOf(m).egr == 'shared' };
   }
   function dcCard() {
@@ -1963,10 +1966,10 @@ export function createWeaponsPage(deps) {
       split = !!(g && g.split),
       who = split ? g.who : 'flight',
       vip = st.ref == 'vip' ? ctx.vipPos : null,
-      PD0 = oa1Plan(r.draw || popupDraw(r, vip), r),
+      PD0 = vrpMark(oa1Plan(r.draw || popupDraw(r, vip), r), r), // the VRP as on the page (1.5.0-beta.85: HADB and TOSS did not have it)
       ok = pts => pts.every(q => q && isFinite(q.n) && isFinite(q.e)),
       c = cardInfo(),
-      nm = d => (d / FT_NM).toFixed(1) + ' nm';
+      nm = d => (d / FT_NM).toFixed(1) + ' NM';
     // the side profile, as on the page
     const spec = r.vert ? { ...r.vert } : popupSide(r);
     if (r.kind == 'toss') {
@@ -2011,7 +2014,9 @@ export function createWeaponsPage(deps) {
       });
       if (cur.length > 1) hot.push(cur);
     }
-    const mra = an && an.mra && an.mra.value ? an.mra.value : null;
+    // the gun and the rockets: the lowest altitude of the recovery in place of the MRA of the bombs (1.5.0-beta.85: the card had both, two numbers)
+    const rec = v.gun ? (v.rocket ? rocketRec(v) : minRecovery(v.diveAngle)) : null,
+      mra = rec != null ? null : an && an.mra && an.mra.value ? an.mra.value : null;
     // an altitude of the attack (ft above the target): AGL, the MSL beside it when the elevation of the target is known (1.5.0-beta.82, user: every
     // altitude says its reference)
     const elA = tgtElv(),
@@ -2074,6 +2079,13 @@ export function createWeaponsPage(deps) {
         `MRA ${fmt(Math.round(mra))} ft AGL (${an.mra.by}) · release ${fmt(Math.round(v.releaseAltitude))} ft AGL${an.below ? ': BELOW the MRA' : ''}`,
         an.below ? '#d03030' : '#1c2530',
       ]);
+    if (rec != null) safety.push([`Recovery not below ${fmt(rec)} ft AGL`, '#1c2530']);
+    // the red lines of the Checks of the page (1.5.0-beta.85: a gun pass out of range had no warning on its card); the line of the ground comes with
+    // groundFill, the cloud base has its own line on the Smart mission
+    const warns = AGC.list
+      .filter(t => !/the ground|hides the target|^Cloud base/.test(t))
+      .map(t => t.split(/\. (?=[A-Z])/)[0].replace(/\.$/, ''));
+    warns.slice(0, 3).forEach(t => safety.push([t, '#d03030']));
     if (an && an.viol && !an.viol.ground)
       safety.push([`Inside the fragments of your bomb ${an.viol.t.toFixed(1)} s after the release`, '#d03030']);
     if (T) T.inside.forEach(t => safety.push([t, LV[T.lv]]));
@@ -2092,9 +2104,11 @@ export function createWeaponsPage(deps) {
     } catch (e) {
       offs = [];
     }
-    const sm = smartBase(r, PD0, spec, mra, offs, c, who);
+    const sm = smartBase(r, PD0, spec, mra, offs, c, who, rec);
+    if (warns.length) sm.warn = warns[0];
     return {
       sm,
+      agb: agAttack(st.mode, mraOf(r), deps.night ? !!deps.night() : false), // the ROE of its Smart mission card
       gp: GP, // the points of the ground under this path (the line is added by groundFill, once their heights are read)
       role: who == 'flight' ? 'FLIGHT' : whoName(who),
       roleCol: who == 'lead' ? '#1d4ed8' : who == 'elem' ? '#b45309' : '#1f8a4c',
@@ -2177,13 +2191,7 @@ export function createWeaponsPage(deps) {
   // the line of the Maverick on the cards: the slant range of the launch, the time of flight, the missiles of the pass
   const mslFoot = (v, who) =>
     v.rocket
-      ? [
-          'ROCKETS',
-          'RELEASE ' + fmt(v.slant || 0) + ' ft',
-          'RECOVER ' +
-            fmt(rocketChecks({ dive: v.diveAngle, alt: v.releaseAltitude, tas: v.releaseSpeed }).minRec) +
-            ' ft AGL',
-        ]
+      ? ['ROCKETS', 'RELEASE ' + fmt(v.slant || 0) + ' ft', 'RECOVER ' + fmt(rocketRec(v)) + ' ft AGL']
       : v.gun
         ? ['GUN', 'OPEN FIRE ' + fmt(v.slant || 0) + ' ft', 'RECOVER ' + fmt(minRecovery(v.diveAngle)) + ' ft AGL']
         : who == 'elem' && laseSplit()
@@ -2194,7 +2202,8 @@ export function createWeaponsPage(deps) {
               'TOF ' + Math.round(v.timeOfFall || 0) + ' s',
               +v.mN == 2 ? '2 × ' + v.mGap + ' s' : 'single',
             ];
-  function smartBase(r, PD0, spec, mra, offs, c, who) {
+  const rocketRec = v => rocketChecks({ dive: v.diveAngle, alt: v.releaseAltitude, tas: v.releaseSpeed }).minRec;
+  function smartBase(r, PD0, spec, mra, offs, c, who, rec = null) {
     const v = r.v,
       T = r.target,
       nmT = p => (p ? (dist(p, T) / FT_NM).toFixed(1) + ' NM' : '--'),
@@ -2246,7 +2255,7 @@ export function createWeaponsPage(deps) {
             ['PUP', nmT(r.pup)],
             alt('APEX', v.apexAltitude),
             alt('REL', v.releaseAltitude, red),
-            mra ? alt('MRA', mra, true) : ['MRA', '--', true],
+            rec != null ? alt('RECOVER', rec, true) : mra ? alt('MRA', mra, true) : ['MRA', '--', true],
           ]
         : kind == 'hadb'
           ? [
@@ -2257,7 +2266,11 @@ export function createWeaponsPage(deps) {
               alt('ROLL-IN', v.ingressAltitude),
               ['DIVE', v.diveAngle + '°'],
               alt('REL', v.releaseAltitude, red),
-              mra ? alt('MRA', mra, true) : ['SLANT', ((v.wheelRange || 0) / FT_NM).toFixed(1) + ' NM'],
+              rec != null
+                ? alt('RECOVER', rec, true)
+                : mra
+                  ? alt('MRA', mra, true)
+                  : ['SLANT', ((v.wheelRange || 0) / FT_NM).toFixed(1) + ' NM'],
             ]
           : [
               ['TGT', tgt],
@@ -2276,7 +2289,7 @@ export function createWeaponsPage(deps) {
             [
               'ROLL-IN',
               'CLIMB ' + c.cl,
-              v.msl ? 'DIVE ' + v.diveAngle + '°' : 'AOD ' + fmt(v.aod),
+              v.msl ? 'DIVE ' + v.diveAngle + '°' : 'AOD ' + fmt(v.aod) + ' ft',
               (v.msl && !v.gun ? 'LOCK ' : 'TRACK ') + v.timeOnFinal + ' s',
             ],
             v.msl ? mslFoot(v, who) : ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', fz, stick],
@@ -2502,10 +2515,12 @@ export function createWeaponsPage(deps) {
         m1 = mk(drawSmartAttack, A);
       out.push({ name: nm, label: nm, c: m1(), alt: otherLook(m1), dark: cardDark(), sk: 'smart' });
       if (B) {
-        const C = comboOf(
+        // the ROE of the card are those of its attack; the datacard keeps its own until Fill datacard (1.5.0-beta.85, user)
+        const roe = D.agb && deps.comboRoe ? deps.comboRoe(D.agb) || B.roe : B.roe,
+          C = comboOf(
             D.sm,
             A,
-            B,
+            { ...B, roe },
             D.sm.kind == 'strike' ? await smartCard(D.sm, SC_COMBO_PLAN[2] / SC_COMBO_PLAN[3]) : null
           ),
           m2 = mk(drawSmartCombined, C),
@@ -2787,7 +2802,7 @@ export function createWeaponsPage(deps) {
               m[0],
               'VIP · ' +
                 (dist(vip, r.target) / FT_NM).toFixed(0) +
-                ' nm ' +
+                ' NM ' +
                 h3(bearing(r.target, vip)) +
                 '° (off the view)',
               ...m.slice(2),
@@ -2866,7 +2881,7 @@ export function createWeaponsPage(deps) {
         fill: false,
         interactive: false,
       }).addTo(WL);
-      lab(project(r.target, 0, k * ringStep * FT_NM), k * ringStep + ' nm', 'top', [0, 0]);
+      lab(project(r.target, 0, k * ringStep * FT_NM), k * ringStep + ' NM', 'top', [0, 0]);
     }
     // the other group first, so the attack shown stays on top
     if (GHO) {
@@ -3315,7 +3330,12 @@ export function createWeaponsPage(deps) {
   // ---------- NAV OFFSETS ----------
   // the ground (ft MSL) at a point of the attack: by its place (the points of the other role of a split flight are others), else the height read last (on the
   // page while a slider moves)
+  // A-G > Strike (1.5.0-beta.85): there is no attack result; its elevation is the one of the target of #1 (SKT), read by skElev
   const elv = k => {
+    if (st.mode == 'strike') {
+      const h = k == 'tgt' && SKT ? ELP.get(plc(SKT)) : undefined;
+      return has(h) ? h : undefined;
+    }
     const p = res && !res.error && elPts(res)[k],
       at = p ? plc(p) : '';
     if (ELP.has(at)) return has(ELP.get(at)) ? ELP.get(at) : undefined;
@@ -3425,7 +3445,7 @@ export function createWeaponsPage(deps) {
           alt: mal('oa2', o.oa2 ? o.oa2.alt : r.oa2Alt),
         };
     }
-    // elevations (the manual: enter 0 to put an offset at ground level): an OA that sits on another point of the attack gets 0 ft, and no row has a negative elevation
+    // elevations (the manual: enter 0 to put an offset at ground level): an OA that sits on another point of the attack gets 0 ft (not the OA1 at the top of the attack), and no row has a negative elevation
     const P = {
         oa1: mp('oa1') || (sp ? oa1Pos(r) : null),
         oa2: mp('oa2') || r.oa2,
@@ -3435,6 +3455,8 @@ export function createWeaponsPage(deps) {
       },
       same = (a, b) => !!a && !!b && dist(a, b) < 100;
     ['oa1', 'oa2'].forEach(k => {
+      // OA1 on the PUP of HADB and TOSS keeps the ingress altitude, as the top of climb of Pop-up (1.5.0-beta.85, user: the HUD triangle in the air)
+      if (k == 'oa1' && !mp('oa1') && oa1Top()) return;
       if (o[k] && Object.keys(P).some(x => x != k && same(P[k], P[x]))) o[k].alt = 0;
     });
     Object.values(o).forEach(x => {
@@ -3554,7 +3576,7 @@ export function createWeaponsPage(deps) {
     const z = res && !res.error && res.zone,
       p = Math.round(cur().zonePos || 0);
     if (!z) return p + '';
-    return `${((res.release ? dist(res.release, res.target) : z.rFF) / FT_NM).toFixed(1)} nm<small>${Math.round(res.impact.deg)}° impact</small>`;
+    return `${((res.release ? dist(res.release, res.target) : z.rFF) / FT_NM).toFixed(1)} NM<small>${Math.round(res.impact.deg)}° impact</small>`;
   };
   const zoneSync = () => {
     const e = deps.root.querySelector('.slr em[data-em="zonePos"]');
@@ -3735,7 +3757,8 @@ export function createWeaponsPage(deps) {
         );
       });
       wr('NAV OFFSETS', 'Modesel', st.ref);
-      if (deps.lines().some(l => l.s == 'FCC_AGB')) fzWrite();
+      // a Maverick, the gun or the rockets have no bomb profile: Apply writes none (1.5.0-beta.85: the button was never dimmed with them)
+      if (deps.lines().some(l => l.s == 'FCC_AGB') && !wpn()) fzWrite();
     } catch (e) {
       return true;
     } finally {
@@ -3912,6 +3935,45 @@ export function createWeaponsPage(deps) {
       skStore(SK.auto, SK.k || 0);
       SK.auto = null;
     }
+  }
+  // the elevation of the target of the Strike page (1.5.0-beta.85): it was not read here, so the page, the NAV OFFSETS and the cards had the one of
+  // the attack page seen before (another flight), or 0 ft. The target of #1 is known after the calculation: made again when the place changes
+  let SKT = null,
+    SKTA = ''; // the place asked, the answer not here yet (or not known)
+  function skTarget() {
+    skCompute();
+    const a = SK && SK.all && SK.all[0] && SK.all[0].aim,
+      p = a ? a.o : null;
+    if ((p ? plc(p) : '') === (SKT ? plc(SKT) : '')) return;
+    SKT = p;
+    if (p) skCompute();
+  }
+  /** the elevation is asked once for each place; the page is drawn again with the answer (nothing to wait for when it is known) */
+  async function skElev() {
+    if (!SKT || !deps.elev) return;
+    const p = SKT,
+      k = plc(p);
+    if (ELP.has(k) || SKTA === k) return;
+    SKTA = k;
+    try {
+      const h = await deps.elev([p]);
+      if (h) elKeep([p], h);
+      if (h && st.mode == 'strike' && SKT && plc(SKT) === k) draw(true);
+    } catch (e) {
+      /* not known: as without the BMS folder */
+    }
+  }
+  /** the same before a card or an Apply: the heights are here when it goes on */
+  async function skElevReady() {
+    skTarget();
+    if (!SKT || !deps.elev || ELP.has(plc(SKT))) return;
+    try {
+      const h = await deps.elev([SKT]);
+      if (h) elKeep([SKT], h);
+    } catch (e) {
+      /* not known */
+    }
+    skCompute();
   }
   function skCompute() {
     skLoad();
@@ -4314,7 +4376,7 @@ export function createWeaponsPage(deps) {
       )}</div>
       <div class="wrow wvip"${vip ? '' : ' hidden'}><label>VIP point</label><select data-pick="refpt">${refOpts}</select></div>
       ${skFlightRows()}
-      <div class="wsri"${vip && !(st.strike.vipSet && skN() == 1) ? ' hidden' : ''}><div class="slr"><label>Run-in</label><input type="range" min="${SK_RUNIN[0]}" max="${SK_RUNIN[1]}" step="${SK_RUNIN[2]}" value="${ri}" data-sk="runIn"><em data-skem="runIn">${ri.toFixed(1)} nm</em></div></div>
+      <div class="wsri"${vip && !(st.strike.vipSet && skN() == 1) ? ' hidden' : ''}><div class="slr"><label>Run-in</label><input type="range" min="${SK_RUNIN[0]}" max="${SK_RUNIN[1]}" step="${SK_RUNIN[2]}" value="${ri}" data-sk="runIn"><em data-skem="runIn">${ri.toFixed(1)} NM</em></div></div>
       <p class="hint wnote">VRP: the run-in starts this far before the release, on the attack heading. VIP: the run-in starts at the VIP, and the line from the VIP to the target sets the attack heading. Move the Attack angle to turn onto your own attack line, the Run-in before the release. Apply writes the VRP or VIP, OA1 (the first release) and OA2 (the egress point).</p></div>`;
     if (!SK || !SK.w || !L.length)
       return tgt + `<div class="wcard"><h3>Strike</h3><p class="hint">${esc(skNone())}</p></div>`;
@@ -4339,7 +4401,7 @@ export function createWeaponsPage(deps) {
       d = M.xDist != null ? +M.xDist : lg && lg.dist != null ? Math.round((lg.dist / FT_NM) * 2) / 2 : 2,
       f = nw('xoff');
     return `<div class="slr${f}"><label>Cross off</label><input type="range" min="${SK_XOFF[0]}" max="${SK_XOFF[1]}" step="${SK_XOFF[2]}" value="${off}" data-skx="off"><em data-skxem="off">${off}°</em></div>
-      <div class="slr${f}"><label>Cross leg</label><input type="range" min="${SK_XDIST[0]}" max="${SK_XDIST[1]}" step="${SK_XDIST[2]}" value="${d}" data-skx="dist"><em data-skxem="dist">${d.toFixed(1)} nm</em></div>`;
+      <div class="slr${f}"><label>Cross leg</label><input type="range" min="${SK_XDIST[0]}" max="${SK_XDIST[1]}" step="${SK_XDIST[2]}" value="${d}" data-skx="dist"><em data-skxem="dist">${d.toFixed(1)} NM</em></div>`;
   }
   function skFlightRows() {
     const M = st.strikeM,
@@ -4378,7 +4440,7 @@ export function createWeaponsPage(deps) {
         M.form
       )}</div>
       ${M.form == 'abreast' ? (SKAPP.delete('gap'), '') : `<div class="slr${nw('gap')}"><label>Gap</label><input type="range" min="0" max="90" step="1" value="${+M.gap || 0}" data-skgap><em data-skgapem>${+M.gap || 0} s</em></div>`}
-      <div class="slr${nw('split')}" data-sksplitrow><label>Split point</label><input type="range" min="${SK_SPLIT[0]}" max="${SK_SPLIT[1]}" step="${SK_SPLIT[2]}" value="${+M.split || SK_SPLIT[3]}" data-sksplitd><em data-sksplitem>${(+M.split || SK_SPLIT[3]).toFixed(1)} nm</em></div>${M.form == 'cross' ? skCrossRows(nw) : (SKAPP.delete('xoff'), '')}
+      <div class="slr${nw('split')}" data-sksplitrow><label>Split point</label><input type="range" min="${SK_SPLIT[0]}" max="${SK_SPLIT[1]}" step="${SK_SPLIT[2]}" value="${+M.split || SK_SPLIT[3]}" data-sksplitd><em data-sksplitem>${(+M.split || SK_SPLIT[3]).toFixed(1)} NM</em></div>${M.form == 'cross' ? skCrossRows(nw) : (SKAPP.delete('xoff'), '')}
       <p class="hint wnote${fm}">Show: the member you set. The members fly together to the split point (PUP), then each one attacks its section. Trail: one after the other. Abreast: all together. Cross: the last member extends and crosses the others. Gap: the time between the TOTs. Apply writes the profile of your seat.</p>`;
     return h;
   }
@@ -5221,7 +5283,7 @@ export function createWeaponsPage(deps) {
         const em = root.querySelector(`[data-skem="${f}"]`);
         if (em)
           em.textContent =
-            f == 'aim' ? (SK && SK.L && SK.L[v] ? SK.L[v].label : '') : f == 'runIn' ? v.toFixed(1) + ' nm' : v + '°';
+            f == 'aim' ? (SK && SK.L && SK.L[v] ? SK.L[v].label : '') : f == 'runIn' ? v.toFixed(1) + ' NM' : v + '°';
         st.applied = st.cleared = null;
         upd();
       };
@@ -5292,7 +5354,7 @@ export function createWeaponsPage(deps) {
           if (st.strikeM.xOff == null && lg) st.strikeM.xOff = Math.round(lg.off / 5) * 5;
         }
         const em = root.querySelector(`[data-skxem="${f}"]`);
-        if (em) em.textContent = f == 'off' ? v + '°' : v.toFixed(1) + ' nm';
+        if (em) em.textContent = f == 'off' ? v + '°' : v.toFixed(1) + ' NM';
         st.applied = st.cleared = null;
         upd();
       };
@@ -5302,7 +5364,7 @@ export function createWeaponsPage(deps) {
       sd.oninput = () => {
         st.strikeM.split = +sd.value;
         const em = root.querySelector('[data-sksplitem]');
-        if (em) em.textContent = (+sd.value).toFixed(1) + ' nm';
+        if (em) em.textContent = (+sd.value).toFixed(1) + ' NM';
         st.applied = st.cleared = null;
         upd();
       };
@@ -5333,6 +5395,7 @@ export function createWeaponsPage(deps) {
       compute();
       draw(false);
     }
+    await skElevReady();
     const agb = deps.lines().some(l => l.s == 'FCC_AGB'),
       nav = deps.lines().some(l => l.s == 'NAV OFFSETS') && st.src == 'dtc',
       rows = nav ? skRows() : [];
@@ -5487,7 +5550,10 @@ export function createWeaponsPage(deps) {
       name = split ? skName(R.k) : 'FLIGHT',
       tm = tgtMsl(),
       kc = Math.round(kcas(s.releaseSpeed, s.releaseAltitude + tm)),
-      nm = d => (d / FT_NM).toFixed(1) + ' nm',
+      // AGL, the MSL beside it, as the cards of the other attacks (1.5.0-beta.85)
+      eA = tgtElv(),
+      aglT = h => fmt(h) + ' ft AGL' + (eA != null ? ' (' + fmt(h + eA) + ' MSL)' : ''),
+      nm = d => (d / FT_NM).toFixed(1) + ' NM',
       env = R.fc ? envelope(R.fc.lb) : null,
       I = R.bombs,
       first = I[0],
@@ -5532,7 +5598,7 @@ export function createWeaponsPage(deps) {
           ]
         : [[st.ref == 'vip' ? 'From the VIP' : 'Run-in', nm(dist(R.path.start, R.path.rel))]]),
       ['Attack heading', hm(R.hdg) + '°'],
-      ['Release', `${fmt(s.releaseAltitude)} ft AGL · ${kc} KCAS`],
+      ['Release', `${aglT(s.releaseAltitude)} · ${kc} KCAS`],
       [
         'Release before the target',
         fmt(Math.round(R.fall ? R.fall.range : 0)) + ' ft · TOF ' + R.fallT.toFixed(1) + ' s',
@@ -5542,7 +5608,7 @@ export function createWeaponsPage(deps) {
       [
         'Egress',
         s.oa2Mode == 'egress'
-          ? `${hm(egH)}°${egT ? ' · ' + egT : ''} · ${nm(s.egressRange)} · ${fmt(s.egressAltitude)} ft AGL`
+          ? `${hm(egH)}°${egT ? ' · ' + egT : ''} · ${nm(s.egressRange)} · ${aglT(s.egressAltitude)}`
           : 'not planned',
       ],
       // the space of the side profile (not on this card): the bombs on each aim and the fragments
@@ -5715,11 +5781,12 @@ export function createWeaponsPage(deps) {
     };
     return {
       sm,
+      agb: skBlockOf(R),
       k: R.k,
       role: name,
-      roleCol: SK_COL[R.k] || SK_COL[0],
+      roleCol: split ? SK_COL[R.k] || SK_COL[0] : '#1f8a4c', // FLIGHT in green, as on the other attack cards
       title: (deps.title && deps.title()) || '',
-      kind: 'Strike',
+      kind: 'STRIKE',
       target:
         (ctx.t.name || 'Target') +
         ' · ' +
@@ -5803,7 +5870,7 @@ export function createWeaponsPage(deps) {
   async function skAllCards() {
     try {
       if (!skUsable()) return [];
-      skCompute();
+      await skElevReady();
       if (!SK || !SK.aim) return [];
       const seat = skSeat(),
         R0 = (SK.all || [SK]).find(r => r.k == seat) || SK,
@@ -5830,6 +5897,7 @@ export function createWeaponsPage(deps) {
     if (!deps.kbAdd || !SK || !SK.aim) return;
     btn.disabled = true;
     try {
+      await skElevReady();
       const L = (SK.all || [SK]).map(skCardData),
         seat = skSeat();
       const list = await busyRun('Preparing the Strike cards…', async () => {
@@ -5908,7 +5976,7 @@ export function createWeaponsPage(deps) {
     if (NM[f]) {
       const [a, b, q] = NM[f],
         v = Math.round((cur()[f] / FT_NM) * 10) / 10;
-      return `<div class="slr"><label>${label}</label><input type="range" min="${a}" max="${b}" step="${q}" value="${v}" data-sl="${f}"><em data-em="${f}">${v.toFixed(1)} nm</em></div>`;
+      return `<div class="slr"><label>${label}</label><input type="range" min="${a}" max="${b}" step="${q}" value="${v}" data-sl="${f}"><em data-em="${f}">${v.toFixed(1)} NM</em></div>`;
     }
     const [a, b, s] = lim(f),
       fine = isHd(f),
@@ -5977,7 +6045,7 @@ export function createWeaponsPage(deps) {
       ? `<span>IMPACT</span><b>${st.fz.imp == 'side' ? 'side by side' : 'tandem'} · ${fmt(st.fz.sp)} ft between the centres<br>the target is the middle</b>`
       : '';
   const azEm = (k, v) =>
-    k == 'egea' || k == 'sp' ? fmt(v) + ' ft' : k == 'rob' ? v.toFixed(1) + ' nm' : v > 0 ? h3(v) + '°' : 'Direct';
+    k == 'egea' || k == 'sp' ? fmt(v) + ' ft' : k == 'rob' ? v.toFixed(1) + ' NM' : v > 0 ? h3(v) + '°' : 'Direct';
   const azSlider = (k, label, hide) => {
     const [a0, b0, q] = AZS[k],
       [a, b] = k == 'rob' ? robLimits(bombName()) : [a0, b0],
@@ -6020,7 +6088,7 @@ export function createWeaponsPage(deps) {
       ? [f, 'Heading', '°', 0]
       : f == 'egressAltitude'
         ? [f, 'Egress alt.', ' ft', 0]
-        : [f, 'Egress range', ' nm', 1]);
+        : [f, 'Egress range', ' NM', 1]);
 
   // lethality, minimum acceptable release altitude and the guided safe escape (TO 1F-16CMAM-34-1-1 BMS 4.2.15 and 4.2.16)
   function safetyRows(v) {
@@ -6311,7 +6379,7 @@ export function createWeaponsPage(deps) {
     if (m.missing)
       return `<div class="wcard"><h3>MAT · SAM WEZ</h3><div class="wperr">MAT needs a PPT with a range ring: add a pre-planned threat to the DTC (Data Cartridge page, or the Map page) and give it its range.</div></div>`;
     const k = (a, b, bad) => `<span>${a}</span><b${bad ? ' class="wbad"' : ''}>${b}</b>`,
-      nmf = f => (f / FT_NM).toFixed(1) + ' nm';
+      nmf = f => (f / FT_NM).toFixed(1) + ' NM';
     let verdict;
     if (m.hit)
       verdict = k(
@@ -6349,7 +6417,7 @@ export function createWeaponsPage(deps) {
           `<tr><td>${esc(x.label)}</td><td>${b3(x.row.brg)}°</td><td>${fmt(x.row.rng)}</td><td>${x.alt === undefined ? '' : fmt(x.alt) + ' ft'}</td></tr>`
       )
       .join('');
-    const pupTile = `<div class="tile"><span>${st.mode == 'popup' ? 'PUP' : 'VIP'} to target</span><b>${hm(v.pupBearing)}° · ${(v.pupToTarget / FT_NM).toFixed(1)} nm</b></div>`;
+    const pupTile = `<div class="tile"><span>PUP to target</span><b>${hm(v.pupBearing)}° · ${(v.pupToTarget / FT_NM).toFixed(1)} NM</b></div>`;
     let tiles, kv, turn;
     if (st.mode == 'hadb') {
       tiles =
@@ -6372,7 +6440,7 @@ export function createWeaponsPage(deps) {
         k('ANGLE OFF', v.angleOff + '°') +
         k('TURN', v.side == 'left' ? 'Left' : 'Right') +
         k('TURN G', v.turnG + ' G') +
-        k('OA1 TO VIP', nm2(v.oa1ToVip));
+        k('LINE-UP TO PUP', nm2(v.oa1ToVip));
     } else if (st.mode == 'toss') {
       tiles =
         pupTile +
@@ -6392,7 +6460,7 @@ export function createWeaponsPage(deps) {
             k('ANGLE OFF', v.angleOff + '°') +
             k('TURN', v.side == 'left' ? 'Left' : 'Right')
           : k('TURN', 'none')) +
-        k('OA1 TO VIP', nm2(v.oa1ToVip));
+        k('LINE-UP TO PUP', nm2(v.oa1ToVip));
     } else {
       tiles =
         pupTile + `<div class="tile"><span>Dive / climb angle</span><b>${v.diveAngle}° / ${v.climbAngle}°</b></div>`;
@@ -6442,7 +6510,7 @@ export function createWeaponsPage(deps) {
     if (MV) {
       tiles =
         pupTile +
-        `<div class="tile"><span>Dive / launch range</span><b>${v.diveAngle}° / ${cur().mRange.toFixed(1)} nm</b></div>`;
+        `<div class="tile"><span>Dive / launch range</span><b>${v.diveAngle}° / ${cur().mRange.toFixed(1)} NM</b></div>`;
       kv = kv
         .replace(/<span>AOD<\/span><b>[^<]*<\/b>/, '')
         .replace(/<span>TOF STICK<\/span><b>[^<]*<\/b>/, '')
@@ -6538,12 +6606,15 @@ export function createWeaponsPage(deps) {
     ['harm', 'tasmo', 'int', 'cas', 'tgt'].forEach(m => m != keep && subOf(m) && subOf(m).leave());
   // FILL DATACARD (1.4.0, user): the A-G block of the attack shown goes into the ROE of the datacard only with this button; kept for the flight in
   // st.roeFill, so the flight chosen again (or the mission opened again) gets it back (roeNow)
-  const fillBlock = () =>
-    agAttack(
-      st.mode,
-      res && !res.error && res.an && res.an.mra ? res.an.mra.value : null,
-      deps.night ? !!deps.night() : false
-    );
+  const fillBlock = () => {
+    if (st.mode == 'strike') return skBlockOf(SK);
+    return agAttack(st.mode, mraOf(res), deps.night ? !!deps.night() : false);
+  };
+  // the minimum release altitude of an attack: the bombs and the Maverick; the gun and the rockets have the minimum of their recovery (1.5.0-beta.85)
+  const mraOf = r => (r && !r.error && r.an && r.an.mra && !gun() ? r.an.mra.value : null);
+  /** the A-G block of A-G > Strike: the altitude clear of the fragments of a member */
+  const skBlockOf = R =>
+    agAttack('strike', R && R.fragMra != null ? R.fragMra : null, deps.night ? !!deps.night() : false);
   function fillSync() {
     spdSync();
     zoneSync();
@@ -6551,14 +6622,17 @@ export function createWeaponsPage(deps) {
     if (!f) return;
     let same = true;
     try {
-      same = !ATK.includes(st.mode) || !deps.roeAgSame || deps.roeAgSame(fillBlock());
+      same =
+        !(ATK.includes(st.mode) || (st.mode == 'strike' && SK && SK.aim)) ||
+        !deps.roeAgSame ||
+        deps.roeAgSame(fillBlock());
     } catch (e) {
       /* no flight */
     }
     f.classList.toggle('nil', same);
   }
   function roeFill() {
-    if (!ATK.includes(st.mode) || !deps.roeAg) return;
+    if (!(ATK.includes(st.mode) || (st.mode == 'strike' && SK && SK.aim)) || !deps.roeAg) return;
     const b = fillBlock(),
       fk = deps.fkey ? deps.fkey() : null;
     if (deps.roeAg(b, 'fill') === false && !(deps.roeAgSame && deps.roeAgSame(b)))
@@ -6802,7 +6876,7 @@ export function createWeaponsPage(deps) {
           <div class="wrow"><label>Target STPT <small>${st.src == 'man' ? '1-99' : '1-24'}</small></label><select data-pick="tgt">${tOpts || '<option>none set</option>'}</select></div>
           ${st.src == 'dtc' && !routeOk() ? `<p class="wwarn">The game loads offsets only on the route steerpoints 1-24 (25 is the bullseye). This point is not one, so Apply writes no offsets: add a route steerpoint, or use Manual.</p>` : st.src == 'dtc' ? '' : `<p class="hint">Any steerpoint 1-99, offsets typed in the DED in flight.</p>`}
           <div class="wrow wvip"${st.ref == 'vip' ? '' : ' hidden'}><label>VIP point</label><select data-pick="refpt">${refOpts}</select></div>
-          ${md == 'popup' ? `<div class="wvrp"${st.ref == 'vrp' ? '' : ' hidden'}>${slider('vrpToPup', 'VRP to PUP', ' nm', 1)}</div>` : ''}
+          ${md == 'popup' ? `<div class="wvrp"${st.ref == 'vrp' ? '' : ' hidden'}>${slider('vrpToPup', 'VRP to PUP', ' NM', 1)}</div>` : ''}
           <div class="wrow${wpn() || dragSet() ? ' woff' : ''}"${wpn() ? ` title="${moffT()}"` : dragSet() ? ' title="Set by the bomb of the loadout."' : ''}><label>Range model</label>${seg(
             'rangeModel',
             [
@@ -6838,7 +6912,7 @@ export function createWeaponsPage(deps) {
           })
           .join('');
       // Egress: OA2 (off / target / egress) and where the egress goes
-      const egrBody = `${slider('egressHeading', 'Egress heading', '°', 0)}${slider('egressRange', 'Egress range', ' nm', 1)}${i.egressAltitude !== undefined && md != 'toss' ? slider('egressAltitude', 'Egress alt.', ' ft', 0) : ''}${md == 'strike' ? skTurnRow(i) : ''}`;
+      const egrBody = `${slider('egressHeading', 'Egress heading', '°', 0)}${slider('egressRange', 'Egress range', ' NM', 1)}${i.egressAltitude !== undefined && md != 'toss' ? slider('egressAltitude', 'Egress alt.', ' ft', 0) : ''}${md == 'strike' ? skTurnRow(i) : ''}`;
       const oa2Seg = seg(
         'oa2Mode',
         [
@@ -6916,7 +6990,7 @@ export function createWeaponsPage(deps) {
               st.bs.mode
             )}</div>${
               st.bs.mode != 'off'
-                ? `<div class="wrow"><label>From STPT</label><select data-pick="bsstpt">${BL.map(x => `<option value="${x.stpt}"${(bsPoint() || {}).n == x.stpt ? ' selected' : ''}>STPT ${x.stpt}</option>`).join('') || '<option>no route steerpoint</option>'}</select></div><div class="slr"><label>Bearing</label><input type="range" min="0" max="359" step="1" value="${+st.bs.brg || 0}" data-bs="brg"><em data-bsem="brg">${String(+st.bs.brg || 0).padStart(3, '0')}° T</em></div><div class="slr"><label>Range</label><input type="range" min="0" max="${BS_NM}" step="0.1" value="${+st.bs.nm || 0}" data-bs="nm"><em data-bsem="nm">${(+st.bs.nm || 0).toFixed(1)} nm</em></div>${
+                ? `<div class="wrow"><label>From STPT</label><select data-pick="bsstpt">${BL.map(x => `<option value="${x.stpt}"${(bsPoint() || {}).n == x.stpt ? ' selected' : ''}>STPT ${x.stpt}</option>`).join('') || '<option>no route steerpoint</option>'}</select></div><div class="slr"><label>Bearing</label><input type="range" min="0" max="359" step="1" value="${+st.bs.brg || 0}" data-bs="brg"><em data-bsem="brg">${String(+st.bs.brg || 0).padStart(3, '0')}° T</em></div><div class="slr"><label>Range</label><input type="range" min="0" max="${BS_NM}" step="0.1" value="${+st.bs.nm || 0}" data-bs="nm"><em data-bsem="nm">${(+st.bs.nm || 0).toFixed(1)} NM</em></div>${
                     st.bs.mode == 'ppt' ? `<div class="wbtns">${bsBtn()}</div>` : ''
                   }`
                 : ''
@@ -6991,7 +7065,7 @@ export function createWeaponsPage(deps) {
         .join('')}</span></div>
         ${
           st.mat.on
-            ? `<div class="wrow"><label>SAM (PPT)</label><select data-mat="ppt">${PL.map(x => `<option value="${x.v}"${(st.mat.ppt ? st.mat.ppt === x.v : x === pDef) ? ' selected' : ''}>${esc(x.label)}${x.ringFt ? ' · ' + (x.ringFt / FT_NM).toFixed(0) + ' nm' : ' · no ring'}</option>`).join('') || '<option>no PPT in the DTC</option>'}</select></div>
+            ? `<div class="wrow"><label>SAM (PPT)</label><select data-mat="ppt">${PL.map(x => `<option value="${x.v}"${(st.mat.ppt ? st.mat.ppt === x.v : x === pDef) ? ' selected' : ''}>${esc(x.label)}${x.ringFt ? ' · ' + (x.ringFt / FT_NM).toFixed(0) + ' NM' : ' · no ring'}</option>`).join('') || '<option>no PPT in the DTC</option>'}</select></div>
         <div class="slr"><label>SAM max alt.</label><input type="range" min="2000" max="150000" step="500" value="${st.mat.samMax}" data-mat="samMax"><em data-em="samMax">${fmt(st.mat.samMax)} ft</em></div>
         <div class="slr"><label>SAM min alt.</label><input type="range" min="0" max="10000" step="100" value="${st.mat.samMin}" data-mat="samMin"><em data-em="samMin">${fmt(st.mat.samMin)} ft</em></div>`
             : ''
@@ -7423,7 +7497,7 @@ export function createWeaponsPage(deps) {
           v = +inp.value;
         st.bs[k] = v;
         const em = root.querySelector(`[data-bsem="${k}"]`);
-        if (em) em.textContent = k == 'brg' ? String(v).padStart(3, '0') + '° T' : v.toFixed(1) + ' nm';
+        if (em) em.textContent = k == 'brg' ? String(v).padStart(3, '0') + '° T' : v.toFixed(1) + ' NM';
         st.applied = st.cleared = null;
         upd();
       };
@@ -7799,6 +7873,7 @@ export function createWeaponsPage(deps) {
       GRH.clear();
       GRL.clear();
       ELP.clear();
+      SKTA = '';
       draw(true);
     },
     state: () => st,
@@ -7816,10 +7891,7 @@ export function createWeaponsPage(deps) {
         st.mode = m;
         compute(true);
         const ok = res && !res.error && res.an;
-        deps.roeAg(
-          agAttack(m, ok && res.an.mra ? res.an.mra.value : null, deps.night ? !!deps.night() : false),
-          'mission'
-        );
+        deps.roeAg(agAttack(m, ok ? mraOf(res) : null, deps.night ? !!deps.night() : false), 'mission');
       } catch (e) {
         /* nothing to plan */
       } finally {

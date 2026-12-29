@@ -112,7 +112,7 @@ try:
         pg.click('#ddoa [data-ddadd=oa1]'); pg.wait_for_timeout(800)
         check('...twice: not added again', cnt() == n0 + 1)
         pg.locator('#ddoa input[data-ddel=oa1]').evaluate("e=>{e.value=1500;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(300)
-        check('the OA1 elevation slider (500 ft steps): its block follows it', '1,500 FT' in pg.inner_text('#ddoa1v') and pg.locator('#ddoa input[data-ddel=oa1]').input_value() == '1500' and pg.locator('#ddoa input[data-ddel=oa1]').get_attribute('step') == '500')
+        check('the OA1 elevation slider (500 ft steps): its block follows it', '1 500 FT' in pg.inner_text('#ddoa1v') and pg.locator('#ddoa input[data-ddel=oa1]').input_value() == '1500' and pg.locator('#ddoa input[data-ddel=oa1]').get_attribute('step') == '500')
         msgs.clear(); pg.click('#ddoa [data-ddoaw]'); pg.wait_for_timeout(800)
         v1 = pg.evaluate("()=>(__app.lines.find(l=>l.s=='NAV OFFSETS'&&l.k=='OA1-3')||{}).v")
         check('beta.78: Write OA1 dimmed once the DTC holds the row', 'nil' in (pg.get_attribute('#ddoa [data-ddoaw]', 'class') or '').split())

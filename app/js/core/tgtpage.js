@@ -970,7 +970,12 @@ export function createTargetPage(deps) {
     col(['POINT', 'UN', 'IR WHT', 'P1', 'NARO'], true, R.y + bh + 40 * u);
     const ll = String(D.ll).split(/\s+(?=[EW])/);
     col(
-      ['ACFT', D.kcas != null && D.kcas + ' KCAS', D.alt != null && D.alt.toLocaleString('en-US') + ' MSL', D.cs],
+      [
+        'ACFT',
+        D.kcas != null && D.kcas + ' KCAS',
+        D.alt != null && D.alt.toLocaleString('en-US').replace(/,/g, ' ') + ' MSL',
+        D.cs,
+      ],
       false,
       R.y + bh + 40 * u
     );
@@ -1060,7 +1065,7 @@ export function createTargetPage(deps) {
         'BLK HOT',
         'NFOV',
         D.hdg != null && 'HDG ' + brgM(D.hdg),
-        D.alt != null && 'ALT ' + D.alt.toLocaleString('en-US'),
+        D.alt != null && 'ALT ' + D.alt.toLocaleString('en-US').replace(/,/g, ' '),
         D.kcas != null && D.kcas + ' KCAS',
         'LRD ARM',
       ],
@@ -1458,7 +1463,7 @@ export function createTargetPage(deps) {
     x.fillText(fit((s && s.fac) || '', 770), 16, 50);
     x.font = '13px ' + FONT;
     if (t && !t.pic) {
-      const elv = t.dmpis.find(d => d.altFt) ? t.dmpis.find(d => d.altFt).altFt + ' FT MSL' : '—',
+      const elv = elvTxt(t.dmpis.find(d => d.altFt) || t.dmpis[0]),
         F = [
           [
             ['TGT ID', t.objId != null ? 'OBJ ' + t.objId : t.label],
@@ -1527,7 +1532,7 @@ export function createTargetPage(deps) {
               ref: d.ref,
               d: d.name || 'Aim point',
               ll: deps.geoLL ? deps.geoLL(d.x, d.y) : '',
-              elv: d.altFt ? d.altFt + ' FT MSL' : '—',
+              elv: elvTxt(d),
               w: (R && R.wpn) || inf.wpn || '—',
               fz: (R && R.fz) || '—',
               x: d.x,
@@ -1757,7 +1762,7 @@ export function createTargetPage(deps) {
       const R = D.route;
       if (R.src == 'attack') {
         L(
-          `${R.mode || 'Attack'} · run-in ${R.hdg != null ? brgM(R.hdg) : '—'}${R.kcas ? ' · ' + R.kcas + ' KCAS' : ''}${R.rel ? ' · release ' + Math.round(R.rel).toLocaleString('en-US') + ' ft AGL' : ''}`
+          `${R.mode || 'Attack'} · run-in ${R.hdg != null ? brgM(R.hdg) : '—'}${R.kcas ? ' · ' + R.kcas + ' KCAS' : ''}${R.rel ? ' · release ' + Math.round(R.rel).toLocaleString('en-US').replace(/,/g, ' ') + ' ft AGL' : ''}`
         );
         L(`Egress ${R.ehdg != null ? brgM(R.ehdg) : '—'}${R.wpn ? ' · ' + R.wpn : ''}`);
       } else {
@@ -2038,7 +2043,7 @@ export function createTargetPage(deps) {
     x.font = '700 21px ' + FONT;
     x.fillText(fit((s && s.fac) || '', CW - 32), 16, 52);
     if (!t) return;
-    const elv = t.dmpis.find(d => d.altFt),
+    const elv = t.pic ? '' : elvTxt(t.dmpis.find(d => d.altFt) || t.dmpis[0]),
       rows = t.pic
         ? [
             [
@@ -2054,7 +2059,7 @@ export function createTargetPage(deps) {
             ],
             [
               ['COORDS', deps.geoLL ? deps.geoLL(t.x, t.y) : ''],
-              ['ELEV', elv ? elv.altFt + ' FT MSL' : '—'],
+              ['ELEV', elv],
             ],
             [
               ['STPT', t.refs.join(', ') || '—'],
@@ -2240,6 +2245,22 @@ export function createTargetPage(deps) {
   // the terrain of the Smart card's target area (the BMS height map), read before the cards are made: TERR {key of the view, h}
   let TERR = { key: '', h: null };
   // the elevation of the ground under the points of the card (ft), by their place
+  // the elevation of an aim point (or of the target without one) for the classic card and the page: the one of the DTC, else the ground, as the Smart card
+  // (1.5.0-beta.85: ELEV was empty there); read once for each place, then the page is drawn again
+  const ELVA = new Set();
+  function elvTxt(d) {
+    if (d && d.altFt) return fsp(d.altFt) + ' FT MSL';
+    const p = d || tgt();
+    if (!p) return '—';
+    const k = p.x.toFixed(3) + ',' + p.y.toFixed(3);
+    if (ELV.has(k)) return fsp(Math.round(ELV.get(k))) + ' FT MSL';
+    if (deps.heights && !ELVA.has(k)) {
+      ELVA.add(k);
+      elvLoad({ refs: [], dmpis: [], cx: p.x, cy: p.y }).then(() => ELV.has(k) && draw());
+    }
+    return '—';
+  }
+  const fsp = v => Number(v).toLocaleString('en-US').replace(/,/g, ' ');
   const ELV = new Map(),
     fit12 = n => {
       const q = String(n).toUpperCase().replace(/\s+/g, ' ').trim();

@@ -697,7 +697,8 @@ textarea {
   grid-template-columns: auto 1fr;
   column-gap: 12px;
 }
-.wpg .wduo .wres .kv b {
+.wpg .nwr {
+  font-style: normal;
   white-space: nowrap;
 }
 .wbad {
