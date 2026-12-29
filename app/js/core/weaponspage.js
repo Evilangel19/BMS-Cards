@@ -5892,7 +5892,8 @@ export function createWeaponsPage(deps) {
   const AGL_F = ['releaseAltitude', 'ingressAltitude', 'mAlt'];
   const altEm = v => {
     const e = tgtElv();
-    return fmt(v) + ' ft<small>AGL' + (e != null ? ' · ' + fmt(+v + e) + ' MSL' : '') + '</small>';
+    // as the speeds (KTAS, KCAS under it): the feet are understood, the reference written
+    return fmt(v) + ' AGL' + (e != null ? '<small>' + fmt(+v + e) + ' MSL</small>' : '');
   };
   const slider = (f, label, unit, dec) => {
     if (NM[f]) {
