@@ -8,12 +8,10 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-1.5.0-beta.87 on `wip-calcoli` (user, 2026-12-29 23:17-23:37): the laser of the A-G pages. Weapon settings: a "Laser · TGP" part with the TGP code, the LST code and the laser start time (DTC section Laser: LaserTGP, LaserLST, LaserST; written by Apply; the TGP code goes on the datacard too, the CONF-LSR of the seat; 1688 when the DTC has none). A laser weapon (Paveway, KAB-L, BGL, GBU-49, GBU-54, AGM-65L) with no TGP on the aircraft that lases: red (Weapon row and a line); with a JTAC (CAS flight) a yellow line, ask the JTAC (radio menu 5). Maverick boresight (the handoff with the TGP) dimmed with no TGP. Start time: Paveway II 12 s, III 20 s, the others 8 s (user). Beta.88 after: buddy lasing of the bombs.
+## Cause and decisions
+
+## Results
 
 ## Done
 
-- core/laser.js + tests/run-laser.mjs (24); weaponspage: lzKind, lzLoad, lzStart, lzCheck, lzWrite, lzCard, the rows and their inputs, the Weapon row red, the yellow Checks lines (AGC.amb), the boresight dimmed; pages.js deps.jtac. Cards: a Laser row on the classic attack card, LASER at the start of the last line of the Smart card.
-
 ## Next step
-
-- Browser test (weapons-test: red, yellow, Apply writes the Laser section and the datacard), screenshots, publish as beta.87.
