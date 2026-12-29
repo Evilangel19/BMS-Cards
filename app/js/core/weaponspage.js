@@ -3400,7 +3400,16 @@ export function createWeaponsPage(deps) {
             row: offsetRow(sp, r.oa),
             alt: elv('oa'),
           };
-      if (r.oa2) o.oa2 = { key: 'OA2-' + n, label: 'OA2 · STPT ' + n, row: offsetRow(sp, r.oa2), alt: r.oa2Alt };
+      // OA2 out along the egress: Egress alt. is ft above the target, the DTC takes the elevation of the point MSL (TO 1F-16CMAM-34-1-1 BMS
+      // 4.2.2.2.1.2: 0 is ground level, any other value the elevation; 1.5.0-beta.84, user: before, Pop-up, HADB and TOSS wrote Egress alt. without
+      // the elevation of the target, Strike with it). On the target (0) it stays 0: ground level
+      if (r.oa2)
+        o.oa2 = {
+          key: 'OA2-' + n,
+          label: 'OA2 · STPT ' + n,
+          row: offsetRow(sp, r.oa2),
+          alt: r.oa2Alt > 0 ? r.oa2Alt + tg : r.oa2Alt,
+        };
       if (mp('oa1'))
         o.oa1 = {
           key: 'OA1-' + n,
@@ -3533,9 +3542,9 @@ export function createWeaponsPage(deps) {
     });
     // the altitudes too: their MSL comes with the elevation of the target (1.5.0-beta.83)
     AGL_F.forEach(f => {
-      const e = deps.root.querySelector(`.slr em[data-em="${f}"]`),
-        v = cur()[f];
-      if (e && has(v) && st.mode != 'strike') e.innerHTML = altEm(v);
+      const v = cur()[f];
+      if (has(v) && st.mode != 'strike')
+        deps.root.querySelectorAll(`.slr em[data-em="${f}"]`).forEach(e => (e.innerHTML = altEm(v)));
     });
   };
   // the slider of the zone of a JDAM (TOSS): under the value, the distance of the release from the target and the impact angle of the path
@@ -5889,7 +5898,7 @@ export function createWeaponsPage(deps) {
   // distances are shown in nm (the engine keeps feet): these sliders move in nm, altitudes stay in ft
   const NM = { vrpToPup: [0.5, 10, 0.1], egressRange: [0.5, 15, 0.1], oa1ToVip: [0.5, 10, 0.1] };
   // the altitude sliders of the attack (ft above the target): "ft AGL", the MSL under it when the elevation of the target is known (1.5.0-beta.83, user)
-  const AGL_F = ['releaseAltitude', 'ingressAltitude', 'mAlt'];
+  const AGL_F = ['releaseAltitude', 'ingressAltitude', 'mAlt', 'egressAltitude']; // Egress alt. too (1.5.0-beta.84)
   const altEm = v => {
     const e = tgtElv();
     // as the speeds (KTAS, KCAS under it): the feet are understood, the reference written
@@ -7457,7 +7466,8 @@ export function createWeaponsPage(deps) {
         const em = root.querySelector(`[data-em="${f}"]`);
         if (em && isSpd(f)) em.innerHTML = spdEm(f);
         else if (em && f == 'zonePos') em.innerHTML = zoneEm();
-        else if (em && AGL_F.includes(f)) em.innerHTML = altEm(inp.value);
+        else if (em && AGL_F.includes(f))
+          root.querySelectorAll(`[data-em="${f}"]`).forEach(e => (e.innerHTML = altEm(inp.value)));
         else if (em) em.textContent = fmt(inp.value, x[3]) + x[2];
         const dd = (f == 'mAlt' || f == 'mRange') && root.querySelector('[data-em="diveDim"]');
         if (dd) {
