@@ -378,6 +378,7 @@ export function createWeaponsPage(deps) {
   const CLASSES = ['500', '1000', '2000', 'off'];
   // the fuze follows the bomb of the loadout (1.5.0-beta.83, user): C2 for a cluster bomb, C1 for the others; only when the bomb changes, so a choice
   // of the pilot stays until another bomb is chosen
+  let LZDRAWN = '';
   let FZW = null,
     FZNEW = false; // the fuze changed by itself: the next draw builds the left column again
   const bombNorm = () => {
@@ -6873,6 +6874,11 @@ export function createWeaponsPage(deps) {
       FZNEW = false;
       keepLeft = false;
     }
+    // the laser rows and the boresight follow the weapon and the TGP of the loadout (1.5.0-beta.87): built again when they change
+    if (ATK.includes(st.mode)) {
+      const lk = lzKind() + '|' + bsNoTgp();
+      if (lk !== LZDRAWN) ((LZDRAWN = lk), (keepLeft = false));
+    }
     if (ATK.includes(st.mode)) wxAsk();
     const sub = subOf(st.mode);
     if (sub) {
@@ -7137,11 +7143,11 @@ export function createWeaponsPage(deps) {
       const lzIn = (k, v, t) =>
           `<input data-lz="${k}" type="number" min="${CODE_MIN}" max="${CODE_MAX}" step="1" value="${esc(String(v))}" title="${t}">`,
         lzRows = lk
-          ? `<h4 class="wsub">Laser · TGP</h4><div class="wrow"><label>TGP code</label>${lzIn('tgp', st.lz.tgp, 'The code you lase with: the code of your weapons, or of the weapons of the aircraft you lase for. 1111-1788')}</div><div class="wrow"><label>LST code</label>${lzIn('lst', st.lz.lst, 'The code of the laser spot you want to see with the TGP. 1111-1788')}</div>${
+          ? `<div class="wlz${APPEAR.lz ? '' : ' wnew'}"><h4 class="wsub">Laser · TGP</h4><div class="wrow"><label>TGP code</label>${lzIn('tgp', st.lz.tgp, 'The code you lase with: the code of your weapons, or of the weapons of the aircraft you lase for. 1111-1788')}</div><div class="wrow"><label>LST code</label>${lzIn('lst', st.lz.lst, 'The code of the laser spot you want to see with the TGP. 1111-1788')}</div>${
               lk == 'mav' || lk == 'ljdam'
                 ? ''
-                : `<div class="wrow"><label>Laser start</label><input data-lz="start" type="number" min="0" max="99" step="1" value="${lzStart()}" title="The laser of the TGP starts this many seconds before the impact"><span class="hint">s before the impact</span></div>`
-            }${lk == 'ljdam' ? '<p class="hint wnote">GBU-54: set the laser receiver to AFTER (SMS CNTL page 2). On a target that does not move, a short lasing is enough.</p>' : ''}<p class="hint wnote">Apply writes the codes and the start time into the DTC. The TGP code goes on the datacard too.</p>`
+                : `<div class="wrow"><label>Laser start (s)</label><input data-lz="start" type="number" min="0" max="99" step="1" value="${lzStart()}" title="The laser of the TGP starts this many seconds before the impact"></div>`
+            }${lk == 'ljdam' ? '<p class="hint wnote">GBU-54: set the laser receiver to AFTER (SMS CNTL page 2). On a target that does not move, a short lasing is enough.</p>' : ''}<p class="hint wnote">Apply writes the codes and the start time into the DTC. The TGP code goes on the datacard too.</p></div>`
           : '';
       const weaponCard = `<div class="wcard"><h3>Weapon settings</h3><p class="wload" data-wload hidden></p>${selRow}${rkt() ? '<p class="hint wnote">Rockets: the pass is on the dive line. Release alt. is the altitude of the release. BMS fires all the rockets of the launcher at one release.</p>' : gun() ? '<p class="hint wnote">Gun: the pass is on the dive line. Release alt. is the altitude of the open fire. In low angle strafe, stop firing at 2 000 ft slant range: the ground avoidance can pull up there.</p>' : ''}${mavRows}${agmRows}${bsRows}${lzRows}${wpn() ? `<div class="woff" hidden title="${moffT()}">` : ''}
           <div class="wrow"><label>Pulses</label><input data-num="ripplePulses" type="number" min="1" max="12" value="${i.ripplePulses}"></div>
@@ -7276,6 +7282,7 @@ export function createWeaponsPage(deps) {
         show: !!root.querySelector('.wshow'),
         mir: !!root.querySelector('.wmir'),
         eg: !!root.querySelector('.wegb'),
+        lz: !!root.querySelector('.wlz'),
       };
       wire(root);
     }
@@ -7338,7 +7345,7 @@ export function createWeaponsPage(deps) {
     const root = deps.root,
       an = res && !res.error && res.an;
     const keepD = dcLevel() == 'bad' ? SWEEP : {};
-    root.querySelectorAll('.slr.bad').forEach(e => {
+    root.querySelectorAll('.slr.bad, .wrow.bad').forEach(e => {
       e.classList.remove('bad', 'dcl');
       e.removeAttribute('title');
     });

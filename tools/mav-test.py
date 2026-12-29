@@ -17,10 +17,11 @@ pt = lambda x, y: '%.6f, %.6f, 0.000000' % (y * FT, x * FT)
 INI = '\r\n'.join(['[MISSION]', 'title=x', '[STPT]'] + ['target_%d=%s, 0' % (i, pt(500, 400 + i * 30)) for i in range(5)] +
                   ['ppt_%d=0.000000, 0.000000, 0.000000, 0.000000,' % i for i in range(15)] + ['[NAV OFFSETS]'] + ['OA%d-%d=0,0,0' % (a, n) for n in range(1, 25) for a in (1, 2)] + ['Modesel=vrp', '[FCC_AGM]', 'Maverick_AutoPwr=0', 'Maverick_AutoPwrDir=1', 'Maverick_AutoPwrWpt=6', ''])
 # the flight plan of the campaign (km, ms): STPT 4 the target at 10:20; the load: four AGM-65D
+# the loadout has a Sniper (1.5.0-beta.87: with no TGP the boresight is not shown, the AGM-65L is red)
 SETUP = r"""o => {
   const H = 3600000, M = 60000;
   const fp = [[1, 500, 400, 9.5 * H], [2, 500, 430, 10 * H], [3, 500, 460, 10 * H + 14 * M], [4, 500, 490, 10 * H + 20 * M], [5, 500, 520, 10.8 * H]].map(([n, x, y, arr]) => ({ n, x, y, arr, act: n == 1 ? 1 : n == 4 ? 15 : n == 5 ? 7 : 0 }));
-  __app.wpPage._test({ loadKnown: () => true, loadout: () => [{ name: o.name || 'AGM-65D Maverick', n: 4 }, ...(o.only ? [] : [{ name: 'MK-82', n: 6 }])], flightGun: () => '20mm M61', fplan: () => fp, roeAg: () => true, night: () => false, wxBase: async () => null });
+  __app.wpPage._test({ loadKnown: () => true, loadout: () => [{ name: o.name || 'AGM-65D Maverick', n: 4 }, ...(o.only ? [] : [{ name: 'MK-82', n: 6 }]), ...(o.noTgp ? [] : [{ name: 'AN/AAQ-33 SNIPER', n: 1 }])], flightGun: () => '20mm M61', fplan: () => fp, roeAg: () => true, night: () => false, wxBase: async () => null });
 }"""
 try:
     with sync_playwright() as p:

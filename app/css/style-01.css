@@ -475,7 +475,8 @@ textarea {
 }
 .wpg .wshow.wnew,
 .wpg .wgrp .wmir.wnew,
-.wpg .wegb.wnew {
+.wpg .wegb.wnew,
+.wpg .wlz.wnew {
   animation: popin 0.25s ease-out;
 }
 .wpg .wshow .seg button.w-lead.on {
