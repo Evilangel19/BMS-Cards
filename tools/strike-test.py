@@ -185,7 +185,7 @@ try:
         check('split in trail: four members, one section each, the same heading', [m['aim'] for m in s['members']] == ['Section 1', 'Section 2', 'THR 27', 'THR 09'] and all(abs(m['hdg'] - 90) < 0.01 for m in s['members']))
         pg.locator('[data-skgap]').evaluate("e=>{e.value=5;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(500)
         s = sk()
-        check('trail 5 s with Mk-82 SE: members in the fragments of the ones before, and too close in time (red)', any('flies into the fragments of #1' in t[0] and t[1] for t in s['flight']) and any('same place at the same time' in t[0] and t[1] for t in s['flight']))
+        check('trail 5 s with Mk-82 SE: members in the fragments of the ones before, and too close in time (red)', any('flies into the fragments of #1' in t[0] and t[1] for t in s['flight']) and any('pass the same place' in t[0] and t[1] for t in s['flight']))
         pg.locator('[data-skgap]').evaluate("e=>{e.value=40;e.dispatchEvent(new Event('input'))}"); pg.wait_for_timeout(500)
         check('trail 40 s: no member in the fragments of another', not any('fragments' in t[0] for t in sk()['flight']))
         check('the flight table: the members, their aims and TOTs', 'flight' in pg.inner_text('#wpr').lower() and '+120 s' in pg.inner_text('#wpr'))
