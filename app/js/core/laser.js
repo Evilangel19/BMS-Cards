@@ -58,7 +58,7 @@ export function codeOk(c) {
 
 /**
  * Who lases: o = {kind (laserKind), tgp (the aircraft that must lase has a TGP: true / false, null when the loadout is not known), jtac (a JTAC
- * supports the flight)}.
+ * supports the flight), other (the number of another aircraft of the flight with a TGP; 0 or missing: none)}.
  * @returns {{level: 'red' | 'yellow' | null, text: string}}
  */
 export function laseCheck(o) {
@@ -68,5 +68,7 @@ export function laseCheck(o) {
       level: 'yellow',
       text: 'No TGP in the loadout: ask the JTAC for the laser (radio menu 5). He lases with the code of your weapons',
     };
+  if (o.other)
+    return { level: 'red', text: 'No TGP on this aircraft. #' + o.other + ' has one and must lase for this weapon' };
   return { level: 'red', text: 'No TGP in the loadout: nobody can lase for this weapon' };
 }
