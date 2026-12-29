@@ -26,6 +26,20 @@ try:
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',inp:{releaseSpeed:520}})"); pg.wait_for_timeout(500)
         check('pop-up at 520 kt: no Checks card', 'Checks' not in pg.inner_text('#wpr'))
         # guided bombs (user, 2026-12-24): Auto takes the bomb of the loadout; JDAM glide and the limits of its cue, JSOW and SDB orange
+        # beta.86: the attack card of a CAS flight names the target of the CAS page, not the objective at the steerpoint; another target stays as it is
+        CASC = """async([x,y])=>{const r=[],P=CanvasRenderingContext2D.prototype,o=P.fillText,W=__app.wpPage;
+          const key=[['TARGET','ROK ARMY 2ND'],['ELEV','582'],['DMPI','--'],['ATK HDG','008°'],['LAT',"N35°51.741'"],['LONG',"E128°39.114'"],['STATUS','--']];
+          const T={title:'',key,cx:0,cy:0,feats:[],around:[],rows:[],refs:[],groups:[],dmpis:[],ing:[],egr:[],sams:[],units:[]};
+          const pts=[{x,y}];
+          W._test({combo:async()=>({tgt:T,wx:null,roe:null,cas:{name:'113TH ROCKET',seen:'SEEN 23:04 · BM-24',at:{x:x+2,y},pts,lines:['FRIENDLIES SE 9 400 M']}})});
+          P.fillText=function(t){r.push(String(t));return o.apply(this,arguments)};
+          try{await W.allCards()}finally{P.fillText=o}return r}"""
+        pg.evaluate("()=>__app.wpPage.setState({tgt:'r:1'})"); pg.wait_for_timeout(500)
+        tg = pg.evaluate("()=>{const t=__app.wpPage.attack().t;return [t.e/3280.84,t.n/3280.84]}")
+        tx = pg.evaluate(CASC, tg); far = pg.evaluate(CASC, [tg[0] + 40, tg[1]])
+        check('beta.86: the attack card of a CAS flight has the target of the CAS page', '113TH ROCKET' in tx and not any('ROK ARMY' in t for t in tx) and any('SEEN 23:04' in t for t in tx) and any("N35°51.741'" in t for t in tx))
+        check('beta.86: ...and how far the unit is from the aim point', any('UNIT 1.1 NM' in t for t in tx))
+        check('beta.86: an attack away from the CAS steerpoints keeps its own target', any('ROK ARMY' in t for t in far) and '113TH ROCKET' not in far)
         pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'GBU-31(v)1/B /HE',n:2}],loadKnown:()=>true})")
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',inp:{releaseSpeed:220}})"); pg.wait_for_timeout(600)
         check('JDAM at 220 kt (under Mach 0.5): the DLZ blanked line of the Checks card', 'DLZ blanked' in pg.inner_text('#wpr') and 'Mach 0.5-1.5' in pg.inner_text('#wpr'))

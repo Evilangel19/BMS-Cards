@@ -2030,7 +2030,10 @@ async function comboBase() {
   } catch (e) {
     roe = null;
   }
-  return { tgt, wx, roe };
+  // a CAS flight: the target of its task (A-G > CAS) for the cards of an attack (1.5.0-beta.86)
+  const e = atoFlight(),
+    cas = e && casKind(e.mission) && casPage ? casPage.target() : null;
+  return { tgt, wx, roe, cas };
 }
 
 // run 9: statements that run when the program starts (in the order of the original file)

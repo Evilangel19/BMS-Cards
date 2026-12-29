@@ -2460,6 +2460,41 @@ export function createWeaponsPage(deps) {
       lastRed: !!sm.warn,
     };
   }
+  // the target of an attack of a CAS flight (1.5.0-beta.86, user): the battalion of A-G > CAS in place of the objective at the steerpoint, that could be a
+  // friendly one. Only for an attack on the CAS area (within CAS_KM of a CAS steerpoint, as the page looks for its battalion); the position and the
+  // elevation are those of the aim point, and the line UNIT says how far from it the battalion was seen
+  const CAS_KM = 5;
+  function casPanel(sm, B, elev, atk) {
+    const C = B.cas,
+      T = sm.T;
+    if (!C || !T) return null;
+    const t = { x: T.e / FT_KM, y: T.n / FT_KM };
+    if (!C.pts.some(p => Math.hypot(p.x - t.x, p.y - t.y) <= CAS_KM)) return null;
+    const k = v => ((B.tgt && B.tgt.key.find(z => z[0] == v)) || [])[1] || '--',
+      stpt = (sm.key.find(z => z[0] == 'TGT' || z[0] == 'STPT') || ['', 'TGT'])[1],
+      nmi = C.at ? (Math.hypot(C.at.x - t.x, C.at.y - t.y) * FT_KM) / FT_NM : 0;
+    return {
+      label: 'TARGET',
+      name: C.name || stpt,
+      text: [
+        C.seen,
+        ...(k('LAT') != '--' ? [k('LAT') + ' ' + k('LONG')] : []),
+        stpt + ' · ELEV ' + (elev != null ? fmt(elev) : k('ELEV')) + ' · ATK ' + atk,
+        ...(nmi >= 0.3
+          ? [
+              'UNIT ' +
+                nmi.toFixed(1) +
+                ' NM ' +
+                h3(toMag((Math.atan2(C.at.x - t.x, C.at.y - t.y) * 180) / Math.PI)) +
+                '° FROM ' +
+                stpt,
+            ]
+          : []),
+        ...C.lines,
+      ],
+      sketch: false,
+    };
+  }
   // the combined Smart card of a role: the attack (its key numbers, its side profile) over the target, the weather over it and the ROE / SOP
   function comboOf(sm, A, B, A2 = null) {
     const tops = sm.side.segs.filter(z => z[0] != 'fall').flatMap(z => z[1].map(p => p[1])),
@@ -2485,6 +2520,7 @@ export function createWeaponsPage(deps) {
         rows: [sm.foot.slice(0, 2), sm.foot.slice(2)].map(L => L.map(c => c.slice(1).join(' ')).join(' · ')), // the card makes them fit
       },
       tgt: B.tgt,
+      sam: casPanel(sm, B, elev, hm(sm.attack) + '°'),
       wx: W,
       windLabel: 'WIND ' + wAlt / 1000 + 'k',
       check,
@@ -8058,6 +8094,7 @@ export function createWeaponsPage(deps) {
         'objAt',
         'seat',
         'threats',
+        'combo',
       ].forEach(k => o[k] && (deps[k] = o[k]));
       if (o.mis) MIS = undefined;
       if (o.rwyAt) ((RWY = { key: '', data: null, busy: false }), SKPIC.clear());
