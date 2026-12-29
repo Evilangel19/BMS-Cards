@@ -2285,6 +2285,12 @@ export async function init9() {
     await wpGo(m);
     return ST.wpPage.allCards();
   };
+  // A-G > Strike (1.5.0-beta.81): the cards of the member of the seat
+  KBX.src.strike = async () => {
+    if (!ST.wpPage || !ST.wpPage.strikeUsable()) return [];
+    await wpGo('strike');
+    return ST.wpPage.strikeAllCards();
+  };
   KBX.src.tasmo = async () => {
     if (!tasmoPage.usable()) return [];
     await wpGo('tasmo');
