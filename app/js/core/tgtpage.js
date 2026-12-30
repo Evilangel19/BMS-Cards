@@ -2734,10 +2734,7 @@ export function createTargetPage(deps) {
             const R = t ? attackRoute(t) : null;
             if (!R || R.hdg == null) {
               if (deps.toast)
-                deps.toast(
-                  'No attack heading: plan the attack on the Attack tab, or fill from the datacard.',
-                  true
-                );
+                deps.toast('No attack heading: plan the attack on the Attack tab, or fill from the datacard.', true);
               return;
             }
             planTurn(R.hdg);
