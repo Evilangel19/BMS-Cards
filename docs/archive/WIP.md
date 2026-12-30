@@ -21,7 +21,9 @@ The log of the work that is not published yet. It goes with the code on the bran
 ## Done
 
 - core/deadeye.js (deadTimes, eyeballPath, deadClose, levelTrack, deadCalls) + tests/run-deadeye.mjs (24).
+- The page: role 'dead' (Level, a laser bomb on the lead), st.dead, deadOn / deadLead / deadIn (the lead: 90° left, no OA2 on the egress), deadNow (DZ: both roles through withGroup, DEADIN), deadDraw (the orbit and the two lasers on the map of the lead), the Deadeye card (Orbit range for the lead, Spacing, Capture time), the Egress card of the lead (OA2 Off / TGT, Turn G), checks (red / yellow), results (deadRows), timeline (deadLine), cards (key, foot, calls in the last line, classic rows), deconf off for the pair (Spacing), lzCheck: the TGP of #1. Deadeye picks the next target STPT with the same action as the lead's, and the heading of the lead − 90°.
+- Checked on PSIKorea Hammer 1 (GBU-10, AAQ-14): radius 5.0 NM, bank 30°; LASER 1 23-37 s, captured 57 s, LASER 2 93-107 s, Spacing at least 68 s; the nearest 5.2 NM; no page error.
 
 ## Next step
 
-- The page: role 'dead' (Level only), st.dead {spacing, capture, orbit}, the Deadeye card, the lead's egress = the orbit, DZ (the pair, through withGroup, guarded), checks, results, timeline, map, cards, Apply; tools/level-test.py.
+- Check Apply (both seats), the cards (classic, Smart, Smart mission) in pictures; tools/level-test.py (Deadeye steps); ARCHITECTURE, guide, BETALOG; publish.
