@@ -217,9 +217,9 @@ export function createWeaponsPage(deps) {
     hadb: { ...HADB_DEFAULTS, ...MAV_DEF.hadb, mN: 1, mGap: 4 },
     // the boresight point of the Maverick (Pop-up / HADB): off, OA1 on a route steerpoint, or a PPT named Boresight; from the steerpoint stpt, a bearing and a range
     bs: { mode: 'off', stpt: 0, brg: 0, nm: 0 },
-    // the laser of the TGP (1.5.0-beta.87, user): the codes and the start time of the Laser section of the DTC; loaded from the DTC once (loaded),
-    // start set: the pilot moved the start time (else it follows the weapon)
-    lz: { tgp: null, lst: null, start: null, startSet: false, loaded: false },
+    // the laser of the TGP (1.5.0-beta.87, user): the codes and the start time of the Laser section of the DTC; sig = the values of the DTC
+    // they were read from (lzSync), startK = the kind of weapon the pilot chose the start time for (else it follows the weapon)
+    lz: { tgp: null, lst: null, start: null, startK: null, sig: null },
     toss: { ...TOSS_DEFAULTS },
     // A-G > Strike: the Attack profile (aim = index in the aim list, angle to the axis, run from end B, release altitude AGL and speed KTAS) and the
     // stick of the Weapon settings card; akey = the profile the automatic weapon settings were made for (skCompute)
@@ -653,48 +653,69 @@ export function createWeaponsPage(deps) {
     const L = (deps.loadout && deps.loadout(k)) || [];
     return L.some(w => isTgp(w.name));
   };
-  // the Laser section of the DTC, once (the default code 1688 when the DTC has none: Training Manual 11.1)
-  function lzLoad() {
-    const g = k => String(deps.G('Laser', k, '') || '').trim(),
-      t = g('LaserTGP'),
-      l = g('LaserLST'),
-      a = g('LaserST');
-    st.lz.tgp = codeOk(t) ? +t : st.lz.tgp && codeOk(st.lz.tgp) ? st.lz.tgp : LASER_CODE_DEF;
-    st.lz.lst = codeOk(l) ? +l : st.lz.lst && codeOk(st.lz.lst) ? st.lz.lst : LASER_CODE_DEF;
-    if (a !== '' && isFinite(+a) && st.lz.startSet) st.lz.start = +a;
-    st.lz.loaded = true;
+  // the Laser section of the DTC: read again when it changes there (another DTC, the Data Cartridge page), so that the codes of a DTC never go into another
+  // one (1.5.0-beta.88: they were read once); a code typed here and not written yet stays. The default code is 1688 (Training Manual 11.1)
+  const lzSig = () =>
+    ['LaserTGP', 'LaserLST', 'LaserST'].map(k => String(deps.G('Laser', k, '') || '').trim()).join('|');
+  function lzSync() {
+    const s = lzSig();
+    if (s === st.lz.sig) return;
+    const [t, l] = s.split('|');
+    st.lz.tgp = codeOk(t) ? +t : LASER_CODE_DEF;
+    st.lz.lst = codeOk(l) ? +l : LASER_CODE_DEF;
+    st.lz.start = st.lz.startK = null;
+    st.lz.sig = s;
   }
-  // the start time used: the pilot's, else the one of the weapon (Paveway II 12 s, III 20 s, the others 8 s), else the DTC's
+  // the start time used: the pilot's for this kind of weapon, else the one of the weapon (Paveway II 12 s, III 20 s, the others 8 s), else the DTC's
   const lzStart = () => {
-    if (st.lz.startSet && isFinite(+st.lz.start)) return +st.lz.start;
     const k = lzKind(),
       d = laserStart(k);
+    if (k && st.lz.startK === k && st.lz.start != null && isFinite(+st.lz.start)) return +st.lz.start;
     if (d != null) return d;
     const a = String(deps.G('Laser', 'LaserST', '') || '').trim();
     return a !== '' && isFinite(+a) ? +a : 0;
   };
   // who lases, and the line of the checks (red with no TGP, yellow with a JTAC)
-  const lzCheck = () => laserWho({ kind: lzKind(), tgp: tgpOf(lzAc()), jtac: !!(deps.jtac && deps.jtac()) });
+  // other = the number of another aircraft of the flight with a TGP
+  const lzCheck = () => {
+    const k = lzKind(),
+      a = lzAc(),
+      tgp = k ? tgpOf(a) : null,
+      o = tgp === false ? [0, 1, 2, 3].slice(0, seatInfo().size).find(i => i != a && tgpOf(i)) : undefined;
+    return laserWho({ kind: k, tgp, jtac: !!(deps.jtac && deps.jtac()), other: o == null ? 0 : o + 1 });
+  };
   // the Laser section written by Apply
   function lzWrite() {
     if (!lzKind() || !deps.lines().some(l => l.s == 'Laser')) return [];
-    if (!st.lz.loaded) lzLoad();
-    wr('Laser', 'LaserTGP', st.lz.tgp);
-    wr('Laser', 'LaserLST', st.lz.lst);
-    wr('Laser', 'LaserST', lzStart());
+    lzSync();
+    const V = [st.lz.tgp, st.lz.lst, lzStart()]; // read before the first write
+    ['LaserTGP', 'LaserLST', 'LaserST'].forEach((k, i) => wr('Laser', k, V[i]));
     return ['LaserTGP', 'LaserLST', 'LaserST'];
   }
   // the laser on the cards (1.5.0-beta.87): the TGP code, the LST code and the start time; the JTAC when nobody in the flight has a TGP
   const lzCard = () => {
     const lk = lzKind();
     if (!lk) return '';
-    if (!st.lz.loaded) lzLoad();
+    lzSync();
     if (lzCheck().level == 'yellow') return 'JTAC laser (radio menu 5), the code of the weapons';
     return (
       'TGP ' +
       st.lz.tgp +
       (lk == 'mav' ? '' : ' · LST ' + st.lz.lst) +
       (lk == 'ljdam' ? ' · receiver AFTER' : lk == 'mav' ? '' : ' · on ' + lzStart() + ' s before the impact')
+    );
+  };
+  // the same, short, for the column of the weapon of the Smart cards (1.5.0-beta.88: at the start of the last line it cut the offsets and the egress)
+  const lzShort = () => {
+    const lk = lzKind();
+    if (!lk) return '';
+    lzSync();
+    if (lzCheck().level == 'yellow') return 'JTAC LASER (MENU 5)';
+    return (
+      'LASER ' +
+      st.lz.tgp +
+      (lk != 'mav' && st.lz.lst != st.lz.tgp ? ' LST ' + st.lz.lst : '') +
+      (lk == 'ljdam' ? ' · RX AFTER' : lk == 'mav' ? '' : ' · ON ' + lzStart() + ' s')
     );
   };
   // the Maverick boresight is the handoff with the TGP (user, 2026-12-29): no TGP in the loadout, no boresight
@@ -2281,13 +2302,14 @@ export function createWeaponsPage(deps) {
       : v.gun
         ? ['GUN', 'OPEN FIRE ' + fmt(v.slant || 0) + ' ft', 'RECOVER ' + fmt(minRecovery(v.diveAngle)) + ' ft AGL']
         : who == 'elem' && laseSplit()
-          ? ['LASE', 'FROM ' + (+v.mRange).toFixed(1) + ' NM', 'ON AT THE LEAD LAUNCH', 'CODE = 65L']
+          ? ['LASE', 'FROM ' + (+v.mRange).toFixed(1) + ' NM', 'ON AT THE LEAD LAUNCH', lzShort() || 'CODE = 65L']
           : [
               'MSL',
               'LAUNCH ' + (+v.mRange).toFixed(1) + ' NM',
-              'TOF ' + Math.round(v.timeOfFall || 0) + ' s',
-              +v.mN == 2 ? '2 × ' + v.mGap + ' s' : 'single',
+              ...lzTail('TOF ' + Math.round(v.timeOfFall || 0) + ' s', +v.mN == 2 ? '2 × ' + v.mGap + ' s' : 'single'),
             ];
+  // the last two rows of the column; with a laser weapon they share one row and the laser has the other (the column has three rows)
+  const lzTail = (a, b) => (lzShort() ? [[a, b].filter(Boolean).join(' · '), lzShort()] : [a, b]);
   const rocketRec = v => rocketChecks({ dive: v.diveAngle, alt: v.releaseAltitude, tas: v.releaseSpeed }).minRec;
   function smartBase(r, PD0, spec, mra, offs, c, who, rec = null) {
     const v = r.v,
@@ -2378,7 +2400,7 @@ export function createWeaponsPage(deps) {
               v.msl ? 'DIVE ' + v.diveAngle + '°' : 'AOD ' + fmt(v.aod) + ' ft',
               (v.msl && !v.gun ? 'LOCK ' : 'TRACK ') + v.timeOnFinal + ' s',
             ],
-            v.msl ? mslFoot(v, who) : ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', fz, stick],
+            v.msl ? mslFoot(v, who) : ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', ...lzTail(fz, stick)],
           ]
         : kind == 'hadb'
           ? [
@@ -2389,7 +2411,7 @@ export function createWeaponsPage(deps) {
                 v.msl ? 'DIVE ' + v.diveAngle + '°' : 'AOD ' + (v.aod / FT_NM).toFixed(1) + ' NM',
                 (v.msl && !v.gun ? 'LOCK ' : 'TRACK ') + v.timeOnFinal + ' s',
               ],
-              v.msl ? mslFoot(v, who) : ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', fz, stick],
+              v.msl ? mslFoot(v, who) : ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', ...lzTail(fz, stick)],
             ]
           : [
               ['INGRESS', 'HDG ' + c.ph, c.is + ' KCAS', c.ia + ' ft AGL'],
@@ -2399,11 +2421,11 @@ export function createWeaponsPage(deps) {
                 'PULL ' + ((v.pullDistance || 0) / FT_NM).toFixed(2) + ' NM',
                 'REL ' + c.rs + ' KCAS',
               ],
-              ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', fz, stick],
+              ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', ...lzTail(fz, stick)],
             ];
     const oa = (offs || [])
       .slice(0, 2)
-      .map(o => o[0] + ' ' + o[1] + ' ' + o[2] + ' ft')
+      .map(o => o[0].replace(/ · map$/, '') + ' ' + o[1] + ' ' + o[2] + ' ft') // no "map": it cut the egress (1.5.0-beta.88)
       .join(' · ');
     // the view of the map of this page when the card is made (the zoom the pilot chose): the plan of the card shows the same ground
     let view = null;
@@ -2426,14 +2448,7 @@ export function createWeaponsPage(deps) {
       right: (deps.tag && deps.tag()) || ((deps.title && deps.title()) || '').split(' · ')[0] || '',
       key,
       foot,
-      last:
-        (lzCard() ? 'LASER ' + lzCard().replace(' before the impact', '').toUpperCase() + ' · ' : '') +
-        (oa ? oa + ' · ' : '') +
-        'EGR ' +
-        eg +
-        ' · GS ' +
-        Math.round(v.groundSpeed || 0) +
-        ' kt',
+      last: (oa ? oa + ' · ' : '') + 'EGR ' + eg + ' · GS ' + Math.round(v.groundSpeed || 0) + ' kt',
       T,
       ingress: v.ingressAltitude,
       attack: v.attackHeading,
@@ -3849,7 +3864,7 @@ export function createWeaponsPage(deps) {
       tell.push('Modesel');
     }
     if (agb) (tell.push('Profile ' + st.fz.prof + ' (fuze, stick)'), fzWrite());
-    if (lzWrite().length) tell.push('Laser');
+    if (lzWrite().length) (tell.push('Laser'), (st.lz.sig = lzSig()));
     st.applied = tell;
     st.cleared = clr;
     st.card = cardInfo();
@@ -6876,7 +6891,8 @@ export function createWeaponsPage(deps) {
     }
     // the laser rows and the boresight follow the weapon and the TGP of the loadout (1.5.0-beta.87): built again when they change
     if (ATK.includes(st.mode)) {
-      const lk = lzKind() + '|' + bsNoTgp();
+      lzSync();
+      const lk = lzKind() + '|' + bsNoTgp() + '|' + st.lz.sig;
       if (lk !== LZDRAWN) ((LZDRAWN = lk), (keepLeft = false));
     }
     if (ATK.includes(st.mode)) wxAsk();
@@ -7139,7 +7155,6 @@ export function createWeaponsPage(deps) {
       // the laser of the TGP (1.5.0-beta.87, user): the codes and the start time of the Laser section of the DTC, written by Apply; the TGP code goes on
       // the datacard too (the CONF-LSR of the seat). Only with a laser weapon
       const lk = lzKind();
-      if (lk && !st.lz.loaded) lzLoad();
       const lzIn = (k, v, t) =>
           `<input data-lz="${k}" type="number" min="${CODE_MIN}" max="${CODE_MAX}" step="1" value="${esc(String(v))}" title="${t}">`,
         lzRows = lk
@@ -7668,7 +7683,7 @@ export function createWeaponsPage(deps) {
         const k = x.dataset.lz;
         if (k == 'start') {
           const n = Math.round(+x.value);
-          if (x.value !== '' && n >= 0 && n <= 99) ((st.lz.start = n), (st.lz.startSet = true));
+          if (x.value !== '' && n >= 0 && n <= 99) ((st.lz.start = n), (st.lz.startK = lzKind()));
           x.value = String(lzStart());
         } else if (codeOk(x.value)) st.lz[k] = +x.value;
         else x.value = String(st.lz[k]);
