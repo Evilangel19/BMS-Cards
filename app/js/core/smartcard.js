@@ -686,8 +686,8 @@ export function scSide(x, S, box) {
 // ---- the terrain of a plan box (Smart PopUp and Smart Target): G {nx, ny, h (ft, row by row from the top; the cells fill the box)}; the sea filled, the
 //      coast, contour lines over the range of the view (dashed; darker at or above `ingress`), up to three spot elevations. `ingress` in ft MSL as
 //      the ground; `mark`: the peaks above it in red. Returns the contour labels
-//      [[point, level, hi, length]], put last by the caller. L: the labeller of the box, lbox its bounds. Taken out of scPlan in beta.57 (Smart Target)
-export function scTerrain(x, G, box, L, lbox, ingress, mark = false) {
+//      [[point, level, hi, length]], put last by the caller. `keep`: points [x, y, r] drawn later (the target, the egress) that the spot elevations keep off. L: the labeller of the box, lbox its bounds. Taken out of scPlan in beta.57 (Smart Target)
+export function scTerrain(x, G, box, L, lbox, ingress, mark = false, keep = []) {
   const [bx, by, bw, bh] = box;
   const { nx, ny, h } = G,
     gx = i => bx + ((i + 0.5) / nx) * bw,
@@ -748,17 +748,33 @@ export function scTerrain(x, G, box, L, lbox, ingress, mark = false) {
       red = mark && ingress != null && v >= ingress;
     dot(x, a, b, 3, red ? RED : INK);
     L.block(a, b, 4);
-    L.put(a, b, fmt(v), {
-      s: k ? 12 : 14,
-      w: k ? 400 : 700,
-      c: red ? RED : INK,
-      box: lbox,
-      at: [
+    const s = k ? 12 : 14,
+      tl = tw(x, s, fmt(v), k ? 400 : 700),
+      at = [
         [6, 4],
-        [-6 - tw(x, k ? 12 : 14, fmt(v), k ? 400 : 700), 4],
+        [-6 - tl, 4],
         [-10, -7],
         [-10, 18],
       ],
+      // 1.5.0-beta.100: a peak at the target had its first digits under the triangle or the egress: farther places, the first clear of them
+      far = [
+        [16, 4],
+        [-16 - tl, 4],
+        [-tl / 2, -20],
+        [-tl / 2, 32],
+        [16, -14],
+        [-16 - tl, -14],
+        [30, 4],
+        [-30 - tl, 4],
+      ],
+      clear = ([p, q]) =>
+        keep.every(([u, w, r]) => a + p > u + r || a + p + tl < u - r || b + q - s > w + r || b + q + 2 < w - r);
+    L.put(a, b, fmt(v), {
+      s,
+      w: k ? 400 : 700,
+      c: red ? RED : INK,
+      box: lbox,
+      at: at.every(clear) ? at : [...at.filter(clear), ...far.filter(clear), ...at],
     });
   });
   return labs;
@@ -797,7 +813,21 @@ export function scPlan(x, P, box) {
   x.fillStyle = LAND;
   x.fillRect(bx, by, bw, bh);
   // the ground is in ft MSL: the ingress altitude (above the target) is compared at the elevation of the target
-  if (G) G.labs = scTerrain(x, G, box, L, lbox, (P.ingress || 0) + (P.elev || 0), P.ingress < 3000);
+  const keep = P.target ? [[PX(P.target), PY(P.target), 12]] : [];
+  P.segs.forEach(([, pts]) => {
+    const Q = pts.filter(p => p && isFinite(p.n)).map(p => [PX(p), PY(p)]);
+    Q.forEach((q, i) => {
+      const o = Q[i - 1] || q,
+        n = Math.max(1, Math.ceil(Math.hypot(q[0] - o[0], q[1] - o[1]) / 8));
+      for (let k = 1; k <= n; k++)
+        keep.push([
+          o[0] + ((q[0] - o[0]) * k) / n,
+          o[1] + ((q[1] - o[1]) * k) / n,
+          i == Q.length - 1 && k == n ? 9 : 3,
+        ]);
+    });
+  });
+  if (G) G.labs = scTerrain(x, G, box, L, lbox, (P.ingress || 0) + (P.elev || 0), P.ingress < 3000, keep);
   // the references
   (P.refs || []).forEach(r => {
     const a = PX(r),

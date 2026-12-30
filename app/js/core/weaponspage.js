@@ -3157,7 +3157,7 @@ export function createWeaponsPage(deps) {
       if (cur.length > 1) hot.push(cur);
     }
     // the gun and the rockets: the lowest altitude of the recovery in place of the MRA of the bombs (1.5.0-beta.85: the card had both, two numbers)
-    const rec = v.gun ? (v.rocket ? rocketRec(v) : minRecovery(v.diveAngle)) : null,
+    const rec = v.rocket ? rocketOf(v).minRec : v.gun ? minRecovery(v.diveAngle) : null,
       mra = rec != null ? null : an && an.mra && an.mra.value ? an.mra.value : null;
     // an altitude of the attack (ft above the target): AGL, the MSL beside it when the elevation of the target is known (1.5.0-beta.82, user: every
     // altitude says its reference)
@@ -3347,7 +3347,7 @@ export function createWeaponsPage(deps) {
   // the line of the Maverick on the cards: the slant range of the launch, the time of flight, the missiles of the pass
   const mslFoot = (v, who) =>
     v.rocket
-      ? ['ROCKETS', 'RELEASE ' + fmt(v.slant || 0) + ' ft', 'RECOVER ' + fmt(rocketRec(v)) + ' ft AGL']
+      ? ['ROCKETS', 'RELEASE ' + fmt(rocketOf(v).slant) + ' ft', 'RECOVER ' + fmt(rocketOf(v).minRec) + ' ft AGL']
       : v.gun
         ? ['GUN', 'OPEN FIRE ' + fmt(v.slant || 0) + ' ft', 'RECOVER ' + fmt(minRecovery(v.diveAngle)) + ' ft AGL']
         : [
@@ -3357,7 +3357,7 @@ export function createWeaponsPage(deps) {
           ];
   // the last two rows of the column; with a laser weapon they share one row and the laser has the other (the column has three rows)
   const lzTail = (a, b) => (lzShort() ? [[a, b].filter(Boolean).join(' · '), lzShort()] : [a, b]);
-  const rocketRec = v => rocketChecks({ dive: v.diveAngle, alt: v.releaseAltitude, tas: v.releaseSpeed }).minRec;
+  const rocketOf = v => rocketChecks({ dive: v.diveAngle, alt: v.releaseAltitude, tas: v.releaseSpeed });
   function smartBase(r, PD0, spec, mra, offs, c, who, rec = null) {
     const v = r.v,
       T = r.target,
@@ -3483,7 +3483,9 @@ export function createWeaponsPage(deps) {
               v.msl ? 'DIVE ' + v.diveAngle + '°' : 'AOD ' + fmt(v.aod) + ' ft',
               (v.msl && !v.gun ? 'LOCK ' : 'TRACK ') + v.timeOnFinal + ' s',
             ],
-            v.msl ? mslFoot(v, who) : ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', ...lzTail(fz, stick)],
+            v.msl || v.rocket
+              ? mslFoot(v, who)
+              : ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', ...lzTail(fz, stick)],
           ]
         : DL
           ? [
@@ -3527,7 +3529,7 @@ export function createWeaponsPage(deps) {
                       v.msl ? 'DIVE ' + v.diveAngle + '°' : 'AOD ' + (v.aod / FT_NM).toFixed(1) + ' NM',
                       (v.msl && !v.gun ? 'LOCK ' : 'TRACK ') + v.timeOnFinal + ' s',
                     ],
-                    v.msl
+                    v.msl || v.rocket
                       ? mslFoot(v, who)
                       : ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', ...lzTail(fz, stick)],
                   ]
