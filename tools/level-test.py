@@ -1,7 +1,7 @@
 """A-G > Attack > Level (1.5.0-beta.91): the page, the results, OA1 on the release point, the own laser (mask, range, top altitude), the ceiling, the kits
 not orange, buddy lasing in an orbit, Apply, the cards. Made-up plan, load and mask.
 Usage: python3 tools/level-test.py [folder for the pictures]"""
-import os, subprocess, sys, time
+import base64, os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(HERE)
 sys.path.insert(0, HERE); import dialogs
 from playwright.sync_api import sync_playwright
@@ -19,8 +19,8 @@ INI = '\r\n'.join(['[MISSION]', 'title=x', '[STPT]'] + ['target_%d=%s, 0' % (i, 
 # STPT 4 the target; a mask made up: free on the right, a wall on the left
 SETUP = r"""o => {
   const H = 3600000, M = 60000;
-  const fp = [[1, 500, 400, 9.5 * H], [2, 500, 430, 10 * H], [3, 500, 460, 10 * H + 14 * M], [4, 500, 490, 10 * H + 20 * M], [5, 500, 520, 10.8 * H]].map(([n, x, y, arr]) => ({ n, x, y, arr, act: n == 1 ? 1 : n == 4 ? 15 : n == 5 ? 7 : 0 }));
-  __app.wpPage._test({ loadKnown: () => true, loadout: k => [{ name: o.name || 'GBU-12B/B /HE', n: 4 }, ...(o.noTgp === k ? [] : [{ name: 'AN/AAQ-14 LANTIRN', n: 1 }])], flightGun: () => '20mm M61',
+  const fp = [[1, 500, 400, 9.5 * H], [2, 500, 430, 10 * H], [3, 500, 460, 10 * H + 14 * M], [4, 500, 490, 10 * H + 20 * M], [5, 500, 520, 10.8 * H]].map(([n, x, y, arr]) => ({ n, x, y, arr, act: n == 1 ? 1 : n == 4 ? 15 : n == 5 ? (o.two ? 15 : 7) : 0 }));
+  __app.wpPage._test({ loadKnown: () => true, loadout: k => [{ name: (k >= 2 && o.ename) || o.name || 'GBU-12B/B /HE', n: 4 }, ...(o.noTgp === k ? [] : [{ name: 'AN/AAQ-14 LANTIRN', n: 1 }])], flightGun: () => '20mm M61',
     bombTable: () => [{ name: 'GBU-12B/B /HE', guid: 8, lb: 500, wt: 610 }, { name: 'GBU-31(V)1/B', guid: 0, lb: 2000, wt: 2040 }, { name: 'MK-82', guid: 0, lb: 500, wt: 500 }],
     fplan: () => fp, roeAg: () => true, night: () => false, wxBase: async () => o.base ?? null, seat: () => ({ n: o.seat ?? 0, size: 4 }), codeOf: k => ['1511', '1512', '1513', '1514'][k],
     acName: () => 'X1', tgpMask: async n => ({ x: [-180, -80, -80, 0, 0, 150, 180], y: [-30, -12, 10, 10, 60, 40, -30] }), elev: async P => P.map(() => 0) });
@@ -128,6 +128,49 @@ try:
         # A-G > HARM > DEAD draws the Level attack on the target near the SAM; the page stays as it was
         d = pg.evaluate("()=>{const a=JSON.stringify(__app.wpPage.state()),r=__app.wpPage.planLines('level',500,490);return {k:r&&r.segs&&r.segs.map(z=>z.k),m:r&&r.marks&&r.marks.map(z=>z.l),e:r&&r.error,same:a==JSON.stringify(__app.wpPage.state()),n:r&&r.segs&&r.segs.every(z=>z.pts.every(q=>isFinite(q.x)&&isFinite(q.y)))}}")
         check('DEAD: the lines of the Level attack (%s)' % d, d['k'] and 'egress' in d['k'] and d['m'] and not d['e'] and d['same'] and d['n'])
+        # ---- 1.5.0-beta.94: eyeball / deadeye
+        DZ = lambda: pg.evaluate("()=>JSON.parse(JSON.stringify(__app.wpPage._dead()))")
+        def dd(f, v): pg.evaluate("([f,v])=>{const e=document.querySelector('input[data-dd='+f+']');e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}", [f, v]); pg.wait_for_timeout(700)
+        DROW = lambda f: pg.locator('.slr.bad input[data-dd=%s]' % f).count() == 1
+        pg.evaluate(SETUP, {'two': 1}); pg.evaluate("()=>__app.wpPage.setState({mode:'level',tgt:'r:4',src:'dtc',bomb:'auto',ref:'vrp',grp:{},dead:{}})"); pg.wait_for_timeout(700)
+        pg.click('[data-split]'); pg.wait_for_timeout(500)
+        check('Deadeye: a third choice for the element on Level', pg.locator('[data-role=dead]').count() == 1)
+        pg.click('[data-role=dead]'); pg.wait_for_timeout(1200)
+        z = DZ()
+        check('the pair: codes 1511 and 1513, LASER 1 23-37 s, captured 57 s, Spacing 70 s (at least %s)' % (z and z['t']['min']), z and z['code1'] == 1511 and z['code2'] == 1513 and abs(z['t']['on1'] - 23) < 1.5 and abs(z['t']['cp'] - 57) < 1.5 and not z['t']['short'])
+        check('...the orbit: radius 5.0 NM, nothing red (%s)' % (z and z['ck']), z and abs(z['r'] - 5.0) < 0.1 and not z['ck']['red'])
+        check('the lead: the Deadeye card (Orbit range, Spacing, Capture time), OA2 Off / TGT, no Turn angle', all(pg.locator('input[data-dd=%s]' % f).count() == 1 for f in ('orbit', 'spacing', 'capture')) and pg.locator('[data-set=oa2Mode][data-v=egress]').count() == 0 and pg.locator('input[data-sl=egressAngle]').count() == 0)
+        r = RED(pg)
+        check('...the results and the timeline', all(x in r for x in ('LASER 1', 'CAPTURE', 'LASER 2', 'RELEASE #3', 'then orbit to the right')) and 'Deadeye' in pg.inner_text('#wpic') and 'captured' in pg.inner_text('#wpic'))
+        check('...no NAV OFFSETS OA2 on the egress', 'OA2' not in pg.inner_text('#wpr .dt'))
+        pg.wait_for_timeout(1200)
+        if OUT: pg.screenshot(path=os.path.join(OUT, 'level-dead-lead.png'), full_page=True)
+        pg.click('[data-who=elem]'); pg.wait_for_timeout(900)
+        st = pg.evaluate("()=>{const s=__app.wpPage.state();return [s.tgt,s.level.heading]}")
+        check('the element: the second target STPT and the heading of the lead − 90° (%s)' % st, st == ['r:5', 270])
+        check('...Spacing and Capture time, no Orbit range', pg.locator('input[data-dd=spacing]').count() == 1 and pg.locator('input[data-dd=orbit]').count() == 0)
+        dd('spacing', 40)
+        check('Spacing 40 s: red ("10 seconds" before "captured")', DROW('spacing') and '"10 seconds" call of #3 comes before it' in RED(pg))
+        dd('spacing', 70)
+        if OUT: pg.screenshot(path=os.path.join(OUT, 'level-dead-elem.png'), full_page=True)
+        C = pg.evaluate("()=>__app.wpPage.atkCards().map(c=>c.sm&&{t:c.sm.title,k:c.sm.key.map(x=>x[0]),l:c.sm.last})")
+        check('the Smart cards: CODE 1 / CODE 2 for #1, LASER #1 for #3, the calls (%s)' % str(C)[:240], len(C) == 2 and 'CODE 2' in C[0]['k'] and 'LASER' in C[1]['k'] and 'CAPTURED' in C[0]['l'] and '15 SECONDS' in C[1]['l'])
+        if OUT:
+            for i, (n, u) in enumerate(pg.evaluate("async()=>{const s=await __app.wpPage.allCards();return s.map(z=>[z.name,z.c.toDataURL('image/png')])}")):
+                open(os.path.join(OUT, 'level-dead-card-%d.png' % i), 'wb').write(base64.b64decode(u.split(',')[1])); print('    card', i, n)
+        pg.click('[data-who=lead]'); pg.wait_for_timeout(700)
+        dd('orbit', 3)
+        check('Orbit range 3 NM at 20 000 ft: red', DROW('orbit') and 'Orbit range is shorter than Release alt.' in RED(pg))
+        dd('orbit', 6)
+        pg.evaluate(SETUP, {'two': 1, 'ename': 'MK-82'}); pg.evaluate("()=>__app.wpPage.refresh()"); pg.wait_for_timeout(1200)
+        check('Mk-82 on #3: red', 'are not laser guided: the deadeye needs laser bombs' in RED(pg))
+        pg.evaluate(SETUP, {'two': 1, 'noTgp': 0}); pg.evaluate("()=>__app.wpPage.refresh()"); pg.wait_for_timeout(1200)
+        check('no TGP on #1: red', 'No TGP on #1' in RED(pg))
+        pg.evaluate(SETUP, {}); pg.evaluate("()=>__app.wpPage.refresh()"); pg.wait_for_timeout(500)
+        pg.click('[data-split]'); pg.wait_for_timeout(400)
+        pg.evaluate("()=>__app.wpPage.go('hadb')"); pg.wait_for_timeout(700)
+        pg.click('[data-split]'); pg.wait_for_timeout(500)
+        check('HADB: no Deadeye', pg.locator('[data-role=dead]').count() == 0)
         check('no page errors %s' % errs[:3], not errs)
         b.close()
 finally:

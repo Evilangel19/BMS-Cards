@@ -1070,6 +1070,10 @@ export function createWeaponsPage(deps) {
     if (!lk) return '';
     lzSync();
     if (laseSplit()) return 'by #' + (lzAc() + 1) + ' (buddy) · code ' + laseCode(0);
+    if (DZ && st.mode == 'level')
+      return deadLead()
+        ? `TGP ${DZ.code1}, then ${DZ.code2} (deadeye) · on ${lzStart()} s before the impact`
+        : 'by #1 (deadeye) · code ' + DZ.code2 + ' · LASER ARM OFF';
     if (lzCheck().level == 'yellow') return 'JTAC laser (radio menu 5), the code of the weapons';
     return (
       'TGP ' +
@@ -1084,6 +1088,8 @@ export function createWeaponsPage(deps) {
     if (!lk) return '';
     lzSync();
     if (laseSplit()) return 'LASER BY #' + (lzAc() + 1) + ' · CODE ' + laseCode(0);
+    if (DZ && st.mode == 'level')
+      return deadLead() ? 'LASER ' + DZ.code1 + ' → ' + DZ.code2 : 'LASER BY #1 · ' + DZ.code2;
     if (lzCheck().level == 'yellow') return 'JTAC LASER (MENU 5)';
     return (
       'LASER ' +
@@ -3323,7 +3329,7 @@ export function createWeaponsPage(deps) {
       kind = st.mode,
       red = mra != null && v.releaseAltitude < mra;
     // the plan: the segments of the page, the line to OA1 left out, the egress from the release
-    const segs = PD0.segs.filter(z => z[0] != 'ref' && !(z[0] == 'egress' && z[1][0] === T));
+    const segs = PD0.segs.filter(z => z[0] != 'ref' && z[0] != 'lase' && !(z[0] == 'egress' && z[1][0] === T)); // the lasers of the deadeye: on the page only
     if (!segs.some(z => z[0] == 'egress') && isFinite(v.egressHeading))
       segs.push(['egress', [r.release, project(r.release, v.egressHeading, Math.min(8000, v.egressRange || 8000))]]);
     const marks = PD0.marks
@@ -3511,7 +3517,13 @@ export function createWeaponsPage(deps) {
           P = [b.getSouthWest(), b.getNorthEast(), b.getNorthWest(), b.getSouthEast()]
             .map(q => deps.fromLL(q.lat, q.lng))
             .map(([gx, gy]) => ({ n: gy * K, e: gx * K }));
-        view = P;
+        // the view of the page is that of the role shown: the card of the other role keeps it only when its target is in it (deadeye: two targets)
+        const ns = P.map(q => q.n),
+          es = P.map(q => q.e);
+        view =
+          T.n >= Math.min(...ns) && T.n <= Math.max(...ns) && T.e >= Math.min(...es) && T.e <= Math.max(...es)
+            ? P
+            : null;
       }
     } catch (e) {
       view = null;
@@ -4878,7 +4890,11 @@ export function createWeaponsPage(deps) {
         label:
           st.mode == 'toss' && st.mat.on
             ? 'MAT TOSS'
-            : { popup: 'POP-UP T' + v.profileType, hadb: 'HADB', toss: 'TOSS', level: 'LEVEL' }[st.mode],
+            : st.mode == 'level' && DZ
+              ? deadLead()
+                ? 'LEVEL · EYEBALL'
+                : 'LEVEL · DEADEYE'
+              : { popup: 'POP-UP T' + v.profileType, hadb: 'HADB', toss: 'TOSS', level: 'LEVEL' }[st.mode],
       };
     c.ia = fmt(v.ingressAltitude);
     c.is = kcasAt(v.ingressSpeed || v.releaseSpeed, v.ingressAltitude);
@@ -7474,22 +7490,19 @@ export function createWeaponsPage(deps) {
   // the rows of the classic card of each role of the pair
   function deadCardRows(Z, lead) {
     const e = '#' + (elemAc() + 1),
-      c = s => deadClock(Z, s),
-      calls = deadCalls(Z.t, Z.code2, Z.q.spacing, Z.f2)
-        .map(([s, x]) => x.replace('#3', e) + ' ' + c(s))
-        .join(' · ');
+      c = s => deadClock(Z, s);
     return lead
       ? [
-          ['Orbit', `right, ${Z.q.orbit.toFixed(1)} NM from the target, to ${c(Z.t.off2)}`],
-          ['Codes', `${Z.code1} (own bombs), then ${Z.code2} (the bombs of ${e})`],
-          ['Laser 2', `${c(Z.t.on2)} to ${c(Z.t.off2)}, by hand · ${e} releases at ${c(Z.q.spacing)}`],
-          ['Calls', calls],
+          ['Orbit', `right · ${Z.q.orbit.toFixed(1)} NM · to ${c(Z.t.off2)}`],
+          ['Code 2', `${Z.code2} · captured ${c(Z.t.cp)}`],
+          ['Laser 2', `${c(Z.t.on2)} to ${c(Z.t.off2)}, by hand`],
+          ['Release ' + e, `${c(Z.q.spacing)} · +${Z.q.spacing} s`],
         ]
       : [
-          ['Deadeye', `LASER ARM OFF · arc with the target at 9 o'clock · turn in at "captured"`],
-          ['Laser', `by #1, code ${Z.code2}, ${c(Z.t.on2)} to ${c(Z.t.off2)}`],
-          ['Release', `${c(Z.q.spacing)}, ${Z.q.spacing} s after #1`],
-          ['Calls', calls],
+          ['Deadeye', 'LASER ARM OFF'],
+          ['Arc', "the target at 9 o'clock"],
+          ['Turn in', `at "captured" ${c(Z.t.cp)}`],
+          ['Release', `${c(Z.q.spacing)} · #1 +${Z.q.spacing} s`],
         ];
   }
   // the results of the pair (deadeye): the two lasers, the capture, the orbit and the TGP
@@ -9685,7 +9698,8 @@ export function createWeaponsPage(deps) {
             ghost: GHO && GHO.segs.map(z => [z[0], z[1].length]),
           }
         : null,
-    _fill: () => fillBlock(), // the A-G block of the ROE that Fill datacard writes
+    _fill: () => fillBlock(),
+    _smart: async i => smartCard((await cardsReady())[i || 0].sm), // the A-G block of the ROE that Fill datacard writes
     _lase: () => (LZ ? { ...LZ, g: { ...LZ.g, at: undefined }, code: laseCode(laseFor()), lasing: lasing() } : null),
     _dc: () => ({
       ghost: GHO ? GHO.segs.map(z => [z[0], z[1].map(q => [Math.round(q.n), Math.round(q.e)])]) : null,
