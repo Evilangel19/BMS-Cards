@@ -1,0 +1,127 @@
+// The level attack (core/level.js, 1.5.0-beta.91): the release, the line-up, the egress turn, OA1 / OA2, the own laser and the mask of the pod.
+import { computeLevel, levelPath, ownLaser, LEVEL_DEFAULTS, LEVEL_STRAIGHT } from '../app/js/core/level.js';
+import { bombFall, FT_NM } from '../app/js/core/popup.js';
+import { podLimits } from '../app/js/core/buddylase.js';
+
+let n = 0,
+  bad = 0;
+const ck = (name, ok) => {
+  n++;
+  if (!ok) {
+    bad++;
+    console.log('FAIL', name);
+  }
+};
+const T = { n: 100000, e: 200000 },
+  near = (a, b, e) => Math.abs(a - b) <= e;
+
+const r = computeLevel(T, null, {});
+ck(
+  'defaults: 20 000 ft AGL, 450 KTAS, 6 NM line-up, egress 90° left at 3 G',
+  LEVEL_DEFAULTS.releaseAltitude == 20000 &&
+    LEVEL_DEFAULTS.releaseSpeed == 450 &&
+    near(LEVEL_DEFAULTS.lineUp, 6 * FT_NM, 1) &&
+    LEVEL_DEFAULTS.egressSide == 'left' &&
+    LEVEL_DEFAULTS.egressAngle == 90 &&
+    LEVEL_DEFAULTS.turnG == 3
+);
+const f = bombFall(20000, 450, 0, 'low_drag', true);
+ck(
+  'the release range is the level fall of the engine of the other pages ' + r.v.releaseRange.toFixed(0),
+  near(r.v.releaseRange, f.range, 1) && near(r.v.timeOfFall, f.time, 0.01)
+);
+ck('heading 360: the release south of the target', near(r.release.e, T.e, 1) && near(T.n - r.release.n, f.range, 1));
+ck(
+  'the VRP 6 NM before the release, OA1 on the release',
+  near(r.release.n - r.vrp.n, 6 * FT_NM, 1) && r.oa === r.release
+);
+ck('egress 90° left: heading 270', near(r.v.egressHeading, 270, 0.01));
+const v = 450 * 1.68781,
+  R = (v * v) / (32.174 * Math.sqrt(8));
+ck(
+  'turn radius at 3 G ' + (r.v.turnRadius / FT_NM).toFixed(2) + ' NM, bank 70.5°',
+  near(r.v.turnRadius, R, 1) && near(r.v.turnBank, 70.53, 0.05)
+);
+const p = r.path(LEVEL_STRAIGHT + r.v.turnTime);
+ck(
+  'the path at the end of the turn: R left and R + 2 s ahead, heading 270',
+  near(p.e, r.release.e - R, 2) &&
+    near(p.n, r.release.n + v * LEVEL_STRAIGHT + R, 2) &&
+    near(p.hdg, 270, 0.01) &&
+    p.bank == 0
+);
+ck('the path in the turn: bank to the left', r.path(LEVEL_STRAIGHT + 3).bank < -70);
+ck(
+  'OA2 on the egress at 8 NM of path, at the release altitude',
+  r.oa2 && r.oa2Alt == 20000 && r.v.oa2Time > LEVEL_STRAIGHT + r.v.turnTime
+);
+const rt = computeLevel(T, null, { oa2Mode: 'target' }),
+  ro = computeLevel(T, null, { oa2Mode: 'off' });
+ck('OA2 on the target at 0 ft, or off', rt.oa2.n == T.n && rt.oa2Alt == 0 && ro.oa2 == null);
+const rr = computeLevel(T, null, { egressSide: 'right', egressAngle: 45, heading: 90 });
+ck('egress 45° right of 090: 135', near(rr.v.egressHeading, 135, 0.01));
+ck(
+  'bad values: an error',
+  !!computeLevel(T, null, { releaseAltitude: 0 }).error && !!computeLevel(T, null, { turnG: 1 }).error
+);
+ck(
+  'the side view: the line-up at the release altitude, then the fall to 0',
+  r.vert.segs[0][1][1][1] == 20000 && Math.abs(r.vert.segs[1][1].at(-1)[1]) < 50
+);
+const lo = computeLevel(T, null, { releaseAltitude: 2000 });
+ck('lower: a shorter fall', lo.v.releaseRange < r.v.releaseRange && lo.v.timeOfFall < r.v.timeOfFall);
+
+// the own laser: the F-16 table (Sim\Acdata\F-16C-50 HAF.txtpb tgp_mask_table, the shape of BMS 4.38.2: here only for the test)
+const MASK = {
+  x: [
+    -180, -165, -160, -150, -80.001, -80, -68, -55, -30, -8, -5, 0, 0.001, 15, 30, 40, 60, 80, 90, 100, 110, 130, 150,
+    158, 180,
+  ],
+  y: [-30, -25, -20, -12, -12, 6, 8, 28, 20, 7, 15, 20, 30, 60, 65, 68, 72, 74, 74, 74, 73, 65, 45, 25, -30],
+};
+const pod = podLimits('AN/AAQ-33 SNIPER'),
+  on = r.v.timeOfFall - 12,
+  off = r.v.timeOfFall + 2;
+const L = ownLaser({ path: r.path, T, alt: 20000, on, off, mask: MASK, pod, elev: 0 });
+ck(
+  'own laser, 20 000 ft, 90° left: the target on the right, clear ' +
+    JSON.stringify([L.masked, L.least.toFixed(0), L.far.toFixed(1)]),
+  L.masked == null && L.far < pod.nm && !L.high
+);
+const rR = computeLevel(T, null, { egressSide: 'right', egressAngle: 150, turnG: 5, releaseAltitude: 8000 }),
+  LR = ownLaser({
+    path: rR.path,
+    T,
+    alt: 8000,
+    on: rR.v.timeOfFall - 12,
+    off: rR.v.timeOfFall + 2,
+    mask: MASK,
+    pod,
+    elev: 0,
+  });
+ck(
+  'own laser, a turn of 150° to the right: the target on the left, masked ' + JSON.stringify(LR.masked),
+  Array.isArray(LR.masked)
+);
+const LH = ownLaser({
+  path: r.path,
+  T,
+  alt: 20000,
+  on,
+  off,
+  mask: MASK,
+  pod: podLimits('AN/AAQ-14 LANTIRN'),
+  elev: 6000,
+});
+ck('own laser: 26 000 ft MSL is over the 25 000 ft of the AN/AAQ-14', LH.high);
+ck(
+  'own laser without a table: no mask',
+  ownLaser({ path: r.path, T, alt: 20000, on, off, mask: null, pod, elev: 0 }).masked == null
+);
+ck(
+  'levelPath before the release: on the line-up',
+  near(levelPath(r.release, 360, r.v)(-10).n, r.release.n - v * 10, 1)
+);
+
+console.log(`level: ${n - bad}/${n} passed`);
+if (bad) process.exit(1);
