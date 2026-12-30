@@ -718,7 +718,7 @@ export function scTerrain(x, G, box, L, lbox, ingress, mark = false, keep = []) 
       if (sm[k] < lo) lo = sm[k];
     }
   const step = levelStep(Math.max(0, lo), top),
-    labs = [];
+    labs = Object.assign([], { late: /** @type {(() => void)[]} */ ([]) });
   for (let lev = Math.max(step, Math.ceil((lo + 1) / step) * step); lev < top; lev += step) {
     const hi = lev >= (ingress || 0);
     contours(sm, nx, ny, lev).forEach(c => {
@@ -769,13 +769,18 @@ export function scTerrain(x, G, box, L, lbox, ingress, mark = false, keep = []) 
       ],
       clear = ([p, q]) =>
         keep.every(([u, w, r]) => a + p > u + r || a + p + tl < u - r || b + q - s > w + r || b + q + 2 < w - r);
-    L.put(a, b, fmt(v), {
-      s,
-      w: k ? 400 : 700,
-      c: red ? RED : INK,
-      box: lbox,
-      at: at.every(clear) ? at : [...at.filter(clear), ...far.filter(clear), ...at],
-    });
+    const hit = !at.every(clear),
+      put = () =>
+        L.put(a, b, fmt(v), {
+          s,
+          w: k ? 400 : 700,
+          c: red ? RED : INK,
+          box: lbox,
+          at: hit ? [...at.filter(clear), ...far.filter(clear)] : at,
+        });
+    // near the attack: after the names of the attack (TGT, REL ...), which come first
+    if (hit) labs.late.push(put);
+    else put();
   });
   return labs;
 }
@@ -912,6 +917,7 @@ export function scPlan(x, P, box) {
   // the labels: the attack first, then the references, then the contour values (each dropped when there is no room)
   P.marks.forEach(([p, lab]) => p && isFinite(p.n) && lab && L.put(PX(p), PY(p), lab, { s: 12, box: lbox }));
   if (P.target) L.put(PX(P.target), PY(P.target), P.tlabel || 'TGT', { s: 12, w: 700, box: lbox, r: 11 });
+  if (G && G.labs.late) G.labs.late.forEach(put => put()); // the peaks at the attack (scTerrain)
   // the routes and speeds of each attack axis (A-G > Strike, beta.70): beside the middle of its line, inside the box
   // a label of an axis: at its place (f), else further along the leg, last near its start (the VRP or the PUP, where the drawing has room;
   // 1.5.0-beta.81, user: a run-in label could find no free place and was left out)

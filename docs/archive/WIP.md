@@ -8,10 +8,23 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
+The checks before the release 1.5 (user, 2026-12-30): the test of the A-A page, the full suite, the cards on real flights.
+
 ## Cause and decisions
+
+- `bvrpage-test.py` looked for "nm"; the tile of the MAR says "NM". Only the test was wrong.
+- The cards of a rocket pass had the lines of a bomb (BOMB, AD1 SAFE, MRA): since beta.74 the rockets have their own fall, and the card looked only for the gun and the Maverick (`v.msl`). Now ROCKETS, RELEASE (slant range) and RECOVER.
+- Smart attack cards: a peak at the target had its first digits under the triangle. `scTerrain` takes `keep`; the label of such a peak comes after the names of the attack.
 
 ## Results
 
+Full suite on beta.99 with the test corrected: 77 tests, 0 failures (map and terrclear on the 2nd run). `squadron`, `briefing` and `tacref` were skipped there and pass on their own. `theater` is skipped: no Balkans files.
+Cards looked at: Hammer 1 (four attacks, one and split), Troll 2 and Goblin 1 (rockets), Mohawk 7, Jump 4 and Hornet 6 (Harpoon).
+
 ## Done
 
+The three corrections, on `wip`.
+
 ## Next step
+
+Publish as 1.5.0-beta.100 when the user says so, then the documents of the release (guide, CHANGELOG, README, ROADMAP).
