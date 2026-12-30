@@ -1,0 +1,100 @@
+"""A-G > Attack > Level (1.5.0-beta.91): the page, the results, OA1 on the release point, the own laser (mask, range, top altitude), the ceiling, the kits
+not orange, buddy lasing in an orbit, Apply, the cards. Made-up plan, load and mask.
+Usage: python3 tools/level-test.py [folder for the pictures]"""
+import os, subprocess, sys, time
+HERE = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(HERE)
+sys.path.insert(0, HERE); import dialogs
+from playwright.sync_api import sync_playwright
+PORT = 8994
+OUT = sys.argv[1] if len(sys.argv) > 1 else ''
+srv = subprocess.Popen([sys.executable, R + '/tools/serve.py', str(PORT), '--directory', R], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
+ok = True
+def check(n, c):
+    global ok; ok &= bool(c); print('OK  ' if c else 'FAIL', n)
+FT = 3280.84
+pt = lambda x, y: '%.6f, %.6f, 0.000000' % (y * FT, x * FT)
+INI = '\r\n'.join(['[MISSION]', 'title=x', '[STPT]'] + ['target_%d=%s, 0' % (i, pt(500, 400 + i * 30)) for i in range(5)] +
+                  ['ppt_%d=0.000000, 0.000000, 0.000000, 0.000000,' % i for i in range(15)] + ['[NAV OFFSETS]'] + ['OA%d-%d=0,0,0' % (a, n) for n in range(1, 25) for a in (1, 2)] +
+                  ['VRP-1=0,0,0,0', 'VRPPUP-1=0,0,0,0', 'VIP-1=0,0,0,0', 'VIPPUP-1=0,0,0,0', 'Modesel=vrp', '[Laser]', 'LaserTGP=1523', 'LaserLST=1523', 'LaserST=8', ''])
+# STPT 4 the target; a mask made up: free on the right, a wall on the left
+SETUP = r"""o => {
+  const H = 3600000, M = 60000;
+  const fp = [[1, 500, 400, 9.5 * H], [2, 500, 430, 10 * H], [3, 500, 460, 10 * H + 14 * M], [4, 500, 490, 10 * H + 20 * M], [5, 500, 520, 10.8 * H]].map(([n, x, y, arr]) => ({ n, x, y, arr, act: n == 1 ? 1 : n == 4 ? 15 : n == 5 ? 7 : 0 }));
+  __app.wpPage._test({ loadKnown: () => true, loadout: k => [{ name: o.name || 'GBU-12B/B /HE', n: 4 }, ...(o.noTgp === k ? [] : [{ name: 'AN/AAQ-14 LANTIRN', n: 1 }])], flightGun: () => '20mm M61',
+    bombTable: () => [{ name: 'GBU-12B/B /HE', guid: 8, lb: 500, wt: 610 }, { name: 'GBU-31(V)1/B', guid: 0, lb: 2000, wt: 2040 }, { name: 'MK-82', guid: 0, lb: 500, wt: 500 }],
+    fplan: () => fp, roeAg: () => true, night: () => false, wxBase: async () => o.base ?? null, seat: () => ({ n: o.seat ?? 0, size: 4 }), codeOf: k => ['1511', '1512', '1513', '1514'][k],
+    acName: () => 'X1', tgpMask: async n => ({ x: [-180, -80, -80, 0, 0, 150, 180], y: [-30, -12, 10, 10, 60, 40, -30] }), elev: async P => P.map(() => 0) });
+}"""
+def setsl(pg, f, v):
+    pg.evaluate("([f,v])=>{const e=document.querySelector('input[data-sl='+f+']');e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}", [f, v]); pg.wait_for_timeout(450)
+RED = lambda pg: pg.inner_text('#wpr')
+ROW = lambda pg, f: pg.locator('.slr.bad input[data-sl=%s]' % f).count() == 1
+ln = lambda pg, k: pg.evaluate("k=>(__app.lines.find(l=>l.s=='NAV OFFSETS'&&l.k==k)||{}).v", k)
+try:
+    with sync_playwright() as p:
+        b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1700, 'height': 1250}, reduced_motion='reduce'); errs = []
+        dialogs.install(pg)
+        pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.goto('http://localhost:%d/app/index.html' % PORT); pg.wait_for_timeout(1200)
+        pg.evaluate("t=>__app.parse(t)", INI); pg.wait_for_timeout(300)
+        pg.evaluate(SETUP, {})
+        pg.click('[data-t=wp]'); pg.wait_for_timeout(600)
+        pg.click('#wp [data-atk]'); pg.wait_for_timeout(400)
+        pg.click('#wp .atksub [data-mode=level]'); pg.wait_for_timeout(600)
+        pg.evaluate("()=>__app.wpPage.setState({mode:'level',tgt:'r:4',src:'dtc',bomb:'auto',ref:'vrp'})"); pg.wait_for_timeout(900)
+        rv = RED(pg)
+        check('Level: the fourth page of Attack, open', pg.locator('#wp .atksub [data-mode]').all_inner_texts() == ['Pop-up', 'HADB', 'TOSS', 'Level'] and pg.locator('#wp .atksub [data-mode=level].on').count() == 1)
+        check('...the sliders: Release alt., Release speed, Heading, Line-up, Turn angle, Egress range', all(pg.locator('input[data-sl=%s]' % f).count() == 1 for f in ('releaseAltitude', 'releaseSpeed', 'heading', 'lineUp', 'egressAngle', 'egressRange')))
+        check('...defaults 20 000 ft AGL, 450 KTAS, 6.0 NM, 90°', pg.input_value('input[data-sl=releaseAltitude]') == '20000' and pg.input_value('input[data-sl=releaseSpeed]') == '450' and pg.input_value('input[data-sl=lineUp]') == '6' and pg.input_value('input[data-sl=egressAngle]') == '90')
+        check('...no PUP; OA1 on the release point at the release altitude', 'PUP' not in pg.inner_text('#wpr .dt') and 'OA1 · STPT 4 · release' in pg.inner_text('#wpr .dt') and '20 000' in pg.inner_text('#wpr .dt'))
+        check('...the results: LINE-UP, EGRESS, the own laser rows', all(x in rv for x in ('LINE-UP', 'EGRESS HDG', 'LASER', 'TGP RANGE', 'TGP MASK')))
+        check('...the escape: wings level, then the turn', 'Wings level for 2 s after the release' in rv)
+        check('...nothing red', pg.locator('.slr.bad,.wrow.bad').count() == 0)
+        pg.wait_for_timeout(1200)
+        if OUT: pg.screenshot(path=os.path.join(OUT, 'level.png'), full_page=True)
+        # the own laser
+        setsl(pg, 'releaseAltitude', 8000); setsl(pg, 'egressAngle', 180)
+        check('8 000 ft, a turn of 180° to the left: the target hidden from the TGP, Turn angle red', 'hides the target from the TGP' in RED(pg) and ROW(pg, 'egressAngle'))
+        pg.click('[data-set=egressSide][data-v=right]'); pg.wait_for_timeout(500)
+        check('...to the right: clear', 'hides the target' not in RED(pg))
+        setsl(pg, 'egressAngle', 90); setsl(pg, 'releaseAltitude', 30000)
+        check('30 000 ft AGL with the AN/AAQ-14: Release alt. red', 'does not fire above 25 000' in RED(pg) and ROW(pg, 'releaseAltitude'))
+        setsl(pg, 'releaseAltitude', 20000)
+        # the ceiling of a level delivery
+        pg.evaluate(SETUP, {'base': 1200}); pg.evaluate("()=>__app.wpPage.refresh()"); pg.wait_for_timeout(900)
+        check('cloud base 1 200 ft AGL: no level delivery', 'no level delivery under 1500' in RED(pg))
+        pg.evaluate(SETUP, {'base': 9000}); pg.evaluate("()=>__app.wpPage.refresh()"); pg.wait_for_timeout(900)
+        check('cloud base 9 000 ft AGL, a laser bomb at 20 000 ft: Release alt. red', 'the pod does not see the target' in RED(pg) and ROW(pg, 'releaseAltitude'))
+        # a JDAM: Level is never orange (a dive over 30° is)
+        pg.evaluate(SETUP, {'name': 'GBU-31(V)1/B'}); pg.evaluate("()=>__app.wpPage.refresh()"); pg.wait_for_timeout(700)
+        check('a JDAM: the Level tab is not orange', pg.locator('#wp .atksub [data-mode=level].warn').count() == 0 and 'LASER' not in RED(pg))
+        pg.evaluate(SETUP, {}); pg.evaluate("()=>__app.wpPage.refresh()"); pg.wait_for_timeout(700)
+        # Apply
+        check('Apply is ready', 'nil' not in (pg.get_attribute('#wpapply', 'class') or '').split())
+        pg.click('#wpapply'); pg.wait_for_timeout(1200)
+        o1 = (ln(pg, 'OA1-4') or '0,0,0').split(',')
+        check('Apply: OA1-4 on the release point, 20 000 ft over the target (%s)' % ln(pg, 'OA1-4'), float(o1[1]) > 10000 and abs(float(o1[2]) - 20000) < 2 and ln(pg, 'OA2-4'))
+        check('...the Laser section: the codes and 12 s', pg.evaluate("()=>(__app.lines.find(l=>l.s=='Laser'&&l.k=='LaserST')||{}).v") in ('12', 12))
+        # the cards
+        c = pg.evaluate("()=>JSON.stringify(__app.wpPage.atkCards().map(c=>[c.sm.title,c.sm.key,c.sm.foot]))")
+        check('the Smart card: LEVEL, VRP, REL RNG, RUN-IN, EGRESS (%s)' % c[:160], 'LEVEL' in c and 'REL RNG' in c and 'RUN-IN' in c and 'EGRESS' in c)
+        if OUT:
+            import base64
+            for i, (n, u) in enumerate(pg.evaluate("async()=>{const s=await __app.wpPage.allCards();return s.map(z=>[z.name,z.c.toDataURL('image/png')])}")):
+                open(os.path.join(OUT, 'level-card-%d.png' % i), 'wb').write(base64.b64decode(u.split(',')[1])); print('    card', i, n)
+        ro = pg.evaluate("()=>JSON.stringify(__app.wpPage._fill())")
+        check('the ROE block: LEVEL (%s)' % ro, '"kind":"LEVEL"' in ro and '"ceil":1500' in ro)
+        # buddy lasing: the orbit
+        pg.evaluate(SETUP, {'seat': 2}); pg.evaluate("()=>__app.wpPage.refresh()"); pg.wait_for_timeout(500)
+        pg.click('[data-split]'); pg.wait_for_timeout(500)
+        pg.click('[data-who=elem]'); pg.wait_for_timeout(400)
+        pg.click('[data-role=lase]'); pg.wait_for_timeout(800)
+        z = pg.evaluate("()=>JSON.parse(JSON.stringify(__app.wpPage._lase()))")
+        print(z and z['g']); check('split, LASE: the element in an orbit, as HADB', z and z['g'].get('ok') and z['lasing'] and z['g']['bank'] > 15 and 'ORBIT' in RED(pg))
+        pg.wait_for_timeout(1200)
+        if OUT: pg.screenshot(path=os.path.join(OUT, 'level-lase.png'))
+        check('no page errors %s' % errs[:3], not errs)
+        b.close()
+finally:
+    srv.terminate()
+print('ALL OK' if ok else 'SOME FAILED'); sys.exit(0 if ok else 1)

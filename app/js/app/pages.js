@@ -2246,11 +2246,13 @@ export async function init9() {
             ? 'toss'
             : k == 'STRIKE'
               ? 'strike'
-              : k == 'INT'
-                ? 'int'
-                : k == 'CAS'
-                  ? 'cas'
-                  : 'popup',
+              : k == 'LEVEL'
+                ? 'level'
+                : k == 'INT'
+                  ? 'int'
+                  : k == 'CAS'
+                    ? 'cas'
+                    : 'popup',
       k == 'SEAD' ? 'sead' : k == 'DEAD' ? 'dead' : undefined
     );
   };
