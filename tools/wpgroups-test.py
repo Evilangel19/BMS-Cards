@@ -148,6 +148,17 @@ try:
         pg.click('.wshow [data-who=elem]'); pg.wait_for_timeout(600)
         pg.click('[data-split]'); pg.wait_for_timeout(500)
         check('Rejoin: one attack again, the lead\'s', sb() == 'Split' and who() is None and dive() == '30' and dc()['ghost'] is None and card().count() == 0)
+        # 1.5.0-beta.99: a page saved before the egress turn (beta.98) has Turn angle 45, a value never used then: it takes the new one, also in the
+        # attacks of the element and of the lead (grp, fls); a page of now keeps its own
+        old = pg.evaluate("""()=>{const W=__app.wpPage,c=x=>JSON.parse(JSON.stringify(x)),keep=c(W.state()),s=c(keep),
+          o=p=>{const q=c(p);delete q.egressSide;delete q.egressG;delete q.egressTo;q.egressAngle=45;q.egressTurn='set';return q};
+          for(const k of ['inp','hadb','toss'])s[k]=o(s[k]);
+          const sn=p=>({p:o(p),ref:s.ref,oa1:s.oa1,refPt:s.refPt,tgt:s.tgt,bomb:s.bomb,fz:c(s.fz)});
+          s.grp={hadb:{split:true,who:'lead',elem:sn(s.hadb),mir:false,egr:'own'},popup:{split:true,who:'elem',elem:null,mir:false,egr:'own'}};
+          s.mode='popup';s.inMode='popup';s.fls=sn(s.inp);W.setState(s);const r=c(W.state()),a=p=>[p.egressSide||null,p.egressAngle,p.egressG||null];
+          const out=[r.inp,r.fls.p,r.hadb,r.toss,r.grp.hadb.elem.p].map(a);
+          const n=c(keep);n.inp.egressAngle=45;n.inp.egressSide='right';n.grp={};n.fls=null;n.inMode=null;W.setState(n);out.push(a(W.state().inp));W.setState(keep);return out}""")
+        check('A page saved before beta.98 takes the new egress turn, a page of now keeps its own %s' % old, [x[1] for x in old] == [60, 60, 60, 90, 60, 45])
         check('no page errors', not errs)
         if errs: print(errs)
 finally:
