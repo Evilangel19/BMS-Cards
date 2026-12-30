@@ -8,10 +8,21 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
+1.5.0-beta.97 (user, 2026-12-30): the A-G attack pages slow with the heading; the check of the laser codes on the datacard. The egress with G and curve (Pop-up, HADB, TOSS as Level) is a beta of its own: the plan waits for the user.
+
 ## Cause and decisions
+
+- Heading: `objPic` (the buildings under the Impact pattern, beta.82) made a PNG of 2160 x 1040 at each degree: 145 ms of the 250 ms of a step (Hammer 1, PSIKorea). The canvas goes in the page as it is.
+- Laser codes: `codeOk` was only on the A-G pages. Now also the CONF-LSR and B. CODE cells and the DTC page; the mirror does not write another code.
 
 ## Results
 
+- Before (median ms of a step of the heading): Pop-up 257, HADB 243, TOSS 241, Level 196.
+
 ## Done
 
+- The tests that fail (weapons, seat, dtcpage).
+
 ## Next step
+
+The corrections.
