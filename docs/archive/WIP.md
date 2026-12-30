@@ -8,21 +8,10 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
-1.5.0-beta.99: three faults of beta.98 (the check of 2026-12-30, approved by the user).
-
 ## Cause and decisions
-
-1. Level, joined egress: the OA2 of the element is not on the egress of the lead. `computeLevel` does not give `egress`, so `shareEgress` takes a straight line from the release.
-2. The spacing of the lead and the element is too short with a short Egress range: `attackTrack` follows the drawing, which ends at OA2 or at the end of the turn. Before: always 15 000 ft after the release.
-3. Pages saved before beta.98 keep Turn angle 45 (a default that was never used). Mark of an old set: `egressTurn` without `egressSide`.
 
 ## Results
 
 ## Done
 
-- The three corrections (level.js `egress`, deconf.js `goOn`, weaponspage.js `oldEgress`); node tests and level, lase, weapons, wpgroups, strike, mission, missions pass.
-- The tests that fail: `run-level`, `run-deconf`, `wpgroups-test` (`level-test` failed already).
-
 ## Next step
-
-Hammer 1 of PSIKorea, then the version, BETALOG, CHANGELOG, ARCHITECTURE, and publish.
