@@ -47,7 +47,7 @@ try:
         plan = lambda: json.loads(pg.evaluate("()=>JSON.stringify(__app.casPage.plan())"))
         reopen = lambda: (pg.click('#wp [data-mode=popup]'), pg.wait_for_timeout(300), pg.click('#wp [data-mode=cas]'), pg.wait_for_timeout(900))
         pg.click('[data-t=wp]'); pg.wait_for_timeout(500)
-        tabs = pg.locator('#wp .wtabs [data-mode]').all_inner_texts()
+        tabs = pg.locator('#wp [data-mode]').all_inner_texts()
         check('the CAS tab after Interdiction %s' % tabs, 'CAS' in tabs and tabs.index('CAS') == tabs.index('Interdiction') + 1)
         pg.click('#wp [data-mode=cas]'); pg.wait_for_timeout(1500)
         check('the page: three columns, the map 640 px, five cards on the left',

@@ -41,7 +41,7 @@ try:
         pg.evaluate("t=>__app.parse(t)", INI); pg.wait_for_timeout(300)
         pg.click('[data-t=wp]'); pg.wait_for_timeout(400)
         check('the Weapons page has a Target tab after HARM, TASMO and Strike, then Add card', pg.locator('#wp .wtabs button[data-mode]').all_inner_texts()[-4:] == ['HARM', 'TASMO', 'Strike', 'Target'] and pg.locator('#wp .wtabs button').all_inner_texts()[-1] == 'Add card')
-        pg.click('#wp .wtabs [data-mode=tgt]'); pg.wait_for_timeout(900)
+        pg.click('#wp [data-mode=tgt]'); pg.wait_for_timeout(900)
         rows = pg.locator('.tgp .tgrowt').all_inner_texts()
         check('one target for the three DTC points on the depot (the town next to it is not a target): %s' % rows, len(rows) == 1 and 'Depot #6' in rows[0] and '3 DMPI' in rows[0])
         check('the apply buttons of the attack are hidden on the Target tab', pg.evaluate("()=>document.body.classList.contains('onharm')"))
@@ -286,7 +286,7 @@ try:
         pg.click('.tgp .tgrowt .tgx'); pg.wait_for_timeout(400)
         check('...its × removes it', T('t.list().length') == 0 and pg.locator('.tgp .tgfrom').is_visible())
         # the other tabs take the map back
-        pg.click('#wp .wtabs [data-mode=popup]'); pg.wait_for_timeout(500)
+        pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(500)
         check('back to Pop-up: the apply buttons are shown again', not pg.evaluate("()=>document.body.classList.contains('onharm')"))
         check('no page error: %s' % errs[:3], not errs)
     srv.terminate()

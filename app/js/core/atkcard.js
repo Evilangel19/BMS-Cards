@@ -24,6 +24,10 @@ const FONT = 'Segoe UI, system-ui, sans-serif',
     egress: ['#7c5cd6', [4, 10]],
     ref: ['#64748b', [10, 8]],
     escape: ['#0f9d6e', [16, 8]],
+    lase: ['#d03030', []],
+    lasein: ['#0f9d6e', []],
+    laseout: ['#7c5cd6', [4, 10]],
+    orbit: ['#64748b', [10, 8]],
   },
   // the phases bright, on the dark profile and on the map (the colours of the page)
   PHB = {
@@ -35,6 +39,10 @@ const FONT = 'Segoe UI, system-ui, sans-serif',
     egress: ['#a78bfa', [4, 10]],
     ref: ['#cbd5e1', [10, 8]],
     escape: ['#34d399', [16, 8]],
+    lase: ['#f43f5e', []],
+    lasein: ['#34d399', []],
+    laseout: ['#a78bfa', [4, 10]],
+    orbit: ['#cbd5e1', [10, 8]],
   };
 
 function poly(x, pts) {

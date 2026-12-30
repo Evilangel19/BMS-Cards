@@ -59,6 +59,12 @@ ck('a TGP: nothing', laseCheck({ kind: 'pw2', tgp: true, jtac: false }).level ==
 ck('loadout not known: nothing', laseCheck({ kind: 'pw2', tgp: null, jtac: false }).level == null);
 ck('not a laser weapon: nothing', laseCheck({ kind: null, tgp: false, jtac: false }).level == null);
 ck('no TGP, no JTAC: red', laseCheck({ kind: 'pw2', tgp: false, jtac: false }).level == 'red');
+// 1.5.0-beta.88: the pod is on another aircraft of the flight
+const w = laseCheck({ kind: 'pw2', tgp: false, jtac: false, other: 2 });
+ck(
+  'no TGP here, one on #2: red, the line says who',
+  w.level == 'red' && /#2 has one/.test(w.text) && !/nobody/.test(w.text)
+);
 const j = laseCheck({ kind: 'pw3', tgp: false, jtac: true });
 ck(
   'no TGP, a JTAC: yellow, ask the JTAC (radio menu 5)',

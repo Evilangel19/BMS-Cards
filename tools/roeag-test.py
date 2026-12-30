@@ -46,7 +46,7 @@ try:
         b2 = popup()
         check('%s (no ARM): Pop-up writes its block, as before (%s -> %s)' % (atkF[0]['label'], b and b['kind'], b2 and b2['kind']), b2 and b2['kind'] == 'POP-UP')
         # the mission of the flight against the tabs (1.4.0-beta.73): an attack flight on HARM / TASMO / DCA / OCA: the tabs orange, the card says why
-        tw = lambda: pg.evaluate("()=>[...document.querySelectorAll('#wp .wtabs [data-mode].warn')].map(b=>b.dataset.mode)")
+        tw = lambda: pg.evaluate("()=>[...document.querySelectorAll('#wp [data-mode].warn')].map(b=>b.dataset.mode)")
         check('%s (attack): HARM and TASMO tabs orange (%s)' % (atkF[0]['label'], tw()), 'harm' in tw() and 'tasmo' in tw() and 'popup' not in tw())
         pg.click('#wp [data-mode=tasmo]'); pg.wait_for_timeout(1200)
         check('...TASMO: the card that says why is orange', pg.locator('#wp .sdnone.wlow').count() >= 1 and 'TASMO' in pg.inner_text('#wp .sdnone.wlow'))

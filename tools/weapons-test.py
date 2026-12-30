@@ -188,7 +188,7 @@ try:
         pg.click('[data-set=oa2Mode][data-v="egress"]'); pg.click('#wpapply'); pg.wait_for_timeout(500)
         check('Apply writes the terrain elevation as 3rd value of OA1 and as last value of the PUP row', int(ln('OA1-6').split(',')[2]) > 1000 and int(ln('VRPPUP').split(',')[3]) > 1000)
         # sub-menus: HADB and TOSS (LAT)
-        check('the sub-menus: Pop-up, HADB, TOSS, Interdiction, CAS, HARM, TASMO, Strike, Target (and Add card)', pg.locator('#wp .wtabs button[data-mode]').all_inner_texts() == ['Pop-up', 'HADB', 'TOSS', 'Interdiction', 'CAS', 'HARM', 'TASMO', 'Strike', 'Target'] and pg.locator('#wp .wtabs button.on').inner_text() == 'Pop-up')
+        check('the tabs: Attack, Interdiction, CAS, HARM, TASMO, Strike, Target; under Attack: Pop-up, HADB, TOSS, Level (1.5.0-beta.90, Level 1.5.0-beta.91)', pg.locator('#wp .wtabs [role=tab]').all_inner_texts() == ['Attack', 'Interdiction', 'CAS', 'HARM', 'TASMO', 'Strike', 'Target'] and pg.locator('#wp .atksub [role=tab]').all_inner_texts() == ['Pop-up', 'HADB', 'TOSS', 'Level'] and pg.locator('#wp .wtabs button.on').inner_text() == 'Attack' and pg.locator('#wp .atksub button.on').inner_text() == 'Pop-up')
         check('Weapons: the DTC points of the map are locked until Edit points is switched on', pg.inner_text('#wp [data-edit]') == 'Edit points: Off' and pg.locator('#wph .leaflet-marker-draggable').count() == 0)
         pg.click('#wp [data-edit]'); pg.wait_for_timeout(250)
         check('Weapons: Edit points On lets the points be dragged', pg.inner_text('#wp [data-edit]') == 'Edit points: On' and pg.locator('#wph .leaflet-marker-draggable').count() > 0)
@@ -515,6 +515,28 @@ try:
         check('beta.87: an AGM-65D and a Litening: the boresight there', pg.locator('#wp h4.wdim').count() == 0 and pg.locator('[data-set=bsmode]').count() >= 1)
         pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'Mk-82',n:6}]})"); pg.wait_for_timeout(800)
         check('beta.87: a Mk-82: no Laser rows', lz('tgp').count() == 0)
+        # 1.5.0-beta.88: a start time chosen by hand is for its weapon; the Smart card keeps the whole last line; the codes are those of the DTC that is open
+        TGPL = "n=>__app.wpPage._test({loadout:()=>[{name:n,n:2},{name:'AN/AAQ-33 SNIPER',n:1}],loadKnown:()=>true,jtac:()=>false})"
+        pg.evaluate(TGPL, 'GBU-12B/B /HE'); pg.wait_for_timeout(700); lz('start').fill('15'); lz('start').dispatch_event('change'); pg.wait_for_timeout(500)
+        a15 = lz('start').input_value(); pg.evaluate(TGPL, 'GBU-24A/B /AP'); pg.wait_for_timeout(700)
+        check('beta.88: start 15 s on a GBU-12, a GBU-24 keeps its 20 s (%s, %s)' % (a15, lz('start').input_value()), a15 == '15' and lz('start').input_value() == '20')
+        LTX = """async()=>{const r=[],P=CanvasRenderingContext2D.prototype,o=P.fillText;P.fillText=function(t){r.push(String(t));return o.apply(this,arguments)};
+          try{await __app.wpPage.allCards()}finally{P.fillText=o}return r}"""
+        t0 = pg.evaluate("()=>__app.wpPage.state().tgt"); pg.evaluate("()=>{const W=__app.wpPage,s=document.querySelector('#wp select[data-pick=tgt]');W.setState({...W.state(),tgt:s.value})}"); pg.wait_for_timeout(700)
+        tx = pg.evaluate(LTX); last = [t for t in tx if 'EGR ' in t and 'GS ' in t]
+        check('beta.88: the last line of the Smart cards is whole %s' % last[:1], len(last) >= 1 and not any('LASER' in t for t in last))
+        check('beta.88: the laser is with the bomb', any('LASER 1512' in t and '20 s' in t for t in tx))
+        pg.evaluate("()=>{setTimeout(()=>document.querySelector('#wpapply').click(),0)}"); pg.wait_for_timeout(1200)
+        INI2 = re.sub(r'LaserLST=\d+', 'LaserLST=1633', re.sub(r'LaserTGP=\d+', 'LaserTGP=1622', ini))
+        pg.evaluate("t=>__app.parse(t)", INI2); pg.wait_for_timeout(900); pg.click('#wp [data-mode=hadb]'); pg.wait_for_timeout(500); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(700)
+        got = [lz('tgp').input_value(), lz('lst').input_value()]
+        check('beta.88: another DTC opened: its codes %s' % got, got == ['1622', '1633'])
+        lz('tgp').fill('1511'); lz('tgp').dispatch_event('change'); pg.wait_for_timeout(400); pg.click('#wp [data-mode=hadb]'); pg.wait_for_timeout(500)
+        check('beta.88: a code typed and not written yet stays', lz('tgp').input_value() == '1511')
+        pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(400)
+        pg.evaluate("()=>__app.wpPage._test({loadout:k=>k==1?[{name:'GBU-12B/B /HE',n:2},{name:'AN/AAQ-33 SNIPER',n:1}]:[{name:'GBU-12B/B /HE',n:2}]})"); pg.wait_for_timeout(700)
+        check('beta.88: the pod on #2: the line says it', '#2 has one' in pg.inner_text('#wpr') and 'nobody can lase' not in pg.inner_text('#wpr'))
+        pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'Mk-82',n:6}]})"); pg.wait_for_timeout(500)
         # 1.5.0-beta.82: the buildings of the target under the Impact pattern, only when a feature of the objective is near the target (500 m)
         OB = "(d)=>async(x,y)=>({name:'Test site',id:99,c:[x,y],air:null,around:[],wood:[],feats:[{name:'Warehouse',x:x+d,y,h:10,st:0,hp:300,value:5}]})"
         pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(500)
@@ -523,7 +545,7 @@ try:
             n = pg.evaluate("()=>document.querySelectorAll('#wpp image.wppimg').length")
             check('beta.82: Impact pattern, a building %s km from the target: %d picture' % (d, n), n == want)
         # 1.5.0-beta.82: a tab clicked while the attack cards are made stays the page, and its tab is the one lit (allCards changes the mode for a moment)
-        ON = "()=>[...document.querySelectorAll('#wp .wtabs [data-mode].on')].map(b=>b.dataset.mode)"
+        ON = "()=>[...document.querySelectorAll('#wp [data-mode].on')].map(b=>b.dataset.mode)"
         for a0, b0 in (('toss', 'popup'), ('tgt', 'hadb')):
             pg.click('#wp [data-mode=toss]'); pg.wait_for_timeout(500); pg.click('#wp [data-mode=%s]' % a0); pg.wait_for_timeout(500)
             pg.evaluate("()=>{window.__p=__app.wpPage.allCards()}"); pg.click('#wp [data-mode=%s]' % b0)
