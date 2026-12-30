@@ -125,6 +125,7 @@ import {
 } from './laser.js';
 import { rmax as misRmax } from '../bmsdata/missiledata.js';
 import { computeLevel, levelPath, ownLaser, LEVEL_DEFAULTS, LEVEL_LIMITS, LEVEL_STRAIGHT } from './level.js';
+import { deadTimes, eyeballPath, deadClose, levelTrack, deadCalls, DEAD_DEFAULTS, DEAD_LIMITS } from './deadeye.js';
 
 const KEY = 'wppopup3';
 const MODES = [
@@ -235,6 +236,7 @@ export function createWeaponsPage(deps) {
     lz: { tgp: null, lst: null, start: null, startK: null, sig: null },
     toss: { ...TOSS_DEFAULTS },
     level: { ...LEVEL_DEFAULTS }, // 1.5.0-beta.91
+    dead: { ...DEAD_DEFAULTS }, // eyeball / deadeye on Level (1.5.0-beta.94): Spacing, Capture time, Orbit range of the pair
     // buddy lasing (1.5.0-beta.89): the orbit or the pass of the designator for each attack page ('popup', 'hadb', 'toss', and 'popupmav' / 'hadbmav' with
     // an AGM-65L), the slot of its PPT
     bl: {},
@@ -312,6 +314,7 @@ export function createWeaponsPage(deps) {
         fz: g('fz'),
         bs: g('bs'),
         lz: g('lz'),
+        dead: g('dead'),
       };
     // the sets of the lead and of the element belong to the state they came with (an older file has none: the flight only)
     r.grp = o.grp && typeof o.grp == 'object' ? o.grp : {};
@@ -443,6 +446,18 @@ export function createWeaponsPage(deps) {
     grpOf(st.inMode).role == 'lase' &&
     (grpOf(st.inMode).who == 'lead' || !!grpOf(st.inMode).inLase) &&
     !!lzKind();
+  // eyeball / deadeye (1.5.0-beta.94, user): Level, the flight split, laser bombs on the lead; the element attacks with LASER ARM OFF, the lead lases both
+  const deadOn = () =>
+    st.mode == 'level' &&
+    st.inMode == 'level' &&
+    grpOf('level').split &&
+    grpOf('level').role == 'dead' &&
+    !!leadLaser('level');
+  const deadLead = () => deadOn() && grpOf('level').who == 'lead';
+  const deadOf = () => (st.dead = { ...DEAD_DEFAULTS, ...(st.dead && typeof st.dead == 'object' ? st.dead : {}) });
+  // the lead of a deadeye pair: the turn of 90° to the left (Training Manual 11.3), then the orbit; no OA2 on the egress
+  const deadIn = () =>
+    deadLead() ? { egressSide: 'left', egressAngle: 90, ...(cur().oa2Mode == 'egress' ? { oa2Mode: 'off' } : {}) } : {};
   const orbitLase = () => st.mode == 'hadb' || st.mode == 'level'; // the designator in an orbit (HADB, Level 1.5.0-beta.91), else in a run-in
   const lasing = () => laseSplit() && grpOf(st.inMode).who == 'elem'; // the element shown: the designator
   // the inputs of an engine: with a Maverick the launch altitude and slant range give the release altitude and the dive angle (core/maverick.js)
@@ -497,7 +512,8 @@ export function createWeaponsPage(deps) {
       st.grp[m] = { split: false, who: 'lead', elem: null, mir: false, egr: 'own' };
     const G = st.grp[m];
     if (G.egr != 'shared') G.egr = 'own';
-    if (G.role != 'lase') G.role = 'atk'; // the element: its own attack, or the laser for the AGM-65L of the lead (buddy lasing)
+    // the element: its own attack, the laser for the weapons of the lead (buddy lasing), or on Level its own attack lased by the lead (deadeye, 1.5.0-beta.94)
+    if (G.role != 'lase' && !(G.role == 'dead' && m == 'level')) G.role = 'atk';
     return G;
   };
   // the sets of 1.3.0-beta.15 / 16 (FLIGHT, LEAD and ELEMENT): the lead's becomes the attack, the element's stays as the split
@@ -741,6 +757,11 @@ export function createWeaponsPage(deps) {
     const k = lzKind(),
       a = lzAc(),
       tgp = k ? tgpOf(a) : null;
+    // deadeye: the lead lases for both, LASER ARM OFF on the element
+    if (deadOn())
+      return tgpOf(0) === false
+        ? { level: 'red', text: 'No TGP on #1: the lead cannot lase the bombs of the deadeye' }
+        : { level: null, text: '' };
     if (laseSplit())
       return tgp === false
         ? { level: 'red', text: 'No TGP on #' + (a + 1) + ': the ' + secName() + ' cannot lase' }
@@ -748,6 +769,191 @@ export function createWeaponsPage(deps) {
     const o = tgp === false ? [0, 1, 2, 3].slice(0, seatInfo().size).find(i => i != a && tgpOf(i)) : undefined;
     return laserWho({ kind: k, tgp, jtac: !!(deps.jtac && deps.jtac()), other: o == null ? 0 : o + 1 });
   };
+  // ---------- EYEBALL / DEADEYE (1.5.0-beta.94, user; core/deadeye.js): the lead lases its bombs, sets the code of the element, lases its bombs from an
+  // orbit. DZ: the pair, worked out with each calculation of the page from the attacks of both roles (withGroup; DEADIN stops the loop) ----------
+  let DZ = null,
+    DEADIN = false;
+  const elemAc = () => (seatInfo().size <= 2 ? 1 : 2);
+  function deadNow(noAsk) {
+    if (DEADIN || !deadOn() || !res || res.error || !res.release) return null;
+    DEADIN = true;
+    try {
+      const g = grpOf('level'),
+        pick = () =>
+          res && !res.error && res.release
+            ? { r: res, kind: lzKind(), start: lzStart(), elev: tgtElv() || 0, tgt: ctx.t, tot: totMs(), sp: ctx.sp }
+            : null,
+        A = g.who == 'lead' ? pick() : withGroup('lead', pick),
+        B = g.who == 'elem' ? pick() : withGroup('elem', pick);
+      if (!A || !B) return null;
+      const q = deadOf(),
+        va = A.r.v,
+        vb = B.r.v,
+        f1 = va.tofStick || va.timeOfFall || 0,
+        f2 = vb.tofStick || vb.timeOfFall || 0,
+        lz2 = !!B.kind && B.kind != 'mav',
+        t = deadTimes({
+          fall1: f1,
+          fall2: f2,
+          start1: A.start,
+          start2: lz2 ? B.start : 0,
+          spacing: q.spacing,
+          capture: q.capture,
+        }),
+        E = eyeballPath(A.r.release, va.attackHeading, va, A.r.target, q.orbit),
+        pod = ((deps.loadout && deps.loadout(0)) || []).find(w => isTgp(w.name)),
+        P = podLimits(pod && pod.name),
+        mask = maskOf(),
+        alt2 = va.releaseAltitude + A.elev - B.elev, // the lead over the target of the element
+        L1 = ownLaser({
+          path: E.path,
+          T: A.r.target,
+          alt: va.releaseAltitude,
+          on: t.on1,
+          off: t.off1,
+          mask,
+          pod: P,
+          elev: A.elev,
+        }),
+        L2 = ownLaser({ path: E.path, T: B.r.target, alt: alt2, on: t.on2, off: t.off2, mask, pod: P, elev: B.elev }),
+        gp1 = laseLos({ at: s => E.path(t.on1 + s) }, A.r.target, va.releaseAltitude, t.off1 - t.on1),
+        gp2 = laseLos({ at: s => E.path(t.on2 + s) }, B.r.target, alt2, t.off2 - t.on2),
+        how = 'raise Release alt. of #1 or change Orbit range.',
+        g1 = laseGround(gp1, how, noAsk),
+        g2 = laseGround(gp2, how, noAsk);
+      // the lead and the element at the same time: the lead on its line-up, its turn and its orbit; the element on its line-up and its egress
+      const la = levelTrack(A.r.release, va.attackHeading, va, (va.lineUpNm || 6) * FT_NM),
+        lb = levelTrack(B.r.release, vb.attackHeading, vb, (vb.lineUpNm || 6) * FT_NM),
+        close = deadClose(
+          s => (s < 0 ? la(s) : E.path(s)),
+          s => lb(s - q.spacing),
+          0,
+          t.off2,
+          va.releaseAltitude + A.elev - (vb.releaseAltitude + B.elev)
+        );
+      const red = [],
+        amb = [],
+        flags = {},
+        bad = (x, ...k) => {
+          red.push(x);
+          k.forEach(f => flags[f] || (flags[f] = x));
+        },
+        code1 = laseCode(0),
+        code2 = laseCode(elemAc()),
+        rel = s => Math.round(s) + ' s';
+      if (!lz2)
+        bad('The bombs of #' + (elemAc() + 1) + ' are not laser guided: the deadeye needs laser bombs.', 'weapon');
+      if (t.short)
+        bad(
+          `#1 calls "captured" ${rel(t.cp)} after its release: the "10 seconds" call of #${elemAc() + 1} comes before it. Spacing ${t.min} s or more.`,
+          'spacing'
+        );
+      if (!E.ok) bad('Orbit range is shorter than Release alt. of #1: increase Orbit range.', 'orbit');
+      [
+        [L1, 'LASER 1'],
+        [L2, 'LASER 2'],
+      ].forEach(([L, n]) => {
+        if (E.ok && L.masked)
+          bad(
+            `The aircraft hides the target from the TGP during ${n}, ${rel(L.masked[0])} to ${rel(L.masked[1])} after the release of #1: increase Orbit range.`,
+            'orbit'
+          );
+        if (L.far > P.nm + 0.05)
+          bad(
+            `The target is ${L.far.toFixed(1)} NM from the TGP during ${n}: the ${P.name} lases to ${P.nm} NM${P.est ? ' (an estimate)' : ''}. Decrease Orbit range.`,
+            'orbit'
+          );
+      });
+      if (L1.high)
+        bad(
+          `Release alt. of #1 is ${fmt(Math.round(va.releaseAltitude + Math.max(0, A.elev)))} ft MSL: the laser of the ${P.name} does not fire above ${fmt(P.msl)} ft MSL.`,
+          ...(g.who == 'lead' ? ['releaseAltitude'] : [])
+        );
+      if (g1) bad('LASER 1: ' + g1, 'orbit');
+      if (g2) bad('LASER 2: ' + g2, 'orbit');
+      if (close && close.nm < 0.5)
+        amb.push(
+          `#1 and #${elemAc() + 1} are ${close.nm.toFixed(1)} NM apart at the same altitude, ${rel(close.t)} after the release of #1. Change Heading or Release alt. of #${elemAc() + 1}.`
+        );
+      return { q, t, E, L1, L2, P, A, B, f1, f2, code1, code2, close, gps: [gp1, gp2], lz2, ck: { red, amb, flags } };
+    } finally {
+      DEADIN = false;
+    }
+  }
+  // the target of the deadeye: the next target steerpoint of the flight plan after the one of the lead (a second TGT STPT), else the same (user)
+  function deadTarget() {
+    const m = st.inMode,
+      g = grpOf(m),
+      leadT = g.who == 'lead' ? st.tgt : st.fls && st.fls.tgt;
+    const c = gather(),
+      L = c.T.find(x => x.v === leadT) || c.t,
+      act = L && L.act,
+      nx = act != null ? c.T.filter(x => x.act === act && x.stpt > L.stpt)[0] : null,
+      v = nx ? nx.v : L ? L.v : leadT,
+      // the element comes in 90° to the left of the lead: its arc with the target on the left ends there (the preview approved 2026-12-30)
+      hL = g.who == 'lead' ? st.level.heading : st.fls && st.fls.p && st.fls.p.heading,
+      hE = isFinite(+hL) ? Math.round(norm(+hL - 90)) || 360 : null;
+    if (g.who == 'elem') {
+      st.tgt = v;
+      if (hE) st.level.heading = hE;
+      g.mir = false;
+    } else {
+      if (!g.elem || g.mir) g.elem = mirrorOf(m, snapOf(m));
+      g.mir = false;
+      g.elem.tgt = v;
+      if (hE && g.elem.p) g.elem.p.heading = hE;
+    }
+  }
+  const ddEm = (f, v) => (f == 'orbit' ? (+v).toFixed(1) + ' NM' : Math.round(v) + ' s');
+  function deadCard() {
+    if (!deadOn()) return '';
+    const q = deadOf(),
+      lead = grpOf('level').who == 'lead',
+      e = '#' + (elemAc() + 1),
+      row = (f, l) =>
+        `<div class="slr"><label>${l}</label><input type="range" min="${DEAD_LIMITS[f][0]}" max="${DEAD_LIMITS[f][1]}" step="${DEAD_LIMITS[f][2]}" value="${q[f]}" data-dd="${f}"><em data-ddem="${f}">${ddEm(f, q[f])}</em></div>`;
+    return `<div class="wcard wdd${APPEAR.dd ? '' : ' wnew'}"><h3>Deadeye</h3>${lead ? row('orbit', 'Orbit range') : ''}${row('spacing', 'Spacing')}${row('capture', 'Capture time')}<p class="hint wnote">${
+      lead
+        ? 'After the release turn left 90°. Then orbit the target with the target on the right, at the release altitude. Orbit range is the distance to the target. '
+        : `Set LASER ARM to OFF. Arc with the target at 9 o'clock. Turn in when #1 calls "captured". `
+    }Spacing: from the release of #1 to the release of ${e}. Capture time: #1 sets the code of ${e} and finds its target.</p></div>`;
+  }
+  function deadWire(root, upd) {
+    root.querySelectorAll('input[data-dd]').forEach(x => {
+      x.oninput = () => {
+        const q = deadOf();
+        q[x.dataset.dd] = +x.value;
+        const em = root.querySelector(`[data-ddem="${x.dataset.dd}"]`);
+        if (em) em.innerHTML = ddEm(x.dataset.dd, q[x.dataset.dd]);
+        upd();
+      };
+    });
+  }
+  // the clock of a time of the pair (s from the release of #1), from the time on target of the lead in the flight plan
+  const deadClock = (Z, s) =>
+    Z.A.tot != null ? hms(Z.A.tot + (s - Z.f1) * 1000) : (s >= 0 ? '+' : '') + Math.round(s) + ' s';
+  // the drawing of the lead: its egress is the turn, the join and the orbit to LASER 2 off; the two lasers in red
+  function deadDraw(r, Z) {
+    const D = r.draw;
+    if (!D) return;
+    const pts = (a, b) => {
+      const o = [];
+      for (let s = a; s <= b + 1e-6; s += 1) o.push(Z.E.path(s));
+      return o;
+    };
+    D.segs = [
+      ...D.segs.filter(z => z[0] != 'egress'),
+      ['egress', pts(0, Z.t.off2)],
+      ['lase', pts(Z.t.on1, Z.t.off1)],
+      ['lase', pts(Z.t.on2, Z.t.off2)],
+    ];
+    D.marks = [
+      ...D.marks.filter(m => !/^OA2/.test(m[1])),
+      [Z.E.path(Z.t.on1), 'LASER 1', '#f43f5e', ''],
+      [Z.E.path(Z.t.on2), 'LASER 2', '#f43f5e', ''],
+    ];
+    D.arrows = [];
+  }
   // LEVEL (1.5.0-beta.91, user): the own laser of a level attack, from LASER ON to LASER OFF (core/buddylase.js laseTimes), the aircraft on its turn
   // away (core/level.js ownLaser). null: no laser bomb, a buddy lasing, or no TGP (lzCheck says it)
   function levelLaser(noAsk) {
@@ -864,6 +1070,10 @@ export function createWeaponsPage(deps) {
     if (!lk) return '';
     lzSync();
     if (laseSplit()) return 'by #' + (lzAc() + 1) + ' (buddy) · code ' + laseCode(0);
+    if (DZ && st.mode == 'level')
+      return deadLead()
+        ? `TGP ${DZ.code1}, then ${DZ.code2} (deadeye) · on ${lzStart()} s before the impact`
+        : 'by #1 (deadeye) · code ' + DZ.code2 + ' · LASER ARM OFF';
     if (lzCheck().level == 'yellow') return 'JTAC laser (radio menu 5), the code of the weapons';
     return (
       'TGP ' +
@@ -878,6 +1088,8 @@ export function createWeaponsPage(deps) {
     if (!lk) return '';
     lzSync();
     if (laseSplit()) return 'LASER BY #' + (lzAc() + 1) + ' · CODE ' + laseCode(0);
+    if (DZ && st.mode == 'level')
+      return deadLead() ? 'LASER ' + DZ.code1 + ' → ' + DZ.code2 : 'LASER BY #1 · ' + DZ.code2;
     if (lzCheck().level == 'yellow') return 'JTAC LASER (MENU 5)';
     return (
       'LASER ' +
@@ -1738,7 +1950,7 @@ export function createWeaponsPage(deps) {
     GRU = '';
     if (!ctx.t || !ctx.ref) return;
     const eng = ENG(st.mode);
-    res = eng(ctx.tPos, ctx.ref, engIn(st.mode, { ...cur(), ...fuzeInputs() }));
+    res = eng(ctx.tPos, ctx.ref, engIn(st.mode, { ...cur(), ...fuzeInputs(), ...deadIn() }));
     if (st.mode == 'toss' && st.mat.on && res && !res.error) {
       // MAT: the toss against the WEZ of a PPT
       const P = ctx.TA.filter(x => x.ringFt > 0 && x.pname !== undefined && x.v.startsWith('ppt:')),
@@ -1796,8 +2008,16 @@ export function createWeaponsPage(deps) {
       } else if (lzc.level == 'yellow') AGC = { ...AGC, amb: [...(AGC.amb || []), lzc.text + '.'] };
       // Level (1.5.0-beta.91, user): the own laser along the turn away, and the WEZ of the SAM PPTs along the path
       if (st.mode == 'level') {
-        const ol = levelLaser(!!noElev),
+        // deadeye (1.5.0-beta.94): the pair is worked out together (DZ); the lead flies the orbit after its turn
+        DZ = deadOn() ? deadNow(!!noElev) || DZ : null;
+        if (DZ && grpOf('level').who == 'lead') deadDraw(res, DZ);
+        const ol = DZ ? null : levelLaser(!!noElev),
           lc = levelChecks(ol);
+        if (DZ) {
+          lc.flags = { ...lc.flags, ...DZ.ck.flags };
+          lc.red.push(...DZ.ck.red);
+          lc.amb.push(...DZ.ck.amb);
+        }
         res.olz = ol;
         res.an.flags = { ...res.an.flags, ...lc.flags };
         AGC = { ...AGC, list: [...AGC.list, ...lc.red], amb: [...(AGC.amb || []), ...lc.amb] };
@@ -1882,7 +2102,13 @@ export function createWeaponsPage(deps) {
   ];
   const legendBase = horiz =>
     st.mode == 'level'
-      ? ['ingress', 'fall', 'egress', ...(horiz && st.ref == 'vip' ? ['ref'] : [])]
+      ? [
+          'ingress',
+          'fall',
+          'egress',
+          ...(horiz && DZ && deadLead() ? ['lase'] : []),
+          ...(horiz && st.ref == 'vip' ? ['ref'] : []),
+        ]
       : st.mode == 'hadb'
         ? ['ingress', 'pull', 'dive', 'fall', 'egress', ...(horiz && st.ref == 'vip' ? ['ref'] : [])]
         : st.mode == 'toss'
@@ -2169,7 +2395,8 @@ export function createWeaponsPage(deps) {
   const dcOpt = () => ({ shared: grpOf(st.inMode).egr == 'shared' });
   const otherSide = () => sideOf(GHO.r, GHO.segs, GHO.env, GHO.split);
   function deconfNow() {
-    if (!GHO || !res || res.error) return null;
+    // deadeye: the element releases Spacing s after the lead, not with it; the pair has its own check of the two paths (deadNow)
+    if (!GHO || !res || res.error || deadOn()) return null;
     const [A, B] = sidesOf(res, res.an && res.an.env, otherSide());
     return deconflict(A, B, dcOpt());
   }
@@ -2438,8 +2665,8 @@ export function createWeaponsPage(deps) {
           () =>
             laseAsk(gp)
               .then(() => {
-                const now = (LZ && LZ.gp) || (res && res.olz && res.olz.gp);
-                if (now && now.key == gp.key && laseGround(gp)) draw(true);
+                const now = [LZ && LZ.gp, res && res.olz && res.olz.gp, ...(DZ ? DZ.gps : [])];
+                if (now.some(x => x && x.key == gp.key) && laseGround(gp)) draw(true);
               })
               .catch(() => {})
               .finally(() => (lzhK = '')),
@@ -2913,7 +3140,11 @@ export function createWeaponsPage(deps) {
               ['Line-up', nm((v.lineUpNm || 0) * FT_NM)],
               ['Release', `${aglT(c.rh)} · ${c.rs} KCAS`],
               ['Egress turn', `${v.side == 'left' ? 'Left' : 'Right'} ${v.egressAngle}° at ${v.turnG} G`],
-              ['Egress', `${hm(v.egressHeading)}° · ${nm(v.egressRange || 0)}`],
+              ...(DZ && grpOf('level').who == 'lead'
+                ? deadCardRows(DZ, true)
+                : DZ
+                  ? deadCardRows(DZ, false)
+                  : [['Egress', `${hm(v.egressHeading)}° · ${nm(v.egressRange || 0)}`]]),
             ]
           : st.mode == 'hadb'
             ? [
@@ -3098,7 +3329,7 @@ export function createWeaponsPage(deps) {
       kind = st.mode,
       red = mra != null && v.releaseAltitude < mra;
     // the plan: the segments of the page, the line to OA1 left out, the egress from the release
-    const segs = PD0.segs.filter(z => z[0] != 'ref' && !(z[0] == 'egress' && z[1][0] === T));
+    const segs = PD0.segs.filter(z => z[0] != 'ref' && z[0] != 'lase' && !(z[0] == 'egress' && z[1][0] === T)); // the lasers of the deadeye: on the page only
     if (!segs.some(z => z[0] == 'egress') && isFinite(v.egressHeading))
       segs.push(['egress', [r.release, project(r.release, v.egressHeading, Math.min(8000, v.egressRange || 8000))]]);
     const marks = PD0.marks
@@ -3122,54 +3353,78 @@ export function createWeaponsPage(deps) {
       ]);
     const elT = tgtElv(),
       alt = (l, h, bad = false) => mslKey(l, h, elT, bad);
-    const key =
-      kind == 'level'
+    const DL = DZ && kind == 'level' && who != 'elem' && grpOf('level').who == 'lead',
+      DE = DZ && kind == 'level' && !DL,
+      e3 = '#' + (elemAc() + 1);
+    const key = DL
+      ? [
+          ['TGT', tgt],
+          ['TOT', tot || '--'],
+          ['ATK HDG', hm(v.attackHeading) + '°'],
+          ['CODE 1', String(DZ.code1)],
+          ['CODE 2', String(DZ.code2)],
+          ['REL ' + e3, '+' + DZ.q.spacing + ' s', DZ.t.short],
+          alt('REL', v.releaseAltitude, red),
+          mra ? alt('MRA', mra, true) : ['MRA', '--', true],
+        ]
+      : DE
         ? [
             ['TGT', tgt],
             ['TOT', tot || '--'],
             ['ATK HDG', hm(v.attackHeading) + '°'],
-            ['WPN', wpn],
-            ['VRP', nmT(r.vrp)],
-            ['REL RNG', ((v.releaseRange || dist(r.release, r.target)) / FT_NM).toFixed(1) + ' NM'],
+            ['CODE', String(DZ.code2)],
+            ['LASER', '#1'],
+            ['REL', '#1 +' + DZ.q.spacing + ' s', DZ.t.short],
             alt('REL', v.releaseAltitude, red),
             mra ? alt('MRA', mra, true) : ['MRA', '--', true],
           ]
-        : kind == 'popup'
+        : kind == 'level'
           ? [
               ['TGT', tgt],
               ['TOT', tot || '--'],
               ['ATK HDG', hm(v.attackHeading) + '°'],
               ['WPN', wpn],
-              ['PUP', nmT(r.pup)],
-              alt('APEX', v.apexAltitude),
+              ['VRP', nmT(r.vrp)],
+              ['REL RNG', ((v.releaseRange || dist(r.release, r.target)) / FT_NM).toFixed(1) + ' NM'],
               alt('REL', v.releaseAltitude, red),
-              rec != null ? alt('RECOVER', rec, true) : mra ? alt('MRA', mra, true) : ['MRA', '--', true],
+              mra ? alt('MRA', mra, true) : ['MRA', '--', true],
             ]
-          : kind == 'hadb'
+          : kind == 'popup'
             ? [
                 ['TGT', tgt],
                 ['TOT', tot || '--'],
                 ['ATK HDG', hm(v.attackHeading) + '°'],
                 ['WPN', wpn],
-                alt('ROLL-IN', v.ingressAltitude),
-                ['DIVE', v.diveAngle + '°'],
-                alt('REL', v.releaseAltitude, red),
-                rec != null
-                  ? alt('RECOVER', rec, true)
-                  : mra
-                    ? alt('MRA', mra, true)
-                    : ['SLANT', ((v.wheelRange || 0) / FT_NM).toFixed(1) + ' NM'],
-              ]
-            : [
-                ['TGT', tgt],
-                ['TOT', tot || '--'],
-                ['ATK HDG', hm(v.attackHeading) + '°'],
-                ['WPN', wpn],
                 ['PUP', nmT(r.pup)],
-                ['ANGLE', v.releaseAngle + '°'],
-                ['REL', ((v.releaseRange || 0) / FT_NM).toFixed(1) + ' NM'],
-                alt('MIN REL', v.minReleaseAltitude || v.releaseAltitude, true),
-              ];
+                alt('APEX', v.apexAltitude),
+                alt('REL', v.releaseAltitude, red),
+                rec != null ? alt('RECOVER', rec, true) : mra ? alt('MRA', mra, true) : ['MRA', '--', true],
+              ]
+            : kind == 'hadb'
+              ? [
+                  ['TGT', tgt],
+                  ['TOT', tot || '--'],
+                  ['ATK HDG', hm(v.attackHeading) + '°'],
+                  ['WPN', wpn],
+                  alt('ROLL-IN', v.ingressAltitude),
+                  ['DIVE', v.diveAngle + '°'],
+                  alt('REL', v.releaseAltitude, red),
+                  rec != null
+                    ? alt('RECOVER', rec, true)
+                    : mra
+                      ? alt('MRA', mra, true)
+                      : ['SLANT', ((v.wheelRange || 0) / FT_NM).toFixed(1) + ' NM'],
+                ]
+              : [
+                  ['TGT', tgt],
+                  ['TOT', tot || '--'],
+                  ['ATK HDG', hm(v.attackHeading) + '°'],
+                  ['WPN', wpn],
+                  ['PUP', nmT(r.pup)],
+                  ['ANGLE', v.releaseAngle + '°'],
+                  ['REL', ((v.releaseRange || 0) / FT_NM).toFixed(1) + ' NM'],
+                  alt('MIN REL', v.minReleaseAltitude || v.releaseAltitude, true),
+                ];
     const foot =
       kind == 'popup'
         ? [
@@ -3182,40 +3437,62 @@ export function createWeaponsPage(deps) {
             ],
             v.msl ? mslFoot(v, who) : ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', ...lzTail(fz, stick)],
           ]
-        : kind == 'level'
+        : DL
           ? [
               ['RUN-IN', 'HDG ' + c.ah, c.rs + ' KCAS', c.rh + ' ft AGL'],
               [
-                'EGRESS',
-                (v.side == 'left' ? 'LEFT ' : 'RIGHT ') + v.egressAngle + '° ' + v.turnG + ' G',
-                'HDG ' + hm(v.egressHeading) + '°',
-                'LINE-UP ' + (v.lineUpNm || 0).toFixed(1) + ' NM',
+                'EYEBALL',
+                'LEFT 90° ' + v.turnG + ' G',
+                'ORBIT R ' + DZ.q.orbit.toFixed(1) + ' NM',
+                'LASER 2 ON +' + Math.round(DZ.t.on2) + ' s',
               ],
               ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', ...lzTail(fz, stick)],
             ]
-          : kind == 'hadb'
+          : DE
             ? [
-                ['INGRESS', 'HDG ' + c.ph, c.is + ' KCAS', c.ia + ' ft AGL'],
+                ['RUN-IN', 'HDG ' + c.ah, c.rs + ' KCAS', c.rh + ' ft AGL'],
+                ['DEADEYE', 'LASER ARM OFF', "ARC: TGT AT 9 O'CLOCK", 'IN AT "CAPTURED"'],
                 [
-                  'ROLL-IN',
-                  'TURN ' + Math.round(v.turnAngle || 0) + '° ' + v.turnG + ' G',
-                  v.msl ? 'DIVE ' + v.diveAngle + '°' : 'AOD ' + (v.aod / FT_NM).toFixed(1) + ' NM',
-                  (v.msl && !v.gun ? 'LOCK ' : 'TRACK ') + v.timeOnFinal + ' s',
+                  'BOMB',
+                  'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s',
+                  [fz, stick].filter(Boolean).join(' · '),
+                  'LASER BY #1 · ' + DZ.code2,
                 ],
-                v.msl
-                  ? mslFoot(v, who)
-                  : ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', ...lzTail(fz, stick)],
               ]
-            : [
-                ['INGRESS', 'HDG ' + c.ph, c.is + ' KCAS', c.ia + ' ft AGL'],
-                [
-                  'PULL-UP',
-                  v.turnG + ' G to ' + v.releaseAngle + '°',
-                  'PULL ' + ((v.pullDistance || 0) / FT_NM).toFixed(2) + ' NM',
-                  'REL ' + c.rs + ' KCAS',
-                ],
-                ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', ...lzTail(fz, stick)],
-              ];
+            : kind == 'level'
+              ? [
+                  ['RUN-IN', 'HDG ' + c.ah, c.rs + ' KCAS', c.rh + ' ft AGL'],
+                  [
+                    'EGRESS',
+                    (v.side == 'left' ? 'LEFT ' : 'RIGHT ') + v.egressAngle + '° ' + v.turnG + ' G',
+                    'HDG ' + hm(v.egressHeading) + '°',
+                    'LINE-UP ' + (v.lineUpNm || 0).toFixed(1) + ' NM',
+                  ],
+                  ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', ...lzTail(fz, stick)],
+                ]
+              : kind == 'hadb'
+                ? [
+                    ['INGRESS', 'HDG ' + c.ph, c.is + ' KCAS', c.ia + ' ft AGL'],
+                    [
+                      'ROLL-IN',
+                      'TURN ' + Math.round(v.turnAngle || 0) + '° ' + v.turnG + ' G',
+                      v.msl ? 'DIVE ' + v.diveAngle + '°' : 'AOD ' + (v.aod / FT_NM).toFixed(1) + ' NM',
+                      (v.msl && !v.gun ? 'LOCK ' : 'TRACK ') + v.timeOnFinal + ' s',
+                    ],
+                    v.msl
+                      ? mslFoot(v, who)
+                      : ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', ...lzTail(fz, stick)],
+                  ]
+                : [
+                    ['INGRESS', 'HDG ' + c.ph, c.is + ' KCAS', c.ia + ' ft AGL'],
+                    [
+                      'PULL-UP',
+                      v.turnG + ' G to ' + v.releaseAngle + '°',
+                      'PULL ' + ((v.pullDistance || 0) / FT_NM).toFixed(2) + ' NM',
+                      'REL ' + c.rs + ' KCAS',
+                    ],
+                    ['BOMB', 'TOF ' + (v.timeOfFall || 0).toFixed(1) + ' s', ...lzTail(fz, stick)],
+                  ];
     const oa = (offs || [])
       .slice(0, 2)
       .map(
@@ -3240,7 +3517,13 @@ export function createWeaponsPage(deps) {
           P = [b.getSouthWest(), b.getNorthEast(), b.getNorthWest(), b.getSouthEast()]
             .map(q => deps.fromLL(q.lat, q.lng))
             .map(([gx, gy]) => ({ n: gy * K, e: gx * K }));
-        view = P;
+        // the view of the page is that of the role shown: the card of the other role keeps it only when its target is in it (deadeye: two targets)
+        const ns = P.map(q => q.n),
+          es = P.map(q => q.e);
+        view =
+          T.n >= Math.min(...ns) && T.n <= Math.max(...ns) && T.e >= Math.min(...es) && T.e <= Math.max(...es)
+            ? P
+            : null;
       }
     } catch (e) {
       view = null;
@@ -3252,7 +3535,12 @@ export function createWeaponsPage(deps) {
       right: (deps.tag && deps.tag()) || ((deps.title && deps.title()) || '').split(' · ')[0] || '',
       key,
       foot,
-      last: (oa ? oa + ' · ' : '') + 'EGR ' + eg + ' · GS ' + Math.round(v.groundSpeed || 0) + ' kt',
+      last:
+        DZ && kind == 'level'
+          ? deadCalls(DZ.t, DZ.code2, DZ.q.spacing, DZ.f2)
+              .map(([s, x]) => x.replace('#3', e3) + ' ' + deadClock(DZ, s))
+              .join(' · ')
+          : (oa ? oa + ' · ' : '') + 'EGR ' + eg + ' · GS ' + Math.round(v.groundSpeed || 0) + ' kt',
       T,
       ingress: v.ingressAltitude,
       attack: v.attackHeading,
@@ -4013,7 +4301,11 @@ export function createWeaponsPage(deps) {
     hid('#wpe', ok || !ctx.t || !ctx.ref);
     const eb = root.querySelector('#wpe');
     if (eb && !ok) eb.innerHTML = res && res.error ? `<div class="wperr">${esc(res.error)}</div>` : '';
-    root.querySelector('#wpp').innerHTML = ok ? (lasing() ? laseLine() : pattern(res) + ownLine(res.olz)) : '';
+    root.querySelector('#wpp').innerHTML = ok
+      ? lasing()
+        ? laseLine()
+        : pattern(res) + (DZ ? deadLine(DZ) : ownLine(res.olz))
+      : '';
     root.querySelector('#wpl1').innerHTML = ok ? legend(legendKeys(true)) : '';
     if (!ok) return;
     if (!M) {
@@ -4598,7 +4890,11 @@ export function createWeaponsPage(deps) {
         label:
           st.mode == 'toss' && st.mat.on
             ? 'MAT TOSS'
-            : { popup: 'POP-UP T' + v.profileType, hadb: 'HADB', toss: 'TOSS', level: 'LEVEL' }[st.mode],
+            : st.mode == 'level' && DZ
+              ? deadLead()
+                ? 'LEVEL · EYEBALL'
+                : 'LEVEL · DEADEYE'
+              : { popup: 'POP-UP T' + v.profileType, hadb: 'HADB', toss: 'TOSS', level: 'LEVEL' }[st.mode],
       };
     c.ia = fmt(v.ingressAltitude);
     c.is = kcasAt(v.ingressSpeed || v.releaseSpeed, v.ingressAltitude);
@@ -7152,7 +7448,7 @@ export function createWeaponsPage(deps) {
       // Level (1.5.0-beta.91): the planned escape is the egress turn of the page
       h += k(
         'ESCAPE',
-        `Wings level for ${LEVEL_STRAIGHT} s after the release<br>then turn ${v.egressSide == 'right' ? 'right' : 'left'} ${v.egressAngle}° at ${v.turnG} G`
+        `Wings level for ${LEVEL_STRAIGHT} s after the release<br>then turn ${v.egressSide == 'right' ? 'right' : 'left'} ${v.egressAngle}° at ${v.turnG} G${deadLead() && DZ ? `<br>then orbit to the right, ${deadOf().orbit.toFixed(1)} NM from the target` : ''}`
       );
       if (env)
         h += an.viol
@@ -7191,6 +7487,84 @@ export function createWeaponsPage(deps) {
       : `<div class="kv wkv1">${turn}</div>`;
   const dataT = () => (st.mode == 'popup' ? 'Turn' : 'Heading');
   // Level: when the own laser is on, the longest range to the target, the TGP mask along the turn (levelLaser)
+  // the rows of the classic card of each role of the pair
+  function deadCardRows(Z, lead) {
+    const e = '#' + (elemAc() + 1),
+      c = s => deadClock(Z, s);
+    return lead
+      ? [
+          ['Orbit', `right · ${Z.q.orbit.toFixed(1)} NM · to ${c(Z.t.off2)}`],
+          ['Code 2', `${Z.code2} · captured ${c(Z.t.cp)}`],
+          ['Laser 2', `${c(Z.t.on2)} to ${c(Z.t.off2)}, by hand`],
+          ['Release ' + e, `${c(Z.q.spacing)} · +${Z.q.spacing} s`],
+        ]
+      : [
+          ['Deadeye', 'LASER ARM OFF'],
+          ['Arc', "the target at 9 o'clock"],
+          ['Turn in', `at "captured" ${c(Z.t.cp)}`],
+          ['Release', `${c(Z.q.spacing)} · #1 +${Z.q.spacing} s`],
+        ];
+  }
+  // the results of the pair (deadeye): the two lasers, the capture, the orbit and the TGP
+  function deadRows(Z) {
+    const k = (a, b, bad) => `<span>${a}</span><b class="${bad ? 'wbad' : ''}">${b}</b>`,
+      c = s => deadClock(Z, s),
+      e = '#' + (elemAc() + 1),
+      E = Z.E,
+      far = Math.max(Z.L1.far, Z.L2.far),
+      hid = Z.L1.masked || Z.L2.masked;
+    return (
+      k('LASER 1', `${Z.code1} · ${c(Z.t.on1)} to ${c(Z.t.off1)}`) +
+      k(
+        'ORBIT',
+        E.ok
+          ? `right · bank ${Math.round(E.bank)}° · ${E.g.toFixed(2)} G · radius ${(E.r / FT_NM).toFixed(1)} NM`
+          : 'not possible: Orbit range under Release alt.',
+        !E.ok || !!hid
+      ) +
+      k('CAPTURE', `code ${Z.code2} by ${c(Z.t.cp)} · Spacing ${Z.q.spacing} s, at least ${Z.t.min} s`, Z.t.short) +
+      k('RELEASE ' + e, `${c(Z.q.spacing)} · +${Z.q.spacing} s · LASER ARM OFF`) +
+      k('LASER 2', `${Z.code2} · ${c(Z.t.on2)} to ${c(Z.t.off2)}`) +
+      k(
+        'TGP',
+        (hid ? 'hidden by the aircraft' : 'clear') + ` · ${far.toFixed(1)} NM · the ${Z.P.name} lases to ${Z.P.nm} NM`,
+        !!hid || far > Z.P.nm + 0.05
+      )
+    );
+  }
+  // the timeline of the pair: the releases, the impacts, the capture, the two lasers
+  function deadLine(Z) {
+    const W = 700,
+      H = 170,
+      y = 92,
+      e = '#' + (elemAc() + 1),
+      t = Z.t,
+      ev = [
+        [0, '#1 release', '#4aa3ff'],
+        [Z.f1, '#1 impact', '#34d399'],
+        [t.cp, 'captured', '#f0b040'],
+        [Z.q.spacing, e + ' release', '#4aa3ff'],
+        [Z.q.spacing + Z.f2, e + ' impact', '#34d399'],
+      ].sort((p, q) => p[0] - q[0]),
+      bars = [
+        [t.on1, t.off1, 'laser ' + Z.code1, false],
+        [t.on2, t.off2, 'laser ' + Z.code2, t.short],
+      ],
+      a = -3,
+      b = t.off2 + 3,
+      X = v => 40 + ((v - a) / (b - a)) * (W - 80),
+      f = v => X(v).toFixed(1);
+    let g = `<path d="M24 ${y} H${W - 24}" stroke="#2a3441" stroke-width="3"/>`;
+    bars.forEach(
+      ([p, q, n, bad]) =>
+        (g += `<rect x="${f(p)}" y="${y - 8}" width="${Math.max(2, X(q) - X(p)).toFixed(1)}" height="16" rx="3" fill="${bad ? '#ff6b6b' : '#f43f5e'}"/><text x="${((X(p) + X(q)) / 2).toFixed(1)}" y="${y + 28}" text-anchor="middle" fill="#fda4af">${n}</text><text x="${f(p)}" y="${y + 52}" text-anchor="middle" fill="#8b98a8">on +${Math.round(p)} s</text>`)
+    );
+    ev.forEach(([v, n, c], i) => {
+      const up = i % 2 ? 30 : 56;
+      g += `<path d="M${f(v)} ${up} V${y}" stroke="${c}"/><circle cx="${f(v)}" cy="${y}" r="6" fill="${c}" stroke="#111"/><text x="${f(v)}" y="${up - 5}" text-anchor="middle" fill="${c}">${n} ${v ? '+' + Math.round(v) + ' s' : '0'}</text>`;
+    });
+    return `<h4 class="wsub">Deadeye · seconds from the release of #1</h4><svg viewBox="0 0 ${W} ${H}" class="wpp" role="img" aria-label="Timeline of the releases, the two lasers, the capture and the impacts"><rect width="${W}" height="${H}" rx="6" fill="#0f1419"/><g font-family="system-ui,sans-serif" font-size="12">${g}</g></svg>`;
+  }
   function olzRows(O) {
     if (!O) return '';
     const k = (a, b, bad) => `<span>${a}</span><b class="${bad ? 'wbad' : ''}">${b}</b>`,
@@ -7231,7 +7605,7 @@ export function createWeaponsPage(deps) {
       h += `<span>BURST</span><b class="${f.burst.armedFirst ? '' : 'wbad'}">${fmt(f.burst.alt)} ft AGL<br>${f.burst.t.toFixed(1)} s after release<br>${fmt(f.burst.shortBy)} ft short of the impact point${f.burst.armedFirst ? '' : '<br>opens before it is armed'}</b>`;
     if (LZ && LZ.g.ok)
       h += `<span>LASER</span><b>by #${lzAc() + 1} (buddy) · code ${laseCode(0)}<br>on ${relT(LZ.t.on)} the release</b>`;
-    if (st.mode == 'level') h += olzRows(res && res.olz);
+    if (st.mode == 'level') h += DZ ? deadRows(DZ) : olzRows(res && res.olz);
     if (jsowA()) h += `<span>EGEA</span><b>${fmt(st.fz.egea)} ft AGL</b>`;
     if (cb)
       h += `<span>FOOTPRINT</span><b>${fmt(cb.diameter)} ft across (${nm2(cb.diameter)})<br>${Math.round(cb.effect * 100)}% effect<br>${cb.name}: full effect up to ${fmt(cb.d.lethalHeight)} ft AGL, none above ${fmt(cb.d.ineffectiveHeight)} ft AGL</b>`;
@@ -7895,10 +8269,11 @@ export function createWeaponsPage(deps) {
                   ? `<div class="wrow wgrp"><label>${secName() == 'wingman' ? 'Wingman' : 'Element'}</label><span class="seg">${[
                       ['atk', 'Attack'],
                       ['lase', 'LASE (buddy)'],
+                      ...(st.inMode == 'level' && leadLaser('level') != 'mav' ? [['dead', 'Deadeye']] : []),
                     ]
                       .map(
                         ([v, l]) =>
-                          `<button type="button" class="${gq.role == v ? 'on' : ''}" data-role="${v}" title="${v == 'lase' ? `The ${secName()} lases the target for the weapons of the lead with its TGP. It needs a human pilot: the AI does not lase` : `The ${secName()} attacks with its own weapons`}">${l}</button>`
+                          `<button type="button" class="${gq.role == v ? 'on' : ''}" data-role="${v}" title="${v == 'lase' ? `The ${secName()} lases the target for the weapons of the lead with its TGP. It needs a human pilot: the AI does not lase` : v == 'dead' ? `Both attack. The lead lases its bombs, then the bombs of the ${secName()}. The ${secName()} sets LASER ARM to OFF. The lead needs a human pilot: the AI does not lase` : `The ${secName()} attacks with its own weapons`}">${l}</button>`
                       )
                       .join('')}</span></div>`
                   : ''
@@ -8189,8 +8564,26 @@ export function createWeaponsPage(deps) {
           ],
           i.turnG
         )}</div>${slider('egressRange', 'Egress range', ' NM', 1)}<p class="hint wnote">The turn starts 2 s after the release. To the left the target stays on the right, the side of the pod. OA2: the point at Egress range along the egress, at the release altitude.</p></div>`;
+        // the lead of a deadeye pair: no turn of its own (90° left, then the orbit), OA2 off or on the target
+        const egDead = `<div class="wcard" data-egcard><h3>Egress</h3><div class="wrow"><label>OA2</label>${seg(
+          'oa2Mode',
+          [
+            ['off', 'Off'],
+            ['target', 'TGT'],
+          ],
+          i.oa2Mode == 'egress' ? 'off' : i.oa2Mode
+        )}</div><div class="wrow"><label>Turn G</label>${seg(
+          'turnG',
+          [
+            [2, '2 G'],
+            [3, '3 G'],
+            [4, '4 G'],
+            [5, '5 G'],
+          ],
+          i.turnG
+        )}</div><p class="hint wnote">The turn starts 2 s after the release: 90° to the left, then the orbit of Deadeye.</p></div>`;
         mid = `<div class="wcard"><h3>Release</h3>${sl(['releaseAltitude', 'releaseSpeed', ...(zoned() ? ['zonePos'] : [])])}<p class="hint wnote">A level release on the target. Speeds are true airspeed.${zoned() ? ' Release in zone moves the release point: the left end is the shortest, the middle is the free fall point, the right end is the longest.' : ''}</p></div>
-        <div class="wcard"><h3>Run-in</h3>${sl(['heading', 'lineUp'])}<p class="hint wnote">Line-up: the straight run before the release. The VRP is at its start. OA1 is on the release point, at the release altitude.</p></div>${eg}${weaponCard}`;
+        <div class="wcard"><h3>Run-in</h3>${sl(['heading', 'lineUp'])}<p class="hint wnote">Line-up: the straight run before the release. The VRP is at its start. OA1 is on the release point, at the release altitude.</p></div>${deadLead() ? deadCard() + egDead : eg + deadCard()}${weaponCard}`;
       } else
         mid = `<div class="wcard"><h3>Attack profile</h3>${
           mav()
@@ -8228,6 +8621,7 @@ export function createWeaponsPage(deps) {
         eg: !!root.querySelector('.wegb'),
         lz: !!root.querySelector('.wlz'),
         bl: !!root.querySelector('.wbl'),
+        dd: !!root.querySelector('.wdd'),
       };
       wire(root);
     }
@@ -8361,6 +8755,7 @@ export function createWeaponsPage(deps) {
     Object.entries(an.flags || {}).forEach(([k, m]) => {
       if (/^ad\d$/.test(k)) mark(`input[data-fz="${fzKeys()[+k.slice(2)]}"]`, m);
       else if (k == 'c2ba') mark('input[data-fz="c2ba"]', m);
+      else if (k == 'spacing' || k == 'orbit' || k == 'capture') mark(`input[data-dd="${k}"]`, m);
       else if (k == 'weapon') {
         // the Weapon row (1.5.0-beta.87: a laser weapon and no TGP)
         const w = root.querySelector('select[data-pick=bomb]'),
@@ -8446,7 +8841,9 @@ export function createWeaponsPage(deps) {
     root.querySelectorAll('[data-role]').forEach(
       b =>
         (b.onclick = () => {
-          grpOf(st.inMode).role = b.dataset.role == 'lase' ? 'lase' : 'atk';
+          const r0 = b.dataset.role;
+          grpOf(st.inMode).role = r0 == 'lase' || (r0 == 'dead' && st.inMode == 'level') ? r0 : 'atk';
+          if (r0 == 'dead') deadTarget();
           st.applied = st.cleared = null;
           fit = true;
           save();
@@ -8627,6 +9024,7 @@ export function createWeaponsPage(deps) {
       };
     });
     laseWire(root, upd);
+    deadWire(root, upd);
     const an = /** @type {HTMLInputElement|null} */ (root.querySelector('input[data-agmn]'));
     if (an)
       an.onchange = () => {
@@ -9287,7 +9685,21 @@ export function createWeaponsPage(deps) {
       return L;
     },
     // for the tests: the other group (phases of its drawing) and the deconfliction
-    _fill: () => fillBlock(), // the A-G block of the ROE that Fill datacard writes
+    _dead: () =>
+      DZ
+        ? {
+            t: DZ.t,
+            ck: DZ.ck,
+            code1: DZ.code1,
+            code2: DZ.code2,
+            r: DZ.E.r / FT_NM,
+            ok: DZ.E.ok,
+            close: DZ.close,
+            ghost: GHO && GHO.segs.map(z => [z[0], z[1].length]),
+          }
+        : null,
+    _fill: () => fillBlock(),
+    _smart: async i => smartCard((await cardsReady())[i || 0].sm), // the A-G block of the ROE that Fill datacard writes
     _lase: () => (LZ ? { ...LZ, g: { ...LZ.g, at: undefined }, code: laseCode(laseFor()), lasing: lasing() } : null),
     _dc: () => ({
       ghost: GHO ? GHO.segs.map(z => [z[0], z[1].map(q => [Math.round(q.n), Math.round(q.e)])]) : null,
