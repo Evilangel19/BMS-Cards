@@ -129,8 +129,6 @@ export function computeLevel(target, ref, inp) {
     egressHdg = norm(attack + (v.egressSide == 'right' ? 1 : -1) * v.egressAngle);
   const oa2 = v.oa2Mode === 'target' ? { ...target } : v.oa2Mode === 'egress' ? path(tOa2) : null;
   const egr = Array.from({ length: 31 }, (_, i) => path((Math.max(tOa2, turnEnd) * i) / 30));
-  const ua = { n: Math.cos(attack * D), e: Math.sin(attack * D) },
-    along = p => (p.n - target.n) * ua.n + (p.e - target.e) * ua.e;
   const rr = -relRange;
   return {
     target,
