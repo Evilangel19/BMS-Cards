@@ -223,18 +223,22 @@ export function scSec(x, y, label) {
 }
 /** the footer: three columns (a grey head and up to three rows), and a last line */
 export function scFoot(x, y, cols, last, lastRed) {
+  const two = Array.isArray(last) && last.length > 1, // two last lines (the calls of the deadeye, 1.5.0-beta.95): the rows a little closer
+    dy = two ? 14 : 16;
   scSec(x, y);
   cols.slice(0, 3).forEach((col, c) =>
     col.slice(0, 4).forEach((s, i) => {
       let f = i ? 13 : 11;
       while (f > 9 && tw(x, f, String(s)) > 142) f -= 0.5; // the width of a column
-      txt(x, 12 + c * 150, y + 16 + i * 16, f, String(s), i ? {} : { c: GREY, w: 700 });
+      txt(x, 12 + c * 150, y + 16 + i * dy, f, String(s), i ? {} : { c: GREY, w: 700 });
     })
   );
   if (last) {
     // the last line fits the page: smaller, then cut
-    const [fs, t] = fitSize(String(last), 436, 12, 9.5, (z, q) => tw(x, z, q));
-    txt(x, 12, y + 82, fs, t, { c: lastRed ? RED : INK });
+    (two ? last.slice(0, 2) : [last]).forEach((l, i) => {
+      const [fs, t] = fitSize(String(l), 436, 12, 9.5, (z, q) => tw(x, z, q));
+      txt(x, 12, y + (two ? 71 + i * 13 : 82), fs, t, { c: lastRed ? RED : INK });
+    });
   }
 }
 /** lines of text from y, each [text, red]; size s, step d */

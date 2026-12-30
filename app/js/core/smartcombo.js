@@ -164,8 +164,10 @@ export function drawSmartCombined(x, C) {
   // ---- the last lines
   scSec(x, 626);
   const L = C.last || [];
-  if (L[0]) put(x, 12, 646, 12, L[0]);
-  if (L[1]) put(x, 12, 664, 12, L[1], 436, { c: RED });
+  if (Array.isArray(L[0]))
+    L[0].forEach((l, i) => put(x, 12, 641 + i * 14, 12, l)); // the calls of the deadeye: two lines
+  else if (L[0]) put(x, 12, 646, 12, L[0]);
+  if (L[1]) put(x, 12, Array.isArray(L[0]) ? 669 : 664, 12, L[1], 436, { c: RED });
   scText(x, 12, 684, 10, C.foot || '', { c: '#888888' });
   scEnd(x);
 }
