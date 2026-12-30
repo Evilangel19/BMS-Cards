@@ -21,6 +21,7 @@ const D = Math.PI / 180,
 export const DEAD_DEFAULTS = { spacing: 70, capture: 20, orbit: 6 }; // 70 s: the capture (37 + 20 s at 20 000 ft) before the "10 seconds" call
 export const DEAD_LIMITS = { spacing: [10, 120, 1], capture: [5, 40, 1], orbit: [3, 15, 0.5] };
 export const DEAD_CALL = 10; // s: the "10 seconds" call of the element before its release (Training Manual 11.3)
+export const DEAD_CUE = 15; // s before the impact: the least time call of the element (Training Manual 11.3)
 export const DEAD_HOLD = 2; // s: the laser after the expected impact (TO 2.6.1.4.5); LASER 2 by hand stops at the same time
 export const DEAD_CLOSE = { nm: 0.5, ft: 500 }; // the lead and the element too near (the rule of 1.5.0-beta.90, user)
 
@@ -121,13 +122,22 @@ export function levelTrack(release, attack, v, lineUp) {
   };
 }
 
-/** the calls of the two cards (Training Manual 11.3), sorted by time: [t (s from the release of the lead), text] */
-export function deadCalls(t, code2, spacing, fall2) {
+/** the calls of the two cards (Training Manual 11.3), sorted by time: [t (s from the release of the lead), text]. The time call of the element ("15
+ * seconds, but it could be longer") is the cue of LASER 2: start2 (the laser start of its bombs) when it is longer; no call when the fall is not longer */
+export function deadCalls(t, code2, spacing, fall2, start2 = 0) {
+  const cue = Math.max(DEAD_CUE, Math.round(+start2 || 0));
   return [
     [t.cp, `#1 "CODE SET ${code2}, CAPTURED"`],
     [spacing - DEAD_CALL, '#3 "10 SECONDS"'],
     [spacing - 9, '#1 "LASER ON"'],
     [spacing, '#3 "BOMBS AWAY"'],
-    [spacing + fall2 - 15, '#3 "15 SECONDS"'],
+    ...(fall2 > cue ? [[spacing + fall2 - cue, `#3 "${cue} SECONDS"`]] : []),
   ].sort((a, b) => a[0] - b[0]);
+}
+/** the calls on two lines of the Smart card: before "BOMBS AWAY", and from it on. "LASER ON" is the answer to the call before it: no time; the code is in
+ * the box at the top. clock(t): the time as text */
+export function deadCallLines(calls, clock) {
+  const k = calls.findIndex(c => /BOMBS AWAY/.test(c[1])),
+    one = ([t, x]) => x.replace(/CODE SET \d+, /, '') + (/LASER ON/.test(x) ? '' : ' ' + clock(t));
+  return [calls.slice(0, k), calls.slice(k)].map(L => L.map(one).join(' · '));
 }

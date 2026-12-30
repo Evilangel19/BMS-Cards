@@ -165,7 +165,7 @@ try:
         # 1.5.0-beta.95: every text drawn on the cards, to find a cut line and a value over its label
         SPY = """async()=>{const P=CanvasRenderingContext2D.prototype,f=P.fillText,T=[];P.fillText=function(t,x,y,...a){const w=this.measureText(t).width,l=this.textAlign=='right'?x-w:this.textAlign=='center'?x-w/2:x;T.push([String(t),l,y,l+w]);return f.call(this,t,x,y,...a)};
           try{await __app.wpPage.allCards()}finally{P.fillText=f}return T}"""
-        def over(T, label): return [(v[0]) for a in T if a[0] == label for v in T if v is not a and v[2] == a[2] and v[1] < a[3] and v[3] > a[1]]
+        def over(T, label): return [(v[0]) for a in T if a[0] == label for v in T if v[0] != label and v[2] == a[2] and v[1] < a[3] and v[3] > a[1]]
         T = pg.evaluate(SPY); tx = [t[0] for t in T]
         check('the cards of the deadeye: all the calls, not cut', sum('"BOMBS AWAY"' in t for t in tx) >= 4 and sum('"15 SECONDS"' in t for t in tx) >= 4 and not [t for t in tx if 'SECONDS' in t and '\u2026' in t])
         check('the classic card: the Laser row is not over its label (%s)' % over(T, 'Laser'), 'Laser' in tx and not over(T, 'Laser'))

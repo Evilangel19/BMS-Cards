@@ -23,7 +23,7 @@ export const SEP = 1500, // ft: two paths closer than this at about the same alt
 
 const PRE = ['ingress', 'climb', 'pull', 'dive'];
 
-// the path of an attack: [{n, e, alt, t}] from its drawing (segs: [[phase, [{n, e}...]]...]), its values (r.v) and its kind ('popup', 'hadb', 'toss')
+// the path of an attack: [{n, e, alt, t}] from its drawing (segs: [[phase, [{n, e}...]]...]), its values (r.v) and its kind ('popup', 'hadb', 'toss', 'level')
 export function attackTrack(segs, v, kind) {
   const num = x => (typeof x == 'number' && isFinite(x) ? x : null),
     rel = num(v.releaseAltitude) ?? 0,
@@ -34,7 +34,7 @@ export function attackTrack(segs, v, kind) {
       climb: kind == 'toss' ? [ia, rel] : [ia, ap],
       pull: kind == 'toss' ? [ia, ia] : [ap, ap],
       dive: [num(v.trackAltitude) ?? ap, rel],
-      egress: [rel, num(v.egressAltitude) ?? rel],
+      egress: kind == 'level' ? [rel, rel] : [rel, num(v.egressAltitude) ?? rel], // Level goes out at the release altitude (1.5.0-beta.95)
     },
     fps = Math.max(150, num(v.groundSpeed) || num(v.releaseSpeed) || num(v.ingressSpeed) || 450) * 1.6878;
   // the points of a list of segments, each with its altitude
@@ -73,7 +73,12 @@ export function attackTrack(segs, v, kind) {
     A = num(v.attackHeading),
     E = num(v.egressHeading) ?? A,
     p1 = A == null ? null : project(relP0, A, POST_STRAIGHT),
-    post = p1 ? walk([['egress', [{ n: relP0.n, e: relP0.e }, p1, project(p1, E, POST_EGRESS)]]]) : [];
+    out = kind == 'level' ? segs.filter(z => z[0] == 'egress' && z[1].length > 1) : [], // Level draws its flown egress: the turn away
+    post = out.length
+      ? walk(out)
+      : p1
+        ? walk([['egress', [{ n: relP0.n, e: relP0.e }, p1, project(p1, E, POST_EGRESS)]]])
+        : [];
   // times: 0 at the release (the end of the run in), back along the run in, on along the egress
   let t = 0;
   for (let i = pre.length - 1; i >= 0; i--) {

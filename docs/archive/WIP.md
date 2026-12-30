@@ -25,6 +25,8 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 - The tests that fail: `tests/run-level.mjs`, `tests/run-deadeye.mjs`, `tools/level-test.py`.
 
+- The six corrections; node level 29, deadeye 28, browser level all ok.
+
 ## Next step
 
-The corrections.
+The browser tests of the A-G pages and cards, the pictures, Hammer 1 (PSIKorea); then publish on dev.

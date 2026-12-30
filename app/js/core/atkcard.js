@@ -506,8 +506,13 @@ export function drawAtkCard(x, D) {
     x.fillStyle = MUTE;
     x.font = `${kbPx(22)}px ${FONT}`;
     x.fillText(l, u + 12, vv);
+    const lw = x.measureText(l).width;
     x.fillStyle = INK;
-    x.font = `bold ${kbPx(26)}px ${FONT}`;
+    // a long value: smaller, never over its label (1.5.0-beta.95)
+    const room = 728 - 12 - lw - 14;
+    let px = 26;
+    do x.font = `bold ${kbPx(px)}px ${FONT}`;
+    while (x.measureText(v).width > room && --px >= 16);
     x.textAlign = 'right';
     x.fillText(v, u + 728, vv);
     x.textAlign = 'left';

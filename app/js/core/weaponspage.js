@@ -125,7 +125,16 @@ import {
 } from './laser.js';
 import { rmax as misRmax } from '../bmsdata/missiledata.js';
 import { computeLevel, levelPath, ownLaser, LEVEL_DEFAULTS, LEVEL_LIMITS, LEVEL_STRAIGHT } from './level.js';
-import { deadTimes, eyeballPath, deadClose, levelTrack, deadCalls, DEAD_DEFAULTS, DEAD_LIMITS } from './deadeye.js';
+import {
+  deadTimes,
+  eyeballPath,
+  deadClose,
+  levelTrack,
+  deadCalls,
+  deadCallLines,
+  DEAD_DEFAULTS,
+  DEAD_LIMITS,
+} from './deadeye.js';
 
 const KEY = 'wppopup3';
 const MODES = [
@@ -367,7 +376,7 @@ export function createWeaponsPage(deps) {
   const ENG = m => (m == 'hadb' ? computeHadb : m == 'toss' ? computeToss : m == 'level' ? computeLevel : computePopup);
   // a bomb of the loadout of any kind (general purpose, guided, cluster, practice), for Auto; the classes of lethal.js and the usual names
   const BOMB_RE =
-    /\b(MK-?\d{2}|BLU|BDU|GBU|CBU|JDAM|JSOW|AGM-?154|KAB|FAB|OFAB|RBK|BETAB|ZAB|BL ?755|SUU|Durandal|Rockeye|bomb)/i;
+    /\b(MK-?\d{2}|BLU|BDU|GBU|CBU|JDAM|JSOW|AGM-?154|KAB|FAB|OFAB|RBK|BETAB|ZAB|ODAB|M-?117|BL[ -]?755|BLG|BGL|SBU|AL TARIQ|GCS|BAP|SUU|Durandal|Rockeye|bomb)/i;
   // Auto with a Maverick in the loadout: the Maverick (the first of the load), also when there are bombs (user, 2026-12-24); else null. A bomb of the
   // loadout is chosen by its own "Auto" line of the list (st.bomb 'ld:NAME').
   const autoMav = () => {
@@ -1072,7 +1081,7 @@ export function createWeaponsPage(deps) {
     if (laseSplit()) return 'by #' + (lzAc() + 1) + ' (buddy) · code ' + laseCode(0);
     if (DZ && st.mode == 'level')
       return deadLead()
-        ? `TGP ${DZ.code1}, then ${DZ.code2} (deadeye) · on ${lzStart()} s before the impact`
+        ? `TGP ${DZ.code1}, then ${DZ.code2} · ${lzStart()} s before impact`
         : 'by #1 (deadeye) · code ' + DZ.code2 + ' · LASER ARM OFF';
     if (lzCheck().level == 'yellow') return 'JTAC laser (radio menu 5), the code of the weapons';
     return (
@@ -2947,7 +2956,7 @@ export function createWeaponsPage(deps) {
       lead = oa1Plan(r.draw || popupDraw(r, vip), r).segs.filter(z => z[0] != 'ref' && good(z[1])),
       tn = ctx.sp && ctx.sp.n ? 'STPT ' + ctx.sp.n : ctx.t.name || 'TGT',
       hdg = hm(g.hdg0) + '°',
-      name = { popup: 'POP-UP', hadb: 'HADB', toss: 'TOSS' }[st.mode],
+      name = { popup: 'POP-UP', hadb: 'HADB', toss: 'TOSS', level: 'LEVEL' }[st.mode],
       title = (deps.title && deps.title()) || '',
       calls = laseCalls(),
       warn = ck.red[0] || '';
@@ -3537,9 +3546,9 @@ export function createWeaponsPage(deps) {
       foot,
       last:
         DZ && kind == 'level'
-          ? deadCalls(DZ.t, DZ.code2, DZ.q.spacing, DZ.f2)
-              .map(([s, x]) => x.replace('#3', e3) + ' ' + deadClock(DZ, s))
-              .join(' · ')
+          ? deadCallLines(deadCalls(DZ.t, DZ.code2, DZ.q.spacing, DZ.f2, DZ.lz2 ? DZ.B.start : 0), s =>
+              deadClock(DZ, s)
+            ).map(l => l.replace(/#3/g, e3))
           : (oa ? oa + ' · ' : '') + 'EGR ' + eg + ' · GS ' + Math.round(v.groundSpeed || 0) + ' kt',
       T,
       ingress: v.ingressAltitude,
