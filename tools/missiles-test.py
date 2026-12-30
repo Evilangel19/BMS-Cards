@@ -24,7 +24,7 @@ try:
         check('DTC Reset / Save / Copy are hidden on this tab', not pg.is_visible('#save') and not pg.is_visible('#saveow'))
         check('A-A > Timeline is the BVR page only (the HARM moved to A-G)', pg.is_visible('#ms') and pg.locator('#bvrtl .wtabs').count() == 0 and pg.locator('#ms select[data-pick=msl]').count() == 1)
         pg.click('[data-t=wp]'); pg.wait_for_timeout(500); pg.click('#wp [data-mode=harm]'); pg.wait_for_timeout(700)
-        check('the A-G tab has Pop-up, HADB, TOSS, Interdiction, CAS, HARM, TASMO, Strike and Target; the Apply button is hidden on HARM', pg.locator('#wp .wtabs button[data-mode]').all_inner_texts() == ['Pop-up', 'HADB', 'TOSS', 'Interdiction', 'CAS', 'HARM', 'TASMO', 'Strike', 'Target'] and not pg.is_visible('#wpapply'))
+        check('the A-G tab has Attack, Interdiction, CAS, HARM, TASMO, Strike and Target; the Apply button is hidden on HARM', pg.locator('#wp .wtabs [role=tab]').all_inner_texts() == ['Attack', 'Interdiction', 'CAS', 'HARM', 'TASMO', 'Strike', 'Target'] and not pg.is_visible('#wpapply'))
         sp = lambda: pg.locator('#wp em[data-em=speed]').inner_text().split('\n')
         def sl(f, v): pg.evaluate("([f,v])=>{const e=document.querySelector('#wp input[data-sl='+f+']');e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}", [f, str(v)]); pg.wait_for_timeout(150)
         check('HARM: the altitudes say MSL', all(pg.locator('#wp em[data-em=%s]' % k).inner_text().endswith('ft\nMSL') for k in ('alt', 'tgtAlt')))
