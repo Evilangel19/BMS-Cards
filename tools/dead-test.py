@@ -143,7 +143,7 @@ try:
         check('HARM standoff 4-ship: #3 shooter, #4 cover, round the other way (%s)' % q2, q2 and q2['dir'] == -pg.evaluate("()=>__app.deadPage.plan().dir") and sorted((z['i'], z['role']) for z in q2['seats']) == [(2, 'shooter'), (3, 'cover')] and not errs)
         # bombs
         pg.click('#ddtc [data-ddtac=bomb]'); pg.wait_for_timeout(500)
-        check('Bombs / Maverick: killer, hunter, cover; the buttons of the Weapons pages', [s['role'] for s in P()['seats']] == ['killer', 'hunter', 'cover', 'cover'] and pg.locator('#dddt [data-ddatk]').all_inner_texts() == ['None', 'Pop-up', 'HADB', 'TOSS'])
+        check('Bombs / Maverick: killer, hunter, cover; the buttons of the Weapons pages', [s['role'] for s in P()['seats']] == ['killer', 'hunter', 'cover', 'cover'] and pg.locator('#dddt [data-ddatk]').all_inner_texts() == ['None', 'Pop-up', 'HADB', 'TOSS', 'Level'])
         # the card
         cd = pg.evaluate("()=>__app.deadPage.card()")
         check('the DEAD card data: your role, the TELAR, the altitude, the steps, the offsets, the flight', cd['seatName'].startswith('#3') and cd['telar'] == 3 and cd['alt'] and len(cd['steps']) >= 3 and cd['oa'] and len(cd['seats']) == 4 and cd['box'][0][0] == 'YOUR ROLE')

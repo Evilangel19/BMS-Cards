@@ -121,6 +121,9 @@ try:
         pg.evaluate(SETUP, {'name': 'AGM-65D Maverick'}); pg.evaluate("()=>__app.wpPage.refresh()"); pg.wait_for_timeout(600)
         check('no bomb in the loadout: Level orange', pg.locator('#wp .atksub [data-mode=level].warn').count() == 1)
         pg.evaluate(SETUP, {}); pg.evaluate("()=>__app.wpPage.refresh()"); pg.wait_for_timeout(500)
+        # A-G > HARM > DEAD draws the Level attack on the target near the SAM; the page stays as it was
+        d = pg.evaluate("()=>{const a=JSON.stringify(__app.wpPage.state()),r=__app.wpPage.planLines('level',500,490);return {k:r&&r.segs&&r.segs.map(z=>z.k),m:r&&r.marks&&r.marks.map(z=>z.l),e:r&&r.error,same:a==JSON.stringify(__app.wpPage.state()),n:r&&r.segs&&r.segs.every(z=>z.pts.every(q=>isFinite(q.x)&&isFinite(q.y)))}}")
+        check('DEAD: the lines of the Level attack (%s)' % d, d['k'] and 'egress' in d['k'] and d['m'] and not d['e'] and d['same'] and d['n'])
         check('no page errors %s' % errs[:3], not errs)
         b.close()
 finally:
