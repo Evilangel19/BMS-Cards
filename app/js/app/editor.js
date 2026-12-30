@@ -1,7 +1,7 @@
 import { ST } from './state.js';
 import { $, esc } from './base.js';
 import { atoSearch } from './ato.js';
-import { CYC, F, FD, ML, buildForm, cycle, setField, ptChoices, ptPick } from './datacard.js';
+import { CYC, F, FD, ML, buildForm, cycle, setField, typedOk, ptChoices, ptPick } from './datacard.js';
 import { MFD, YC, draw } from './cardview.js';
 import { sqPage } from './pages.js';
 import { markMan } from './selection.js';
@@ -56,7 +56,7 @@ export function closeEd(commit) {
     inp = ed.querySelector('input,textarea');
   EDK = null;
   ed.style.display = 'none';
-  if (commit && inp) setField(k, inp.value.replace(/\r/g, ''), 'editor');
+  if (commit && inp && typedOk(k, inp.value)) setField(k, inp.value.replace(/\r/g, ''), 'editor');
 }
 export function closeMenu() {
   const m = $('chm');

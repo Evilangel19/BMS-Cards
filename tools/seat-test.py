@@ -142,10 +142,10 @@ try:
         # ---- 4. the laser: the TGP code of the DTC and the B. CODE follow the CONF-LSR of the seat
         s = S()
         check('seat 2 is chosen, CONF-LSR of the seats %s: DTC TGP %s, B. CODE %s' % (s['lsr'][:2], s['tgp'], s['bc']), s['tgp'] == s['lsr'][1] and s['bc'] == [s['lsr'][1]] * 2)
-        pg.evaluate("__app.setField('fl1_5','1700')"); pg.wait_for_timeout(300); s = S()
-        check('CONF-LSR of the seat typed on the card: the DTC TGP and the B. CODE cells show it', s['tgp'] == '1700' and s['bc'] == ['1700', '1700'])
+        pg.evaluate("__app.setField('fl1_5','1711')"); pg.wait_for_timeout(300); s = S()
+        check('CONF-LSR of the seat typed on the card: the DTC TGP and the B. CODE cells show it', s['tgp'] == '1711' and s['bc'] == ['1711', '1711'])
         pg.evaluate("__app.setField('fl0_5','1777')"); pg.wait_for_timeout(300); s = S()
-        check('the code of another seat does not touch the DTC', s['tgp'] == '1700' and s['bc'] == ['1700', '1700'])
+        check('the code of another seat does not touch the DTC', s['tgp'] == '1711' and s['bc'] == ['1711', '1711'])
         btn('s0').click(); pg.wait_for_timeout(500); s = S()
         check('taking the seat of the leader: the DTC and the B. CODE take his code', s['tgp'] == '1777' and s['bc'] == ['1777', '1777'])
         btn('s0').click(); pg.wait_for_timeout(400); s = S()
@@ -154,6 +154,19 @@ try:
         # the B. CODE cells are a reference of the card: typed by hand they stay and the DTC does not change
         pg.evaluate("__app.setField('wp1_bc','4242')"); pg.wait_for_timeout(300); s = S()
         check('B. CODE typed by hand is only a reference on the card: the DTC TGP stays', s['bc'][0] == '4242' and s['tgp'] == '1777')
+
+        # 1.5.0-beta.97: the cell takes only a code the TGP takes (the rule of the A-G pages)
+        def TY(k, v):
+            x = pg.evaluate("k=>{const c=__app.cellRect(k);return [c.x+c.w/2,c.y+c.h/2]}", k); pg.mouse.click(*x); pg.wait_for_timeout(300)
+            pg.fill('#ed input', v); pg.keyboard.press('Enter'); pg.wait_for_timeout(300)
+        TOAST = lambda: pg.evaluate("()=>{const t=document.getElementById('apptoast');return t?t.textContent:''}")
+        for v in ('1999', '1689', '1700', '12', 'abc'):
+            pg.evaluate("()=>{const t=document.getElementById('apptoast');if(t)t.textContent=''}"); TY('fl0_5', v); s = S()
+            check('the code %s: refused, the cell and the DTC keep 1777, a message (%s)' % (v, TOAST()), s['lsr'][0] == '1777' and s['tgp'] == '1777' and '1111' in TOAST())
+        TY('fl0_5', '1688'); s = S(); check('1688: taken', s['lsr'][0] == '1688' and s['tgp'] == '1688')
+        TY('wp2_bc', '1999'); s = S(); check('the B. CODE cell too', s['bc'][1] == '1688')
+        TY('fl0_5', ''); s = S(); check('an empty cell is possible; the DTC keeps its code', s['lsr'][0] == '' and s['tgp'] == '1688')
+        TY('fl0_5', '1777')
 
         # ---- 5. IFF (mode 2 / mode 3) and Link 16 (STN) of the seat in the MDC format
         pg.close()

@@ -542,8 +542,14 @@ try:
         pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(500)
         for d, want in ((0.1, 1), (1.5, 0)):
             pg.evaluate("([f,d])=>__app.wpPage._test({objAt:eval(f)(d)})", [OB, d]); pg.wait_for_timeout(1200)
-            n = pg.evaluate("()=>document.querySelectorAll('#wpp image.wppimg').length")
+            n = pg.evaluate("()=>document.querySelectorAll('#wpp .wppimg').length")
             check('beta.82: Impact pattern, a building %s km from the target: %d picture' % (d, n), n == want)
+        # 1.5.0-beta.97: the heading slider does not write a PNG at each step (it took most of the time of the page)
+        pg.evaluate("([f,d])=>__app.wpPage._test({objAt:eval(f)(d)})", [OB, 0.1]); pg.wait_for_timeout(1200)
+        q = pg.evaluate("""async()=>{const P=HTMLCanvasElement.prototype,f=P.toDataURL;let n=0;P.toDataURL=function(...a){n++;return f.apply(this,a)};const S=[];
+          try{for(let i=0;i<8;i++){const e=document.querySelector('#wp input[data-sl=heading]');e.value=20+i*7;e.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,150));
+            const c=document.querySelector('#wpp .wppimg canvas');S.push(c?c.getContext('2d').getImageData(0,0,c.width,c.height).data.reduce((a,v,j)=>(a*31+v*(j%7+1))%1000003,7):0)}}finally{P.toDataURL=f}return [n,new Set(S).size,S.includes(0)]}""")
+        check('beta.97: 8 steps of the heading: no PNG made, a new picture each time %s' % q, q[0] == 0 and q[1] == 8 and not q[2])
         # 1.5.0-beta.82: a tab clicked while the attack cards are made stays the page, and its tab is the one lit (allCards changes the mode for a moment)
         ON = "()=>[...document.querySelectorAll('#wp [data-mode].on')].map(b=>b.dataset.mode)"
         for a0, b0 in (('toss', 'popup'), ('tgt', 'hadb')):

@@ -4342,6 +4342,8 @@ export function createWeaponsPage(deps) {
         ? laseLine()
         : pattern(res) + (DZ ? deadLine(DZ) : ownLine(res.olz))
       : '';
+    const pic = root.querySelector('#wpp .wppimg');
+    if (pic && OBJNOW) pic.appendChild(OBJNOW);
     root.querySelector('#wpl1').innerHTML = ok ? legend(legendKeys(true)) : '';
     if (!ok) return;
     if (!M) {
@@ -4368,7 +4370,9 @@ export function createWeaponsPage(deps) {
   // so that the attack heading points right, made once for an objective and a heading, then scaled in the pattern to its distances.
   let OBJ = { key: '', data: null, busy: false };
   const OBJ_NEAR = 0.5; // km: a feature of the objective this near the target (ESTIMATED, a choice: BMS puts the target steerpoint on the objective)
-  const OBJPIC = new Map(); // key -> {url, wk (km across the picture), id (the objective and the place)}
+  // The canvas goes in the page as it is (1.5.0-beta.97): a PNG of it at each degree of the heading took more than half of the time of a step
+  const OBJPIC = new Map(); // key -> {c (the canvas), wk (km across the picture), id (the objective and the place)}
+  let OBJNOW = null; // the canvas of the pattern being drawn: paint() puts it in the page
   let OBJSEEN = ''; // the objective drawn last in the pattern: a new one fades in
   function objLoad() {
     if (!ctx || !ctx.t || !deps.objAt) return null;
@@ -4401,8 +4405,8 @@ export function createWeaponsPage(deps) {
     const wk = Math.max(need, 0.6, Math.min(4, ex * 2 * 1.2)),
       box = rotBox(c[0], c[1], wk, (wk * 1040) / 2160, h - 90),
       p = planPicture(d.feats, d.c, d.id || 1, [], null, box, d.air, d.around || [], d.wood || []),
-      out = { url: p.c.toDataURL('image/png'), wk, id: d.id + '|' + c.map(v => v.toFixed(3)) };
-    if (OBJPIC.size > 12) OBJPIC.clear();
+      out = { c: p.c, wk, id: d.id + '|' + c.map(v => v.toFixed(3)) };
+    if (OBJPIC.size > 3) OBJPIC.clear(); // 9 MB each
     OBJPIC.set(key, out);
     return out;
   }
@@ -4451,9 +4455,10 @@ export function createWeaponsPage(deps) {
     const op = ctx && ctx.t && isFinite(v.attackHeading) ? objPic(ctx.t, v.attackHeading, x1 - x0) : null,
       pw = op ? (op.wk * 1000 * 3.28084 * (W - 60)) / (x1 - x0) : 0,
       bg = op
-        ? `<image class="wppimg${op.id != OBJSEEN ? ' wnew' : ''}" clip-path="url(#wppc)" href="${op.url}" x="${(X(0) - pw / 2).toFixed(1)}" y="${(y - (pw * 1040) / 2160 / 2).toFixed(1)}" width="${pw.toFixed(1)}" height="${((pw * 1040) / 2160).toFixed(1)}" preserveAspectRatio="none" opacity=".55"/>`
+        ? `<foreignObject class="wppimg${op.id != OBJSEEN ? ' wnew' : ''}" clip-path="url(#wppc)" x="${(X(0) - pw / 2).toFixed(1)}" y="${(y - (pw * 1040) / 2160 / 2).toFixed(1)}" width="${pw.toFixed(1)}" height="${((pw * 1040) / 2160).toFixed(1)}" opacity=".55"></foreignObject>`
         : '';
     OBJSEEN = op ? op.id : '';
+    OBJNOW = op ? op.c : null;
     return `<svg viewBox="0 0 ${W} ${H}" class="wpp" role="img" aria-label="Where the bombs of the stick hit"><rect width="${W}" height="${H}" rx="6" fill="#0f1419"/><clipPath id="wppc"><rect width="${W}" height="${H}" rx="6"/></clipPath>${bg}
       <path d="M30 ${y} H${W - 30}" stroke="#2a3441" stroke-width="2"/><path d="M${W - 30} ${y} l-9 -5 v10z" fill="#2a3441"/>
       <g font-family="system-ui,sans-serif" font-size="11" fill="#cfd8e2"><path d="M${X(0)} ${y - 26} V${y + 20}" stroke="#fff" stroke-dasharray="3 3"/><path d="M${X(0)} ${H - 24} l6 6 l-6 6 l-6 -6z" fill="#fff" stroke="#111"/><text x="${X(0) + 10}" y="${H - 8}" fill="#fff">target</text><text x="${W - 34}" y="${y - 30}" text-anchor="end" fill="#8b98a8">attack heading →</text>${ticks}${marks}${foot}</g></svg>
