@@ -61,7 +61,7 @@ import {
 import { attackTrack, fragZone, deconflict, fromSplit } from './deconf.js';
 import { fragOutline } from './frag.js';
 import { drawAtkCard, ATC_W, ATC_H, ATC_PH_TALL } from './atkcard.js';
-import { drawSmartAttack, SC_W, SC_H, planBox, mslKey, SC_PLAN_STRIKE, SC_RWY } from './smartcard.js';
+import { drawSmartAttack, SC_W, SC_H, planBox, mslKey, SC_PLAN_STRIKE, SC_PLAN_TALL, SC_RWY } from './smartcard.js';
 import { drawSmartCombined, SC_COMBO_PLAN } from './smartcombo.js';
 import { cloudCheck, windLevel, wxAtTarget } from './smartwx.js';
 import { chooseCards } from './tgdlg.js';
@@ -95,10 +95,19 @@ import {
   PWR_MIN,
   VIDEO_MIN,
   AUTO_PWR_NM,
-  laseCheck,
-  LASE_BASKET,
-  LASE_NM,
 } from './maverick.js';
+import {
+  LASE_DEF,
+  LASE_LIM,
+  LASE_BASKET,
+  LASE_CAP,
+  LASE_PAD,
+  podLimits,
+  laseTimes,
+  laseGeo,
+  lasePath,
+  laseChecks,
+} from './buddylase.js';
 import { rocketChecks, rocketFall } from './rocket.js';
 import { slantOf, minRecovery, gunChecks, FOUL_FT, IN_RANGE_M56, IN_RANGE_PGU28, KCAS_MAX_LOW } from './gun.js';
 import { lightMap, coreOf, edgeOf } from './mapink.js';
@@ -221,6 +230,9 @@ export function createWeaponsPage(deps) {
     // they were read from (lzSync), startK = the kind of weapon the pilot chose the start time for (else it follows the weapon)
     lz: { tgp: null, lst: null, start: null, startK: null, sig: null },
     toss: { ...TOSS_DEFAULTS },
+    // buddy lasing (1.5.0-beta.89): the orbit or the pass of the designator for each attack page ('popup', 'hadb', 'toss', and 'popupmav' / 'hadbmav' with
+    // an AGM-65L), the slot of its PPT
+    bl: {},
     // A-G > Strike: the Attack profile (aim = index in the aim list, angle to the axis, run from end B, release altitude AGL and speed KTAS) and the
     // stick of the Weapon settings card; akey = the profile the automatic weapon settings were made for (skCompute)
     strike: {
@@ -298,6 +310,7 @@ export function createWeaponsPage(deps) {
     // the sets of the lead and of the element belong to the state they came with (an older file has none: the flight only)
     r.grp = o.grp && typeof o.grp == 'object' ? o.grp : {};
     r.fls = o.fls && typeof o.fls == 'object' ? o.fls : null;
+    r.bl = o.bl && typeof o.bl == 'object' ? o.bl : {};
     r.roeFill = o.roeFill && typeof o.roeFill == 'object' ? o.roeFill : {}; // Fill datacard: the A-G block of each flight (1.4.0)
     r.inMode = r.fls && ATK.includes(o.inMode) ? o.inMode : null;
     if (!r.inMode) r.fls = null;
@@ -407,11 +420,15 @@ export function createWeaponsPage(deps) {
   const rkt = () => gun() && /^rkt/.test(armOf()); // the unguided rockets: the same pass as the gun, the limits of core/rocket.js
   const gunName = () => (gun() && armOf().slice(4)) || '';
   const wpn = () => !!mav() || gun(); // not a bomb: no fall, no fuze, no stick
-  // buddy lasing: the lead launches an AGM-65L, the element (or the wingman) lases its target
-  const laseSplit = () => {
-    const n = mav();
-    return !!n && isLaserMav(n) && ATK.includes(st.inMode) && grpOf(st.inMode).split && grpOf(st.inMode).role == 'lase';
-  };
+  // buddy lasing (1.5.0-beta.89): the lead has a laser weapon, the element (or the wingman) lases its target. While the element is shown, the fields hold a
+  // copy of the lead's attack (grp.inLase), so the page works on the attack that is lased
+  const laseSplit = () =>
+    ATK.includes(st.inMode) &&
+    st.mode === st.inMode &&
+    grpOf(st.inMode).split &&
+    grpOf(st.inMode).role == 'lase' &&
+    (grpOf(st.inMode).who == 'lead' || !!grpOf(st.inMode).inLase) &&
+    !!lzKind();
   const lasing = () => laseSplit() && grpOf(st.inMode).who == 'elem'; // the element shown: the designator
   // the inputs of an engine: with a Maverick the launch altitude and slant range give the release altitude and the dive angle (core/maverick.js)
   const engIn = (m, b) =>
@@ -567,7 +584,8 @@ export function createWeaponsPage(deps) {
     if (!ATK.includes(m)) return;
     const g = grpOf(m);
     if (g.who != 'elem' || !st.fls) return;
-    g.elem = snapOf(m);
+    if (!g.inLase) g.elem = snapOf(m); // LASE holds a copy of the lead's: the attack of the element stays as it was
+    g.inLase = false;
     putSnap(m, st.fls);
     st.fls = null;
   }
@@ -576,17 +594,43 @@ export function createWeaponsPage(deps) {
     const g = grpOf(m);
     if (seatInfo().size <= 1) g.split = false;
     if (!g.split) g.who = 'lead';
+    g.inLase = false;
     if (g.who != 'elem') return;
+    const lz = g.role == 'lase' && !!leadLaser(m);
     st.fls = snapOf(m);
-    putSnap(m, g.mir || !g.elem ? mirrorOf(m, st.fls) : g.elem);
+    g.inLase = lz;
+    if (!lz) putSnap(m, g.mir || !g.elem ? mirrorOf(m, st.fls) : g.elem);
   }
   const sync = () => {
     migrate();
     if (ATK.includes(st.mode) && st.inMode !== st.mode) {
       leave();
       enter(st.mode);
+    } else if (ATK.includes(st.inMode) && st.mode === st.inMode) {
+      // the role of the element, or the weapon of the lead, changed while the element is shown (another flight, another loadout)
+      const g = grpOf(st.inMode);
+      if (g.who == 'elem' && st.fls && !!g.inLase != (g.role == 'lase' && !!leadLaser(st.inMode))) {
+        leave();
+        enter(st.inMode || st.mode);
+      }
     }
   };
+  // the laser kind of the weapon of the lead, whoever is shown
+  function leadLaser(m) {
+    const g = grpOf(m),
+      who = g.who,
+      bomb = st.bomb,
+      fz = st.fz;
+    if (who == 'elem' && st.fls) ((st.bomb = st.fls.bomb), (st.fz = st.fls.fz || fz));
+    g.who = 'lead';
+    try {
+      return lzKind();
+    } finally {
+      g.who = who;
+      st.bomb = bomb;
+      st.fz = fz;
+    }
+  }
   const switchWho = w => {
     const m = st.inMode;
     if (!ATK.includes(m)) return;
@@ -634,7 +678,7 @@ export function createWeaponsPage(deps) {
   const acOf = () => {
     const m = st.inMode,
       w = ATK.includes(m) ? grpOf(m).who : 'lead';
-    return w == 'elem' ? (seatInfo().size <= 2 ? 1 : 2) : 0;
+    return w == 'elem' && !grpOf(m).inLase ? (seatInfo().size <= 2 ? 1 : 2) : 0;
   };
   // ---- THE LASER (core/laser.js, 1.5.0-beta.87, user) ----
   // the laser kind of the weapon of the attack: a laser bomb of the loadout (Paveway, KAB-L, BGL, GBU-49, GBU-54) or the AGM-65L
@@ -680,23 +724,38 @@ export function createWeaponsPage(deps) {
   const lzCheck = () => {
     const k = lzKind(),
       a = lzAc(),
-      tgp = k ? tgpOf(a) : null,
-      o = tgp === false ? [0, 1, 2, 3].slice(0, seatInfo().size).find(i => i != a && tgpOf(i)) : undefined;
+      tgp = k ? tgpOf(a) : null;
+    if (laseSplit())
+      return tgp === false
+        ? { level: 'red', text: 'No TGP on #' + (a + 1) + ': the ' + secName() + ' cannot lase' }
+        : { level: null, text: '' };
+    const o = tgp === false ? [0, 1, 2, 3].slice(0, seatInfo().size).find(i => i != a && tgpOf(i)) : undefined;
     return laserWho({ kind: k, tgp, jtac: !!(deps.jtac && deps.jtac()), other: o == null ? 0 : o + 1 });
   };
   // the Laser section written by Apply
   function lzWrite() {
     if (!lzKind() || !deps.lines().some(l => l.s == 'Laser')) return [];
     lzSync();
-    const V = [st.lz.tgp, st.lz.lst, lzStart()]; // read before the first write
+    const V = [lasing() ? laseCode(laseFor()) : st.lz.tgp, st.lz.lst, lzStart()]; // read before the first write
     ['LaserTGP', 'LaserLST', 'LaserST'].forEach((k, i) => wr('Laser', k, V[i]));
     return ['LaserTGP', 'LaserLST', 'LaserST'];
   }
+  // buddy lasing: the code of the weapons of aircraft k of the lead's pair (the CONF-LSR of the datacard), else the TGP code of the page. #3 lases for #1 and
+  // #4 for #2; in a two-ship #2 lases for #1 (user, 2026-12-30)
+  const laseFor = () => {
+    const s = seatInfo();
+    return s.size > 2 && s.n == 3 ? 1 : 0;
+  };
+  const laseCode = k => {
+    const c = deps.codeOf ? deps.codeOf(k) : null;
+    return codeOk(c) ? +c : st.lz.tgp;
+  };
   // the laser on the cards (1.5.0-beta.87): the TGP code, the LST code and the start time; the JTAC when nobody in the flight has a TGP
   const lzCard = () => {
     const lk = lzKind();
     if (!lk) return '';
     lzSync();
+    if (laseSplit()) return 'by #' + (lzAc() + 1) + ' (buddy) · code ' + laseCode(0);
     if (lzCheck().level == 'yellow') return 'JTAC laser (radio menu 5), the code of the weapons';
     return (
       'TGP ' +
@@ -710,6 +769,7 @@ export function createWeaponsPage(deps) {
     const lk = lzKind();
     if (!lk) return '';
     lzSync();
+    if (laseSplit()) return 'LASER BY #' + (lzAc() + 1) + ' · CODE ' + laseCode(0);
     if (lzCheck().level == 'yellow') return 'JTAC LASER (MENU 5)';
     return (
       'LASER ' +
@@ -1517,8 +1577,8 @@ export function createWeaponsPage(deps) {
     sync();
     if (ATK.includes(st.mode) && st.inMode === st.mode) {
       const g = grpOf(st.mode);
-      if (g.split && g.who == 'elem' && st.mode == 'toss' && tossForm()) formElem();
-      if (g.split && g.who == 'elem' && g.egr == 'shared') shareEgress(st.mode);
+      if (g.split && g.who == 'elem' && !g.inLase && st.mode == 'toss' && tossForm()) formElem();
+      if (g.split && g.who == 'elem' && !g.inLase && g.egr == 'shared') shareEgress(st.mode);
     }
     if (!st.fz.loaded) fzLoad();
     if (st.mode == 'strike') {
@@ -1661,8 +1721,16 @@ export function createWeaponsPage(deps) {
     leth: ['Lethal zone', '#ff5d5d', '2 3'],
     gleth: ['Lethal zone of the other', '#f0c040', '2 3'],
     escape: ['Safe escape (CLM)', '#34d399', '8 4'],
+    lase: ['Laser on', '#f43f5e', ''],
+    lasein: ['Capture', '#34d399', ''],
+    laseout: ['Turn away', '#a78bfa', '2 6'],
+    orbit: ['Orbit', '#cbd5e1', '6 5'],
   };
-  const legendKeys = horiz => [
+  const legendKeys = horiz =>
+    lasing()
+      ? [...(st.mode == 'hadb' ? ['orbit', 'lase'] : ['lasein', 'lase', 'laseout']), 'leth']
+      : legendKeys0(horiz);
+  const legendKeys0 = horiz => [
     ...legendBase(horiz),
     ...(res && res.an && res.an.env ? (horiz || st.mode == 'toss' ? ['leth'] : ['leth', 'escape']) : []),
     ...(!horiz && GHO && GHO.env ? ['gleth'] : []),
@@ -1722,7 +1790,7 @@ export function createWeaponsPage(deps) {
   }
   let seen = ''; // the view key of the plan drawn on the map
   const VK = mapKeep(),
-    viewKey = () => st.mode + '|' + st.tgt + '|' + (deps.fkey ? deps.fkey() : ''); // the same STPT of another flight is another place
+    viewKey = () => st.mode + (lasing() ? ' lase' : '') + '|' + st.tgt + '|' + (deps.fkey ? deps.fkey() : ''); // the same STPT of another flight is another place
   function detachMap() {
     if (!M) return;
     VK.save(M.map, seen); // the view of the plan that was on it (the flight or the target may be another one by now)
@@ -1910,7 +1978,7 @@ export function createWeaponsPage(deps) {
     const m = st.inMode;
     if (!ATK.includes(m) || st.mode !== m || !res || res.error) return null;
     const g = grpOf(m);
-    if (!g.split) return null;
+    if (!g.split || laseSplit()) return null; // buddy lasing: no second attack (LZ is the designator)
     const o = g.who == 'lead' ? 'elem' : 'lead';
     return withGroup(o, () => {
       if (!res || res.error || !ctx.t) return null;
@@ -2061,9 +2129,538 @@ export function createWeaponsPage(deps) {
     }${DC.zones ? '' : '<p class="hint">No bomb envelope: fragments not counted.</p>'}<p class="hint wnote">From ${at} on (before it: formation). An estimate. White: the other attack.</p></div>`;
   }
 
+  // ---------- BUDDY LASING (core/buddylase.js, 1.5.0-beta.89, user): the designator of a split flight. An orbit in a HADB, one straight pass in a Pop-up
+  // or a TOSS. LZ is worked out from the attack of the lead (res) with each drawing ----------
+  let LZ = null;
+  const blKey = () => st.inMode + (lzKind() == 'mav' ? 'mav' : ''),
+    blOf = () => {
+      const k = blKey();
+      if (!st.bl || typeof st.bl != 'object') st.bl = {};
+      return (st.bl[k] = { ...LASE_DEF[k], ...(st.bl[k] || {}) });
+    };
+  const relT = t => (Math.abs(t) < 0.5 ? 'at' : Math.round(Math.abs(t)) + ' s ' + (t < 0 ? 'before' : 'after'));
+  // the mask of the TGP for the aircraft of the flight, asked once (null: no BMS folder, the mask is not checked)
+  const MASK = new Map();
+  const maskOf = () => {
+    const n = (deps.acName && deps.acName()) || '';
+    if (!MASK.has(n) && deps.tgpMask) {
+      MASK.set(n, null);
+      Promise.resolve(deps.tgpMask(n))
+        .then(t => {
+          MASK.set(n, t || null);
+          if (t && laseSplit()) draw(true);
+        })
+        .catch(() => {});
+    }
+    return MASK.get(n) || null;
+  };
+  // the time of the target on the flight plan (ms), and a clock of it
+  const totMs = () => {
+    const w = ctx && ctx.sp && FPL.find(x => x.n == ctx.sp.n);
+    return w && w.arr != null ? w.arr : null;
+  };
+  const hms = ms => {
+    const t = ((Math.round(ms / 1000) % 86400) + 86400) % 86400,
+      p = x => String(x).padStart(2, '0');
+    return p(Math.floor(t / 3600)) + ':' + p(Math.floor(t / 60) % 60) + ':' + p(t % 60);
+  };
+  function laseNow() {
+    if (!ctx || !ctx.t || !res || res.error || !laseSplit()) return null;
+    const q = blOf(),
+      r = res,
+      v = r.v,
+      kind = lzKind(),
+      mv = kind == 'mav',
+      fall = mv ? (r.mav ? r.mav.tof : 0) + (r.mav && r.mav.second ? +cur().mGap : 0) : v.tofStick || v.timeOfFall || 0,
+      t = laseTimes({ kind, start: lzStart(), fall }),
+      T = { n: r.target.n, e: r.target.e },
+      g = laseGeo({ orbit: st.mode == 'hadb', T, hdg: v.attackHeading, ...q, hold: t.hold, mask: maskOf() }),
+      ac = lzAc(),
+      pod = ((deps.loadout && deps.loadout(ac)) || []).find(w => isTgp(w.name)),
+      elev = tgtElv(),
+      p = g.ok ? lasePath(g, T, q.spd) : null,
+      at = g.ok ? { on: g.at(0), off: g.at(t.hold) } : { on: null, off: null };
+    // the highest point of the weapon: the release, the top of a toss, the launch of a missile
+    const side = st.mode == 'toss' && r.vert && (r.vert.segs.find(z => z[0] == 'fall') || [0, []])[1],
+      drop = mv ? +cur().mAlt : side && side.length ? Math.max(...side.map(a => a[1])) : +v.releaseAltitude || null;
+    // the SAMs of the DTC whose ring holds the lasing (their altitudes when the page knows them)
+    const run = p ? [...p.lase, ...(p.circle || [])] : [],
+      msl = q.alt + (elev || 0),
+      sams = ctx.TA.filter(x => String(x.v).startsWith('ppt:') && x.ringFt > 0)
+        .filter(x => {
+          const a = samAlt(x);
+          return (!a || (msl >= a.min && msl <= a.max)) && run.some(z => dist(z, x) < x.ringFt);
+        })
+        .slice(0, 3)
+        .map(x => ({ name: x.label }));
+    const gp = g.ok ? laseLos(g, T, q.alt, t.hold) : null;
+    const ck = laseChecks({
+      g,
+      t,
+      kind,
+      fall,
+      alt: q.alt,
+      elev,
+      pod: podLimits(pod && pod.name),
+      base: WXB,
+      drop,
+      noTgp: lasing() && lzCheck().level == 'red' ? lzCheck().text + '.' : '',
+      sams,
+      ground: laseGround(gp),
+    });
+    return {
+      q,
+      g,
+      t,
+      kind,
+      fall,
+      ck,
+      gp,
+      pod: podLimits(pod && pod.name),
+      on: at.on,
+      off: at.off,
+      segs: !p
+        ? []
+        : p.circle
+          ? [
+              ['orbit', p.circle],
+              ['lase', p.lase],
+            ]
+          : [
+              ['lasein', p.in],
+              ['lase', p.lase],
+              ['laseout', p.out],
+            ],
+      marks: !p
+        ? []
+        : [
+            [at.on, 'LASER ON', '#f43f5e', 'big'],
+            [at.off, 'LASER OFF', '#fda4af', ''],
+          ],
+    };
+  }
+  // the ground between the TGP and the target at LASER ON, in the middle and at LASER OFF: points every 330 ft, up to LOS_END before the target
+  const LZH = new Map();
+  let lzhT = 0,
+    lzhK = '';
+  function laseLos(g, T, alt, hold) {
+    const P = [];
+    [0, hold / 2, hold].forEach(t => {
+      const a = g.at(t),
+        d = Math.hypot(T.n - a.n, T.e - a.e);
+      for (let s = 0; s < d - LOS_END; s += STEP_FT) {
+        const f = s / d;
+        P.push({
+          n: a.n + (T.n - a.n) * f,
+          e: a.e + (T.e - a.e) * f,
+          alt: alt * (1 - f),
+          k: 'los',
+          min: 0,
+          x: -(d - s),
+        });
+      }
+    });
+    return { P, T, key: groundKey(P.filter((_, i) => i % 40 == 0)) + '|' + alt };
+  }
+  const laseAsk = async gp => {
+    const H = deps.elev ? await deps.elev([gp.T, ...gp.P]) : null;
+    if (LZH.size > 12) LZH.clear();
+    LZH.set(gp.key, H && H.length == gp.P.length + 1 ? { tH: H[0], H: H.slice(1) } : null);
+  };
+  /** the line of the checks when the ground hides the target ('' = clear, or not known yet: asked, then the page is drawn again) */
+  function laseGround(gp) {
+    if (!gp) return '';
+    if (!LZH.has(gp.key)) {
+      if (deps.elev && lzhK !== gp.key) {
+        lzhK = gp.key;
+        clearTimeout(lzhT);
+        lzhT = setTimeout(
+          () =>
+            laseAsk(gp)
+              .then(() => LZ && LZ.gp && LZ.gp.key == gp.key && laseGround(gp) && draw(true))
+              .catch(() => {})
+              .finally(() => (lzhK = '')),
+          ELEV_WAIT
+        );
+      }
+      return '';
+    }
+    const h = LZH.get(gp.key),
+      c = h ? groundClear(gp.P, h.H, h.tH) : null;
+    return c && c.bad
+      ? 'The ground hides the target from the TGP, ' +
+          (dist(c.low, gp.T) / FT_NM).toFixed(1) +
+          ' NM from the target: raise Laser alt. or change Laser angle.'
+      : '';
+  }
+  // the cards wait for the ground and the mask
+  async function laseReady() {
+    LZ = laseNow();
+    try {
+      const n = (deps.acName && deps.acName()) || '';
+      if (deps.tgpMask && !MASK.get(n)) MASK.set(n, (await deps.tgpMask(n)) || null);
+      if (LZ && LZ.gp && !LZH.has(LZ.gp.key)) await laseAsk(LZ.gp);
+    } catch (e) {
+      /* not checked */
+    }
+    LZ = laseNow();
+  }
+  // the red lines of the designator on the page and the cards of the lead: without the laser its weapons do not guide
+  const lzLead = () => (LZ && !lasing() ? LZ.ck.red.map(t => 'LASE (#' + (lzAc() + 1) + '): ' + t) : []);
+
+  // ---- the PPT of the laser point: HP1 (Holding Point 1), as the threat list of BMS has no name for a laser
+  const lpName = () => {
+    const e = PPTL.find(x => /laser/i.test(String(x[2] || ''))) || PPTL.find(x => /^HP1$/i.test(x[0]));
+    return e ? e[0] : '';
+  };
+  const lpXY = () => (LZ && LZ.on ? { x: LZ.on.e / FT_KM, y: LZ.on.n / FT_KM } : null),
+    lpAct = () => pptAct(deps.ppts ? deps.ppts() : [], st.bl.slot, lpName(), lpXY());
+  const lpBtn = () => {
+    const n = lpName();
+    if (!n)
+      return '<button class="btn" type="button" data-lpppt disabled title="No HP1 entry in the Ppt.ini of BMS">Write PPT</button>';
+    const a = lpAct().act;
+    return `<button class="${pptCls(a)}" type="button" data-lpppt title="${esc(BS_BTN[a][1](n))}">${BS_BTN[a][0]} PPT ${esc(n)}</button>`;
+  };
+  const lpSync = root => {
+    const b = root && root.querySelector('[data-lpppt]'),
+      n = lpName();
+    if (!b || !n) return;
+    const a = lpAct().act;
+    b.disabled = !lpXY() && a == 'write';
+    b.textContent = BS_BTN[a][0] + ' PPT ' + n;
+    b.title = BS_BTN[a][1](n);
+    pptLook(b, a);
+  };
+
+  // ---- the left column of the designator
+  const blEm = (f, v) =>
+    f == 'alt'
+      ? altEm(v)
+      : f == 'rng'
+        ? (+v).toFixed(1) + ' NM'
+        : f == 'off'
+          ? Math.abs(v) + '°' + (+v ? (v > 0 ? ' R' : ' L') : '')
+          : fmt(v) + ' KTAS<small>' + Math.round(kcasAt(+v, blOf().alt)) + ' KCAS</small>';
+  function laseLeft(lk, lzIn) {
+    const q = blOf(),
+      orbit = st.mode == 'hadb',
+      row = (f, l) =>
+        `<div class="slr"><label>${l}</label><input type="range" min="${LASE_LIM[f][0]}" max="${LASE_LIM[f][1]}" step="${LASE_LIM[f][2]}" value="${q[f]}" data-bl="${f}"><em data-blem="${f}">${blEm(f, q[f])}</em></div>`,
+      w = mav() || (bombSel().bomb || {}).name || bombSel().label;
+    return `<div class="wcard wbl${APPEAR.bl ? '' : ' wnew'}"><h3>${orbit ? 'Laser orbit' : 'Laser pass'}</h3>${row('alt', 'Laser alt.')}${row('rng', 'Laser range')}${row('off', 'Laser angle')}${row('spd', orbit ? 'Orbit speed' : 'Speed')}<div class="wrow" data-blrow="dir"><label>Target side</label><span class="seg">${[
+      ['R', 'Right'],
+      ['L', 'Left'],
+    ]
+      .map(([v, l]) => `<button type="button" class="${q.dir == v ? 'on' : ''}" data-bldir="${v}">${l}</button>`)
+      .join(
+        ''
+      )}</span></div><div class="wbtns">${lpBtn()}</div><p class="hint wnote">${orbit ? 'The element flies a circle around the target.' : 'The element flies one straight leg, wings level, and turns away. It is in the area only for the time of the laser.'} Laser range (slant) and Laser angle give the place at LASER ON. The angle is from the attack line of the lead. The TGP is on the right side of the aircraft: keep the target on the right. The PPT marks the place of LASER ON.</p></div>
+      <div class="wcard"><h3>Weapon settings</h3><h4 class="wsub">Laser · TGP</h4><div class="wrow"><label>Weapon</label><span class="hint">${esc(w || '')}, of the lead</span></div><div class="wrow"><label>TGP code</label><b data-lasecode>${laseCode(laseFor())}</b><span class="hint">the weapons of #${laseFor() + 1}</span></div><div class="wrow"><label>LST code</label>${lzIn('lst', st.lz.lst, 'The code of the laser spot you want to see with the TGP. 1111-1788')}</div>${
+        lk == 'mav' || lk == 'ljdam'
+          ? ''
+          : `<div class="wrow"><label>Laser start (s)</label><input data-lz="start" type="number" min="0" max="99" step="1" value="${lzStart()}" title="The laser starts this many seconds before the impact. Fire it by hand: the automatic laser follows only your own bombs"></div>`
+      }<p class="hint wnote">The TGP code is the laser code of the lead on the datacard. Apply writes the codes and the start time into the DTC. It writes no offsets: the element does not attack.</p></div>`;
+  }
+  function laseWire(root, upd) {
+    root.querySelectorAll('input[data-bl]').forEach(x => {
+      x.oninput = () => {
+        const q = blOf();
+        q[x.dataset.bl] = +x.value;
+        ['alt', 'spd', x.dataset.bl].forEach(f => {
+          const em = root.querySelector(`[data-blem="${f}"]`);
+          if (em) em.innerHTML = blEm(f, q[f]);
+        });
+        upd();
+      };
+    });
+    root.querySelectorAll('[data-bldir]').forEach(b => {
+      b.onclick = () => {
+        blOf().dir = b.dataset.bldir;
+        root.querySelectorAll('[data-bldir]').forEach(x => x.classList.toggle('on', x === b));
+        upd();
+      };
+    });
+    const lp = root.querySelector('[data-lpppt]');
+    if (lp)
+      lp.onclick = () => {
+        const at = lpXY(),
+          nm = lpName(),
+          a = lpAct();
+        if (!nm || (!at && a.act == 'write')) return;
+        if (a.act == 'write') {
+          if (!deps.addPpt) return;
+          const r = deps.addPpt({ ...at, name: nm, label: 'Laser point' });
+          if (r && r.slot != null && !r.bad) st.bl.slot = r.slot;
+          if (r && deps.toast) deps.toast(r.msg, r.bad);
+        } else if (deps.pagePpt && deps.pagePpt(st.bl.slot, a.act == 'move' ? at : null)) {
+          if (deps.toast)
+            deps.toast('PPT ' + a.p.stpt + ' (' + nm + ') ' + (a.act == 'move' ? 'moved.' : 'removed from the DTC.'));
+          if (a.act == 'remove') st.bl.slot = null;
+        }
+        save();
+        lpSync(root);
+      };
+  }
+  // the sliders of the designator red with their line
+  function laseFlags() {
+    const root = deps.root;
+    if (!lasing() || !LZ) return;
+    Object.entries(LZ.ck.flags).forEach(([k, m]) => {
+      const i = root.querySelector(k == 'dir' ? '[data-blrow=dir]' : `input[data-bl="${k}"]`),
+        row = i && (k == 'dir' ? i : i.closest('.slr'));
+      if (row) (row.classList.add('bad'), (row.title = m));
+    });
+  }
+
+  // ---- the results and the timeline of the designator
+  const laseCalls = () => {
+    const L = LZ,
+      tot = totMs(),
+      at = t => (tot != null ? ' ' + hms(tot + (t - L.fall) * 1000) : ''),
+      me = '#' + (lzAc() + 1),
+      mv = L.kind == 'mav',
+      C = [
+        [Math.min(L.t.on, -10) - LASE_CAP, me + ' "CODE ' + laseCode(0) + ' SET, CAPTURED"'],
+        [-10, '#1 "TEN SECONDS"'],
+        [L.t.on, me + ' "LASER ON"' + at(L.t.on)],
+        [0, '#1 ' + (mv ? '"RIFLE"' : '"BOMBS AWAY"') + at(0)],
+        [L.t.off, me + ' "TERMINATE"' + at(L.t.off)],
+      ];
+    return C.map((c, i) => [...c, i])
+      .sort((a, b) => a[0] - b[0] || a[2] - b[2])
+      .map(c => c[1]);
+  };
+  function laseResults() {
+    const L = LZ;
+    if (!L) return '';
+    const k = (a, b, bad) => `<span>${a}</span><b class="${bad ? 'wbad' : ''}">${b}</b>`,
+      { g, t, q, ck } = L,
+      tot = totMs(),
+      clk = x => (tot != null ? hms(tot + (x - L.fall) * 1000) + '<br>' : ''),
+      what = L.kind == 'mav' ? 'launch' : 'release',
+      elev = tgtElv(),
+      F = ck.flags,
+      orbit = st.mode == 'hadb';
+    const chk =
+      ck.red.length || ck.amb.length
+        ? `<div class="wcard"><h3>Checks</h3>${ck.red.map(x => `<div class="wbad">${esc(x)}</div>`).join('')}${ck.amb.map(x => `<div class="wamb">${esc(x)}</div>`).join('')}</div>`
+        : '';
+    const times =
+      k('LASER ON', `${clk(t.on)}${relT(t.on)} the ${what}`) +
+      k('LASER OFF', `${clk(t.off)}${LASE_PAD} s after the impact · hold ${Math.round(t.hold)} s`);
+    const geo = !g.ok
+      ? ''
+      : (orbit
+          ? k(
+              'ORBIT',
+              `target on the ${q.dir == 'R' ? 'right' : 'left'} · bank ${Math.round(g.bank)}° · ${g.g.toFixed(2)} G<br>radius ${g.R.toFixed(1)} NM`
+            )
+          : k(
+              'PASS',
+              `${Math.round(t.hold + LASE_CAP)} s, ${((q.spd * (t.hold + LASE_CAP)) / 3600).toFixed(1)} NM · in ${LASE_CAP} s before LASER ON<br>then turn ${q.dir == 'R' ? 'left' : 'right'}, away from the target`
+            )) +
+        k('HEADING', hm(g.hdg0) + '° at LASER ON') +
+        k(
+          'TGP',
+          (g.masked
+            ? 'hidden by the aircraft'
+            : MASK.get((deps.acName && deps.acName()) || '')
+              ? 'clear'
+              : 'mask not checked: no BMS folder') + `, target ${Math.round(g.dep)}° down`,
+          g.masked
+        ) +
+        k('ANGLE', `${Math.round(g.a0)}° at LASER ON, ${Math.round(g.a1)}° at LASER OFF (within ${LASE_BASKET}°)`);
+    const place = g.ok
+      ? k(
+          'PPT',
+          `${lpName() || 'none'} · ${hm(g.brg0)}° / ${g.R.toFixed(1)} NM from ${esc((ctx.t && ctx.t.label) || 'the target')}`
+        ) +
+        k('ALTITUDE', `${fmt(q.alt)} ft AGL${elev != null ? ' · ' + fmt(q.alt + elev) + ' ft MSL' : ''}`) +
+        k('OFFSETS', 'none: the element does not attack')
+      : '';
+    return `${chk}<div class="wcard"><h3>LASE (buddy) and results</h3><div class="kv wkv1">${times}${geo}${k('RANGE', `${g.ok ? g.far.toFixed(1) : q.rng.toFixed(1)} NM · ${L.pod.name} to ${L.pod.nm} NM${L.pod.est ? ' (an estimate)' : ''}`, !!F.rng)}${k('CODE', laseCode(laseFor()) + ' = the weapons of #' + (laseFor() + 1))}${L.kind == 'ljdam' ? k('NOTE', 'GBU-54: receiver on AFTER. On a target that does not move a short lasing is enough') : ''}</div></div>
+      <div class="wcard"><h3>Calls</h3>${laseCalls()
+        .map(c => `<div>${esc(c)}</div>`)
+        .join('')}</div>
+      <div class="wcard"><h3>Nav offsets and PPT</h3><div class="kv wkv1">${place}</div><p class="hint wnote">${doneText() || 'Apply to the DTC (top right) writes the codes of the laser.'}</p></div>`;
+  }
+  function laseLine() {
+    const L = LZ;
+    if (!L) return '';
+    const W = 700,
+      H = 150,
+      y = 78,
+      mv = L.kind == 'mav',
+      a = Math.min(0, L.t.on) - 0.08 * L.t.off - 1,
+      b = L.t.off * 1.08 + 1,
+      X = t => 40 + ((t - a) / (b - a)) * (W - 80),
+      ev = (t, s, c, up) =>
+        `<path d="M${X(t).toFixed(1)} ${up} V${y}" stroke="${c}"/><circle cx="${X(t).toFixed(1)}" cy="${y}" r="6" fill="${c}" stroke="#111"/><text x="${X(t).toFixed(1)}" y="${up - 5}" text-anchor="middle" fill="${c}">${s}</text>`,
+      sg = t => (Math.abs(t) < 0.5 ? '0' : (t < 0 ? '−' : '+') + Math.round(Math.abs(t)) + ' s');
+    return `<svg viewBox="0 0 ${W} ${H}" class="wpp" role="img" aria-label="Timeline of the release, the laser and the impact"><rect width="${W}" height="${H}" rx="6" fill="#0f1419"/><g font-family="system-ui,sans-serif" font-size="12"><path d="M24 ${y} H${W - 24}" stroke="#2a3441" stroke-width="3"/><rect x="${X(L.t.on).toFixed(1)}" y="${y - 8}" width="${(X(L.t.off) - X(L.t.on)).toFixed(1)}" height="16" rx="3" fill="#f43f5e"/><text x="${((X(L.t.on) + X(L.t.off)) / 2).toFixed(1)}" y="${y + 28}" text-anchor="middle" fill="#fda4af">laser ${laseCode(laseFor())} by #${lzAc() + 1} · ${Math.round(L.t.hold)} s</text><text x="${X(L.t.on).toFixed(1)}" y="${y + 52}" text-anchor="middle" fill="#8b98a8">on ${sg(L.t.on)}</text><text x="${X(L.t.off).toFixed(1)}" y="${y + 52}" text-anchor="middle" fill="#8b98a8">off ${sg(L.t.off)}</text>${ev(0, '#1 ' + (mv ? 'launch' : 'release'), '#4aa3ff', 52)}${ev(L.fall, 'impact ' + sg(L.fall), '#34d399', 30)}</g></svg>`;
+  }
+
+  // ---- Apply for the seat of the designator: the codes of the laser only
+  function laseDry() {
+    const w = [];
+    dry = w;
+    try {
+      lzWrite();
+    } finally {
+      dry = null;
+    }
+    return w;
+  }
+  const lasePending = () =>
+    laseDry().some(([sec, k, v]) => !exists(sec, k) || String(deps.G(sec, k, '')).trim() !== String(v));
+  async function laseApply() {
+    if (!deps.lines().some(l => l.s == 'Laser')) {
+      await deps.alert(deps.lines().length ? 'This DTC has no Laser section.' : 'No DTC: open one first.', 'bad');
+      return;
+    }
+    const own = st.lz.tgp; // the code of the element's own weapons stays in the page: back to Attack, Apply writes it again
+    lzWrite();
+    st.lz.sig = lzSig();
+    st.lz.tgp = own;
+    st.applied = ['Laser'];
+    st.cleared = null;
+    st.card = null;
+    save();
+    draw(true);
+    if (deps.applied) deps.applied();
+  }
+
+  // ---- the cards of the designator: the data of the classic card and of the Smart card
+  function laseData() {
+    const L = LZ;
+    if (!L || !L.g.ok) return null;
+    const r = res,
+      v = r.v,
+      { g, t, q, ck } = L,
+      elA = tgtElv(),
+      tot = totMs(),
+      clk = x => (tot != null ? hms(tot + (x - L.fall) * 1000) : ''),
+      rel = x => (Math.abs(x) < 0.5 ? 'AT REL' : 'REL ' + (x < 0 ? '−' : '+') + Math.round(Math.abs(x)) + ' s'),
+      orbit = st.mode == 'hadb',
+      kc = Math.round(kcasAt(q.spd, q.alt)),
+      code = laseCode(0),
+      me = '#' + (lzAc() + 1),
+      sideT = q.dir == 'R' ? 'RIGHT' : 'LEFT',
+      away = q.dir == 'R' ? 'LEFT' : 'RIGHT',
+      red = '#d03030',
+      vip = st.ref == 'vip' ? ctx.vipPos : null,
+      good = pts => pts.every(p => p && isFinite(p.n) && isFinite(p.e)),
+      lead = oa1Plan(r.draw || popupDraw(r, vip), r).segs.filter(z => z[0] != 'ref' && good(z[1])),
+      tn = ctx.sp && ctx.sp.n ? 'STPT ' + ctx.sp.n : ctx.t.name || 'TGT',
+      hdg = hm(g.hdg0) + '°',
+      name = { popup: 'POP-UP', hadb: 'HADB', toss: 'TOSS' }[st.mode],
+      title = (deps.title && deps.title()) || '',
+      calls = laseCalls(),
+      warn = ck.red[0] || '';
+    const alt = (l, h, bad = false) => mslKey(l, h, elA, bad);
+    const sm = {
+      view: null,
+      kind: 'lase',
+      noSide: true,
+      title: 'ATK · LASE (BUDDY) · B',
+      right: (deps.tag && deps.tag()) || title.split(' · ')[0] || '',
+      key: [
+        ['TGT', tn],
+        ['IMPACT', (deps.tot && ctx.sp && deps.tot(ctx.sp.n)) || '--'],
+        ['CODE', String(code)],
+        ['FOR', '#1'],
+        alt('LASE', q.alt, !!ck.flags.alt),
+        ['RANGE', g.far.toFixed(1) + ' NM', !!ck.flags.rng],
+        ['TGT SIDE', sideT, g.masked],
+        ['LASER ON', clk(t.on) || rel(t.on)],
+      ],
+      foot: [
+        orbit
+          ? ['ORBIT', 'HDG ' + hdg, kc + ' KCAS', 'BANK ' + Math.round(g.bank) + '°']
+          : ['PASS', 'HDG ' + hdg, kc + ' KCAS', 'OUT: TURN ' + away],
+        ['LASER', 'ON ' + rel(t.on), 'HOLD ' + Math.round(t.hold) + ' s', 'OFF ' + (clk(t.off) || rel(t.off))],
+        ['WEAPON', wpnShort(), 'TOF ' + Math.round(L.fall) + ' s', L.kind == 'ljdam' ? 'RX AFTER' : 'LASE BY HAND'],
+      ],
+      last: 'CAPTURED · TEN SECONDS · LASER ON · TERMINATE',
+      warn,
+      T: r.target,
+      ingress: q.alt,
+      attack: v.attackHeading,
+      segs: L.segs,
+      marks: L.marks.map(m => [m[0], m[1] == 'LASER ON' ? 'ON ' + hdg : 'OFF', '']),
+      under: lead.map(z => ({ pts: z[1], c: '#666666', w: 1.5, dash: z[0] == 'fall' ? [3, 3] : [] })),
+      side: {
+        segs: [
+          [
+            'ingress',
+            [
+              [-g.R * FT_NM, q.alt],
+              [0, q.alt],
+            ],
+          ],
+        ],
+        marks: [],
+        labels: [],
+        line: null,
+      },
+      gr: null,
+    };
+    return {
+      sm,
+      agb: agAttack(st.mode, mraOf(r), deps.night ? !!deps.night() : false),
+      gp: null,
+      noSide: true,
+      role: whoName('elem'),
+      roleCol: '#b45309',
+      title,
+      kind: 'LASE (buddy) · ' + name,
+      target: (ctx.t.name || 'Target') + (ctx.sp && !/STPT\s*\d/.test(ctx.t.name || '') ? ' · STPT ' + ctx.sp.n : ''),
+      leth: null,
+      bomb: 'for the ' + (mav() || bombSel().label) + ' of #1',
+      segs: L.segs,
+      marks: L.marks.map(m => [m[0], m[1]]),
+      target0: r.target,
+      other: lead.filter(z => z[0] != 'fall').map(z => z[1]),
+      otherName: whoName('lead'),
+      prof: null,
+      rows: [
+        ['Laser alt.', `${fmt(q.alt)} ft AGL${elA != null ? ' (' + fmt(q.alt + elA) + ' MSL)' : ''}`],
+        ['Laser range', `${q.rng.toFixed(1)} NM · ${L.pod.name}`],
+        ['Place at LASER ON', `${hm(g.brg0)}° / ${g.R.toFixed(1)} NM from the target`],
+        ['Heading', `${hdg} · ${kc} KCAS`],
+        ['Target side', q.dir == 'R' ? 'Right' : 'Left'],
+        orbit
+          ? ['Orbit', `bank ${Math.round(g.bank)}° · ${g.g.toFixed(2)} G`]
+          : ['Pass', `in ${LASE_CAP} s before, then turn ${away.toLowerCase()}`],
+        ['TGP code', `${code} (the weapons of #1)`],
+        [
+          'Laser on',
+          `${clk(t.on) ? clk(t.on) + ' · ' : ''}${relT(t.on)} the ${L.kind == 'mav' ? 'launch' : 'release'}`,
+        ],
+        ['Laser off', `${clk(t.off) ? clk(t.off) + ' · ' : ''}hold ${Math.round(t.hold)} s`],
+        ['Weapon', `falls ${Math.round(L.fall)} s`],
+      ],
+      spacing: null,
+      safety: [
+        ...ck.red.map(x => [x, red]),
+        ...ck.amb.map(x => [x, '#c27c0e']),
+        ...calls.map(x => [x, '#1c2530']),
+      ].slice(0, 9),
+      offsets: [],
+      notes: [
+        (seatInfo().size > 3 ? '#4 lases for #2 with the code ' + laseCode(1) + '. ' : '') +
+          me +
+          ' lases by hand. BMS Cards · an estimate from the plan; check it in the game.',
+      ],
+    };
+  }
+
   // ---------- the Attack card of the Kneeboard: the data of the role shown (atkcard.js draws it) ----------
   function atkData() {
     if (!res || res.error || !ctx.t) return null;
+    LZ = laseNow();
+    if (lasing()) return laseData();
     const r = res,
       v = r.v,
       m = st.inMode,
@@ -2189,7 +2786,7 @@ export function createWeaponsPage(deps) {
     if (rec != null) safety.push([`Recovery not below ${fmt(rec)} ft AGL`, '#1c2530']);
     // the red lines of the Checks of the page (1.5.0-beta.85: a gun pass out of range had no warning on its card); the line of the ground comes with
     // groundFill, the cloud base has its own line on the Smart mission
-    const warns = AGC.list
+    const warns = [...AGC.list, ...lzLead()]
       .filter(t => !/the ground|hides the target|^Cloud base/.test(t))
       .map(t => t.split(/\. (?=[A-Z])/)[0].replace(/\.$/, ''));
     warns.slice(0, 3).forEach(t => safety.push([t, '#d03030']));
@@ -2301,13 +2898,11 @@ export function createWeaponsPage(deps) {
       ? ['ROCKETS', 'RELEASE ' + fmt(v.slant || 0) + ' ft', 'RECOVER ' + fmt(rocketRec(v)) + ' ft AGL']
       : v.gun
         ? ['GUN', 'OPEN FIRE ' + fmt(v.slant || 0) + ' ft', 'RECOVER ' + fmt(minRecovery(v.diveAngle)) + ' ft AGL']
-        : who == 'elem' && laseSplit()
-          ? ['LASE', 'FROM ' + (+v.mRange).toFixed(1) + ' NM', 'ON AT THE LEAD LAUNCH', lzShort() || 'CODE = 65L']
-          : [
-              'MSL',
-              'LAUNCH ' + (+v.mRange).toFixed(1) + ' NM',
-              ...lzTail('TOF ' + Math.round(v.timeOfFall || 0) + ' s', +v.mN == 2 ? '2 × ' + v.mGap + ' s' : 'single'),
-            ];
+        : [
+            'MSL',
+            'LAUNCH ' + (+v.mRange).toFixed(1) + ' NM',
+            ...lzTail('TOF ' + Math.round(v.timeOfFall || 0) + ' s', +v.mN == 2 ? '2 × ' + v.mGap + ' s' : 'single'),
+          ];
   // the last two rows of the column; with a laser weapon they share one row and the laser has the other (the column has three rows)
   const lzTail = (a, b) => (lzShort() ? [[a, b].filter(Boolean).join(' · '), lzShort()] : [a, b]);
   const rocketRec = v => rocketChecks({ dive: v.diveAngle, alt: v.releaseAltitude, tas: v.releaseSpeed }).minRec;
@@ -2610,7 +3205,7 @@ export function createWeaponsPage(deps) {
       elev = A.side.elev,
       wAlt = windLevel(sm.ingress || 0, elev),
       W = B.wx ? wxAtTarget(B.wx, wAlt) : null,
-      what = sm.kind == 'toss' ? 'BOMB TOP' : sm.kind == 'hadb' ? 'ROLL-IN' : 'APEX',
+      what = sm.kind == 'toss' ? 'BOMB TOP' : sm.kind == 'hadb' ? 'ROLL-IN' : sm.kind == 'lase' ? 'LASER' : 'APEX',
       ftop =
         sm.kind == 'toss'
           ? (sm.side.segs.find(z => z[0] == 'fall') || [0, [[0, 0]]])[1].reduce((m, p) => Math.max(m, p[1]), 0)
@@ -2647,7 +3242,7 @@ export function createWeaponsPage(deps) {
     }
     for (const D of L) {
       if (!D || !D.sm) continue;
-      const A = await smartCard(D.sm),
+      const A = await smartCard(D.sm, D.sm.kind == 'lase' ? SC_PLAN_TALL[2] / SC_PLAN_TALL[3] : 0),
         mk = (f, data) => () => {
           const c = document.createElement('canvas');
           c.width = SC_W;
@@ -2665,7 +3260,7 @@ export function createWeaponsPage(deps) {
             D.sm,
             A,
             { ...B, roe },
-            D.sm.kind == 'strike' ? await smartCard(D.sm, SC_COMBO_PLAN[2] / SC_COMBO_PLAN[3]) : null
+            D.sm.noSide ? await smartCard(D.sm, SC_COMBO_PLAN[2] / SC_COMBO_PLAN[3]) : null
           ),
           m2 = mk(drawSmartCombined, C),
           n2 = 'Smart · Mission · ' + D.role + (D.target ? ' · ' + D.target : '');
@@ -2854,6 +3449,7 @@ export function createWeaponsPage(deps) {
   async function cardsReady() {
     compute();
     await elevReady(true);
+    if (laseSplit()) await laseReady();
     return groundFill(atkCards());
   }
   function atkCards() {
@@ -2922,20 +3518,30 @@ export function createWeaponsPage(deps) {
           : D0,
       mid = (a, b) => ({ n: (a.n + b.n) / 2, e: (a.e + b.e) / 2 }),
       azP = azOf(r),
-      D =
+      DA =
         azP && azP.mode == 'az' // the fall of a weapon with an azimuth: the turn, then the last leg on the azimuth
           ? {
               ...Dp,
               segs: Dp.segs.map(z => (z[0] == 'fall' ? ['fall', azP.pts.map(q => ({ n: q.y, e: q.x }))] : z)),
             }
-          : Dp;
+          : Dp,
+      LS = lasing() && LZ && LZ.g.ok ? LZ : null, // the designator shown: its path in colour, the attack of the lead white
+      D = LS ? { segs: LS.segs, marks: LS.marks, arrows: [], labels: [] } : lasing() ? { segs: [], marks: [] } : DA,
+      OTH = GHO
+        ? { segs: GHO.segs, name: whoName(GHO.who) }
+        : lasing()
+          ? { segs: DA.segs.filter(z => z[0] != 'ref'), name: whoName('lead') }
+          : LZ && LZ.g.ok
+            ? { segs: LZ.segs, name: whoName('elem') + ' · LASE', at: LZ.on }
+            : null;
     WL.clearLayers();
     const geo = [
         r.target,
         ...D.segs.filter(z => z[0] != 'ref').flatMap(z => z[1]),
         ...D.marks.filter(m => !vip || m[0] !== vip).map(m => m[0]),
-        ...(r.oa2 ? [r.oa2] : []),
-      ],
+        ...(lasing() ? [r.release] : r.oa2 ? [r.oa2] : []),
+        ...(OTH && OTH.at ? OTH.segs.filter(z => z[0] != 'orbit').flatMap(z => z[1]) : []),
+      ].filter(p => p && isFinite(p.n)),
       ext = Math.max(...geo.map(p => dist(p, r.target)));
     const farVip = !!vip && dist(vip, r.target) > 3 * ext + 5 * FT_NM,
       all = [...geo, ...(vip && !farVip ? [vip] : [])]; // a VIP far from the attack stays out of the fit: the view stays on the attack
@@ -3028,9 +3634,9 @@ export function createWeaponsPage(deps) {
       lab(project(r.target, 0, k * ringStep * FT_NM), k * ringStep + ' NM', 'top', [0, 0]);
     }
     // the other group first, so the attack shown stays on top
-    if (GHO) {
-      GHO.segs
-        .filter(z => z[0] != 'fall')
+    if (OTH) {
+      OTH.segs
+        .filter(z => z[0] != 'fall' && z[1].every(q => q && isFinite(q.n) && isFinite(q.e)))
         .forEach(([, pts]) => {
           const q = pts.map(ll);
           L.polyline(q, {
@@ -3042,7 +3648,7 @@ export function createWeaponsPage(deps) {
           }).addTo(WL);
           L.polyline(q, { renderer: RN, color: '#fff', weight: 3, opacity: 0.95, interactive: false }).addTo(WL);
         });
-      const zn = fragZone(GHO.r, GHO.env);
+      const zn = GHO && fragZone(GHO.r, GHO.env);
       if (zn)
         zn.pts.forEach(q => {
           const o = {
@@ -3058,12 +3664,23 @@ export function createWeaponsPage(deps) {
           if (lt) L.circle(ll(q), edgeOf(o)).addTo(WL);
           L.circle(ll(q), lt ? coreOf(o) : o).addTo(WL);
         });
-      const g0 = GHO.segs[0] && GHO.segs[0][1][0];
-      if (g0) lab(g0, whoName(GHO.who), 'left', [-8, 0]);
+      const g0 = OTH.at || (OTH.segs[0] && OTH.segs[0][1][0]);
+      if (g0) lab(g0, OTH.name, 'left', [-8, 0]);
     }
+    // the line of sight of the laser at LASER ON
+    if (LZ && LZ.g.ok)
+      L.polyline([ll(LZ.on), ll(r.target)], {
+        renderer: RN,
+        color: '#f43f5e',
+        weight: 2,
+        opacity: 0.8,
+        dashArray: '3 6',
+        interactive: false,
+      }).addTo(WL);
     D.segs.forEach(
       ([k, pts]) =>
-        pts.every(q => q && isFinite(q.n) && isFinite(q.e)) && line(pts, k, k == 'egress' || k == 'ref' ? 3 : 4)
+        pts.every(q => q && isFinite(q.n) && isFinite(q.e)) &&
+        line(pts, k, k == 'lase' ? 6 : k == 'egress' || k == 'ref' || k == 'orbit' || k == 'laseout' ? 3 : 4)
     );
     (D.arrows || []).forEach(a => arrow(...a));
     (D.labels || []).forEach(a => lab(...a));
@@ -3104,7 +3721,7 @@ export function createWeaponsPage(deps) {
         }).addTo(WL);
       });
     // the boresight point of the Maverick: with Edit points on it is dragged on the map (its bearing and range from its steerpoint follow)
-    const bp = mav() && bsPoint(),
+    const bp = mav() && !lasing() && bsPoint(),
       bed = !!bp && !!(deps.isEdit && deps.isEdit()) && !!deps.fromLL;
     if (bp) {
       const m = L.marker(ll(bp.p), {
@@ -3140,7 +3757,7 @@ export function createWeaponsPage(deps) {
     });
     dia(r.target, '#fff', ctx.t.name || 'Target');
     lab(r.target, ctx.t.name || 'Target', 'right', [14, -10]);
-    if ((r.kind != 'toss' || !r.hasTurn) && r.oa2) {
+    if (!lasing() && (r.kind != 'toss' || !r.hasTurn) && r.oa2) {
       dia(r.oa2, '#a78bfa', 'OA2');
       lab(r.oa2, 'OA2');
     }
@@ -3161,11 +3778,11 @@ export function createWeaponsPage(deps) {
         if (e) e.hidden = h;
       };
     hid('#wpmc', !ok);
-    hid('#wpic', !ok || wpn()); // the Maverick and the gun: no impact pattern of a stick
+    hid('#wpic', !ok || (wpn() && !lasing())); // the Maverick and the gun: no impact pattern of a stick
     hid('#wpe', ok || !ctx.t || !ctx.ref);
     const eb = root.querySelector('#wpe');
     if (eb && !ok) eb.innerHTML = res && res.error ? `<div class="wperr">${esc(res.error)}</div>` : '';
-    root.querySelector('#wpp').innerHTML = ok ? pattern(res) : '';
+    root.querySelector('#wpp').innerHTML = ok ? (lasing() ? laseLine() : pattern(res)) : '';
     root.querySelector('#wpl1').innerHTML = ok ? legend(legendKeys(true)) : '';
     if (!ok) return;
     if (!M) {
@@ -3674,9 +4291,10 @@ export function createWeaponsPage(deps) {
     const r = res,
       vip = st.ref == 'vip' ? ctx.vipPos : null,
       D = oa1Plan(r.draw || popupDraw(r, vip), r);
-    const gh = ghost();
+    const gh = ghost(),
+      lz = laseNow();
     return {
-      ghost: gh ? gh.segs.filter(z => z[0] != 'fall').map(z => z[1]) : [],
+      ghost: gh ? gh.segs.filter(z => z[0] != 'fall').map(z => z[1]) : lz && lz.g.ok ? lz.segs.map(z => z[1]) : [],
       segs: D.segs.map(([k, pts]) => ({ k, color: PH[k][1], dash: PH[k][2], pts })),
       marks: [
         ...D.marks.map(m => ({ p: m[0], label: m[1], color: m[2], r: m[3] == 'big' ? 6 : 4 })),
@@ -3810,6 +4428,7 @@ export function createWeaponsPage(deps) {
       draw(false);
     }
     if (!res || res.error || !ctx.sp) return;
+    if (lasing()) return laseApply();
     await elevReady();
     // the Manual entry writes no offsets to the DTC, so it does not need the section: Apply then gives the datacard its values
     const nav = deps.lines().some(l => l.s == 'NAV OFFSETS');
@@ -3876,6 +4495,7 @@ export function createWeaponsPage(deps) {
   function pending() {
     if (st.mode == 'strike') return skPending();
     if (!res || res.error || !ctx || !ctx.sp) return false;
+    if (lasing()) return lasePending();
     const nav = deps.lines().some(l => l.s == 'NAV OFFSETS');
     if (!nav && st.src == 'dtc') return false;
     // the datacard is out of date (another attack, another setting, the offsets were cleared): Apply has something to write even when the DTC already holds the rows
@@ -6308,6 +6928,8 @@ export function createWeaponsPage(deps) {
     const cb = (f.burst || jsowA()) && ctx && res ? cbuInfo(res) : null;
     if (f.burst)
       h += `<span>BURST</span><b class="${f.burst.armedFirst ? '' : 'wbad'}">${fmt(f.burst.alt)} ft AGL<br>${f.burst.t.toFixed(1)} s after release<br>${fmt(f.burst.shortBy)} ft short of the impact point${f.burst.armedFirst ? '' : '<br>opens before it is armed'}</b>`;
+    if (LZ && LZ.g.ok)
+      h += `<span>LASER</span><b>by #${lzAc() + 1} (buddy) · code ${laseCode(0)}<br>on ${relT(LZ.t.on)} the release</b>`;
     if (jsowA()) h += `<span>EGEA</span><b>${fmt(st.fz.egea)} ft AGL</b>`;
     if (cb)
       h += `<span>FOOTPRINT</span><b>${fmt(cb.diameter)} ft across (${nm2(cb.diameter)})<br>${Math.round(cb.effect * 100)}% effect<br>${cb.name}: full effect up to ${fmt(cb.d.lethalHeight)} ft AGL, none above ${fmt(cb.d.ineffectiveHeight)} ft AGL</b>`;
@@ -6384,7 +7006,9 @@ export function createWeaponsPage(deps) {
         'ACQUISITION',
         L
           ? 'Laser: the target lased for the whole flight of the missile, the code of the missile the same as the laser (no handoff)' +
-              (laseSplit() ? '<br>the ' + secName() + ' lases (buddy): launch on its SPOT call' : '')
+              (laseSplit()
+                ? '<br>the ' + secName() + ' lases (buddy), code ' + laseCode(0) + ': launch on its LASER ON call'
+                : '')
           : 'TGP POINT track: HANDOFF IN PROGRESS, then C above the station · NFOV<br>or PRE / VIS / BORE on the WPN page · a steady pointing cross (keyhole)' +
               (/65G/i.test(MV.name) ? '<br>AGM-65G AREA (force correlate): no handoff' : '')
       ) +
@@ -6477,48 +7101,6 @@ export function createWeaponsPage(deps) {
       k('DIVE', '0 to 30°', !!fl.diveAngle);
     return `<div class="wcard"><h3>${dataT()} data and results</h3>${duo(turn, out)}<div class="kv wkv1 wsub">${h}</div></div>`;
   }
-  // the designator of a buddy lasing: where and how long it lases, the laser basket, the code, the calls
-  function laseCard(v, LZ, turn, out) {
-    const k = (a, b, bad) => `<span>${a}</span><b class="${bad ? 'wbad' : ''}">${b}</b>`,
-      L = GHO.r;
-    const h =
-      k(
-        'LASER',
-        'from ' +
-          cur().mRange.toFixed(1) +
-          ' NM slant, ' +
-          fmt(cur().mAlt) +
-          ' ft AGL, on the dive line<br>LASER ON before the lead launches, hold ' +
-          LZ.hold +
-          ' s (the flight of the missile' +
-          (+(L.v.mN || 1) > 1 ? 's' : '') +
-          ' + ' +
-          5 +
-          ' s)<br>in place before the lead launches: the spacing above is for the paths, not for the laser',
-        LZ.list.some(x => x[1] && /NM/.test(x[0]))
-      ) +
-      k(
-        'BASKET',
-        Math.round(LZ.off) +
-          '° off the attack heading of the lead (' +
-          hm(L.v.attackHeading) +
-          '°): within ' +
-          LASE_BASKET +
-          '°, behind the shooter',
-        LZ.off > LASE_BASKET
-      ) +
-      k(
-        'CODE',
-        'The laser code of the TGP the same as the code of the AGM-65L of the lead (WPN page: L, TMS UP, the code, U)'
-      ) +
-      k('RANGE', 'Within ' + LASE_NM + ' NM of the target (an estimate)') +
-      k(
-        'CALLS',
-        'TEN SECONDS · LASER ON · SPOT · TERMINATE (common use)<br>the lead: launch on SPOT, the impact at the time of flight'
-      ) +
-      safetyRows(v).replace(/<span>BOMB<\/span><b[^>]*>.*?<\/b>/, '');
-    return `<div class="wcard"><h3>${dataT()} data, LASE (buddy) and results</h3>${duo(turn, out)}<div class="kv wkv1 wsub">${h}</div></div>`;
-  }
   // MAT: what the flight path does against the SAM's WEZ
   function matResult(r) {
     const m = r.mat;
@@ -6553,6 +7135,7 @@ export function createWeaponsPage(deps) {
     if (!ctx.t) return '<p class="hint">There is no target yet: set a steerpoint in the DTC first.</p>';
     if (!ctx.ref) return '<p class="hint">The route has no steerpoint to use as reference.</p>';
     if (r.error) return '';
+    if (lasing()) return laseResults();
     const v = r.v,
       k = (a, b) => `<span>${a}</span><b>${b}</b>`,
       T = el && el.tgt,
@@ -6634,26 +7217,6 @@ export function createWeaponsPage(deps) {
         k('TURN', v.side == 'left' ? 'Left' : 'Right');
     }
     const MV = r.mav;
-    // the designator: its laser against the lead's shot (the other group of the split); its red sliders and lines with the others
-    if (MV && lasing() && GHO && GHO.r && GHO.r.mav) {
-      r.lase = laseCheck({
-        leadHdg: GHO.r.v.attackHeading,
-        elemHdg: v.attackHeading,
-        slant: cur().mRange,
-        tof: GHO.r.mav.tof,
-        n: +(GHO.r.v.mN || 1),
-        gap: +(GHO.r.v.mGap || 0),
-      });
-      r.an.flags = { ...r.an.flags, ...r.lase.flags };
-      // the limits of the launch are not the element's: it does not launch
-      Object.keys(MV.flags).forEach(k => {
-        if (!r.lase.flags[k]) delete r.an.flags[k];
-      });
-      AGC = {
-        ...AGC,
-        list: [...AGC.list.filter(t => !MV.list.some(x => x[0] == t)), ...r.lase.list.map(x => x[0])],
-      };
-    }
     if (MV) {
       tiles =
         pupTile +
@@ -6680,17 +7243,16 @@ export function createWeaponsPage(deps) {
         .replace(/<span>MRA<\/span><b[^>]*>[^<]*<\/b>/, '')
         .replace('<span>RALT</span>', rkt() ? '<span>RELEASE ALT</span>' : '<span>OPEN FIRE ALT</span>');
     }
-    const fzc = r.lase
-      ? laseCard(v, r.lase, turn, kv)
-      : MV
-        ? mavCard(v, MV, turn, kv)
-        : GN
-          ? rkt()
-            ? rocketCard(v, GN, turn, kv)
-            : gunCard(v, GN, turn, kv)
-          : fuzeCard(v, r.fuze, turn, kv);
-    const amb = AGC.amb || [];
-    return `${AGC.list.length || amb.length ? `<div class="wcard"><h3>Checks</h3>${AGC.list.map(t => `<div class="wbad">${esc(t)}</div>`).join('')}${amb.map(t => `<div class="wamb">${esc(t)}</div>`).join('')}</div>` : ''}<div class="wpt">${tiles}</div>${matResult(r)}
+    const fzc = MV
+      ? mavCard(v, MV, turn, kv)
+      : GN
+        ? rkt()
+          ? rocketCard(v, GN, turn, kv)
+          : gunCard(v, GN, turn, kv)
+        : fuzeCard(v, r.fuze, turn, kv);
+    const amb = AGC.amb || [],
+      reds = [...AGC.list, ...lzLead()];
+    return `${reds.length || amb.length ? `<div class="wcard"><h3>Checks</h3>${reds.map(t => `<div class="wbad">${esc(t)}</div>`).join('')}${amb.map(t => `<div class="wamb">${esc(t)}</div>`).join('')}</div>` : ''}<div class="wpt">${tiles}</div>${matResult(r)}
     <div class="wcard"><div class="wh"><h3>Vertical envelope</h3><span class="hint">${el && has(el.tgt) && el.tgt > 0 ? `altitudes above the target (${fmt(el.tgt)} ft MSL)` : 'altitudes AGL'} · distances to scale</span></div>${profile(r)}</div>
     <div class="wcard"><h3>NAV OFFSETS</h3><table class="dt"><tr><th></th><th>Bearing</th><th>Range ft</th><th>Elev. MSL</th></tr>${rowsH}</table>
     <p class="hint wnote">${doneText() || (st.src == 'man' ? 'Manual entry: Apply writes the weapon settings only and clears the offsets of the DTC. Type these rows in the DED.' : 'Apply to the DTC (top right) writes these rows and the weapon settings, and clears the other offsets. Missing rows are created.')}</p></div>
@@ -6933,6 +7495,7 @@ export function createWeaponsPage(deps) {
     subLeave(null);
     compute();
     GHO = ghost();
+    LZ = laseNow();
     DC = deconfNow();
     cardSync();
     // the red sliders belong to the kind of conflict they were found for
@@ -6981,17 +7544,17 @@ export function createWeaponsPage(deps) {
         one = seatInfo().size <= 1,
         // the rows and buttons of the split fade in when they appear, not each time the panel is drawn again (a click on them would be lost)
         nw = k => (APPEAR[k] ? '' : ' wnew'),
-        grpRow = `<div class="wrow wgrp"><label>Flight</label><span class="wgrpb"><button type="button" class="btn g wsplit" data-split${one ? ' disabled' : ''} title="${gq.split ? `Rejoin: the ${secName()}'s attack is dropped, the lead's is the attack of the whole flight again.` : `Split: the ${secName()} gets an attack of its own, the mirror of the lead's to start with. Apply writes the attack of the seat chosen on the Datacard.`}">${gq.split ? 'Rejoin' : st.inMode == 'toss' && tossForm() ? 'Split egress' : 'Split'}</button>${gq.split && gq.who == 'elem' ? `<button type="button" class="btn g wmir${gq.mir ? ' on' : ''}${nw('mir')}" data-mir title="The attack of the lead, mirrored: the same target and reference, the turn on the other side, the attack and the egress mirrored about the heading flown together. Moving a control makes the attack the ${secName()}'s own.">Mirror</button>` : ''}</span></div>${
+        grpRow = `<div class="wrow wgrp"><label>Flight</label><span class="wgrpb"><button type="button" class="btn g wsplit" data-split${one ? ' disabled' : ''} title="${gq.split ? `Rejoin: the ${secName()}'s attack is dropped, the lead's is the attack of the whole flight again.` : `Split: the ${secName()} gets an attack of its own, the mirror of the lead's to start with. Apply writes the attack of the seat chosen on the Datacard.`}">${gq.split ? 'Rejoin' : st.inMode == 'toss' && tossForm() ? 'Split egress' : 'Split'}</button>${gq.split && gq.who == 'elem' && !gq.inLase ? `<button type="button" class="btn g wmir${gq.mir ? ' on' : ''}${nw('mir')}" data-mir title="The attack of the lead, mirrored: the same target and reference, the turn on the other side, the attack and the egress mirrored about the heading flown together. Moving a control makes the attack the ${secName()}'s own.">Mirror</button>` : ''}</span></div>${
           gq.split
             ? `${
-                mav() && isLaserMav(mav())
+                leadLaser(st.inMode)
                   ? `<div class="wrow wgrp"><label>${secName() == 'wingman' ? 'Wingman' : 'Element'}</label><span class="seg">${[
                       ['atk', 'Attack'],
                       ['lase', 'LASE (buddy)'],
                     ]
                       .map(
                         ([v, l]) =>
-                          `<button type="button" class="${gq.role == v ? 'on' : ''}" data-role="${v}" title="${v == 'lase' ? `The ${secName()} lases the target of the lead's AGM-65L with its TGP` : `The ${secName()} attacks with its own weapons`}">${l}</button>`
+                          `<button type="button" class="${gq.role == v ? 'on' : ''}" data-role="${v}" title="${v == 'lase' ? `The ${secName()} lases the target for the weapons of the lead with its TGP. It needs a human pilot: the AI does not lase` : `The ${secName()} attacks with its own weapons`}">${l}</button>`
                       )
                       .join('')}</span></div>`
                   : ''
@@ -7246,7 +7809,8 @@ export function createWeaponsPage(deps) {
         )
         .join('')}</span></div>`;
       let mid;
-      if (md == 'strike')
+      if (lasing()) mid = laseLeft(lk, lzIn);
+      else if (md == 'strike')
         mid = skLeft(
           weaponCard.replace(selRow, skSelRow()),
           tOpts,
@@ -7286,10 +7850,10 @@ export function createWeaponsPage(deps) {
       root.innerHTML =
         md == 'strike'
           ? skPanel(tabs, tipNotes(mid), tOpts)
-          : `${tabs}<div class="wpg"><div class="wpl">${refCard}${tipNotes(mid)}</div>
+          : `${tabs}<div class="wpg"><div class="wpl">${lasing() ? `<div class="wcard"><h3>Reference</h3>${grpRow}<div class="wrow"><label>Target STPT</label><span class="hint">${esc(ctx.t ? ctx.t.label : '')}</span></div></div>` : refCard}${tipNotes(mid)}</div>
         <div class="wpc wstick"><div class="wcard" id="wpmc">${mapHead('Horizontal envelope')}
           <div id="wph" class="wmapbox"></div><div id="wpl1"></div><p class="hint wnote">The layer and the flight plan are those of the Map page. Click the map, then scroll to zoom. Drag to move.</p></div>
-          <div class="wcard" id="wpic"><div class="wh"><h3>Impact pattern</h3><span class="hint">distance from the target along the attack line</span></div><div id="wpp"></div></div>
+          <div class="wcard" id="wpic"><div class="wh"><h3>${lasing() ? 'Timeline' : 'Impact pattern'}</h3><span class="hint">${lasing() ? `seconds from the ${lk == 'mav' ? 'launch' : 'release'} of the lead` : 'distance from the target along the attack line'}</span></div><div id="wpp"></div></div>
           <div class="wmid" id="wpe" hidden></div></div>
         <div class="wpr" id="wpr"></div></div>`;
       // what is on the panel now: what appears next time fades in, what stays does not
@@ -7298,6 +7862,7 @@ export function createWeaponsPage(deps) {
         mir: !!root.querySelector('.wmir'),
         eg: !!root.querySelector('.wegb'),
         lz: !!root.querySelector('.wlz'),
+        bl: !!root.querySelector('.wbl'),
       };
       wire(root);
     }
@@ -7318,6 +7883,7 @@ export function createWeaponsPage(deps) {
     const mn = root.querySelector('#wpmn');
     if (mn) mn.textContent = mapNote;
     flagSliders();
+    laseFlags();
     note();
     // the sliders that clear a conflict: worked out once the sliders rest
     clearTimeout(sweepT);
@@ -7327,6 +7893,7 @@ export function createWeaponsPage(deps) {
           const lv0 = dcLevel();
           sweep();
           flagSliders();
+          laseFlags();
           // the card says whether an attack parameter can clear it (red) or only the timing (amber)
           const c = deps.root.querySelector('#wpr .wdc');
           if (c) c.outerHTML = dcCard();
@@ -7464,6 +8031,7 @@ export function createWeaponsPage(deps) {
           save();
           draw(true);
           bsSync(root);
+          lpSync(root);
         });
     };
     const sb = root.querySelector('[data-split]');
@@ -7495,14 +8063,14 @@ export function createWeaponsPage(deps) {
     // the element's egress follows the lead's while it is shared: its controls are shown, locked
     {
       const g = ATK.includes(st.inMode) ? grpOf(st.inMode) : null;
-      if (g && g.split && g.who == 'elem' && g.egr == 'shared')
+      if (g && g.split && g.who == 'elem' && !g.inLase && g.egr == 'shared')
         root.querySelectorAll('[data-egcard] input, [data-egcard] button, [data-egcard] select').forEach(e => {
           if (e.closest('.wegsh')) return;
           e.disabled = true;
           e.title = "Joined egress: the lead's egress point";
         });
       // a toss in formation: the element flies the lead's attack, only its egress is its own
-      if (g && g.split && g.who == 'elem' && st.inMode == 'toss' && tossForm())
+      if (g && g.split && g.who == 'elem' && !g.inLase && st.inMode == 'toss' && tossForm())
         root.querySelectorAll('.wpl input, .wpl button, .wpl select').forEach(e => {
           if (e.closest('[data-egcard]') || e.closest('.wgrp')) return;
           e.disabled = true;
@@ -7514,6 +8082,7 @@ export function createWeaponsPage(deps) {
         (b.onclick = () => {
           grpOf(st.inMode).role = b.dataset.role == 'lase' ? 'lase' : 'atk';
           st.applied = st.cleared = null;
+          fit = true;
           save();
           draw(false);
         })
@@ -7691,6 +8260,7 @@ export function createWeaponsPage(deps) {
         draw(true);
       };
     });
+    laseWire(root, upd);
     const an = /** @type {HTMLInputElement|null} */ (root.querySelector('input[data-agmn]'));
     if (an)
       an.onchange = () => {
@@ -8249,8 +8819,13 @@ export function createWeaponsPage(deps) {
         'seat',
         'threats',
         'combo',
+        'codeOf',
+        'acName',
+        'tgpMask',
+        'elev',
       ].forEach(k => o[k] && (deps[k] = o[k]));
       if (o.mis) MIS = undefined;
+      if (o.tgpMask) (MASK.clear(), LZH.clear());
       if (o.rwyAt) ((RWY = { key: '', data: null, busy: false }), SKPIC.clear());
       if (o.objAt) ((OBJ = { key: '', data: null, busy: false }), OBJPIC.clear());
       WXB = wxFor = null;
@@ -8348,6 +8923,7 @@ export function createWeaponsPage(deps) {
       return L;
     },
     // for the tests: the other group (phases of its drawing) and the deconfliction
+    _lase: () => (LZ ? { ...LZ, g: { ...LZ.g, at: undefined }, code: laseCode(laseFor()), lasing: lasing() } : null),
     _dc: () => ({
       ghost: GHO ? GHO.segs.map(z => [z[0], z[1].map(q => [Math.round(q.n), Math.round(q.e)])]) : null,
       dc: DC,
