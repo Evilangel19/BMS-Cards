@@ -1790,7 +1790,7 @@ export function createWeaponsPage(deps) {
   }
   let seen = ''; // the view key of the plan drawn on the map
   const VK = mapKeep(),
-    viewKey = () => st.mode + '|' + st.tgt + '|' + (deps.fkey ? deps.fkey() : ''); // the same STPT of another flight is another place
+    viewKey = () => st.mode + (lasing() ? ' lase' : '') + '|' + st.tgt + '|' + (deps.fkey ? deps.fkey() : ''); // the same STPT of another flight is another place
   function detachMap() {
     if (!M) return;
     VK.save(M.map, seen); // the view of the plan that was on it (the flight or the target may be another one by now)
