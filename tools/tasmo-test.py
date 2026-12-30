@@ -165,6 +165,7 @@ try:
         check('...no steerpoint near the ship: asked, the ship written as STPT 99 (%s)' % t99, any('steerpoint 99' in m for m in msgs) and t99 and 'Kuznetsov' in t99)
         sel = pg.evaluate("()=>{const s=document.querySelector('#wp [data-pick=tgt]');return s?s.options[s.selectedIndex].text:''}")
         check('...Attack in A-G > Pop-up opens Pop-up on STPT 99 (%s)' % sel, pg.locator('#wp [data-mode=popup].on').count() == 1 and 'STPT 99' in sel)
+        check('Smart TASMO: one patrol boat, two patrol boats', all(('1 PATROL BOATS' not in l) and not __import__('re').search(r'(?<!\d)([2-9]|\d\d) PATROL BOAT ', l) for l in sm['sop']))
         # Display > TASMO and the patrol boat rings on the Map page
         pg.click('[data-t=mp]'); pg.wait_for_timeout(1200)
         dsp = pg.evaluate("()=>{const e=document.getElementById('mpdsp');return e?e.innerText:''}")
