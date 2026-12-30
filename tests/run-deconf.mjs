@@ -23,6 +23,7 @@ const segsOf = r => [
   ['pull', r.arc],
   ['dive', [r.map, r.release]],
   ['fall', [r.release, r.target]],
+  ['egress', r.egress.pts], // the flown egress (1.5.0-beta.98)
   ['egress', [r.target, r.oa]],
 ];
 const pop = (inp, tgt = T) => {
@@ -78,7 +79,7 @@ const far = deconflict(A, pop({}, project(T, 90, 12 * 6076)));
 ck('another target 12 nm away: no conflict, no spacing', !far.conflict && far.spacing === 0 && far.zones);
 // the split attack: the same ingress, the turn to the other side, the attack heading mirrored about the climb heading
 const I = A.r.v.pullHeading,
-  M = pop({ side: 'left', heading: (2 * I - 360 + 720) % 360 });
+  M = pop({ side: 'left', egressSide: 'right', heading: (2 * I - 360 + 720) % 360 }); // the mirror turns the egress to the other side too
 ck('the mirrored attack keeps the climb heading', Math.abs(M.r.v.pullHeading - I) < 0.5);
 const mir = deconflict(A, M);
 ck(
@@ -86,9 +87,10 @@ ck(
   Math.hypot(M.r.release.n - A.r.release.n, M.r.release.e - A.r.release.e) > SEP
 );
 ck(
-  'the mirrored attack together on the same target: away before the fragments rise (the time windows), no spacing ' +
-    mir.spacing,
-  !mir.frag && mir.spacing === 0
+  // 1.5.0-beta.98: the egress turns only when the nose is on the horizon (TO 4.2.16.1.4); the mirrored attack flies over the target in the
+  // recovery while the bombs of the first hit: a spacing (before: both on a set egress heading at once, no spacing)
+  'the mirrored attack together on the same target: over the target in the recovery, a spacing ' + mir.spacing,
+  mir.conflict && mir.spacing > 0 && mir.spacing <= 30
 );
 // the second just behind the first on the same attack: inside its fragments, a spacing past them, set by a point of the second
 {

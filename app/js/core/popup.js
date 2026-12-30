@@ -23,7 +23,9 @@ export const DEFAULTS = {
   egressRange: 10000,
   egressTurn: 'set',
   egressHeading: 360,
-  egressAngle: 45,
+  egressAngle: 60, // the turn after the release (1.5.0-beta.98): core/egress.js EGRESS_TURN (TO 4.2.16.1.4: 60° off at 5 G)
+  egressSide: 'left',
+  egressG: 5,
   egressAltitude: 2000,
   fuzeMode: 'c1',
   ad1: 4,
@@ -50,7 +52,8 @@ export const LIMITS = {
   ad1: [0, 10, 0.05],
   ad2: [0, 10, 0.05],
   burstAltitude: [100, 10000, 100],
-  egressAngle: [15, 90, 5],
+  egressAngle: [0, 180, 5], // as Level (1.5.0-beta.98)
+  egressG: [2, 5, 1],
   egressHeading: [1, 360, 1],
   // the Maverick (core/maverick.js): the launch altitude (ft AGL), the slant range (NM), the interval of two launches (s)
   mAlt: [500, 30000, 100],
@@ -300,6 +303,8 @@ export function diveFall(v) {
   return { ...f, range: line, time, angle: v.diveAngle, track };
 }
 
+import { egressTurn, diveLeadIn } from './egress.js';
+
 // target / ref = {n, e}; inp = fields of DEFAULTS. Returns {error} or the whole plan.
 export function computePopup(target, ref, inp) {
   const v = { ...DEFAULTS, ...inp },
@@ -392,13 +397,20 @@ export function computePopup(target, ref, inp) {
         ? project(target, bearing(target, pup), dist(target, pup) + v.vrpToPup)
         : project(pup, pull + 180, v.vrpToPup),
     action = vrp;
-  // egress heading: straight on along the attack heading, or turned left / right by egressAngle after the release
-  const egressHdg = egressHeading(v, attack);
+  // the egress (1.5.0-beta.98, as Level: core/egress.js): straight on to the nose on the horizon after the dive recovery, then the turn
+  const EG = egressTurn(release, attack, {
+      speed: v.releaseSpeed,
+      side: v.egressSide,
+      angle: v.egressAngle,
+      g: v.egressG,
+      lead: diveLeadIn(v.releaseSpeed, v.diveAngle, delay),
+      range: v.egressRange,
+    }),
+    egressHdg = EG.hdg;
   // OA2 (second offset aim point): off, on the target itself at zero elevation, or out along the egress heading from the release point
   // impact points of the stick along the attack line, fuze data
   const impacts = stickImpacts(target, attack, v, pulses, stickLen, gsFps);
-  const oa2 =
-    v.oa2Mode === 'target' ? { ...target } : v.oa2Mode === 'egress' ? project(release, egressHdg, v.egressRange) : null;
+  const oa2 = v.oa2Mode === 'target' ? { ...target } : v.oa2Mode === 'egress' ? { n: EG.oa2.n, e: EG.oa2.e } : null;
   const fuze = fuzeData(fall, v);
   // OA2 elevation: zero on the target, the egress altitude out along the egress
   const oa2Alt = v.oa2Mode === 'egress' ? v.egressAltitude : 0;
@@ -420,6 +432,7 @@ export function computePopup(target, ref, inp) {
     fuze,
     arc,
     impacts,
+    egress: EG, // the flown egress: pts (the drawing), along / path, hdg, R, bank, turnTime, lead
     offsets: { pup: off(r, pup), vrp: off(target, vrp), oa: off(r, oa), oa2: oa2 ? off(r, oa2) : null },
     zone: fall.zone || null,
     tooClose: !!fall.tooClose,
@@ -447,6 +460,10 @@ export function computePopup(target, ref, inp) {
       mra: loss + MRA_BUFFER,
       attackHeading: attack,
       egressHeading: egressHdg,
+      egressFlown: true, // the drawing has the flown egress (core/deconf.js attackTrack)
+      egressTurnTime: EG.turnTime,
+      egressBank: EG.bank,
+      egressLead: EG.lead,
       ingressHeading: pull,
       legHeading: pull,
       pullHeading: pull,
