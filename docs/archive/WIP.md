@@ -8,10 +8,16 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
+1.5.0-beta.102: the two small faults of the check of beta.101 (user), then the full suite.
+
 ## Cause and decisions
 
 ## Results
 
 ## Done
 
+- Weather cards of a route of one point (`onePoint`, `axisNames`); Target cards without a picture (`noPic`, `cardKinds`).
+
 ## Next step
+
+The full suite, then publish.

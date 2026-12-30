@@ -14,7 +14,7 @@ import {
 } from '../app/js/core/wxcard.js';
 import { setCardDark, themeAlpha } from '../app/js/core/cardink.js';
 import { D } from './wxdata.mjs';
-import { qnhIn } from '../app/js/core/smartwx.js';
+import { qnhIn, axisNames, onePoint } from '../app/js/core/smartwx.js';
 import { rains, storm } from '../app/js/rules/weather.js';
 
 let n = 0,
@@ -244,6 +244,44 @@ for (const st of ['sigwx', 'radar']) {
   drawWxCard(/** @type {any} */ (ctx()), d, 'sigwx');
   const w = T.filter(s => s.startsWith('\u203a')).length;
   ok(T.filter(s => s.startsWith('TAF RKJK')).length == 5 && w > 0 && w < 16, 'every report, the words of some ' + w);
+}
+
+{
+  // 1.5.0-beta.102: the names under the profile of the Smart Weather card do not cover each other (a QRA has them all at one place)
+  const j = l => JSON.stringify(axisNames(l));
+  ok(
+    j([
+      [44, 'DEP'],
+      [44, 'TGT'],
+      [44, 'LDG'],
+    ]) == '[[44,"DEP · TGT · LDG"]]',
+    'one place: one name ' +
+      j([
+        [44, 'DEP'],
+        [44, 'TGT'],
+        [44, 'LDG'],
+      ])
+  );
+  ok(
+    j([
+      [44, 'DEP'],
+      [430, 'TGT'],
+      [444, 'LDG'],
+    ]) == '[[44,"DEP"],[430,"TGT · LDG"]]',
+    'the target near the landing: one name'
+  );
+  ok(
+    axisNames([
+      [44, 'DEP'],
+      [240, 'TGT'],
+      [444, 'LDG'],
+    ]).length == 3,
+    'far from each other: three names'
+  );
+  ok(
+    onePoint([]) && onePoint([{ d: 0 }, { d: 0 }]) && !onePoint([{ d: 0 }, { d: 40 }]),
+    'a route of one point has no profile'
+  );
 }
 
 console.log(bad ? `run-wxcard.mjs: ${bad} of ${n} FAILED` : `run-wxcard.mjs: OK - ${n} checks`);
