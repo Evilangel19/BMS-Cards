@@ -153,6 +153,30 @@ ck(
     Math.hypot(T1m.pup.n - T1.pup.n, T1m.pup.e - T1.pup.e) < 200
 );
 
+// 1.5.0-beta.99: the egress is checked for the same length whatever Egress range is (the drawing ends at OA2 or at the end of the turn)
+{
+  const flown = P =>
+      P.trk.reduce((s, p, i) => (p.post && i ? s + Math.hypot(p.n - P.trk[i - 1].n, p.e - P.trk[i - 1].e) : s), 0),
+    near = pop({ egressRange: 3038 }),
+    mid = pop({ egressRange: 10000 }),
+    long = pop({ egressRange: 30000 });
+  ck('a short Egress range: at least 15 000 ft after the release ' + flown(near).toFixed(0), flown(near) > 14800);
+  ck('a long Egress range: the whole of it', flown(long) > 29500);
+  const end = near.trk[near.trk.length - 1],
+    b4 = near.trk[near.trk.length - 5],
+    h = (Math.atan2(end.e - b4.e, end.n - b4.n) * 180) / Math.PI;
+  ck('the longer part is on the egress heading', Math.abs(((h - near.r.v.egressHeading + 540) % 360) - 180) < 0.5);
+  const sp = o => deconflict(pop({ egressAngle: 0, ...o }), pop({ egressAngle: 0, ...o })).spacing;
+  ck(
+    'the spacing does not change with Egress range ' + [sp({ egressRange: 3038 }), sp({ egressRange: 10000 })],
+    sp({ egressRange: 3038 }) === sp({ egressRange: 10000 })
+  );
+  ck(
+    'the times still rise',
+    [near, mid].every(P => P.trk.every((p, i) => !i || p.t >= P.trk[i - 1].t - 1e-6))
+  );
+}
+
 // the shared egress: together after the release is a visual rejoin, not a conflict
 const pt = (n, e, t, post) => ({ n, e, alt: 2000, t, s: 5000, post });
 const sa = {

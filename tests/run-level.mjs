@@ -57,6 +57,12 @@ ck(
   'OA2 on the egress at 8 NM of path, at the release altitude',
   r.oa2 && r.oa2Alt == 20000 && r.v.oa2Time > LEVEL_STRAIGHT + r.v.turnTime
 );
+// 1.5.0-beta.99: the flown egress in the result, as Pop-up, HADB and TOSS: a joined egress puts the element's OA2 on the lead's (it was on a line
+// straight from the release, without the turn)
+ck(
+  'the result has the flown egress, its OA2 is the OA2',
+  r.egress && near(r.egress.oa2.n, r.oa2.n, 0.1) && near(r.egress.oa2.e, r.oa2.e, 0.1)
+);
 const rt = computeLevel(T, null, { oa2Mode: 'target' }),
   ro = computeLevel(T, null, { oa2Mode: 'off' });
 ck('OA2 on the target at 0 ft, or off', rt.oa2.n == T.n && rt.oa2Alt == 0 && ro.oa2 == null);
