@@ -3,6 +3,7 @@
 import { freqKhz, ilsVal, iffCode } from './dtcvalid.js';
 import { STPT_RANGE, WT_N, SIT_DASH, SIT_LEN, SIT_FIRST, lineName } from './mapdtc.js';
 import { normStn } from './l16plan.js';
+import { codeOk, codeText } from './laser.js';
 export const SECTIONS = [
   ['stpt', 'Steerpoints'],
   ['tgt', 'Targets'],
@@ -734,8 +735,8 @@ export function createDtcPage(deps) {
             'laser',
             'Laser',
             row('Laser start time', inp('Laser', 'LaserST', { t: 'int', w: 70 }), 's') +
-              row('TGP code', inp('Laser', 'LaserTGP', { t: 'int', w: 70 })) +
-              row('LST code', inp('Laser', 'LaserLST', { t: 'int', w: 70 })),
+              row('TGP code', inp('Laser', 'LaserTGP', { t: 'lsr', w: 70 })) +
+              row('LST code', inp('Laser', 'LaserLST', { t: 'lsr', w: 70 })),
             {
               sync: 'lsr',
               syncTip:
@@ -1030,6 +1031,7 @@ export function createDtcPage(deps) {
       const n = num(x);
       return n !== null && Number.isInteger(n) && n >= 1 && n <= 99 ? String(n) : null;
     }
+    if (t == 'lsr') return codeOk(x) ? String(x).trim() : null; // a code the TGP takes (1.5.0-beta.97)
     if (t == 'int') {
       const n = num(x);
       return n === null ? null : like(old, n);
@@ -1107,6 +1109,7 @@ export function createDtcPage(deps) {
             old = val(s, k),
             v = parse(i.dataset.t, i.value, old);
           if (v === null || (i.dataset.max && (+v < 0 || +v > +i.dataset.max))) {
+            if (i.dataset.t == 'lsr' && deps.toast) deps.toast(codeText(i.value), true);
             i.classList.add('bad');
             setTimeout(() => i.classList.remove('bad'), 700);
             i.value = i.dataset.o;

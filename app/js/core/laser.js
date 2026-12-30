@@ -56,6 +56,12 @@ export function codeOk(c) {
   const s = String(c == null ? '' : c).trim();
   return /^1[1-7][1-8][1-8]$/.test(s) && +s >= CODE_MIN && +s <= CODE_MAX;
 }
+/** the cells of the datacard with a laser code (1.5.0-beta.97): the CONF-LSR of an aircraft, the B. CODE of a weapon profile */
+export const isCodeCell = k => /^(fl\d_5|wp\d_bc)$/.test(k);
+/** what such a cell takes: a code the TGP takes, or nothing ('' and the '---' of an empty place) */
+export const cellCodeOk = v => /^-*$/.test(String(v == null ? '' : v).trim()) || codeOk(v);
+export const codeText = v =>
+  `${String(v).trim()} is not a laser code. Use a code from 1111 to 1788: the second digit is 1 to 7, the last two are 1 to 8.`;
 
 /**
  * Who lases: o = {kind (laserKind), tgp (the aircraft that must lase has a TGP: true / false, null when the loadout is not known), jtac (a JTAC

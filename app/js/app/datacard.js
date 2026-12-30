@@ -9,7 +9,7 @@ import { nearObj } from '../core/flight.js';
 import { ST } from './state.js';
 import { perfFill, perfLater, PERFP } from './perf.js';
 import { jokerFor } from '../core/fuelplan.js';
-import { $, esc } from './base.js';
+import { $, esc, appToast } from './base.js';
 import { G, S, lines } from './dtcfile.js';
 import { markMan } from './selection.js';
 import { MFD, draw } from './cardview.js';
@@ -21,6 +21,7 @@ import { fpStart, fpSpan } from '../core/fpcols.js';
 import { seatIdx, seatCodes, seatToDtc } from './seat.js';
 import { flightDtcPush } from './flightdtc.js';
 import { l16Typed } from './l16link.js';
+import { cellCodeOk, codeOk, codeText, isCodeCell } from '../core/laser.js';
 
 /* ---------- DATACARD ---------- */
 export const F = {};
@@ -301,6 +302,12 @@ export function bvRow(i, cls) {
     if (e && e.el) e.el.value = F[kk];
   });
 }
+// a value typed by hand: a laser code the TGP does not take is refused, the cell keeps what it had (1.5.0-beta.97, the rule of the A-G pages)
+export function typedOk(k, v) {
+  if (!isCodeCell(k) || cellCodeOk(v)) return true;
+  appToast(codeText(v), true);
+  return false;
+}
 export function setField(k, v, from) {
   if (from && ST.CURK == null) ST.DCHAND = true; // typed by hand with no flight chosen: the Kneeboard counts the datacard (kbUnsaved)
   if (k == 'ldsel' && ST.ldSet) {
@@ -441,7 +448,9 @@ export function buildForm() {
         i.onchange = () => setField(d.k, i.value, i);
       } else {
         i.value = F[d.k] || '';
-        i.oninput = () => setField(d.k, i.value, i);
+        if (isCodeCell(d.k))
+          i.onchange = () => (typedOk(d.k, i.value) ? setField(d.k, i.value, i) : (i.value = F[d.k] || ''));
+        else i.oninput = () => setField(d.k, i.value, i);
       }
       d.el = i;
       c.append(lab);
@@ -753,7 +762,7 @@ export async function init4() {
       'Laser',
       'LaserTGP',
       v => v,
-      (o, v) => (/^\d+$/.test(String(v).trim()) ? String(v).trim() : null),
+      (o, v) => (codeOk(v) ? String(v).trim() : null), // another number stays out of the DTC (1.5.0-beta.97)
       () => seatIdx() === i
     );
     // what the IFF files give to each seat (modes 2 and 3, see dtcapply.js): the MDC format shows the one of the chosen seat; kept and saved like the other cells of the MDC
