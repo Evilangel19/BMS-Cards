@@ -184,6 +184,8 @@ export function computeLevel(target, ref, inp) {
       timeOfFall: fall.time,
       stickLength: stickLen,
       releaseRange: relRange,
+      ingressAltitude: v.releaseAltitude, // the run-in is level: the wind and the KCAS of the cards (1.5.0-beta.92)
+      ingressSpeed: v.releaseSpeed,
       diveAngle: 0, // a level release: the MRA (core/lethal.js analyse) counts no dive recovery
       level: true, // the escape of the fragments check goes on level (core/lethal.js escapePath), as Strike: no pull-up (the turn away only adds distance)
       groundSpeed: gsFps / FT_KT,

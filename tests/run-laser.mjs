@@ -39,9 +39,17 @@ ck('start time: none for the Laser JDAM and the AGM-65L', laserStart('ljdam') ==
 
 ck(
   'targeting pods',
-  ['AN/AAQ-33 SNIPER', 'AN/AAQ-28(v)', 'AN/ASQ-228 ATFLIR', 'AN/AAS-38', 'AN/AAQ-14 LANTIRN', 'Damocles Pod', 'ATLIS-2', 'EOTGP', 'R B-1 TGP'].every(
-    isTgp
-  )
+  [
+    'AN/AAQ-33 SNIPER',
+    'AN/AAQ-28(v)',
+    'AN/ASQ-228 ATFLIR',
+    'AN/AAS-38',
+    'AN/AAQ-14 LANTIRN',
+    'Damocles Pod',
+    'ATLIS-2',
+    'EOTGP',
+    'R B-1 TGP',
+  ].every(isTgp)
 );
 ck(
   'not targeting pods',

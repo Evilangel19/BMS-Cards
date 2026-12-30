@@ -35,7 +35,7 @@ const h3 = d => String(Math.round(((d % 360) + 360) % 360) || 360).padStart(3, '
 // the roles in fixed colours, none of them the yellow of the flight plan: the shooters and the killer blue, the hunter green, the cover magenta
 export const ROLE_COL = { shooter: '#3b82f6', hunter: '#22c55e', killer: '#3b82f6', cover: '#e879f9' };
 const ROLE_NAME = { shooter: 'Shooter', hunter: 'Hunter', killer: 'Killer', cover: 'Cover' },
-  ATKN = { popup: 'Pop-up', hadb: 'HADB', toss: 'TOSS' }; // the attack pages of Weapons drawn on the map (Bombs / Maverick)
+  ATKN = { popup: 'Pop-up', hadb: 'HADB', toss: 'TOSS', level: 'Level' }; // the attack pages of Weapons drawn on the map (Bombs / Maverick)
 const { HARM, IMP } = SD_COL,
   SEEK = '#22d3ee'; // where the HARM seeker opens (light blue as the HAS of the HARM page)
 

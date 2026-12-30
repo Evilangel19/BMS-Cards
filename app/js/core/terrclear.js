@@ -104,11 +104,11 @@ export function groundPoints(o) {
       return [S[S.length - 1][1], S[S.length - 1][2]];
     };
     if (S.length)
-      plan.forEach(([, P]) =>
+      plan.forEach(([pk, P]) =>
         cut(P).forEach(q => {
           const x = along(q.p),
             [alt, k] = at(x);
-          out.push({ ...q.p, x, alt, k });
+          out.push({ ...q.p, x, alt, k: pk == 'egress' ? pk : k }); // the egress of Level is off the attack line, at the altitude of the release
         })
       );
   }
@@ -154,6 +154,7 @@ const PHASE = {
   climb: 'Climb',
   dive: 'Dive',
   escape: 'Escape',
+  egress: 'Egress', // Level: the turn away (1.5.0-beta.92)
 };
 /** the name of a phase as the page draws it: the arc of the pull is the pull-down of a pop-up, the roll-in of a HADB, the pull-up of a TOSS */
 export const phaseName = (k, kind) =>

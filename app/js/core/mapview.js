@@ -651,7 +651,7 @@ export function createMap(host, deps) {
     fs: 'Only support flights: tankers, AWACS, JSTARS...',
     fe: 'Only the enemy flights your side has spotted',
     rc: 'Approximate coverage of the enemy radars at the chosen altitude',
-    da: 'The attack worked out on the A-G page: the lines of each phase and the marks (pop-up, HADB, toss)',
+    da: 'The attack worked out on the A-G page: the lines of each phase and the marks (pop-up, HADB, toss, level)',
     hm: 'The drawing of A-G > HARM for the flight: its SEAD plan, its DEAD tactic, or else the Single shot',
     fa: 'The FAOR of the selected CAP flight (A-A > DCA): the FEZ, COMMIT, STOP and the HARDWALL',
     oc: 'The SWEEP or ESCORT of the selected flight (A-A > OCA): the package, your track, the sweep area, COMMIT, STOP and the target area',

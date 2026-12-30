@@ -75,7 +75,7 @@ import {
   TOSS_LIMITS,
 } from './strike.js';
 import { toMag, toTrue } from './magvar.js';
-import { agChecks, agAttack, TOSS_MAX } from './agrules.js';
+import { agChecks, agAttack, TOSS_MAX, CEIL_LEVEL_AGL } from './agrules.js';
 import { groundPoints, groundClear, groundLine, groundKey, STEP_FT } from './terrclear.js';
 import { BASIC } from './fuelplan.js';
 import {
@@ -584,6 +584,7 @@ export function createWeaponsPage(deps) {
       mir = (h, B) => Math.round(norm(2 * B - h)) || 360;
     p.side = flip(p.side);
     p.egressTurn = flip(p.egressTurn);
+    if (p.egressSide) p.egressSide = flip(p.egressSide); // Level (1.5.0-beta.92)
     if (H && isFinite(H.B)) {
       if (p.egressTurn == 'set' && isFinite(p.egressHeading)) p.egressHeading = mir(p.egressHeading, H.B);
       // the heading slider: the attack heading, or in the pop-up the climb heading
@@ -749,27 +750,43 @@ export function createWeaponsPage(deps) {
   };
   // LEVEL (1.5.0-beta.91, user): the own laser of a level attack, from LASER ON to LASER OFF (core/buddylase.js laseTimes), the aircraft on its turn
   // away (core/level.js ownLaser). null: no laser bomb, a buddy lasing, or no TGP (lzCheck says it)
-  function levelLaser() {
+  function levelLaser(noAsk) {
     const kind = lzKind();
     if (!kind || kind == 'mav' || laseSplit() || !res || res.error || !res.release) return null;
     const a = acOf();
     if (tgpOf(a) === false) return null;
     const v = res.v,
       t = laseTimes({ kind, start: lzStart(), fall: v.tofStick || v.timeOfFall || 0 }),
+      path = levelPath(res.release, v.attackHeading, v),
       pod = ((deps.loadout && deps.loadout(a)) || []).find(w => isTgp(w.name)),
       P = podLimits(pod && pod.name),
       elev = tgtElv(),
-      o = ownLaser({
-        path: levelPath(res.release, v.attackHeading, v),
-        T: res.target,
-        alt: v.releaseAltitude,
-        on: t.on,
-        off: t.off,
-        mask: maskOf(),
-        pod: P,
-        elev,
-      });
-    return { ...o, t, pod: P, kind, elev };
+      fall = v.tofStick || v.timeOfFall || 0;
+    // the automatic laser of the own bombs stops 2 s after the expected impact (TO 2.6.1.4.5): not the margin of a laser fired by hand
+    t.off = fall + 2;
+    t.hold = t.off - t.on;
+    const o = ownLaser({
+      path,
+      T: res.target,
+      alt: v.releaseAltitude,
+      on: t.on,
+      off: t.off,
+      mask: maskOf(),
+      pod: P,
+      elev,
+    });
+    // the ground between the aircraft and the target while it lases (1.5.0-beta.92)
+    const gp = laseLos({ at: s => path(t.on + s) }, res.target, v.releaseAltitude, t.hold);
+    return {
+      ...o,
+      t,
+      pod: P,
+      kind,
+      elev,
+      fall,
+      gp,
+      ground: laseGround(gp, 'raise Release alt. or change the egress turn.', noAsk),
+    };
   }
   // the red and yellow lines of a level attack: the own laser (levelLaser), the WEZ of the SAM PPTs of the DTC on the path (with the miles inside)
   function levelChecks(ol) {
@@ -794,6 +811,7 @@ export function createWeaponsPage(deps) {
           `The target is ${ol.far.toFixed(1)} NM from the TGP while it lases: the ${ol.pod.name} lases to ${ol.pod.nm} NM${ol.pod.est ? ' (an estimate)' : ''}. Lower Release alt.`,
           'releaseAltitude'
         );
+      if (ol.ground) bad(ol.ground, 'releaseAltitude');
       if (ol.high)
         bad(
           `Release alt. is ${fmt(Math.round(v.releaseAltitude + Math.max(0, ol.elev || 0)))} ft MSL: the laser of the ${ol.pod.name} does not fire above ${fmt(ol.pod.msl)} ft MSL.`,
@@ -1089,7 +1107,9 @@ export function createWeaponsPage(deps) {
             ['pull', r.arc],
             ['dive', [r.map, r.release]],
           ]
-        : ((r.draw && r.draw.segs) || []).filter(z => !['fall', 'egress', 'ref'].includes(z[0]));
+        : ((r.draw && r.draw.segs) || []).filter(
+            z => !['fall', 'ref', ...(kind == 'level' ? [] : ['egress'])].includes(z[0]) // Level: the turn away at the altitude of the release too (1.5.0-beta.92)
+          );
     // the escape after the release, as the side view draws it (a bomb of the data)
     const escape =
       env && an.path && I.length
@@ -1202,7 +1222,10 @@ export function createWeaponsPage(deps) {
   function groundSide(r) {
     if (!r || !r.c) return null;
     const e = r.c.elev,
-      t = r.P.map((p, i) => [p.x, Math.max(0, /** @type {number} */ (r.H[i])) - e]);
+      // the egress of Level is off the attack line: not in the side view
+      t = r.P.map((p, i) => [p.x, Math.max(0, /** @type {number} */ (r.H[i])) - e]).filter(
+        (_, i) => r.P[i].k != 'egress'
+      );
     (r.A || []).forEach((h, i) => {
       if (has(h)) t.push([500 * (i + 1), Math.max(0, h) - e]);
     });
@@ -1523,8 +1546,8 @@ export function createWeaponsPage(deps) {
         t = p ? hdText(k, p.name) : '';
       if (t) return t + '.';
     }
-    if (k == 'toss') {
-      const tw = loadCheck('toss');
+    if (k == 'toss' || k == 'level') {
+      const tw = loadCheck(k);
       return tw && /^No /.test(tw) ? 'No bomb in the loadout: practice only.' : '';
     }
     if (k == 'strike') {
@@ -1634,6 +1657,22 @@ export function createWeaponsPage(deps) {
     const me = st[PK(m)],
       r = ENG(m)(c.tPos, c.ref, engIn(m, { ...me, ...fuzeInputs() }));
     if (!r || r.error || !relOf(r)) return;
+    if (m == 'level') {
+      // Level: the turn of the element goes onto the egress heading of the lead (1.5.0-beta.92)
+      const LV = clone(L.p),
+        a =
+          ((((norm(LV.heading) + (LV.egressSide == 'right' ? 1 : -1) * LV.egressAngle - me.heading) % 360) + 540) %
+            360) -
+          180;
+      Object.assign(me, {
+        egressSide: Math.abs(a) > 179 ? LV.egressSide : a < 0 ? 'left' : 'right',
+        egressAngle: Math.round(Math.abs(a)),
+        turnG: LV.turnG,
+        egressRange: LV.egressRange,
+        oa2Mode: LV.oa2Mode,
+      });
+      return;
+    }
     me.egressTurn = 'set';
     me.egressHeading = Math.round(bearing(relOf(r), P)) || 360;
     me.egressRange = Math.round(dist(relOf(r), P));
@@ -1757,7 +1796,7 @@ export function createWeaponsPage(deps) {
       } else if (lzc.level == 'yellow') AGC = { ...AGC, amb: [...(AGC.amb || []), lzc.text + '.'] };
       // Level (1.5.0-beta.91, user): the own laser along the turn away, and the WEZ of the SAM PPTs along the path
       if (st.mode == 'level') {
-        const ol = levelLaser(),
+        const ol = levelLaser(!!noElev),
           lc = levelChecks(ol);
         res.olz = ol;
         res.an.flags = { ...res.an.flags, ...lc.flags };
@@ -2389,16 +2428,19 @@ export function createWeaponsPage(deps) {
     LZH.set(gp.key, H && H.length == gp.P.length + 1 ? { tH: H[0], H: H.slice(1) } : null);
   };
   /** the line of the checks when the ground hides the target ('' = clear, or not known yet: asked, then the page is drawn again) */
-  function laseGround(gp) {
+  function laseGround(gp, how = 'raise Laser alt. or change Laser angle.', noAsk = false) {
     if (!gp) return '';
     if (!LZH.has(gp.key)) {
-      if (deps.elev && lzhK !== gp.key) {
+      if (!noAsk && deps.elev && lzhK !== gp.key) {
         lzhK = gp.key;
         clearTimeout(lzhT);
         lzhT = setTimeout(
           () =>
             laseAsk(gp)
-              .then(() => LZ && LZ.gp && LZ.gp.key == gp.key && laseGround(gp) && draw(true))
+              .then(() => {
+                const now = (LZ && LZ.gp) || (res && res.olz && res.olz.gp);
+                if (now && now.key == gp.key && laseGround(gp)) draw(true);
+              })
               .catch(() => {})
               .finally(() => (lzhK = '')),
           ELEV_WAIT
@@ -2411,7 +2453,8 @@ export function createWeaponsPage(deps) {
     return c && c.bad
       ? 'The ground hides the target from the TGP, ' +
           (dist(c.low, gp.T) / FT_NM).toFixed(1) +
-          ' NM from the target: raise Laser alt. or change Laser angle.'
+          ' NM from the target: ' +
+          how
       : '';
   }
   // the cards wait for the ground and the mask
@@ -2606,9 +2649,11 @@ export function createWeaponsPage(deps) {
         .join('')}</div>
       <div class="wcard"><h3>Nav offsets and PPT</h3><div class="kv wkv1">${place}</div><p class="hint wnote">${doneText() || 'Apply to the DTC (top right) writes the codes of the laser.'}</p></div>`;
   }
-  function laseLine() {
-    const L = LZ;
-    if (!L) return '';
+  const laseLine = () => (LZ ? laserSvg(LZ, `laser ${laseCode(laseFor())} by #${lzAc() + 1}`, '#1 ') : '');
+  // Level: the own laser under the impact pattern (1.5.0-beta.92)
+  const ownLine = o =>
+    o ? `<h4 class="wsub">Timeline · seconds from the release</h4>${laserSvg(o, 'own laser ' + st.lz.tgp, '')}` : '';
+  function laserSvg(L, name, who) {
     const W = 700,
       H = 150,
       y = 78,
@@ -2619,7 +2664,7 @@ export function createWeaponsPage(deps) {
       ev = (t, s, c, up) =>
         `<path d="M${X(t).toFixed(1)} ${up} V${y}" stroke="${c}"/><circle cx="${X(t).toFixed(1)}" cy="${y}" r="6" fill="${c}" stroke="#111"/><text x="${X(t).toFixed(1)}" y="${up - 5}" text-anchor="middle" fill="${c}">${s}</text>`,
       sg = t => (Math.abs(t) < 0.5 ? '0' : (t < 0 ? '−' : '+') + Math.round(Math.abs(t)) + ' s');
-    return `<svg viewBox="0 0 ${W} ${H}" class="wpp" role="img" aria-label="Timeline of the release, the laser and the impact"><rect width="${W}" height="${H}" rx="6" fill="#0f1419"/><g font-family="system-ui,sans-serif" font-size="12"><path d="M24 ${y} H${W - 24}" stroke="#2a3441" stroke-width="3"/><rect x="${X(L.t.on).toFixed(1)}" y="${y - 8}" width="${(X(L.t.off) - X(L.t.on)).toFixed(1)}" height="16" rx="3" fill="#f43f5e"/><text x="${((X(L.t.on) + X(L.t.off)) / 2).toFixed(1)}" y="${y + 28}" text-anchor="middle" fill="#fda4af">laser ${laseCode(laseFor())} by #${lzAc() + 1} · ${Math.round(L.t.hold)} s</text><text x="${X(L.t.on).toFixed(1)}" y="${y + 52}" text-anchor="middle" fill="#8b98a8">on ${sg(L.t.on)}</text><text x="${X(L.t.off).toFixed(1)}" y="${y + 52}" text-anchor="middle" fill="#8b98a8">off ${sg(L.t.off)}</text>${ev(0, '#1 ' + (mv ? 'launch' : 'release'), '#4aa3ff', 52)}${ev(L.fall, 'impact ' + sg(L.fall), '#34d399', 30)}</g></svg>`;
+    return `<svg viewBox="0 0 ${W} ${H}" class="wpp" role="img" aria-label="Timeline of the release, the laser and the impact"><rect width="${W}" height="${H}" rx="6" fill="#0f1419"/><g font-family="system-ui,sans-serif" font-size="12"><path d="M24 ${y} H${W - 24}" stroke="#2a3441" stroke-width="3"/><rect x="${X(L.t.on).toFixed(1)}" y="${y - 8}" width="${(X(L.t.off) - X(L.t.on)).toFixed(1)}" height="16" rx="3" fill="#f43f5e"/><text x="${((X(L.t.on) + X(L.t.off)) / 2).toFixed(1)}" y="${y + 28}" text-anchor="middle" fill="#fda4af">${name} · ${Math.round(L.t.hold)} s</text><text x="${X(L.t.on).toFixed(1)}" y="${y + 52}" text-anchor="middle" fill="#8b98a8">on ${sg(L.t.on)}</text><text x="${X(L.t.off).toFixed(1)}" y="${y + 52}" text-anchor="middle" fill="#8b98a8">off ${sg(L.t.off)}</text>${ev(0, who + (mv ? 'launch' : 'release'), '#4aa3ff', 52)}${ev(L.fall, 'impact ' + sg(L.fall), '#34d399', 30)}</g></svg>`;
   }
 
   // ---- Apply for the seat of the designator: the codes of the laser only
@@ -3173,7 +3218,18 @@ export function createWeaponsPage(deps) {
               ];
     const oa = (offs || [])
       .slice(0, 2)
-      .map(o => o[0].replace(/ · map$/, '') + ' ' + o[1] + ' ' + o[2] + ' ft') // no "map": it cut the egress (1.5.0-beta.88)
+      .map(
+        o =>
+          o[0]
+            .replace(/ · map$/, '')
+            .replace(/ · STPT \d+ · release$/, '')
+            .replace(/^TGT → VRP$/, st.mode == 'level' ? 'VRP' : '$&') +
+          ' ' +
+          o[1] +
+          ' ' +
+          o[2] +
+          ' ft'
+      ) // no "map": it cut the egress (1.5.0-beta.88)
       .join(' · ');
     // the view of the map of this page when the card is made (the zoom the pilot chose): the plan of the card shows the same ground
     let view = null;
@@ -3372,7 +3428,7 @@ export function createWeaponsPage(deps) {
         sm.kind == 'toss'
           ? (sm.side.segs.find(z => z[0] == 'fall') || [0, [[0, 0]]])[1].reduce((m, p) => Math.max(m, p[1]), 0)
           : top,
-      check = W ? cloudCheck(what, ftop, W, elev, fmt) : null;
+      check = W ? cloudCheck(what, ftop, W, elev, fmt, sm.kind == 'level' ? CEIL_LEVEL_AGL : undefined) : null;
     return {
       title: 'MISSION · ' + sm.title.replace(/^ATK · /, ''),
       right: sm.right,
@@ -3612,6 +3668,19 @@ export function createWeaponsPage(deps) {
     compute();
     await elevReady(true);
     if (laseSplit()) await laseReady();
+    else if (st.mode == 'level') {
+      // the ground of the own laser for each role
+      const g = grpOf('level'),
+        gps = [res && res.olz && res.olz.gp];
+      if (g.split) gps.push(withGroup(g.who == 'lead' ? 'elem' : 'lead', () => res && res.olz && res.olz.gp));
+      for (const q of gps)
+        if (q && !LZH.has(q.key))
+          try {
+            await laseAsk(q);
+          } catch (e) {
+            /* not checked */
+          }
+    }
     return groundFill(atkCards());
   }
   function atkCards() {
@@ -3944,7 +4013,7 @@ export function createWeaponsPage(deps) {
     hid('#wpe', ok || !ctx.t || !ctx.ref);
     const eb = root.querySelector('#wpe');
     if (eb && !ok) eb.innerHTML = res && res.error ? `<div class="wperr">${esc(res.error)}</div>` : '';
-    root.querySelector('#wpp').innerHTML = ok ? (lasing() ? laseLine() : pattern(res)) : '';
+    root.querySelector('#wpp').innerHTML = ok ? (lasing() ? laseLine() : pattern(res) + ownLine(res.olz)) : '';
     root.querySelector('#wpl1').innerHTML = ok ? legend(legendKeys(true)) : '';
     if (!ok) return;
     if (!M) {
@@ -4097,7 +4166,8 @@ export function createWeaponsPage(deps) {
       igEnd = ig0 && ig0[1][ig0[1].length - 1],
       igStart = ig0 && ig0[1][0];
     let oa1 = null;
-    if (oa1Top())
+    if (st.mode == 'level') oa1 = [-r.v.releaseRange, r.v.releaseAltitude];
+    else if (oa1Top())
       oa1 =
         st.mode == 'popup'
           ? [spec.marks.find(m => /^PDWN/.test(m[1]))[0][0], r.v.pulldownAltitude]
@@ -7120,6 +7190,35 @@ export function createWeaponsPage(deps) {
       ? `<div class="wduo"><div class="kv wkv1">${turn}</div><div class="wres"><div class="kv">${out}</div></div></div>`
       : `<div class="kv wkv1">${turn}</div>`;
   const dataT = () => (st.mode == 'popup' ? 'Turn' : 'Heading');
+  // Level: when the own laser is on, the longest range to the target, the TGP mask along the turn (levelLaser)
+  function olzRows(O) {
+    if (!O) return '';
+    const k = (a, b, bad) => `<span>${a}</span><b class="${bad ? 'wbad' : ''}">${b}</b>`,
+      rs = x => (x < 0 ? Math.round(-x) + ' s before' : Math.round(x) + ' s after');
+    return (
+      k('LASER', 'on ' + rs(O.t.on) + ' · off ' + rs(O.t.off) + ' the release') +
+      k(
+        'TGP RANGE',
+        O.far.toFixed(1) +
+          ' NM · the ' +
+          O.pod.name +
+          ' lases to ' +
+          O.pod.nm +
+          ' NM' +
+          (O.pod.est ? ' (an estimate)' : ''),
+        O.far > O.pod.nm + 0.05
+      ) +
+      k(
+        'TGP MASK',
+        O.masked
+          ? 'hidden ' + rs(O.masked[0]) + ' to ' + rs(O.masked[1])
+          : O.least < 90
+            ? 'clear, ' + Math.round(O.least) + '° of margin'
+            : 'not known',
+        !!O.masked
+      )
+    );
+  }
   function fuzeCard(v, f, turn, out) {
     const row = (lab, a) =>
       `<span>${lab}</span><b class="${a.armed ? '' : 'wbad'}">${a.armed ? 'armed after ' + a.delay.toFixed(2) + ' s<br>' + fmt(a.alt) + ' ft AGL<br>' + nm2(a.x) + ' from release' : 'NOT ARMED: ' + a.delay.toFixed(2) + ' s is more than the ' + f.tof.toFixed(1) + ' s fall'}</b>`;
@@ -7132,6 +7231,7 @@ export function createWeaponsPage(deps) {
       h += `<span>BURST</span><b class="${f.burst.armedFirst ? '' : 'wbad'}">${fmt(f.burst.alt)} ft AGL<br>${f.burst.t.toFixed(1)} s after release<br>${fmt(f.burst.shortBy)} ft short of the impact point${f.burst.armedFirst ? '' : '<br>opens before it is armed'}</b>`;
     if (LZ && LZ.g.ok)
       h += `<span>LASER</span><b>by #${lzAc() + 1} (buddy) · code ${laseCode(0)}<br>on ${relT(LZ.t.on)} the release</b>`;
+    if (st.mode == 'level') h += olzRows(res && res.olz);
     if (jsowA()) h += `<span>EGEA</span><b>${fmt(st.fz.egea)} ft AGL</b>`;
     if (cb)
       h += `<span>FOOTPRINT</span><b>${fmt(cb.diameter)} ft across (${nm2(cb.diameter)})<br>${Math.round(cb.effect * 100)}% effect<br>${cb.name}: full effect up to ${fmt(cb.d.lethalHeight)} ft AGL, none above ${fmt(cb.d.ineffectiveHeight)} ft AGL</b>`;
@@ -7394,47 +7494,6 @@ export function createWeaponsPage(deps) {
           'TURN',
           'bank ' + Math.round(v.turnBank) + '° · radius ' + nm2(v.turnRadius) + ' · ' + Math.round(v.turnTime) + ' s'
         );
-      // the own laser (levelLaser): when it is on, the longest range to the target, the TGP mask along the turn
-      const O = r.olz;
-      if (O) {
-        const rs = x => (x < 0 ? Math.round(-x) + ' s before' : Math.round(x) + ' s after');
-        turn +=
-          k('LASER', 'on ' + rs(O.t.on) + ' · off ' + rs(O.t.off) + ' the release') +
-          k(
-            'TGP RANGE',
-            O.far.toFixed(1) + ' NM · the ' + O.pod.name + ' lases to ' + O.pod.nm + ' NM',
-            O.far > O.pod.nm + 0.05
-          ) +
-          k(
-            'TGP MASK',
-            O.masked
-              ? 'hidden ' + rs(O.masked[0]) + ' to ' + rs(O.masked[1])
-              : O.least < 90
-                ? 'clear, ' + Math.round(O.least) + '° of margin'
-                : 'not known',
-            !!O.masked
-          );
-      }
-    } else if (st.mode == 'toss') {
-      tiles =
-        pupTile +
-        `<div class="tile"><span>Release angle / pull-up</span><b>${v.releaseAngle}° / ${v.turnG} G</b></div>`;
-      kv =
-        tgtElev +
-        k('RALT', msl(v.releaseAltitude, T)) +
-        k('LOWEST RALT', msl(v.minReleaseAltitude, T)) +
-        k('PULL-UP DIST', nm2(v.pullDistance)) +
-        k('RELEASE RNG', nm2(v.releaseRange)) +
-        k('BOMB TOF', v.timeOfFall.toFixed(1) + ' s') +
-        k('TOF STICK', v.tofStick.toFixed(1) + ' s');
-      turn =
-        k('ATTACK HDG', hm(v.attackHeading) + '°') +
-        (r.hasTurn
-          ? k('INGRESS HDG', hm(v.ingressHeading) + '°') +
-            k('ANGLE OFF', v.angleOff + '°') +
-            k('TURN', v.side == 'left' ? 'Left' : 'Right')
-          : k('TURN', 'none')) +
-        k('LINE-UP TO PUP', nm2(v.oa1ToVip));
     } else {
       tiles =
         pupTile + `<div class="tile"><span>Dive / climb angle</span><b>${v.diveAngle}° / ${v.climbAngle}°</b></div>`;
@@ -7626,7 +7685,7 @@ export function createWeaponsPage(deps) {
     level: 'A level release, then a turn away.',
   };
   const ADDCARD =
-    '<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the Interdiction, CAS, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button>';
+    '<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS, Level), the Interdiction, CAS, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button>';
   const tabBtn = ([k, l]) => {
     const w = tabWarn(k);
     return `<button type="button" role="tab" class="${st.mode == k ? 'on' : ''}${w ? ' warn' : ''}" data-mode="${k}"${w ? ` title="${w}"` : ''}>${l}</button>`;
@@ -8160,6 +8219,7 @@ export function createWeaponsPage(deps) {
     stickPlace();
     const rv = root.querySelector('#wpr');
     // the Maverick: the line after the launch is the missile
+    PH.escape[0] = st.mode == 'level' ? 'After the release' : 'Safe escape (CLM)'; // Level has no climb out (1.5.0-beta.92)
     PH.fall[0] = mav() ? 'Missile' : rkt() ? 'Rockets' : gun() ? 'Bullets' : 'Bomb fall';
     paint();
     rv.innerHTML = dcCard() + results();
