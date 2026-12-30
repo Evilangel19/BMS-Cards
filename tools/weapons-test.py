@@ -522,6 +522,7 @@ try:
         check('beta.88: start 15 s on a GBU-12, a GBU-24 keeps its 20 s (%s, %s)' % (a15, lz('start').input_value()), a15 == '15' and lz('start').input_value() == '20')
         LTX = """async()=>{const r=[],P=CanvasRenderingContext2D.prototype,o=P.fillText;P.fillText=function(t){r.push(String(t));return o.apply(this,arguments)};
           try{await __app.wpPage.allCards()}finally{P.fillText=o}return r}"""
+        t0 = pg.evaluate("()=>__app.wpPage.state().tgt"); pg.evaluate("()=>{const W=__app.wpPage,s=document.querySelector('#wp select[data-pick=tgt]');W.setState({...W.state(),tgt:s.value})}"); pg.wait_for_timeout(700)
         tx = pg.evaluate(LTX); last = [t for t in tx if 'EGR ' in t and 'GS ' in t]
         check('beta.88: the last line of the Smart cards is whole %s' % last[:1], len(last) >= 1 and not any('LASER' in t for t in last))
         check('beta.88: the laser is with the bomb', any('LASER 1512' in t and '20 s' in t for t in tx))

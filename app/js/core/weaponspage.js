@@ -2425,7 +2425,7 @@ export function createWeaponsPage(deps) {
             ];
     const oa = (offs || [])
       .slice(0, 2)
-      .map(o => o[0] + ' ' + o[1] + ' ' + o[2] + ' ft')
+      .map(o => o[0].replace(/ · map$/, '') + ' ' + o[1] + ' ' + o[2] + ' ft') // no "map": it cut the egress (1.5.0-beta.88)
       .join(' · ');
     // the view of the map of this page when the card is made (the zoom the pilot chose): the plan of the card shows the same ground
     let view = null;
