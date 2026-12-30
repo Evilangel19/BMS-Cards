@@ -226,6 +226,22 @@ export function createTargetPage(deps) {
 
   // the picture under the symbols: {c (filtered), geo (null for a screenshot)}
   const FC = new Map();
+  // no picture for the target and none on its way (a ship, a point on no objective): the Graphic and the Details cards are empty, so they are not made
+  // (1.5.0-beta.102); the Target information and the Smart card stay
+  function noPic() {
+    const s = st(),
+      t = tgt(),
+      f = t && FEAT[t.key];
+    if (!s || !t || rawPic()) return false;
+    return s.view == 'map' || s.view == 'shot' || t.objId == null || !!(f && !f.loading);
+  }
+  const cardKinds = () =>
+    [
+      ['g', 'Graphic'],
+      ['t', 'Target information'],
+      ['d', 'Details (positive ID)'],
+      ['s', 'Smart'],
+    ].filter(([k]) => !(noPic() && (k == 'g' || k == 'd')));
   function rawPic() {
     const s = st(),
       t = tgt();
@@ -1426,6 +1442,7 @@ export function createTargetPage(deps) {
   function emptyText() {
     const s = st(),
       t = tgt();
+    if (t && x.canvas !== cv && noPic()) return 'No picture of this target.'; // on a card: no instruction for the page (1.5.0-beta.102)
     if (!t) return 'No target: add one with "Add target", or put a target in the DTC.';
     if (s.view == 'shot') return 'Paste a screenshot (Ctrl+V), drop it on the left or choose a file.';
     if (s.view == 'map') return 'Press "Frame on the map" and capture the target.';
@@ -3229,14 +3246,7 @@ export function createTargetPage(deps) {
     await nearLoad();
     await terrLoad();
     const d = document.createElement('dialog'),
-      K = tgt().pic
-        ? [['g', 'Picture']]
-        : [
-            ['g', 'Graphic'],
-            ['t', 'Target information'],
-            ['d', 'Details (positive ID)'],
-            ['s', 'Smart'],
-          ],
+      K = tgt().pic ? [['g', 'Picture']] : cardKinds(),
       on = { g: true, t: true, d: true, s: true };
     d.className = 'tgdlg';
     d.innerHTML = `<h3>Add cards to the Kneeboard</h3><p class="hint">Each page becomes a card. The cards go into the free slots of the Kneeboard; when there is no free slot, among the unused cards.</p><div class="tgcards"></div><div class="tgbar"><span class="hint tgn"></span><span class="tgsp"></span><button type="button" class="btn g" data-a="no">Cancel</button><button type="button" class="btn" data-a="ok">Add</button></div>`;
@@ -3735,12 +3745,7 @@ export function createTargetPage(deps) {
         { name: 'Picture · ' + nm, label: 'Picture', c: card('g'), alt: otherLook(() => card('g')), dark: cardDark() },
       ];
     }
-    return [
-      ['g', 'Graphic'],
-      ['t', 'Target information'],
-      ['d', 'Details (positive ID)'],
-      ['s', 'Smart'],
-    ].map(([k, l]) => ({
+    return cardKinds().map(([k, l]) => ({
       name: k == 's' ? 'Smart · Target · ' + t.name : 'Target · ' + t.name + ' · ' + l,
       label: k == 's' ? 'Smart · Target' : 'Target · ' + l,
       c: card(k),

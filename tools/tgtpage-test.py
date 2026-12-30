@@ -42,6 +42,11 @@ try:
         pg.click('[data-t=wp]'); pg.wait_for_timeout(400)
         check('the Weapons page has a Target tab after HARM, TASMO and Strike, then Add card', pg.locator('#wp .wtabs button[data-mode]').all_inner_texts()[-4:] == ['HARM', 'TASMO', 'Strike', 'Target'] and pg.locator('#wp .wtabs button').all_inner_texts()[-1] == 'Add card')
         pg.click('#wp [data-mode=tgt]'); pg.wait_for_timeout(900)
+        # 1.5.0-beta.102: a target with no picture (here the Map view before a capture; a ship, a point on no objective) makes no empty card
+        KINDS = "async()=>(await __app.ST.tgPage.allCards()).map(c=>c.label)"
+        pg.wait_for_timeout(600); k0 = pg.evaluate(KINDS); pg.click('.tgp [data-seg=view] [data-v=map]'); pg.wait_for_timeout(400); k1 = pg.evaluate(KINDS)
+        pg.click('.tgp [data-seg=view] [data-v=plan]'); pg.wait_for_timeout(600)
+        check('Cards: Graphic and Details only with a picture %s %s' % (k0, k1), len(k0) == 4 and k1 == ['Target \u00b7 Target information', 'Smart \u00b7 Target'])
         rows = pg.locator('.tgp .tgrowt').all_inner_texts()
         check('one target for the three DTC points on the depot (the town next to it is not a target): %s' % rows, len(rows) == 1 and 'Depot #6' in rows[0] and '3 DMPI' in rows[0])
         check('the apply buttons of the attack are hidden on the Target tab', pg.evaluate("()=>document.body.classList.contains('onharm')"))

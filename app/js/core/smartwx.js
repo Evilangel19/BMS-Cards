@@ -16,6 +16,20 @@ const RED = '#cc0000',
     return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
   };
 /** the cloud of a sample as a METAR group ("BKN090"), '' with none */
+// a profile with no length (a QRA that stays over its base): nothing to draw along it
+export const onePoint = S => S.length < 2 || S[S.length - 1].d - S[0].d < 0.5;
+// the names under an axis [[x, name]...] in the order of x: names nearer than gap become one (1.5.0-beta.102: DEP and TGT of a QRA were one on the other)
+export function axisNames(list, gap = 34) {
+  const out = [];
+  [...list]
+    .sort((a, b) => a[0] - b[0])
+    .forEach(([u, l]) => {
+      const o = out[out.length - 1];
+      if (o && u - o[2] < gap) ((o[1] += ' · ' + l), (o[2] = u));
+      else out.push([u, l, u]);
+    });
+  return out.map(([u, l]) => [u, l]);
+}
 export const cloudOf = p =>
   p && p.cond > 0 && p.dens >= 1 && p.cu !== 10000
     ? COV(p.dens) + String(Math.round(p.cu / 100)).padStart(3, '0') + (p.tcu ? 'TCU' : '')
@@ -221,7 +235,7 @@ export function drawSmartWeather(x, D) {
   );
   for (let a = 10000; a < TOP; a += 10000)
     scText(x, BX - 4, Y(a) + 4, 10, a / 1000 + 'k', { c: '#777777', al: 'right' });
-  if (S.length) {
+  if (!onePoint(S)) {
     const L = S[S.length - 1];
     scText(x, BX + BW - 4, Y((L.elev || 0) + (Math.max(0, L.tt) / 2) * 1000) - 4, 10, '0 °C', {
       al: 'right',
@@ -231,11 +245,19 @@ export function drawSmartWeather(x, D) {
       scText(x, BX + BW - 4, Y(L.contrail) - 4, 10, 'contrails', { c: '#666666', al: 'right', halo: true });
   }
   if (T) scTri(x, X(T.d), Y(0) - 6, 7);
-  [
-    [0, 'DEP'],
-    [T ? T.d : -1, 'TGT'],
-    [dMax, 'LDG'],
-  ].forEach(([d, l]) => d >= 0 && scText(x, X(d), BY + BH + 14, 11, l, { w: 700, al: 'center' }));
+  axisNames([
+    [X(0), 'DEP'],
+    ...(T ? [[X(T.d), 'TGT']] : []),
+    [X(R.length ? Math.max(...R.map(p => p.d)) : dMax), 'LDG'],
+  ]).forEach(([u, l]) =>
+    scText(x, l.includes('·') ? Math.max(BX, u - 12) : u, BY + BH + 14, 11, l, {
+      w: 700,
+      al: l.includes('·') ? 'left' : 'center',
+    })
+  );
+  // a route of one point (a QRA that stays over its base): nothing to draw along it
+  if (onePoint(S))
+    scText(x, BX + BW / 2, BY + BH / 2 + 4, 11, 'ROUTE OF ONE POINT: NO PROFILE', { c: '#777777', al: 'center' });
   if (sT && cloudOf(sT)) scText(x, X(T.d) + 8, Y(sT.cu) + 12, 10, cloudOf(sT), { c: '#555555', halo: true });
   // ---- the winds and temperatures
   scSec(x, 340, 'WINDS / TEMP');

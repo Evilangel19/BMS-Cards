@@ -10,6 +10,7 @@
 import { kbPx, inkCard, cardDark, themeAlpha } from './cardink.js';
 import { barbPath } from './wxlayer.js';
 import { rains, storm } from '../rules/weather.js';
+import { onePoint } from './smartwx.js';
 
 export const WXC_W = 1600,
   WXC_H = 2400;
@@ -1158,7 +1159,7 @@ export function drawWxCard(x, D, style = 'sigwx') {
     }
     if (a % 10000 == 0) x.fillText(a ? 'FL' + a / 100 : 'SFC', QX - 10, qy(a));
   }
-  if (S.length > 1) {
+  if (!onePoint(S)) {
     x.save();
     x.beginPath();
     x.rect(QX, QY, QW, QH);
@@ -1288,6 +1289,13 @@ export function drawWxCard(x, D, style = 'sigwx') {
         barb(x, qx(p.d), qy(a), w.hdg, w.spd, 24);
       });
     }
+  } else {
+    // a route of one point (a QRA that stays over its base): the empty frame says why (1.5.0-beta.102)
+    x.fillStyle = '#5b6573';
+    x.font = `${kbPx(20)}px ${FONT}`;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText('The route has one point: no profile', QX + QW / 2, QY + QH / 2 - 12);
   }
   x.strokeStyle = INK;
   x.lineWidth = 2;
