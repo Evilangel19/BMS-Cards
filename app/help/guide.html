@@ -118,6 +118,9 @@
         margin: 0 0 9pt;
         break-inside: avoid;
       }
+      .step.long {
+        break-inside: auto;
+      }
       .step .n {
         width: 20pt;
         height: 20pt;
@@ -212,7 +215,7 @@
     <div class="cover">
       <div>
         <h1>BMS Cards</h1>
-        <div class="sub">User Guide · version 1.4 · for Falcon BMS 4.38.2</div>
+        <div class="sub">User Guide · version 1.5 · for Falcon BMS 4.38.2</div>
       </div>
       <img src="logo.png" alt="BMS Cards logo" />
     </div>
@@ -373,7 +376,7 @@
       </div>
     </div>
 
-    <div class="step">
+    <div class="step long">
       <div class="n">5</div>
       <div>
         <h4>Add detail on the other pages (if necessary)</h4>
@@ -401,35 +404,58 @@
             </ul>
           </li>
           <li>
-            <b>A-G</b> (air-to-ground): plan the attack on the <span class="ui">Attack</span> tab:
-            <span class="ui">Pop-up</span>, <span class="ui">HADB</span>, <span class="ui">TOSS</span> or
-            <span class="ui">Level</span> (VRP or VIP, offsets, fuzes). Level is a level release, then a turn away: OA1
-            is the release point. On all four pages the <span class="ui">Egress</span> card sets the turn after the
-            release: <span class="ui">Turn</span> left or right, <span class="ui">Turn angle</span> and
-            <span class="ui">Turn G</span>. The card shows the heading after the turn. After a dive the turn starts when
-            the nose is on the horizon. Then click <span class="ui">Apply to the DTC</span>. The limits of the manuals
-            are shown in red (a pop-up under 350 KCAS, a cloud base under 2 000 ft over the target, 1 500 ft for Level);
-            <span class="ui">Fill datacard</span> writes the rules of the attack in the ROE. The altitudes of the attack
-            are above the target. The table of the Smart card gives them in MSL, as the HUD, and small above the target
-            (AGL). A speed slider gives the true airspeed (KTAS) and, under it, the calibrated airspeed (KCAS). The
-            cards give the speeds in KCAS, as the HUD. With the BMS folder set, the page compares the path with the
-            terrain: if the path goes less than 100 ft above the ground, the slider to change is red,
-            <span class="ui">Checks</span> tells where and by how much, and the cards show the same line. With a
-            Maverick on Pop-up or HADB, set the launch altitude and range. <span class="ui">Weapon</span>
-            <span class="ui">Auto</span> takes the Maverick of the loadout, else its heaviest bomb; with two or more
-            bombs, each one has its own <span class="ui">Auto</span> line. The fall of a JDAM, a JSOW, an SDB and a
-            CBU-103, 104 or 105 is an estimated glide. In a dive, point at the target: these bombs have no aim-off
-            distance. The Checks card shows the limits of their cue. JSOW and SDB are not made for a loft or a dive: the
-            tabs turn orange. <span class="ui">Weapon settings</span> writes the auto power into the DTC: its steerpoint
-            and its side (1 North, 2 East, 3 South, 4 West). Red sliders show the limits of the missile. The boresight
-            point of the TGP is OA1 of a steerpoint or a PPT; drag it with Edit points on. With a laser bomb or an
-            AGM-65L and the flight split, the element can <span class="ui">LASE (buddy)</span>: an orbit in HADB and
-            Level, one straight pass in Pop-up and TOSS. Its page gives the place, the times and the code of the laser.
-            On Level the element can also be <span class="ui">Deadeye</span>: both drop, and the lead lases its bombs,
-            then the bombs of the element, from an orbit with the target on the right. Set
-            <span class="ui">Spacing</span> (from the release of the lead to the release of the element) and
-            <span class="ui">Capture time</span>. The element sets LASER ARM to OFF.
+            <b>A-G</b> (air-to-ground): plan the attack. A red slider is over a limit of the manuals or of the weapon;
+            <span class="ui">Checks</span> gives the reason. <span class="ui">Apply to the DTC</span> writes the attack.
+            <span class="ui">Fill datacard</span> writes its rules in the ROE.
             <ul>
+              <li>
+                <span class="ui">Attack</span>: <span class="ui">Pop-up</span>, <span class="ui">HADB</span>,
+                <span class="ui">TOSS</span> or <span class="ui">Level</span>, from a VRP or a VIP. Level is a level
+                release: OA1 is the release point. The <span class="ui">Egress</span> card sets the turn after the
+                release: <span class="ui">Turn</span>, <span class="ui">Turn angle</span> and
+                <span class="ui">Turn G</span>. After a dive the turn starts when the nose is on the horizon.
+              </li>
+              <li>
+                <b>Altitudes and speeds</b>: the altitudes of the attack are above the target (AGL), with the MSL below.
+                A speed slider gives KTAS, with the KCAS below. The cards give MSL and KCAS, to read on the HUD.
+              </li>
+              <li>
+                <b>Terrain</b>: with the BMS folder set, the page compares the path with the ground. Less than 100 ft of
+                clearance makes the slider red. The cards show the same line.
+              </li>
+              <li>
+                <span class="ui">Weapon</span>: <span class="ui">Auto</span> takes the Maverick of the loadout, else its
+                heaviest bomb. The list also has the other bombs, the rockets and the gun. In a dive, point at the
+                target with a JDAM or another bomb that glides. JSOW and SDB are not made for a loft or a dive: the tabs
+                turn orange.
+              </li>
+              <li>
+                <b>Maverick</b>: set the launch altitude and range. <span class="ui">Weapon settings</span> writes the
+                auto power into the DTC: its steerpoint and its side (1 North, 2 East, 3 South, 4 West). The boresight
+                point of the TGP is OA1 of a steerpoint or a PPT; drag it with Edit points on.
+              </li>
+              <li>
+                <b>Laser weapons</b>: <span class="ui">Weapon settings</span> has the TGP code, the LST code and the
+                laser start time. The weapon is red when your aircraft has no TGP.
+              </li>
+              <li>
+                <b>Two attacks</b>: <span class="ui">Split</span> gives the element its own attack. The page gives the
+                spacing that keeps the two apart. With a laser weapon, the element can
+                <span class="ui">LASE (buddy)</span> for the lead: the page gives the place, the times and the code.
+              </li>
+              <li>
+                <span class="ui">Deadeye</span> (Level, flight split): both drop, and the lead lases its bombs, then the
+                bombs of the element, from an orbit with the target on the right. Set
+                <span class="ui">Spacing</span> (from the release of the lead to the release of the element) and
+                <span class="ui">Capture time</span>. The element sets LASER ARM to OFF.
+              </li>
+              <li>
+                <span class="ui">Strike</span>: the attack of a runway or a taxiway with high drag bombs.
+                <span class="ui">Target</span> selects the section, <span class="ui">Run from</span> the direction. The
+                page sets the pulses, the spacing and the arming delay. <span class="ui">Results</span> gives the direct
+                hits. <span class="ui">Split</span> makes two to four attacks from one PUP: Trail (one after the other),
+                Abreast (together) or Cross.
+              </li>
               <li>
                 <span class="ui">HARM</span>: <b>SEAD</b>, the HARM shots of your flight that protect its package. Blue:
                 a HARM is in the air. Grey: the SAM is presumed hit. Red: not covered; <b>DEAD</b>, your attack on a SAM
@@ -439,22 +465,17 @@
               </li>
               <li>
                 <span class="ui">Interdiction</span>: the search and attack of enemy ground units by an AI, BAI or SCAR
-                flight. The kill box is made of GARS quadrants around your S&amp;D steerpoints; drag its handle to move
-                it. The intel shows each unit at the TOT as an area: SEEN (cyan), LOST hh:mm or EST (white, dashed).
-                <span class="ui">Hide estimates</span> removes the EST units. An arrow on the edge gives the time a unit
-                goes IN or OUT. The page chooses a search pattern; the buttons change it. The playtime is the smaller of
-                the S&amp;D window and the fuel for the search. The buttons write the box, the pattern and the FLOT as
-                LINEs, and ENT, ECH and EGF as PPTs.
+                flight. The kill box is around your S&amp;D steerpoints; drag its handle to move it. The intel shows
+                each unit at the TOT as an area: SEEN (cyan), LOST hh:mm or EST (white, dashed). An arrow on the edge
+                gives the time a unit goes IN or OUT. The page chooses a search pattern; the buttons change it. The
+                buttons write the box, the pattern and the FLOT as LINEs, and ENT, ECH and EGF as PPTs.
               </li>
               <li>
                 <span class="ui">CAS</span>: the keyhole of a Pre-Plan CAS flight without a JTAC. For the other CAS
-                flights the tab is orange: the JTAC gives the Echo point and the IP in the 9-line, so they can change. E
-                is the Echo point: on the target, a CAS steerpoint or the JTAC. The IP is the hold point, on a letter (A
-                north, B east, C south, D west) or on a radial. Drag E or the IP on the map. AUTO keeps the IP out of
-                the threat rings, on your side and near your way in. Red sliders and red checks show the problems.
-                <span class="ui">Write ECH · IP1 · JTA · FRI</span> adds the PPTs. The DTC does not keep the offsets of
-                a PPT: type OA1 and OA2 of the PPT ECH on board. The <span class="ui">CAS brief</span> card has a column
-                for the 9-line of the JTAC.
+                flights the tab is orange: the JTAC can give another Echo point and IP. E is the Echo point. The IP is
+                the hold point, on a letter (A north, B east, C south, D west) or on a radial. Drag E or the IP on the
+                map. AUTO keeps the IP out of the threat rings. <span class="ui">Write ECH · IP1 · JTA · FRI</span> adds
+                the PPTs. The DTC does not keep the offsets of a PPT: type OA1 and OA2 of the PPT ECH on board.
               </li>
               <li>
                 <span class="ui">TASMO</span>: the attack of a ship with an anti-ship missile of the load. A ship that
@@ -465,16 +486,13 @@
                 <span class="ui">Attack in A-G &gt; Pop-up</span>.
               </li>
               <li>
-                <span class="ui">Target</span>: the target picture (Basic Target Graphic). The plan of the objective, a
-                picture of the Map page or a screenshot that you paste (Ctrl+V), with the DMPI of the DTC, the threats,
-                filters (IR, UAV, targeting pod, NVG) and symbols that you draw. <span class="ui">＋ Picture</span> adds
-                a screenshot with no target, for example an aircraft to recognise. A callout is one drag, from the point
-                to the label. <span class="ui">Size</span> and the colours of the tool bar set the symbol;
-                <span class="ui">Label size</span> sets the labels. <span class="ui">Size for datacard</span>, then
-                <span class="ui">Put on datacard</span>, puts the picture in the map box of the datacard. With
-                <b>Select</b> and the zoom on, drag the ground to move the picture. The Smart Target card gives the
-                position and the elevation of each DMPI of the DTC. If the DTC has none, it gives the main parts of the
-                target, ammunition and fuel first.
+                <span class="ui">Target</span>: the target picture (Basic Target Graphic), from the plan of the
+                objective, the Map page or a screenshot that you paste (Ctrl+V). It shows the DMPI of the DTC, the
+                threats, filters (IR, UAV, targeting pod, NVG) and symbols that you draw. A callout is one drag, from
+                the point to the label. <span class="ui">＋ Picture</span> adds a screenshot with no target.
+                <span class="ui">Size for datacard</span>, then <span class="ui">Put on datacard</span>, puts the
+                picture in the map box of the datacard. The Smart Target card gives the position and the elevation of
+                each DMPI, or of the main parts of the target.
               </li>
             </ul>
           </li>
@@ -498,12 +516,10 @@
           </li>
           <li>
             <b>Add card</b>, at the right of the tabs of A-G, A-A, Weather and ROE / SOP, puts the page on kneeboard
-            cards: the classic card with the map, the <b>Smart</b> card (the plan in one picture, light or dark for the
-            cockpit) and the Smart mission card (the pages of your flight together). It is dimmed when the page has
-            nothing to put on a card. The map of the classic card shows all the plan. To show a different part, move or
-            zoom the map of the page before you add the card. With
-            <span class="ui">Settings &gt; General &gt; One card of each kind</span>, a new card replaces the last card
-            of the same kind.
+            cards: the classic card with the map, the <b>Smart</b> card (the plan in one picture, light or dark) and the
+            Smart mission card. To show a different part of the map, move or zoom the map of the page before you add the
+            card. With <span class="ui">Settings &gt; General &gt; One card of each kind</span>, a new card replaces the
+            last card of the same kind.
           </li>
           <li>
             <b>Squadron &gt; ROE / SOP</b>: click the ROE box or the SOP box of the card to open it. Click a preset to
@@ -639,9 +655,9 @@
         <td><b>A-G</b></td>
         <td>
           The attack planner: delivery profiles, offsets, fuzes, stick and the DLZ of the weapons.
-          <span class="ui">Apply to the DTC</span> writes the attack. HARM: the SEAD and DEAD of a flight. Interdiction:
-          the search for ground units. CAS: the keyhole and the 9-line. TASMO: the attack of a ship. Target: the target
-          picture and pictures without a target.
+          <span class="ui">Apply to the DTC</span> writes the attack. Strike: the attack of a runway. HARM: the SEAD and
+          DEAD of a flight. Interdiction: the search for ground units. CAS: the keyhole and the 9-line. TASMO: the
+          attack of a ship. Target: the target picture and pictures without a target.
         </td>
       </tr>
       <tr>
@@ -786,8 +802,8 @@
       <tr>
         <td><span class="lab le">Estimated</span></td>
         <td>
-          A model of the program. The program identifies these values. Examples: DLZ and MAR, time of flight, A-pole and
-          F-pole, the fuel plan, the take-off data, the radar coverage.
+          A model of the program. The program identifies these values. Examples: DLZ and MAR, time of flight, the fall
+          of many weapons, A-pole and F-pole, the fuel plan, the take-off data, the radar coverage.
         </td>
       </tr>
       <tr>
@@ -910,7 +926,7 @@
     </ul>
 
     <div class="foot">
-      BMS Cards 1.4 · Falcon BMS 4.38.2 · An independent community project. The program reads all game data from your
+      BMS Cards 1.5 · Falcon BMS 4.38.2 · An independent community project. The program reads all game data from your
       installation.
     </div>
   </body>

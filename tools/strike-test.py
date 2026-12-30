@@ -276,9 +276,11 @@ try:
         oa1 = lambda: [t for t in pg.inner_text('#wpr').split('\n') if t.startswith('OA1')][:1]
         n17 = lambda t: int(re.sub(r'[^0-9]', '', t.split('\t')[-1])) if t else -1
         rel = pg.evaluate("()=>__app.wpPage._sk().st.releaseAltitude")
-        got = []
+        got = []; frag = []
+        FR = "()=>{const m=/([\\d\\u2009 ]+)AGL\\s*·\\s*([\\d\\u2009 ]+)MSL/.exec((document.querySelector('#wpr').innerText.split(/fragments clear/i)[1]||'').slice(0,60));return m&&[m[1],m[2]].map(t=>+t.replace(/\\D/g,''))}"
         for h in (300, 1900):
-            pg.evaluate(ELV, h); pg.wait_for_timeout(1200); o = oa1(); got.append(n17(o[0]) - h if o else None)
+            pg.evaluate(ELV, h); pg.wait_for_timeout(1200); o = oa1(); got.append(n17(o[0]) - h if o else None); f = pg.evaluate(FR); frag.append(f and f[1] - f[0] - h)
+        check('beta.101: Fragments clear is over the elevation of the target of Strike %s' % frag, all(x is not None and abs(x) <= 1 for x in frag) or frag == [None, None] and 'n/a' in pg.inner_text('#wpr'))
         check('beta.85: Strike reads the elevation of its target (OA1 = target + release altitude) %s' % got, got == [rel, rel])
         pg.evaluate("()=>{window.scrollTo(0,0);setTimeout(()=>document.querySelector('#wpapply').click(),0)}"); pg.wait_for_timeout(1500)
         check('beta.85: Apply writes it %s' % ln('OA1-1'), ln('OA1-1') and int(ln('OA1-1').split(',')[2]) > 1900)

@@ -6,7 +6,7 @@ This file says what the program does today, how far each part has been checked, 
 
 - **Verified** - checked in the game or against real files.
 - **Implemented** - works, not yet checked in the game.
-- **Estimated** - an approximate model of mine, shown as such (DLZ and MAR, time of flight, weapon effects, fuel plan, radar coverage). There is no JDAM or JSOW ballistics.
+- **Estimated** - an approximate model of mine, shown as such (DLZ and MAR, time of flight, the fall and the effects of the weapons, fuel plan, radar coverage).
 - **Not available** - the data is not in the files, or the feature was left out on purpose.
 
 ## Status by area
@@ -24,6 +24,12 @@ This file says what the program does today, how far each part has been checked, 
 | Kneeboard: F-16 and F-15 files, one folder per theater, backups                            | Verified for F-16 and F-15; other aircraft not yet                                               |
 | Performance, weights and take-off data for every aircraft that has a data file             | Calculated the same way for all; F-16 and F-15 are the most checked                              |
 | A-G: pop-up, HADB, TOSS, Maverick, HARM, TASMO, Interdiction; the checks of the manuals    | Estimated (weapon models); the checks follow the manuals                                         |
+| A-G > Attack > Level; the egress turn of the four attacks                                  | Implemented; the time wings level after the release and the G of the TOSS turn Estimated         |
+| A-G: the bombs of the loadout (free fall, cluster, JDAM, JSOW, SDB, wind kit)              | Estimated; adjusted ballistics for many weapons                                                  |
+| A-G: the gun and the rockets                                                               | Implemented (limits of the training rules); the fall Estimated                                   |
+| A-G: laser, buddy lasing, eyeball / deadeye                                                | Implemented; the mask of the pod is read from the BMS files, its reading Estimated               |
+| A-G > Strike: runways and taxiways, split of two to four aircraft                          | Implemented; the high drag bombs other than the Mk-82 SE and AIR Estimated                       |
+| A-G: the terrain under the attack                                                          | Implemented                                                                                      |
 | A-G > CAS: the keyhole, the 9-line, the check-in and the CAS brief                         | Implemented; the AUTO hold and final attack heading Estimated                                    |
 | SEAD and DEAD (HARM shots, ALIC on the fire control radar)                                 | Implemented; ALIC codes from the HARM page of the DTC                                            |
 | Target picture (plan, map, screenshot, filters, cards)                                     | Implemented                                                                                      |
@@ -59,6 +65,12 @@ This file says what the program does today, how far each part has been checked, 
 - A-G > Interdiction: the area of a unit at the TOT, the AAA ceiling of the floor (16 400 ft for all AAA) and the search speed fuel are estimates.
 - Docs > TacRef: the symbols that the Threat Guide does not give (the Carapace texts, the Snap Shot), the aircraft that carry only active radar missiles (launch shown as an M), the 1 s pause between the short search tones. The ALR-93 symbols of the radar files where they differ from the Threat Guide (J-20 20, A-50 50, E-3A S, Long Track 4, Tu-95 95, A-4 A), the Su-17 / 20 / 22 (-17 in the file, read as no own symbol), the PRI codes of emitters not in the library. Beta.5: Nails (ALR56_NewAA on the ALR-56M; the tone of the ALR-69 and ALR-93), the attack aircraft without launch, the SA-19 launch, the gapless tracking tones, the three phases of the ships.
 - A-G > CAS: the AUTO choices (the distance of the IP, the final attack heading along the FLOT, the egress) are estimates; the offsets typed into the PPT ECH on board (OA1 the IP, OA2 the end of the hold); which friendly unit BMS takes as JTAC (the program: an HQ, infantry, mechanized, airmobile or marine unit, the nearest to a CAS steerpoint, as the Comms & Nav Book).
+- A-G > the egress turn: in a pop-up at 5 G, if the 60° end where the map draws them; the TOSS turn at 3 G and 90°.
+- A-G > Level, buddy lasing, deadeye: if the pod shows MASK when the page says that the aircraft hides the target, if a bomb of the lead follows the laser of the element, if 70 s of spacing and 20 s of capture time are comfortable.
+- A-G > Strike: the hits on the sections of a runway, the split of four aircraft in the three formations.
+- A-G > the gun and the rockets: the limits of the open fire and the recovery.
+- A-G > glide bombs and cluster bombs: the release in a loft and in a dive, the impact azimuth, the ripple of the JSOW.
+- Kneeboard: the BC7 pages with Paper white 215 in the sun and at night.
 - A-G > TASMO: some Harpoon limits are estimates; the datacard INTERCEPT of a launched QRA was not seen in a file.
 
 ## Assumptions made when reading BMS files
@@ -78,7 +90,7 @@ This file says what the program does today, how far each part has been checked, 
 Nothing here is promised.
 
 - An MGRS grid, if BMS adds it.
-- Attacks computed for the gun.
+- A page for the long range missiles (JASSM, SLAM and others).
 - Support for future versions of Falcon BMS, and changes for new aircraft when BMS adds them.
 
 ## Security
@@ -98,3 +110,4 @@ Nothing here is promised.
 - **1.2** - a faster map with all the objects and the political layer; the live Briefing room of the squadron; ROE and SOP on the datacard, with presets, a Standard and a full kneeboard card; the AWACS and JSTARS rule; MDC format filled automatically; the datacard notes and ephemerides redone; the User Guide (Settings > Help). See `CHANGELOG.md`.
 - **1.3** - the A-A pages (DCA, QRA, OCA) and the A-G pages for SEAD, DEAD and the target picture, each with an A-A or A-G block in the ROE; Smart and dark kneeboard cards; the DTC AUTOs of the Map with a preview, Fit and Copy; missions in folders; Tactical Engagements with every faction and the training missions.
 - **1.4** - the A-G pages for Interdiction (AI, BAI, SCAR) and TASMO, the Maverick; air refuelling and a new fuel plan; the vertical weather profile; kneeboard folders and Save to OpenKneeboard; Smart cards with the coast and the north, the Smart mission card for TASMO and Interdiction; the ROE / SOP page reworked; the F-16 roll trim. See `CHANGELOG.md`.
+- **1.5** - the A-G pages for CAS and Strike, the Level attack, buddy lasing and deadeye, all the bombs of the loadout, the gun and the rockets, the terrain under the attack; Docs > TacRef with the RWR of each threat; the BC7 kneeboard; one rule for speeds and altitudes; NATO unit symbols. See `CHANGELOG.md`.

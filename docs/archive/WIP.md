@@ -8,10 +8,20 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
+The documents of the release 1.5 (user, 2026-12-30), then a check of the pages and the cards rendered. Before the merge the user gives new pictures.
+
 ## Cause and decisions
+
+- BETALOG and ARCHITECTURE: the numbers of the ballistic models are out; they are only in the comments of the code.
+- `docs/img/ag-sead.png` (Spade 3, EvilIron) and `docs/img/ag-strike.png` (Cajun 7, PSIKorea, with a made-up load of Mk-82 SE) are provisional.
+- Strike, Fragments clear: its MSL was over the last elevation read by an attack page (`el.tgt`); now `tgtElv()`.
 
 ## Results
 
 ## Done
 
+- CHANGELOG (highlights, New / Changed / Fixed), guide and PDF, README, ROADMAP, BETALOG and ARCHITECTURE cleaned.
+
 ## Next step
+
+The pages and the cards rendered and looked at; then publish.
