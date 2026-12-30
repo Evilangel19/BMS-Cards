@@ -45,9 +45,10 @@ export function laserStart(kind) {
   return null;
 }
 
-// the targeting pods of the WCD (AN/AAQ-14 LANTIRN, AAQ-28 Litening, AAQ-33 Sniper, ATLIS, Damocles, PDLCT, Sapsan, EOTGP, the TGP of the B-1 and the
-// Rafale); not the navigation pods (AN/AAQ-13, J/AAQ-2), not the recon and ECM pods
-const TGP = /AAQ-?(14|28|33)\b|SNIPER|LITENING|LANTIRN|ATLIS|DAMOCLES|PDLCT|SAPSAN|EOTGP|\bTGP\b/i;
+// the targeting pods of the WCD (AN/AAQ-14 LANTIRN, AAQ-28 Litening, AAQ-33 Sniper, ATLIS, Damocles, PDLCT, Sapsan, EOTGP, the ATFLIR and the AAS-38 of the F/A-18, the TGP of the B-1 and the
+// Rafale); not the navigation pods (AN/AAQ-13, J/AAQ-2), not the AAS-35 (it only sees a laser), not the recon and ECM pods
+const TGP =
+  /AAQ-?(14|28|33)\b|ASQ-?228|ATFLIR|AAS-?38|SNIPER|LITENING|LANTIRN|ATLIS|DAMOCLES|PDLCT|SAPSAN|EOTGP|\bTGP\b/i;
 export const isTgp = name => TGP.test(String(name || '')) && !/NAVPOD/i.test(String(name || ''));
 
 /** a code the TGP, the LST and the bombs accept: 1111-1788, each digit 1-8 after the first (as the UFC takes it) */

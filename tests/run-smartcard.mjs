@@ -434,6 +434,14 @@ ok(
     c.bad && c.label == 'BASE 1\u2009900 < 2\u2009000 ABV TGT',
     c
   );
+  // Level (1.5.0-beta.92): the ceiling of a level delivery is 1 500 ft, as on its page
+  const lv = b => cloudCheck('RELEASE', 1200, W(E + b, 9000), E, fmt, 1500);
+  ok('...Level: a base 1 900 ft above the target is good', !lv(1900).bad, lv(1900));
+  ok(
+    '...Level: a base 1 400 ft above the target is bad',
+    lv(1400).bad && lv(1400).label.includes('1\u2009500'),
+    lv(1400)
+  );
   c = chk(3400, W(6500, 9000), null);
   ok('...the elevation of the target not known: no tick', !c.label.includes(tick) && c.label.includes('NOT KNOWN'), c);
   c = chk(3400, W(1500, 9000), null);

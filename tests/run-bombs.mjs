@@ -75,6 +75,7 @@ ck(
     bombKind('GBU-39/B SDB /HE') === 'iam' &&
     bombKind('GBU-53/B SDB II') === 'iam' &&
     bombKind('BDU-33D/B') === 'ff' &&
+    bombKind('BL-755') === 'ff' && // the name of the WCD (1.5.0-beta.92)
     bombKind('BLU-1/B') === 'other' &&
     bombKind('') === 'other'
 );

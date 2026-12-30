@@ -74,10 +74,10 @@ export function windLevel(ingress, elev) {
   return Math.max(3000, r < (elev || 0) ? r + 1000 : r);
 }
 /** the clouds over the target against the top of an attack (ft above the target): W (wxAtTarget, ft MSL), elev (ft MSL of the target; null: not known, then
- * no answer), fmt (the numbers as in the key box). The clouds are taken above the target too; a base under CEIL_AGL is bad, as on the A-G page (agrules.js) -> {label, bad} */
-export function cloudCheck(what, top, W, elev, fmt) {
+ * no answer), fmt (the numbers as in the key box). The clouds are taken above the target too; a base under ceil (CEIL_AGL; Level 1 500 ft) is bad, as on the A-G page (agrules.js) -> {label, bad} */
+export function cloudCheck(what, top, W, elev, fmt, ceil = CEIL_AGL) {
   if (W.base == null) return { label: 'NO CLOUD OVER THE TARGET \u2713' };
-  if (elev == null) return { label: 'BASE ' + fmt(W.base) + ' MSL · TGT ELEV NOT KNOWN', bad: W.base < CEIL_AGL };
+  if (elev == null) return { label: 'BASE ' + fmt(W.base) + ' MSL · TGT ELEV NOT KNOWN', bad: W.base < ceil };
   const b = Math.round(W.base - elev),
     ref = elev ? ' ABV TGT' : '';
   if (b <= 0) return { label: 'TARGET IN CLOUD', bad: true };
@@ -86,7 +86,7 @@ export function cloudCheck(what, top, W, elev, fmt) {
       label: what + ' ' + fmt(top) + ' IN CLOUD ' + fmt(b) + (elev ? ref : '-' + fmt(W.top)),
       bad: true,
     };
-  if (b < CEIL_AGL) return { label: 'BASE ' + fmt(b) + ' < ' + fmt(CEIL_AGL) + ref, bad: true };
+  if (b < ceil) return { label: 'BASE ' + fmt(b) + ' < ' + fmt(ceil) + ref, bad: true };
   return { label: what + ' ' + fmt(top) + ' < BASE ' + fmt(b) + ref + ' \u2713' };
 }
 /** @param {CanvasRenderingContext2D} x */
