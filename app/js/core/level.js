@@ -191,6 +191,7 @@ export function computeLevel(target, ref, inp) {
       ingressHeading: attack,
       approachHeading: attack,
       egressHeading: egressHdg,
+      side: v.egressSide, // the side of the turn, as Pop-up and HADB name it (the cards of the page)
       turnRadius: R,
       turnTime: tt,
       turnBank: Math.acos(1 / g) / D,

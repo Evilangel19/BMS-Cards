@@ -16,6 +16,7 @@ export const POPUP_KCAS = 350,
   POPUP_KCAS_HIGH = 300,
   HIGH_AGL = 10000,
   CEIL_AGL = 2000,
+  CEIL_LEVEL_AGL = 1500, // AFMAN 11-2F-16 Vol 3 6.5: a level delivery (as core/rwyatk.js CEIL_LEVEL)
   RACK_MS = 60,
   TOSS_MAX = 45;
 
@@ -65,7 +66,19 @@ export function agChecks(o) {
       list.push(m);
     }
   }
-  if (o.base != null) {
+  // Level (1.5.0-beta.91): AFMAN 11-2F-16 Vol 3 6.5, a level delivery needs 1 500 ft AGL of ceiling; a laser bomb needs the target seen by the pod
+  // from the release to the impact: a cloud base under the release altitude hides it (the pod does not see through a cloud)
+  if (o.mode == 'level' && o.base != null) {
+    const b = o.base - elev,
+      r = Math.max(0, Math.round(b / 100) * 100);
+    if (b < CEIL_LEVEL_AGL)
+      list.push('Cloud base ' + r + ' ft AGL over the target: no level delivery under ' + CEIL_LEVEL_AGL + ' ft.');
+    else if (o.laser && b < (+v.releaseAltitude || 0)) {
+      const m = 'Cloud base ' + r + ' ft AGL, under the release: the pod does not see the target. Lower Release alt.';
+      flags.releaseAltitude = m;
+      list.push(m);
+    }
+  } else if (o.base != null) {
     const b = o.base - elev;
     if (b < CEIL_AGL) {
       const m =
@@ -109,7 +122,7 @@ export function agChecks(o) {
 // No weapon and no tactic: they are on the datacard already (the HARM page, the attack, the stores)
 // INT (A-G > Interdiction, 1.4.0-beta.86): the kill box (box: its GARS name, open, floor, ceil ft) and bai (no release on the friendly side of the FLOT)
 // CAS (A-G > CAS, 1.5.0-beta.3): the restrictions of the keyhole: the cone of the final attack heading (lo, hi: magnetic, clockwise) and the floor (ft)
-const KINDS = ['POP-UP', 'HADB', 'TOSS', 'STRIKE', 'SEAD', 'DEAD', 'INT', 'CAS'];
+const KINDS = ['POP-UP', 'HADB', 'TOSS', 'STRIKE', 'LEVEL', 'SEAD', 'DEAD', 'INT', 'CAS'];
 export function cleanAg(b) {
   if (!b || typeof b != 'object' || !KINDS.includes(b.kind)) return null;
   const n = (x, a, c) => Math.max(a, Math.min(c, Math.round(+x || 0)));
@@ -183,7 +196,14 @@ export function agLines(b, long) {
         ...(b.abort ? ['Pop-up aborted under ' + b.abort + ' KCAS'] : []),
         'Positive ID of the target before the release',
         ...(b.night ? ['Night: one more cue than the eyes (radar, TGP, GPS, marks)'] : []),
-        ...(b.ceil ? ['No diving or climbing delivery under a ceiling of ' + ft(b.ceil) + ' ft AGL'] : []),
+        ...(b.ceil
+          ? [
+              (b.kind == 'LEVEL' ? 'No level delivery' : 'No diving or climbing delivery') +
+                ' under a ceiling of ' +
+                ft(b.ceil) +
+                ' ft AGL',
+            ]
+          : []),
       ]
     : [
         ...(b.mra != null ? ['MIN RLS ' + ft(b.mra) + ' AGL'] : []),
@@ -218,10 +238,20 @@ export function agBox(b) {
 /** the block of an attack page */
 export function agAttack(mode, mra, night) {
   return cleanAg({
-    kind: mode == 'popup' ? 'POP-UP' : mode == 'hadb' ? 'HADB' : mode == 'strike' ? 'STRIKE' : 'TOSS',
+    kind:
+      mode == 'popup'
+        ? 'POP-UP'
+        : mode == 'hadb'
+          ? 'HADB'
+          : mode == 'strike'
+            ? 'STRIKE'
+            : mode == 'level'
+              ? 'LEVEL'
+              : 'TOSS',
     mra,
     abort: mode == 'popup' ? POPUP_KCAS : null,
     night,
-    ceil: mode == 'strike' ? null : CEIL_AGL, // Strike: a level attack, not a diving or climbing delivery (1.5.0-beta.85)
+    // Strike: a level attack, not a diving or climbing delivery (1.5.0-beta.85); Level: the 1 500 ft of a level delivery (AFMAN 6.5, 1.5.0-beta.91)
+    ceil: mode == 'strike' ? null : mode == 'level' ? CEIL_LEVEL_AGL : CEIL_AGL,
   });
 }

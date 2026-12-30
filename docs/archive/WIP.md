@@ -20,7 +20,9 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 - core/level.js + tests/run-level.mjs (19). v.diveAngle 0 and v.level (the escape goes on level, no pull-up).
 - The page: 'level' in MODES and ATK, st.level, ENG, PD, limits, the Release / Run-in / Egress cards; NAV OFFSETS (no PUP; OA1 on the release point at the release altitude, oa1Top() false for Level); results (tiles, kv, turn), MRA, escape; the map with no page error (checked on PSIKorea Hammer 1, GBU-10).
+- Level legend; LASE (buddy) in orbit as HADB (orbitLase); cardInfo, card rows, key and foot of LEVEL; ROE block LEVEL (agrules: ceiling 1 500 ft, AFMAN 6.5) and Edit opens Level; kits never orange on Level.
+- Checks: own laser (levelLaser / levelChecks: mask along the turn, TGP range, pod top altitude; the rows LASER, TGP RANGE, TGP MASK); cloud under the release with a laser-only bomb; yellow: miles inside the WEZ of a SAM PPT. Checked: 180° turn at 8 000 ft hides the target 21-27 s after the release; 30 000 ft AGL is over the 25 000 ft MSL of the AN/AAQ-14.
 
 ## Next step
 
-- The side view legend for Level (now the Pop-up legend), the own laser card (ownLaser), the checks (terrain, clouds, mask, pod and kit limits, fuze; yellow SAM WEZ), never orange with kits, LASE (buddy) in orbit, the cards, DTC and ROE LEVEL, the browser test.
+- Check in the browser: Split + LASE in orbit, Apply (DTC rows, weapon settings), Fill datacard, Smart card / Smart mission / classic card of Level; then tools/level-test.py, ARCHITECTURE, publish.
