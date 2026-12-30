@@ -39,13 +39,13 @@ ck('start time: none for the Laser JDAM and the AGM-65L', laserStart('ljdam') ==
 
 ck(
   'targeting pods',
-  ['AN/AAQ-33 SNIPER', 'AN/AAQ-28(v)', 'AN/AAQ-14 LANTIRN', 'Damocles Pod', 'ATLIS-2', 'EOTGP', 'R B-1 TGP'].every(
+  ['AN/AAQ-33 SNIPER', 'AN/AAQ-28(v)', 'AN/ASQ-228 ATFLIR', 'AN/AAS-38', 'AN/AAQ-14 LANTIRN', 'Damocles Pod', 'ATLIS-2', 'EOTGP', 'R B-1 TGP'].every(
     isTgp
   )
 );
 ck(
   'not targeting pods',
-  !['AN/AAQ-13 NAVPOD', 'J/AAQ-2 NAVPOD', 'Aeros Recon Pod', 'U95 ECM Pod', 'AN/ASQ-213 HTS'].some(isTgp)
+  !['AN/AAQ-13 NAVPOD', 'J/AAQ-2 NAVPOD', 'Aeros Recon Pod', 'U95 ECM Pod', 'AN/ASQ-213 HTS', 'AN/AAS-35'].some(isTgp)
 );
 
 ck('codes: 1688 is the default and valid', LASER_CODE_DEF == 1688 && codeOk(1688));
