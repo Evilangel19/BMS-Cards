@@ -884,7 +884,7 @@ export function createWeaponsPage(deps) {
       if (g2) bad('LASER 2: ' + g2, 'orbit');
       if (cap)
         amb.push(
-          `The aircraft hides the target of #${elemAc() + 1} from the TGP during the capture, ${rel(cap[0])} to ${rel(cap[1])} after the release of #1: change Orbit range or increase Capture time.`
+          `The aircraft hides the target of #${elemAc() + 1} from the TGP during the capture, ${rel(cap[0])} to ${rel(cap[1])} after the release of #1. Change Orbit range or Release alt. of #1.`
         );
       if (close && close.nm < 0.5)
         amb.push(
