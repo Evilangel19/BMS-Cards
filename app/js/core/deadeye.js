@@ -13,7 +13,7 @@
 // - Spacing 70 s (10-120; 60 s in the preview, raised for the call order), Capture time 20 s (5-40), Orbit range 6 NM (3-15, as the LASE orbit): ESTIMATED, approved by the user 2026-12-30. The manual
 //   gives no capture time and no orbit.
 import { FT_NM, FT_KT, norm } from './popup.js';
-import { levelPath, LEVEL_STRAIGHT } from './level.js';
+import { levelPath, ownLaser, LEVEL_STRAIGHT } from './level.js';
 
 const D = Math.PI / 180,
   G0 = 32.174;
@@ -45,8 +45,8 @@ export function deadTimes(o) {
  * THE PATH OF THE EYEBALL: release {n, e}, attack (° true), v (the v of computeLevel: releaseSpeed, releaseAltitude, turnG), T {n, e} (the target of the
  * lead), orbit (NM slant to the target, at the release altitude)
  * -> {path(t) {n, e, hdg, bank}, ok (the orbit is longer than the altitude), r (ft: the radius on the ground), bank (°), g, join (s: the end of the turn),
- * tj (s: on the orbit), at (the place on the orbit)}. The turn is 90° to the left (Training Manual 11.3), then straight to the circle, then a circle to
- * the right (the target on the right wing).
+ * t0, tj (s: the turn onto the orbit starts, ends), sweep (°: its angle)}. The turn is 90° to the left (Training Manual 11.3), then straight, then to the right
+ * at Turn G onto the circle, then the circle to the right (the target on the right wing).
  */
 export function eyeballPath(release, attack, v, T, orbit) {
   const vf = v.releaseSpeed * FT_KT,
@@ -61,35 +61,66 @@ export function eyeballPath(release, attack, v, T, orbit) {
     sl = orbit * FT_NM,
     ok = sl > v.releaseAltitude * 1.02,
     r0 = ok ? Math.sqrt(sl * sl - v.releaseAltitude * v.releaseAltitude) : 0.2 * FT_NM;
-  // straight on from the end of the turn to the circle: |E + s u - T| = r (the first root ahead); no root: the nearest point, and the circle through it
-  const dx = E.n - T.n,
-    dy = E.e - T.e,
-    b = dx * u.n + dy * u.e,
-    c = dx * dx + dy * dy - r0 * r0,
-    q = b * b - c;
-  let s;
-  if (c <= 0)
-    s = -b + Math.sqrt(Math.max(0, q)); // inside the circle: out to it
-  else if (q >= 0 && -b - Math.sqrt(q) >= 0)
-    s = -b - Math.sqrt(q); // outside, ahead: in to it
-  else s = Math.max(0, -b); // it does not meet the circle: the nearest point
-  const J = { n: E.n + s * u.n, e: E.e + s * u.e },
-    r = Math.max(1, Math.hypot(J.n - T.n, J.e - T.e));
-  const tj = join + s / vf,
-    b0 = Math.atan2(J.e - T.e, J.n - T.n), // the bearing of the aircraft from the target (rad)
+  // straight on from the end of the turn, then a turn to the right at Turn G that ends on the circle with its heading (1.5.0-beta.96: before, a corner).
+  // The centre of that turn is Rt to the right of the straight leg; the turn touches the circle from inside when its centre is r0 - Rt from the target
+  const rt = { n: -u.e, e: u.n },
+    in0 = r0 - Rt,
+    cx = E.n + Rt * rt.n - T.n,
+    cy = E.e + Rt * rt.e - T.e,
+    b = cx * u.n + cy * u.e,
+    q = b * b - (cx * cx + cy * cy - in0 * in0),
+    // the turn that starts s ft along the leg: its centre (from the target), the radius of the orbit it ends on, the place on it (rad) and the angle turned
+    turnAt = s => {
+      const cn = cx + s * u.n,
+        ce = cy + s * u.e,
+        a = Math.hypot(cn, ce) < 1 ? (h - 90) * D : Math.atan2(ce, cn),
+        w = (((a / D + 90 - h) % 360) + 720) % 360;
+      return { s, cn, ce, a, sweep: (w > 359.5 ? 0 : w) * D, r: Math.hypot(cn, ce) + Rt };
+    };
+  // the places ahead where the turn can start (the one that is the first on the orbit); none: the nearest place, and the circle that the turn meets
+  const fit =
+      in0 > 0 && q >= 0
+        ? [-b - Math.sqrt(q), -b + Math.sqrt(q)]
+            .filter(s => s >= 0)
+            .map(turnAt)
+            .sort((x, y) => x.s + x.sweep * Rt - (y.s + y.sweep * Rt))
+        : [],
+    K = fit[0] || turnAt(Math.max(0, -b)),
+    r = K.r,
+    t0 = join + K.s / vf,
+    tj = t0 + (K.sweep * Rt) / vf,
+    turnBank = Math.acos(1 / g) / D,
     w = vf / r, // rad/s, clockwise (the bearing grows)
     tb = Math.atan2((vf * vf) / r, G0),
     bank = tb / D;
   const path = t => {
     if (t <= join) return turn(t);
-    if (t <= tj) {
+    if (t <= t0) {
       const d = (t - join) * vf;
       return { n: E.n + u.n * d, e: E.e + u.e * d, hdg: h, bank: 0 };
     }
-    const a = b0 + (t - tj) * w;
+    if (t < tj) {
+      const a = (h - 90) * D + ((t - t0) * vf) / Rt; // the bearing of the aircraft from the centre of the turn
+      return {
+        n: T.n + K.cn + Math.cos(a) * Rt,
+        e: T.e + K.ce + Math.sin(a) * Rt,
+        hdg: norm(a / D + 90),
+        bank: turnBank,
+      };
+    }
+    const a = K.a + (t - tj) * w;
     return { n: T.n + Math.cos(a) * r, e: T.e + Math.sin(a) * r, hdg: norm(a / D + 90), bank };
   };
-  return { path, ok, r, bank, g: 1 / Math.cos(tb), join, tj, J };
+  return { path, ok, r, bank, g: 1 / Math.cos(tb), join, t0, tj, sweep: K.sweep / D };
+}
+
+/**
+ * THE CAPTURE of the second target: from LASER 1 off to "captured" the TGP must see it, on the leg, the turn and the orbit (1.5.0-beta.96). o {path, T, alt
+ * (ft over the target of the element), t (deadTimes), mask | null} -> [from, to] (s: the target hidden by the aircraft) or null
+ */
+export function captureMask(o) {
+  return ownLaser({ path: o.path, T: o.T, alt: o.alt, on: o.t.off1, off: o.t.cp, mask: o.mask, pod: null, elev: null })
+    .masked;
 }
 
 /**

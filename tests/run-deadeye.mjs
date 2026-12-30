@@ -7,6 +7,7 @@ import {
   levelTrack,
   deadCalls,
   deadCallLines,
+  captureMask,
   DEAD_DEFAULTS,
   DEAD_LIMITS,
 } from '../app/js/core/deadeye.js';
@@ -137,6 +138,58 @@ ck(
     ['BOMBS AWAY', '15 SECONDS'].every(x => CL[1].includes(x)) &&
     CL.every(l => l.length <= 76)
 );
+
+// 1.5.0-beta.96: the lead turns onto its orbit (no corner): the heading, the place and the speed go on without a step, in every case
+let worst = 0,
+  slip = 0,
+  badR = 0,
+  cases = 0;
+for (const releaseAltitude of [3000, 10000, 20000, 30000])
+  for (const turnG of [2, 3, 5])
+    for (const releaseSpeed of [300, 450, 600])
+      for (const orbit of [3, 4, 6, 8, 15]) {
+        const q = computeLevel(T, null, { releaseAltitude, turnG, releaseSpeed, heading: 77 });
+        if (q.error) continue;
+        const F = eyeballPath(q.release, q.v.attackHeading, q.v, T, orbit),
+          vf = releaseSpeed * 1.68781,
+          rate = ((vf / q.v.turnRadius) * 180) / Math.PI; // °/s of the turn at Turn G
+        cases++;
+        for (let s = 0.1; s < F.tj + 60; s += 0.1) {
+          const a = F.path(s - 0.1),
+            b = F.path(s),
+            dh = Math.abs(((b.hdg - a.hdg + 540) % 360) - 180);
+          worst = Math.max(worst, dh / (Math.max(rate, F.rate || 0) * 0.1));
+          slip = Math.max(slip, Math.abs(Math.hypot(b.n - a.n, b.e - a.e) / (vf * 0.1) - 1));
+        }
+        const e = F.path(F.tj + 40);
+        if (!near(Math.hypot(e.n - T.n, e.e - T.e), F.r, 5)) badR++;
+      }
+ck(
+  `${cases} paths: never faster than the turn (${worst.toFixed(2)}), no jump (${slip.toFixed(3)})`,
+  worst < 1.02 && slip < 0.02
+);
+ck('...then on the orbit, all of them (' + badR + ' not)', badR == 0);
+const pt = E.path((E.t0 + E.tj) / 2);
+ck(
+  `the turn onto the orbit: right, at Turn G, ${E.t0.toFixed(1)} s to ${E.tj.toFixed(1)} s`,
+  near(E.t0, 35.3, 0.5) && near(E.tj, 44.6, 0.5) && near(pt.bank, 70.5, 1)
+);
+// a made-up mask: the tail hides what is more than 158° off the nose
+const TAIL = { x: [-180, 0, 158, 158.001, 180], y: [74, 74, 74, -20, -30] };
+const cap = (alt, orbit) => {
+  const q = computeLevel(T, null, { releaseAltitude: alt }),
+    F = eyeballPath(q.release, q.v.attackHeading, q.v, T, orbit),
+    k = deadTimes({ fall1: q.v.timeOfFall, fall2: q.v.timeOfFall, start1: 12, start2: 12, spacing: 70, capture: 20 });
+  return captureMask({ path: F.path, T, alt, t: k, mask: TAIL });
+};
+ck('the capture at 20 000 ft, 6 NM: clear', cap(20000, 6) == null);
+const c10 = cap(10000, 6);
+ck(
+  'the capture at 10 000 ft, 6 NM: hidden from 39 to 44 s ' + c10,
+  !!c10 && near(c10[0], 39, 1) && near(c10[1], 44, 1)
+);
+ck('...with an orbit of 4 NM: clear', cap(10000, 4) == null);
+ck('...no mask known: not checked', captureMask({ path: E.path, T, alt: 20000, t, mask: null }) == null);
 
 console.log(`deadeye: ${n - bad}/${n} passed`);
 if (bad) process.exit(1);
