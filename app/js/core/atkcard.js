@@ -318,7 +318,8 @@ function sideProfile(x, D) {
     qx1 = Math.max(...qp.map(p => p[0])) + 400,
     qtop = Math.max(Q.mra || 0, ...qp.map(p => p[1])) * 1.12,
     qx = v => QX + ((v - qx0) / (qx1 - qx0)) * QW,
-    qy = a => QY + QH - (Math.max(0, a) / qtop) * QH,
+    QG = 26, // the ground above the lower edge: the target and its name are whole (1.5.0-beta.93)
+    qy = a => QY + QH - QG - (Math.max(0, a) / qtop) * (QH - QG),
     QP = p => [qx(p[0]), qy(p[1])];
   x.fillStyle = INK;
   x.font = `bold ${kbPx(23)}px ${FONT}`;

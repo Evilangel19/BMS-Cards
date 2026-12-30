@@ -121,6 +121,10 @@ try:
         pg.evaluate(SETUP, {'name': 'AGM-65D Maverick'}); pg.evaluate("()=>__app.wpPage.refresh()"); pg.wait_for_timeout(600)
         check('no bomb in the loadout: Level orange', pg.locator('#wp .atksub [data-mode=level].warn').count() == 1)
         pg.evaluate(SETUP, {}); pg.evaluate("()=>__app.wpPage.refresh()"); pg.wait_for_timeout(500)
+        # 1.5.0-beta.93: the classic card, the target of the side profile whole (the ground was the lower edge of the drawing)
+        w = pg.evaluate("""async()=>{const c=(await __app.wpPage.allCards()).find(z=>/^Attack/.test(z.name)).c,x=c.getContext('2d'),d=x.getImageData(150,1395,1405,62).data;let best=0;
+          for(let i=0;i<1405;i++){let n=0;for(let j=0;j<62;j++){const k=(j*1405+i)*4;if(d[k]>235&&d[k+1]>235&&d[k+2]>235)n++}best=Math.max(best,n)}return best}""")
+        check('the classic card: the target of the side profile is not cut (%d px high)' % w, 14 <= w <= 22)
         # A-G > HARM > DEAD draws the Level attack on the target near the SAM; the page stays as it was
         d = pg.evaluate("()=>{const a=JSON.stringify(__app.wpPage.state()),r=__app.wpPage.planLines('level',500,490);return {k:r&&r.segs&&r.segs.map(z=>z.k),m:r&&r.marks&&r.marks.map(z=>z.l),e:r&&r.error,same:a==JSON.stringify(__app.wpPage.state()),n:r&&r.segs&&r.segs.every(z=>z.pts.every(q=>isFinite(q.x)&&isFinite(q.y)))}}")
         check('DEAD: the lines of the Level attack (%s)' % d, d['k'] and 'egress' in d['k'] and d['m'] and not d['e'] and d['same'] and d['n'])
