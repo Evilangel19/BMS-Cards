@@ -119,9 +119,14 @@ export function parseAcPerf(text, name = '') {
     f(ax);
     return r;
   };
+  // the mask of the targeting pod (core/buddylase.js): the highest elevation it sees (y) at each azimuth (x), °
+  const mk = ax.tgp && ax.tgp.tgp_mask_table,
+    mx = mk && mk.x_axis && arr(mk.x_axis.breakpoints),
+    my = mk && arr(arr(mk.data)[0] && arr(mk.data)[0].values);
   return {
     name,
     fm: o.fmtype || '',
+    tgpMask: mx && my && mx.length > 1 && mx.length == my.length ? { x: mx, y: my } : null,
     hasAb: JSON.stringify(th.ab) !== JSON.stringify(th.mil), // an afterburner: its thrust table is not the military one
     ac: { type: (ax.aircraft || {}).type_ac || '', engine: (ax.engine || {}).type_engine || '' },
     af: {

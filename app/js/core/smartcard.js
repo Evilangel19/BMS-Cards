@@ -853,7 +853,9 @@ export function scPlan(x, P, box) {
     const Q = pts.filter(p => p && isFinite(p.n)).map(p => [PX(p), PY(p)]);
     line(x, Q, { c: LAND, w: 6 });
     if (k == 'fall') line(x, Q, { w: 1.5, dash: [3, 3] });
-    else if (k == 'egress') {
+    else if (k == 'orbit') line(x, Q, { w: 1.5, dash: [4, 4] });
+    else if (k == 'lase') line(x, Q, { w: 5, c: RED });
+    else if (k == 'egress' || k == 'laseout') {
       line(x, Q, { w: 2, dash: [7, 4] });
       if (Q.length > 1) {
         const a = Q[Q.length - 2],

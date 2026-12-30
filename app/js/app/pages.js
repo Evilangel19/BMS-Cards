@@ -2447,6 +2447,17 @@ export async function init9() {
     points: () => dtcPoints(lines),
     // the seat chosen on the Datacard and the aircraft of the flight (lead / element envelopes)
     seat: () => ({ n: seatIdx(), size: [0, 1, 2, 3].filter(seatExists).length }),
+    // buddy lasing (1.5.0-beta.89): the laser code of aircraft k on the datacard (CONF-LSR), and the mask of the TGP of the aircraft of the flight
+    // (Sim\\Acdata; null: no BMS folder)
+    codeOf: k => F['fl' + k + '_5'],
+    acName: () => {
+      const x = ST.C && ST.CL.length && ST.CL[+$('fsel').value || 0];
+      return (x && x.f && ST.C.D.ac[x.f.c.i]) || '';
+    },
+    tgpMask: async n => {
+      const a = n ? await perfAcGet(n) : null;
+      return (a && a.tgpMask) || null;
+    },
     // the flight chosen in the datacard, for the Attack card
     title: () => {
       const x = ST.CL && ST.CL[+(document.getElementById('fsel') || {}).value || 0],
