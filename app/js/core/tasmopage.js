@@ -1143,7 +1143,8 @@ export function createTasmoPage(deps) {
         ...(boats().length
           ? [
               boats().length +
-                ' PATROL BOATS · MANPADS ' +
+                (boats().length == 1 ? ' PATROL BOAT' : ' PATROL BOATS') +
+                ' · MANPADS ' +
                 (boats()[0].low / KM_NM).toFixed(0) +
                 'NM <' +
                 MANPADS_FT / 1000 +
