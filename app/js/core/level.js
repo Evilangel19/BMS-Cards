@@ -151,10 +151,10 @@ export function computeLevel(target, ref, inp) {
       ],
       marks: [
         [vrp, 'VRP · line-up', '#f0b040'],
-        [release, 'Release · OA1', '#4aa3ff'],
+        [release, 'Release', '#4aa3ff'], // OA1 is marked by the page (oa1Plan)
       ],
       arrows: [[vrp, release, 'ingress']],
-      labels: [[{ n: (vrp.n + release.n) / 2, e: (vrp.e + release.e) / 2 }, 'Attack ' + Math.round(attack) + '°']],
+      labels: [],
     },
     vert: {
       segs: [
@@ -184,6 +184,8 @@ export function computeLevel(target, ref, inp) {
       timeOfFall: fall.time,
       stickLength: stickLen,
       releaseRange: relRange,
+      diveAngle: 0, // a level release: the MRA (core/lethal.js analyse) counts no dive recovery
+      level: true, // the escape of the fragments check goes on level (core/lethal.js escapePath), as Strike: no pull-up (the turn away only adds distance)
       groundSpeed: gsFps / FT_KT,
       attackHeading: attack,
       ingressHeading: attack,

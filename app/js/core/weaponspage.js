@@ -814,8 +814,8 @@ export function createWeaponsPage(deps) {
         : st.mode == 'level'
           ? LEVEL_LIMITS[f]
           : st.mode == 'strike'
-          ? SK_LIMITS[f]
-          : null) ||
+            ? SK_LIMITS[f]
+            : null) ||
     LIMITS[f];
   const exists = (s, k) => deps.lines().some(l => l.s == s && l.k === k);
 
@@ -1841,7 +1841,7 @@ export function createWeaponsPage(deps) {
   // what the horizontal view draws: lines per phase, marks, arrows, labels. The pop-up builds it here, HADB and TOSS bring their own (strike.js)
   // OA1 (set by the OA1 button of the attack profile): the top of the manoeuvre (pop-up: the pull-down point, HADB / TOSS: the PUP)
   // or the other reference (pop-up: the aim-off point, HADB / TOSS: the line-up point before the VIP)
-  const oa1Top = () => st.oa1 !== 'aim';
+  const oa1Top = () => st.oa1 !== 'aim' && st.mode != 'level'; // Level: OA1 is always on the release point (1.5.0-beta.91)
   const oa1Pos = r => (st.mode == 'popup' ? (oa1Top() ? r.pdp : r.oa) : oa1Top() ? r.pup : r.oa);
   const oa1Names = () =>
     st.mode == 'popup'
@@ -4165,19 +4165,21 @@ export function createWeaponsPage(deps) {
     const mo = deps.offs && sp && n ? deps.offs.get(n, ctx.tPos) : {},
       mp = k => (mo[k] ? { n: mo[k].n, e: mo[k].e } : null),
       mal = (k, d) => (mo[k] && mo[k].alt !== undefined ? mo[k].alt : d); // points placed on the Map page replace the computed ones
-    o.pup = {
-      key: vip ? 'VIPPUP' : 'VRPPUP',
-      label: vip ? 'VIP → PUP' : 'TGT → PUP',
-      row: offsetRow(ctx.ref, r.pup),
-      stpt: n,
-      alt: elv('pup'),
-    };
+    // a level release has no PUP (1.5.0-beta.91)
+    if (r.pup)
+      o.pup = {
+        key: vip ? 'VIPPUP' : 'VRPPUP',
+        label: vip ? 'VIP → PUP' : 'TGT → PUP',
+        row: offsetRow(ctx.ref, r.pup),
+        stpt: n,
+        alt: elv('pup'),
+      };
     // a loft without a turn also gets its VRP (the line-up point): a reference the pilot can use
     o.ref = vip
       ? { key: 'VIP', label: 'VIP → TGT', row: offsetRow(ctx.vipPos, ctx.tPos), stpt: n, alt: elv('tgt') }
       : { key: 'VRP', label: 'TGT → VRP', row: offsetRow(ctx.tPos, r.vrp), stpt: n, alt: elv('vrp') };
     const MP = ' · map';
-    if (mp(vip ? 'vipPup' : 'vrpPup'))
+    if (r.pup && mp(vip ? 'vipPup' : 'vrpPup'))
       o.pup = {
         ...o.pup,
         label: o.pup.label + MP,
@@ -4199,19 +4201,28 @@ export function createWeaponsPage(deps) {
       const tg = elv('tgt') || 0,
         igE = r.vert && r.vert.segs.find(z => z[0] == 'ingress'),
         pupAlt = igE ? igE[1][igE[1].length - 1][1] : r.v.ingressAltitude;
-      o.oa1 = oa1Top()
-        ? {
-            key: 'OA1-' + n,
-            label: 'OA1 · STPT ' + n + (st.mode == 'popup' ? ' · top of climb' : ' · PUP'),
-            row: offsetRow(sp, oa1Pos(r)),
-            alt: (st.mode == 'popup' ? r.v.pulldownAltitude : pupAlt) + tg,
-          }
-        : {
-            key: 'OA1-' + n,
-            label: 'OA1 · STPT ' + n + (st.mode == 'popup' ? ' · aim-off' : ' · line-up'),
-            row: offsetRow(sp, r.oa),
-            alt: elv('oa'),
-          };
+      o.oa1 =
+        st.mode == 'level'
+          ? {
+              // Level (1.5.0-beta.91, user): OA1 on the release point, at the release altitude (MSL)
+              key: 'OA1-' + n,
+              label: 'OA1 · STPT ' + n + ' · release',
+              row: offsetRow(sp, r.oa),
+              alt: r.v.releaseAltitude + tg,
+            }
+          : oa1Top()
+            ? {
+                key: 'OA1-' + n,
+                label: 'OA1 · STPT ' + n + (st.mode == 'popup' ? ' · top of climb' : ' · PUP'),
+                row: offsetRow(sp, oa1Pos(r)),
+                alt: (st.mode == 'popup' ? r.v.pulldownAltitude : pupAlt) + tg,
+              }
+            : {
+                key: 'OA1-' + n,
+                label: 'OA1 · STPT ' + n + (st.mode == 'popup' ? ' · aim-off' : ' · line-up'),
+                row: offsetRow(sp, r.oa),
+                alt: elv('oa'),
+              };
       // OA2 out along the egress: Egress alt. is ft above the target, the DTC takes the elevation of the point MSL (TO 1F-16CMAM-34-1-1 BMS
       // 4.2.2.2.1.2: 0 is ground level, any other value the elevation; 1.5.0-beta.84, user: before, Pop-up, HADB and TOSS wrote Egress alt. without
       // the elevation of the target, Strike with it). On the target (0) it stays 0: ground level
@@ -6925,6 +6936,22 @@ export function createWeaponsPage(deps) {
         )
       );
     if (st.mode == 'toss') return h;
+    if (st.mode == 'level') {
+      // Level (1.5.0-beta.91): the planned escape is the egress turn of the page
+      h += k(
+        'ESCAPE',
+        `Wings level for ${LEVEL_STRAIGHT} s after the release<br>then turn ${v.egressSide == 'right' ? 'right' : 'left'} ${v.egressAngle}° at ${v.turnG} G`
+      );
+      if (env)
+        h += an.viol
+          ? k(
+              'CHECK',
+              `The path after the release is INSIDE the lethal zone ${an.viol.t.toFixed(1)} s after the release, ${fmt(an.viol.alt)} ft AGL<br>Release higher${m && m.value ? ' (at least ' + fmt(m.value) + ' ft AGL)' : ''}`,
+              true
+            )
+          : k('CHECK', 'The path after the release is clear of the lethal zone.');
+      return h;
+    }
     const man = maneuvers(v.diveAngle);
     if (!man.length) return h + k('ESCAPE', `No planned safe escape above a 60° dive.`, true);
     h += k(
@@ -7204,6 +7231,27 @@ export function createWeaponsPage(deps) {
         k('TURN', v.side == 'left' ? 'Left' : 'Right') +
         k('TURN G', v.turnG + ' G') +
         k('LINE-UP TO PUP', nm2(v.oa1ToVip));
+    } else if (st.mode == 'level') {
+      // Level (1.5.0-beta.91): the line-up and the release
+      tiles =
+        `<div class="tile"><span>VRP to target</span><b>${hm(v.pupBearing)}° · ${(v.pupToTarget / FT_NM).toFixed(1)} NM</b></div>` +
+        `<div class="tile"><span>Release range / fall</span><b>${nm2(v.releaseRange)} / ${v.timeOfFall.toFixed(0)} s</b></div>`;
+      kv =
+        tgtElev +
+        k('RALT', msl(v.releaseAltitude, T)) +
+        `<span>MRA</span><b class="${r.an && r.an.below ? 'wbad' : ''}">${r.an && r.an.mra && r.an.mra.value != null ? msl(r.an.mra.value, T) : 'none'}</b>` +
+        k('RELEASE RNG', nm2(v.releaseRange)) +
+        k('BOMB TOF', v.timeOfFall.toFixed(1) + ' s') +
+        k('TOF STICK', v.tofStick.toFixed(1) + ' s');
+      turn =
+        k('ATTACK HDG', hm(v.attackHeading) + '°') +
+        k('LINE-UP', nm2(v.lineUp)) +
+        k('EGRESS', (v.egressSide == 'right' ? 'Right ' : 'Left ') + v.egressAngle + '° at ' + v.turnG + ' G') +
+        k('EGRESS HDG', hm(v.egressHeading) + '°') +
+        k(
+          'TURN',
+          'bank ' + Math.round(v.turnBank) + '° · radius ' + nm2(v.turnRadius) + ' · ' + Math.round(v.turnTime) + ' s'
+        );
     } else if (st.mode == 'toss') {
       tiles =
         pupTile +

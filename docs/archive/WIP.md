@@ -18,8 +18,9 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Done
 
-- core/level.js + tests/run-level.mjs (19).
+- core/level.js + tests/run-level.mjs (19). v.diveAngle 0 and v.level (the escape goes on level, no pull-up).
+- The page: 'level' in MODES and ATK, st.level, ENG, PD, limits, the Release / Run-in / Egress cards; NAV OFFSETS (no PUP; OA1 on the release point at the release altitude, oa1Top() false for Level); results (tiles, kv, turn), MRA, escape; the map with no page error (checked on PSIKorea Hammer 1, GBU-10).
 
 ## Next step
 
-- The page: 'level' in MODES and ATK (Attack sub-tab after TOSS), st.level, ENG, PD, limits, the sliders (Release, Run-in, Egress), the map and the side view, the own laser card; then the checks, the cards, the DTC and ROE, LASE (buddy) in orbit.
+- The side view legend for Level (now the Pop-up legend), the own laser card (ownLaser), the checks (terrain, clouds, mask, pod and kit limits, fuze; yellow SAM WEZ), never orange with kits, LASE (buddy) in orbit, the cards, DTC and ROE LEVEL, the browser test.
