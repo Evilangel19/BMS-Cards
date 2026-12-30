@@ -124,12 +124,14 @@ import {
   CODE_MAX,
 } from './laser.js';
 import { rmax as misRmax } from '../bmsdata/missiledata.js';
+import { computeLevel, ownLaser, LEVEL_DEFAULTS, LEVEL_LIMITS, LEVEL_STRAIGHT } from './level.js';
 
 const KEY = 'wppopup3';
 const MODES = [
   ['popup', 'Pop-up'],
   ['hadb', 'HADB'],
   ['toss', 'TOSS'],
+  ['level', 'Level'], // 1.5.0-beta.91: a level release, then a turn away (core/level.js)
   ['int', 'Interdiction'],
   ['cas', 'CAS'], // 1.5.0-beta.3
   ['harm', 'HARM'],
@@ -143,10 +145,11 @@ const NOCAMP = {
   popup: 'Pop-up plans the attack on a target steerpoint.',
   hadb: 'HADB plans the attack on a target steerpoint.',
   toss: 'TOSS plans the attack on a target steerpoint.',
+  level: 'Level plans the attack on a target steerpoint.',
   harm: 'HARM plans the shot on a steerpoint or a PPT.',
   tgt: 'Target shows the target of a steerpoint.',
 };
-const ATK = ['popup', 'hadb', 'toss']; // the modes that plan an attack (HARM, TASMO and Target are pages of their own under the same tabs)
+const ATK = ['popup', 'hadb', 'toss', 'level']; // the modes that plan an attack (HARM, TASMO and Target are pages of their own under the same tabs)
 const SL = [
   // sliders: [field, label, unit, decimals]
   ['diveAngle', 'Dive angle', '°', 0],
@@ -231,6 +234,7 @@ export function createWeaponsPage(deps) {
     // they were read from (lzSync), startK = the kind of weapon the pilot chose the start time for (else it follows the weapon)
     lz: { tgp: null, lst: null, start: null, startK: null, sig: null },
     toss: { ...TOSS_DEFAULTS },
+    level: { ...LEVEL_DEFAULTS }, // 1.5.0-beta.91
     // buddy lasing (1.5.0-beta.89): the orbit or the pass of the designator for each attack page ('popup', 'hadb', 'toss', and 'popupmav' / 'hadbmav' with
     // an AGM-65L), the slot of its PPT
     bl: {},
@@ -300,6 +304,7 @@ export function createWeaponsPage(deps) {
         inp: g('inp'),
         hadb: g('hadb'),
         toss: g('toss'),
+        level: g('level'),
         strike: g('strike'),
         strikeM: g('strikeM'),
         map: g('map'),
@@ -347,8 +352,16 @@ export function createWeaponsPage(deps) {
     WXB = null; // el: terrain elevations (ft MSL) of the points of the drawing, from HeightMap.raw when the BMS folder is known
 
   const cur = () =>
-    st.mode == 'hadb' ? st.hadb : st.mode == 'toss' ? st.toss : st.mode == 'strike' ? skP(skWho()) : st.inp;
-  const ENG = m => (m == 'hadb' ? computeHadb : m == 'toss' ? computeToss : computePopup);
+    st.mode == 'hadb'
+      ? st.hadb
+      : st.mode == 'toss'
+        ? st.toss
+        : st.mode == 'level'
+          ? st.level
+          : st.mode == 'strike'
+            ? skP(skWho())
+            : st.inp;
+  const ENG = m => (m == 'hadb' ? computeHadb : m == 'toss' ? computeToss : m == 'level' ? computeLevel : computePopup);
   // a bomb of the loadout of any kind (general purpose, guided, cluster, practice), for Auto; the classes of lethal.js and the usual names
   const BOMB_RE =
     /\b(MK-?\d{2}|BLU|BDU|GBU|CBU|JDAM|JSOW|AGM-?154|KAB|FAB|OFAB|RBK|BETAB|ZAB|BL ?755|SUU|Durandal|Rockeye|bomb)/i;
@@ -474,7 +487,7 @@ export function createWeaponsPage(deps) {
   const SHARED = ['ref', 'oa1', 'refPt', 'tgt', 'bomb', 'fz'],
     WHO = ['lead', 'elem'],
     PK = m => (m == 'popup' ? 'inp' : m),
-    PD = m => (m == 'hadb' ? HADB_DEFAULTS : m == 'toss' ? TOSS_DEFAULTS : DEFAULTS),
+    PD = m => (m == 'hadb' ? HADB_DEFAULTS : m == 'toss' ? TOSS_DEFAULTS : m == 'level' ? LEVEL_DEFAULTS : DEFAULTS),
     clone = o => (o == null ? o : JSON.parse(JSON.stringify(o)));
   const grpOf = m => {
     if (!st.grp || typeof st.grp != 'object') st.grp = {};
@@ -798,7 +811,9 @@ export function createWeaponsPage(deps) {
       ? HADB_LIMITS[f]
       : st.mode == 'toss'
         ? TOSS_LIMITS[f]
-        : st.mode == 'strike'
+        : st.mode == 'level'
+          ? LEVEL_LIMITS[f]
+          : st.mode == 'strike'
           ? SK_LIMITS[f]
           : null) ||
     LIMITS[f];
@@ -1119,7 +1134,12 @@ export function createWeaponsPage(deps) {
   }
 
   // the points of an attack that become rows of the NAV OFFSETS, and the ground at each place read (1.5.0-beta.30)
-  const elPts = r => ({ tgt: r.target, oa: r.oa, vrp: r.vrp, pup: r.pup }),
+  const elPts = r => {
+      // a level release has no PUP (1.5.0-beta.91): only the points that exist
+      const o = { tgt: r.target, oa: r.oa, vrp: r.vrp, pup: r.pup };
+      Object.keys(o).forEach(k => o[k] || delete o[k]);
+      return o;
+    },
     plc = p => Math.round(p.n) + ',' + Math.round(p.e),
     ELP = new Map();
   const elKeep = (P, h) => {
@@ -4344,7 +4364,7 @@ export function createWeaponsPage(deps) {
   };
   // the slider of the zone of a JDAM (TOSS): under the value, the distance of the release from the target and the impact angle of the path
   const jdamSel = () => !mav() && !!fallIn().fallFn && !!fallIn().fallFn.zoned; // a JDAM chosen
-  const zoned = () => st.mode == 'toss' && jdamSel(); // the slider of the zone: the toss only
+  const zoned = () => (st.mode == 'toss' || st.mode == 'level') && jdamSel(); // the slider of the zone: the toss and the level release
   const zoneEm = () => {
     const z = res && !res.error && res.zone,
       p = Math.round(cur().zonePos || 0);
@@ -6742,7 +6762,7 @@ export function createWeaponsPage(deps) {
   const seg = (f, opts, cur) =>
     `<span class="seg">${opts.map(([v, l]) => `<button type="button" class="${String(cur) === String(v) ? 'on' : ''}" data-set="${f}" data-v="${v}">${l}</button>`).join('')}</span>`;
   // distances are shown in nm (the engine keeps feet): these sliders move in nm, altitudes stay in ft
-  const NM = { vrpToPup: [0.5, 10, 0.1], egressRange: [0.5, 15, 0.1], oa1ToVip: [0.5, 10, 0.1] };
+  const NM = { vrpToPup: [0.5, 10, 0.1], egressRange: [0.5, 15, 0.1], oa1ToVip: [0.5, 10, 0.1], lineUp: [1, 15, 0.5] };
   // the altitude sliders of the attack (ft above the target): "ft AGL", the MSL under it when the elevation of the target is known (1.5.0-beta.83, user)
   const AGL_F = ['releaseAltitude', 'ingressAltitude', 'mAlt', 'egressAltitude']; // Egress alt. too (1.5.0-beta.84)
   const altEm = v => {
@@ -6866,7 +6886,9 @@ export function createWeaponsPage(deps) {
       ? [f, 'Heading', '°', 0]
       : f == 'egressAltitude'
         ? [f, 'Egress alt.', ' ft', 0]
-        : [f, 'Egress range', ' NM', 1]);
+        : f == 'lineUp'
+          ? [f, 'Line-up', ' NM', 1]
+          : [f, 'Egress range', ' NM', 1]);
 
   // lethality, minimum acceptable release altitude and the guided safe escape (TO 1F-16CMAM-34-1-1 BMS 4.2.15 and 4.2.16)
   function safetyRows(v) {
@@ -7390,6 +7412,7 @@ export function createWeaponsPage(deps) {
     popup: 'Low ingress, climb, then a dive on the target.',
     hadb: 'A dive from a high altitude.',
     toss: 'A pull-up and a release away from the target.',
+    level: 'A level release, then a turn away.',
   };
   const ADDCARD =
     '<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the Interdiction, CAS, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button>';
@@ -7857,7 +7880,28 @@ export function createWeaponsPage(deps) {
       else if (md == 'toss')
         mid = `<div class="wcard"><h3>Release</h3>${sl(['releaseAngle', 'ingressAltitude', 'ingressSpeed', 'releaseSpeed', 'releaseExtra', ...(zoned() ? ['zonePos'] : [])])}<p class="hint wnote">Low altitude toss: level at the ingress altitude, at the VIP pull up to the release angle, release, turn away. The release altitude is the lowest the pull-up gives plus the extra climb. Speeds are true airspeed.${zoned() ? ' A JDAM has a zone of releases. Release in zone moves the release point: the left end is the shortest, the middle is the free fall point, the right end is the longest. The nearer the release, the steeper the impact. The zone is an estimate.' : ''}</p></div>${matCard}
         <div class="wcard"><h3>Line-up and turn</h3>${sl(['heading'])}${sideRow('Turn')}${sl(['angleOff'])}${gRow('Pull-up G')}${sl(['oa1ToVip'])}${oa1Row}<p class="hint wnote">Angle off 0 = no turn before the line-up (then there are no VRP and OA2). Otherwise the ingress comes in turned away by the angle off, VRP is where the turn starts and OA2 lines up with it. OA1 sits on the attack line before the VIP: it is the line-up point, fly toward it before the pull-up. OA2 exists only when the angle off is more than 0: it sits on the ingress leg before the turn. Both are cues to steer by, not mandatory.</p></div>${egressCard}${weaponCard}`;
-      else
+      else if (md == 'level') {
+        // LEVEL (1.5.0-beta.91, user): the release, the run-in (VRP at the start of the line-up), the egress turn
+        const eg = `<div class="wcard" data-egcard><h3>Egress</h3>${egShare}<div class="wrow"><label>OA2</label>${oa2Seg}</div><div class="wrow"><label>Turn</label>${seg(
+          'egressSide',
+          [
+            ['left', 'Left'],
+            ['right', 'Right'],
+          ],
+          i.egressSide
+        )}</div>${slider('egressAngle', 'Turn angle', '°', 0)}<div class="wrow"><label>Turn G</label>${seg(
+          'turnG',
+          [
+            [2, '2 G'],
+            [3, '3 G'],
+            [4, '4 G'],
+            [5, '5 G'],
+          ],
+          i.turnG
+        )}</div>${slider('egressRange', 'Egress range', ' NM', 1)}<p class="hint wnote">The turn starts 2 s after the release. To the left the target stays on the right, the side of the pod. OA2: the point at Egress range along the egress, at the release altitude.</p></div>`;
+        mid = `<div class="wcard"><h3>Release</h3>${sl(['releaseAltitude', 'releaseSpeed', ...(zoned() ? ['zonePos'] : [])])}<p class="hint wnote">A level release on the target. Speeds are true airspeed.${zoned() ? ' Release in zone moves the release point: the left end is the shortest, the middle is the free fall point, the right end is the longest.' : ''}</p></div>
+        <div class="wcard"><h3>Run-in</h3>${sl(['heading', 'lineUp'])}<p class="hint wnote">Line-up: the straight run before the release. The VRP is at its start. OA1 is on the release point, at the release altitude.</p></div>${eg}${weaponCard}`;
+      } else
         mid = `<div class="wcard"><h3>Attack profile</h3>${
           mav()
             ? diveDim() +
