@@ -52,6 +52,8 @@ try:
         pg.click('#fapage [data-fareset]'); pg.wait_for_timeout(400)
         check('Reset profile: COMMIT 40, TIGHT again', pg.evaluate("()=>__FA.roe.commit") == 40 and pg.evaluate("()=>__FA.roe.wpn") == 'tight')
         sm = pg.evaluate("()=>{const D=__app.faorPage.smart();return {t:D.title,k:D.key.map(k=>k[0]),b:D.blocks.map(b=>b[0])}}")
+        em = pg.evaluate("()=>['a0','a1'].map(k=>{const e=document.querySelector('[data-fae='+k+']');return [e.innerText,e.children.length]})")
+        check('beta.101: FEZ floor and FEZ ceiling say MSL, no tag as text %s' % em, all('<' not in t and 'MSL' in t and n == 1 for t, n in em))
         check('the Smart DCA data %s' % sm, sm['t'] == 'A-A · DCA · BARCAP' and sm['k'][:3] == ['AXIS', 'FEZ', 'BLOCK'] and sm['b'] == ['FEZ', 'ID / BUGOUT', 'LINES', 'CALLS'])
         r = pg.evaluate("""async () => {
           const K = await import('/app/js/core/cardink.js'), a = await __app.faorPage.cardCanvas('smart'), c = await __app.faorPage.cardCanvas('combo'), d = K.otherLook(() => a);

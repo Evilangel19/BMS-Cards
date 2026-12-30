@@ -243,7 +243,7 @@ export function createFaorPage(deps) {
     Object.entries(val).forEach(([k, f]) => {
       const e = q(`[data-fae="${k}"]`),
         v = k == 'a0' ? S.alt[0] : k == 'a1' ? S.alt[1] : S[k];
-      if (e) e.textContent = f(v);
+      if (e) e.innerHTML = f(v);
       const i = /** @type {HTMLInputElement|null} */ (q(`[data-fa="${k}"]`));
       if (i && document.activeElement !== i) i.value = String(v);
     });
