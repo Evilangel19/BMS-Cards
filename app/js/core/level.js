@@ -103,7 +103,7 @@ export function computeLevel(target, ref, inp) {
     tt = E.turnTime,
     egressHdg = E.hdg;
   const g = Math.max(1.05, v.turnG);
-  const oa2 = v.oa2Mode === 'target' ? { ...target } : v.oa2Mode === 'egress' ? E.oa2 : null;
+  const oa2 = v.oa2Mode === 'target' ? { ...target } : v.oa2Mode === 'egress' ? v.egressTo || E.oa2 : null; // egressTo: the joined egress (1.5.0-beta.98)
   const egr = E.pts;
   const rr = -relRange;
   return {

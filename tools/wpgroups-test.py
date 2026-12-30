@@ -113,7 +113,7 @@ try:
         check('TOSS without angle off: Split egress (the egress only)', not pg.is_disabled('[data-split]') and sb() == 'Split egress')
         pg.click('[data-egcard] [data-set=oa2Mode][data-v=egress]'); pg.wait_for_timeout(400)
         lb = pg.evaluate("()=>[...document.querySelectorAll('[data-egcard] .slr')].filter(e=>!e.closest('[hidden]')).map(e=>e.querySelector('label').textContent.trim())")
-        check('TOSS egress: heading, range, then Egress alt. %s' % lb, lb[-3:] == ['Egress heading', 'Egress range', 'Egress alt.'])
+        check('TOSS egress: the turn, range, then Egress alt. %s' % lb, lb[-3:] == ['Turn angle', 'Egress range', 'Egress alt.'])
         pg.click('[data-split]'); pg.wait_for_timeout(400)
         pg.click('.wshow [data-who=elem]'); pg.wait_for_timeout(500)
         lk = pg.evaluate("()=>{const a=[...document.querySelectorAll('.wpl input[data-sl]')];return {att:a.filter(e=>!e.closest('[data-egcard]')).every(e=>e.disabled),eg:[...document.querySelectorAll('[data-egcard] button')].some(e=>!e.disabled)}}")

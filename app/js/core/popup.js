@@ -410,7 +410,12 @@ export function computePopup(target, ref, inp) {
   // OA2 (second offset aim point): off, on the target itself at zero elevation, or out along the egress heading from the release point
   // impact points of the stick along the attack line, fuze data
   const impacts = stickImpacts(target, attack, v, pulses, stickLen, gsFps);
-  const oa2 = v.oa2Mode === 'target' ? { ...target } : v.oa2Mode === 'egress' ? { n: EG.oa2.n, e: EG.oa2.e } : null;
+  const oa2 =
+    v.oa2Mode === 'target'
+      ? { ...target }
+      : v.oa2Mode === 'egress'
+        ? { n: (v.egressTo || EG.oa2).n, e: (v.egressTo || EG.oa2).e }
+        : null; // egressTo: the joined egress
   const fuze = fuzeData(fall, v);
   // OA2 elevation: zero on the target, the egress altitude out along the egress
   const oa2Alt = v.oa2Mode === 'egress' ? v.egressAltitude : 0;

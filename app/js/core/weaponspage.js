@@ -1890,6 +1890,7 @@ export function createWeaponsPage(deps) {
         if (r && !r.error && relOf(r)) {
           lp = { ...st[PK(m)] };
           lh = r.v.egressHeading;
+          if (r.egress) P = r.egress.oa2; // the egress point of the lead: its OA2 along its flown egress (1.5.0-beta.98)
           P = project(relOf(r), r.v.egressHeading, lp.egressRange);
         }
       }
@@ -1913,6 +1914,7 @@ export function createWeaponsPage(deps) {
       [gf]: lp[gf],
       egressRange: lp.egressRange,
       oa2Mode: lp.oa2Mode,
+      egressTo: { n: P.n, e: P.e }, // OA2 of the element on the egress point of the lead: the visual rejoin
       ...(lp.egressAltitude !== undefined ? { egressAltitude: lp.egressAltitude } : {}),
     });
   }
@@ -1954,6 +1956,7 @@ export function createWeaponsPage(deps) {
       const g = grpOf(st.mode);
       if (g.split && g.who == 'elem' && !g.inLase && st.mode == 'toss' && tossForm()) formElem();
       if (g.split && g.who == 'elem' && !g.inLase && g.egr == 'shared') shareEgress(st.mode);
+      else if (cur().egressTo) delete cur().egressTo; // its own egress again
     }
     if (!st.fz.loaded) fzLoad();
     if (st.mode == 'strike') {

@@ -105,7 +105,12 @@ function tail(target, attack, v, fall, pulses, gsFps, extra, release, lead) {
       range: v.egressRange,
     }),
     egressHdg = EG.hdg;
-  const oa2 = v.oa2Mode === 'target' ? { ...target } : v.oa2Mode === 'egress' ? { n: EG.oa2.n, e: EG.oa2.e } : null;
+  const oa2 =
+    v.oa2Mode === 'target'
+      ? { ...target }
+      : v.oa2Mode === 'egress'
+        ? { n: (v.egressTo || EG.oa2).n, e: (v.egressTo || EG.oa2).e }
+        : null; // egressTo: the joined egress
   return {
     impacts: stickImpacts(target, attack, v, pulses, stickLen, gsFps),
     fuze: fuzeData(fall, v),
