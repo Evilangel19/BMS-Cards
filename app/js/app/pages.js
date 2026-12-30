@@ -1505,8 +1505,8 @@ function deadDeps() {
     // a A-G page of the attack (Pop-up, HADB, TOSS), its target the steerpoint nearest to the SAM (pt): the target chosen (or null), then the tab
     openMode: (m, pt) => {
       const a = pt && ST.wpPage && ST.wpPage.aimAt ? ST.wpPage.aimAt(pt.x, pt.y) : null,
-        b = document.querySelector('#wp .wtabs [data-mode="' + m + '"]');
-      if (b) /** @type {HTMLElement} */ (b).click();
+        w = ST.wpPage;
+      if (w && w.go) w.go(m);
       return a;
     },
   };
@@ -2189,9 +2189,8 @@ export async function init9() {
       if (t) t.click();
       await wait(400);
     }
-    const b = q('#wp .wtabs [data-mode="' + mode + '"]');
-    if (b && !b.classList.contains('on')) {
-      b.click();
+    if (ST.wpPage.mode() != mode) {
+      ST.wpPage.go(mode);
       await wait(500);
     }
     if (hsub) {
@@ -2271,10 +2270,7 @@ export async function init9() {
       const h = q('#wp [data-hsub="' + wp0.hs + '"]');
       if (h && !h.classList.contains('on')) h.click();
     }
-    if (wp0 && wp0.mode) {
-      const b = q('#wp .wtabs [data-mode="' + wp0.mode + '"]');
-      if (b && !b.classList.contains('on')) b.click();
-    }
+    if (wp0 && wp0.mode && ST.wpPage.mode() != wp0.mode) ST.wpPage.go(wp0.mode);
     wp0 = null;
   };
   KBX.src.sead = async () => {

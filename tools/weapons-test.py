@@ -545,7 +545,7 @@ try:
             n = pg.evaluate("()=>document.querySelectorAll('#wpp image.wppimg').length")
             check('beta.82: Impact pattern, a building %s km from the target: %d picture' % (d, n), n == want)
         # 1.5.0-beta.82: a tab clicked while the attack cards are made stays the page, and its tab is the one lit (allCards changes the mode for a moment)
-        ON = "()=>[...document.querySelectorAll('#wp .wtabs [data-mode].on')].map(b=>b.dataset.mode)"
+        ON = "()=>[...document.querySelectorAll('#wp [data-mode].on')].map(b=>b.dataset.mode)"
         for a0, b0 in (('toss', 'popup'), ('tgt', 'hadb')):
             pg.click('#wp [data-mode=toss]'); pg.wait_for_timeout(500); pg.click('#wp [data-mode=%s]' % a0); pg.wait_for_timeout(500)
             pg.evaluate("()=>{window.__p=__app.wpPage.allCards()}"); pg.click('#wp [data-mode=%s]' % b0)

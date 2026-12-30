@@ -108,6 +108,28 @@ try:
             pg.wait_for_timeout(1200)
             if OUT: pg.screenshot(path=os.path.join(OUT, 'lase-%s.png' % m))
             cards(pg, m)
+        # ---- the lead and the element too near at the same time (1.5.0-beta.90): Pop-up, the element low
+        lase(pg, 'popup'); pg.click('[data-who=elem]') if pg.locator('[data-who=elem]').count() else None; pg.wait_for_timeout(300)
+        if pg.locator('[data-role=lase]:not(.on)').count(): pg.click('[data-role=lase]'); pg.wait_for_timeout(300)
+        if not pg.locator('[data-bl]').count(): pg.click('[data-split]'); pg.wait_for_timeout(300); pg.click('[data-role=lase]'); pg.wait_for_timeout(200); pg.click('[data-who=elem]'); pg.wait_for_timeout(400)
+        hits = []
+        for al in (1000, 1500, 2000, 2500, 3000):
+            setv(pg, 'alt', al)
+            for of in range(-60, 65, 10):
+                setv(pg, 'off', of); z = LZ(pg)
+                if z['near']: hits.append((al, of, z['near']))
+        print('    near:', [(a, o, round(n['nm'], 2), round(n['ft']), round(n['t'])) for a, o, n in hits][:12])
+        check('too near: some places of the element are, not all', 0 < len(hits) < 60 and all(n['nm'] < .5 and n['ft'] < 500 for _, _, n in hits))
+        if hits:
+            setv(pg, 'alt', hits[0][0]); setv(pg, 'off', hits[0][1])
+            check('...the yellow line on the page of the element', '#1 and #3 pass' in pg.inner_text('#wpr') and pg.locator('#wpr .wamb').count() >= 1)
+            if OUT: pg.wait_for_timeout(800); pg.screenshot(path=os.path.join(OUT, 'lase-near.png'))
+            pg.click('[data-who=lead]'); pg.wait_for_timeout(500); check('...and on the page of the lead', '#1 and #3 pass' in pg.inner_text('#wpr')); pg.click('[data-who=elem]'); pg.wait_for_timeout(400)
+        # ---- the tab Attack
+        pg.click('#wp [data-mode=harm]'); pg.wait_for_timeout(500)
+        check('the tabs: Attack and six others, no bar of the attacks on HARM', pg.locator('#wp .wtabs [role=tab]').count() == 7 and pg.locator('#wp .atksub').count() == 0)
+        pg.click('#wp [data-atk]'); pg.wait_for_timeout(500)
+        check('...Attack opens the attack used last (Pop-up), its bar', pg.evaluate("()=>__app.wpPage.mode()") == 'popup' and pg.locator('#wp .atksub [data-mode=popup].on').count() == 1 and pg.locator('#wp [data-atk].on').count() == 1)
         setv(pg, 'rng', 3); setv(pg, 'spd', 550); setv(pg, 'alt', 17000); check('a range too short for the altitude or the leg: red', ROW(pg, 'rng'))
         check('no page errors %s' % errs[:3], not errs)
         b.close()

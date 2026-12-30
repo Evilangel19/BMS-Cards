@@ -52,7 +52,7 @@ try:
         pg.evaluate("([air, tab])=>__app.wpPage._test({loadout:()=>[{name:'BLU-107/B',n:12}],loadKnown:()=>true,misFit:()=>true,bombTable:eval(tab),rwyAt:eval('('+air+')')})", [AIR, TABLE])
         pg.evaluate("()=>__app.wpPage.setState({mode:'strike',tgt:'r:1',strike:{aim:1,angle:0,fromB:false,releaseAltitude:500,releaseSpeed:520,akey:''}})"); pg.wait_for_timeout(900)
         sk = lambda: pg.evaluate("()=>__app.wpPage._sk()")
-        tabs = pg.locator('#wp .wtabs [data-mode]').evaluate_all("l=>l.map(b=>b.dataset.mode)")
+        tabs = pg.locator('#wp [data-mode]').evaluate_all("l=>l.map(b=>b.dataset.mode)")
         check('the Strike tab comes before Target', 'strike' in tabs and tabs.index('strike') == tabs.index('tgt') - 1)
         s = sk()
         check('aim list: the runway sections first, then the taxiway', s.get('aims') == ['THR 09', 'Section 1', 'Section 2', 'THR 27', 'Taxiway 1'])
@@ -135,13 +135,13 @@ try:
         if shots: pg.screenshot(path=shots + '/strike-mk82se.png', full_page=True)
         # another mission: the tab and the card orange
         pg.evaluate("()=>__app.wpPage._test({misFit:k=>k!='strike'})"); pg.wait_for_timeout(500)
-        tw = pg.evaluate("()=>{const b=document.querySelector('#wp .wtabs [data-mode=strike]');return [b.classList.contains('warn'),b.title]}")
+        tw = pg.evaluate("()=>{const b=document.querySelector('#wp [data-mode=strike]');return [b.classList.contains('warn'),b.title]}")
         check('another mission: the Strike tab is orange with its reason', tw[0] and tw[1] == 'The flight is not a Strike flight.')
         # no high drag bomb: the page points to the attack pages
         pg.evaluate("()=>__app.wpPage._test({loadout:()=>[{name:'Mk-84',n:2}],misFit:()=>true})")
         pg.evaluate("()=>__app.wpPage.setState({mode:'strike',bomb:'auto'})"); pg.wait_for_timeout(600)
         check('no high drag bomb: the orange page points to Pop-up, HADB and TOSS', sk().get('none') and pg.locator('#wp .wcard.wlow').count() == 1 and 'Use Pop-up, HADB or TOSS' in pg.inner_text('#wp .wcard.wlow') and pg.locator('#wp .wpl').count() == 0)
-        tw = pg.evaluate("()=>{const b=document.querySelector('#wp .wtabs [data-mode=strike]');return [b.classList.contains('warn'),b.title]}")
+        tw = pg.evaluate("()=>{const b=document.querySelector('#wp [data-mode=strike]');return [b.classList.contains('warn'),b.title]}")
         check('no high drag bomb: the Strike tab is orange', tw[0] and tw[1] == 'No high drag bomb in the loadout.')
         if shots: pg.screenshot(path=shots + '/strike-nohd.png')
         # no runway at the steerpoint: the orange page keeps the Target STPT list
@@ -172,11 +172,11 @@ try:
         pg.select_option('#wp select[data-pick=refpt]', index=pg.evaluate("()=>document.querySelector('#wp select[data-pick=refpt]').selectedIndex")); pg.wait_for_timeout(300)
         if shots: pg.screenshot(path=shots + '/strike-vip.png', full_page=True)
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup'})"); pg.wait_for_timeout(500)
-        pg.click('#wp .wtabs [data-mode=popup]'); pg.wait_for_timeout(600)
+        pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(600)
         check('Pop-up opens with the stick of Strike', pg.locator('#wp [data-set=rangeModel]').count() == 2 and pg.input_value('input[data-num=ripplePulses]') == '12')
         rm = pg.evaluate("()=>{const b=document.querySelector('#wp [data-set=rangeModel].on, #wp [data-set=rangeModel][class~=on]');const r=b&&b.closest('.wrow');return [b?b.dataset.v:null, r?r.classList.contains('woff'):false, r?r.title:'']}")
         check('beta.73: on Pop-up the Range model follows the bomb of the loadout (BLU-107: high drag, set by the bomb)', rm[0] == 'high_drag' and rm[1] and 'Set by the bomb' in rm[2])
-        tw = pg.evaluate("()=>['popup','hadb','toss'].map(m=>{const b=document.querySelector('#wp .wtabs [data-mode='+m+']');return [b.classList.contains('warn'),b.title]})")
+        tw = pg.evaluate("()=>['popup','hadb','toss'].map(m=>{const b=document.querySelector('#wp [data-mode='+m+']');return [b.classList.contains('warn'),b.title]})")
         check('beta.75: BLU-107 in Pop-up and HADB: orange, released level, use Strike; TOSS also orange (high drag)', tw[0][0] and 'released level at low altitude' in tw[0][1] and 'Use Strike' in tw[0][1] and tw[1][0] and tw[2][0] and 'not tossed' in tw[2][1])
         check('beta.75: the page says it too (the Weapon settings card)', 'released level at low altitude' in pg.inner_text('#wp'))
         # beta.65: the split flight

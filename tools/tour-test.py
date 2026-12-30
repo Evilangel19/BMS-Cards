@@ -45,6 +45,7 @@ try:
                 steps.append(('.tab[data-t=%s]' % t, t))
                 for m in dict.fromkeys(pg.evaluate("t=>[...document.querySelectorAll('#'+t+' .wtabs [data-mode]')].map(b=>b.dataset.mode)", t)):
                     steps.append(('#%s .wtabs [data-mode=%s]' % (t, m), t + ':' + m))
+                if t == 'wp': steps += [('#wp [data-atk]', 'wp:attack')] + [('#wp .atksub [data-mode=%s]' % m, 'wp:' + m) for m in ('popup', 'hadb', 'toss')]
             steps.append(('.tab[data-t=kn]', 'kn'))
             def tour():
                 for sel, _ in steps:
@@ -60,11 +61,11 @@ try:
             check('...the ROE and AAR fuel of the datacard are the same (AAR fuel only with Fill datacard: "%s")' % b['setf'], a['roe'] == b['roe'] and b['setf'] == '')
             # Fill datacard of the attack page
             pg.click('.tab[data-t=wp]'); pg.wait_for_timeout(800)
-            pg.click('#wp .wtabs [data-mode=popup]'); pg.wait_for_timeout(1500)
+            pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(1500)
             f = pg.locator('#wp [data-roefill]')
             check('A-G > Pop-up: Fill datacard beside Add card', f.count() == 1 and pg.locator('#wp [data-roefill] + [data-tabcard]').count() == 1)
             ag0 = pg.evaluate(AG)
-            pg.click('#wp .wtabs [data-mode=toss]'); pg.wait_for_timeout(1500)
+            pg.click('#wp [data-mode=toss]'); pg.wait_for_timeout(1500)
             check('...TOSS looked at: the A-G block of the ROE does not change', pg.evaluate(AG) == ag0)
             pg.click('#wp [data-roefill]'); pg.wait_for_timeout(800)
             ag1 = pg.evaluate(AG)
