@@ -96,6 +96,7 @@ try:
         # ---- 1.5.0-beta.92: the corrections of the check of beta.91
         if pg.locator('[data-split]').inner_text() == 'Rejoin': pg.click('[data-split]'); pg.wait_for_timeout(400)
         pg.evaluate("()=>__app.wpPage.setState({mode:'level',tgt:'r:4',src:'dtc',bomb:'auto',ref:'vrp',grp:{}})"); pg.wait_for_timeout(600)
+        pg.click('[data-set=egressSide][data-v=left]'); pg.wait_for_timeout(500)  # the lead turns left (the checks above left it on the right)
         OA2 = "()=>{const e=__app.wpPage._dc().oa2;return e&&[(e[0]-490*3280.84)/6076,(e[1]-500*3280.84)/6076]}"
         pg.click('[data-split]'); pg.wait_for_timeout(500); a0 = pg.evaluate(OA2)
         pg.click('[data-who=elem]'); pg.wait_for_timeout(600); a1 = pg.evaluate(OA2)

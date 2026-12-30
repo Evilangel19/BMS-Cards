@@ -239,7 +239,7 @@ try:
         pg.click('[data-oa1=top]'); pg.wait_for_timeout(400)
         pg.click('[data-mode=toss]'); pg.wait_for_timeout(900)
         check('TOSS has the Egress card too', pg.locator('#wp .wpl h3', has_text='Egress').count() == 1 and pg.is_visible('input[data-sl=egressHeading]'))
-        check('TOSS has release angle, extra climb, no OA2 without a turn', pg.is_visible('input[data-sl=releaseAngle]') and pg.is_visible('input[data-sl=releaseExtra]') and 'OA2' not in pg.inner_text('#wpr .dt') and 'LOWEST RALT' in pg.inner_text('#wpr'))
+        check('TOSS has release angle, extra climb, no OA2 without a turn', pg.is_visible('input[data-sl=releaseAngle]') and pg.is_visible('input[data-sl=releaseExtra]') and 'OA2' not in pg.inner_text('#wpr .dt') and all(x in pg.inner_text('#wpr') for x in ('LOWEST RALT', 'PULL-UP DIST', 'LINE-UP TO PUP')))
         pg.click('#wpapply'); pg.wait_for_timeout(500)
         n_ = pg.evaluate("()=>__app.wpPage.card().stpt") or 0; lo = ln('OA1-%d' % n_)
         check('loft (TOSS without a turn): the DTC holds OA1 and also a VRP row (a reference for the pilot)', bool(lo) and lo != '0,0,0' and (ln('VRP') or '0,0,0,0').replace('0', '').replace(',', '') != '')

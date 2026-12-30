@@ -7494,6 +7494,26 @@ export function createWeaponsPage(deps) {
           'TURN',
           'bank ' + Math.round(v.turnBank) + '° · radius ' + nm2(v.turnRadius) + ' · ' + Math.round(v.turnTime) + ' s'
         );
+    } else if (st.mode == 'toss') {
+      tiles =
+        pupTile +
+        `<div class="tile"><span>Release angle / pull-up</span><b>${v.releaseAngle}° / ${v.turnG} G</b></div>`;
+      kv =
+        tgtElev +
+        k('RALT', msl(v.releaseAltitude, T)) +
+        k('LOWEST RALT', msl(v.minReleaseAltitude, T)) +
+        k('PULL-UP DIST', nm2(v.pullDistance)) +
+        k('RELEASE RNG', nm2(v.releaseRange)) +
+        k('BOMB TOF', v.timeOfFall.toFixed(1) + ' s') +
+        k('TOF STICK', v.tofStick.toFixed(1) + ' s');
+      turn =
+        k('ATTACK HDG', hm(v.attackHeading) + '°') +
+        (r.hasTurn
+          ? k('INGRESS HDG', hm(v.ingressHeading) + '°') +
+            k('ANGLE OFF', v.angleOff + '°') +
+            k('TURN', v.side == 'left' ? 'Left' : 'Right')
+          : k('TURN', 'none')) +
+        k('LINE-UP TO PUP', nm2(v.oa1ToVip));
     } else {
       tiles =
         pupTile + `<div class="tile"><span>Dive / climb angle</span><b>${v.diveAngle}° / ${v.climbAngle}°</b></div>`;
@@ -8974,6 +8994,8 @@ export function createWeaponsPage(deps) {
       GRH.clear();
       GRL.clear();
       ELP.clear();
+      LZH.clear();
+      lzhK = '';
       SKTA = '';
       draw(true);
     },
