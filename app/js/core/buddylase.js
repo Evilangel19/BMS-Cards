@@ -307,7 +307,7 @@ export function laseChecks(o) {
       '#1 and #' +
       o.me +
       ' pass ' +
-      n.nm.toFixed(1) +
+      (n.nm < 0.1 ? 'less than 0.1' : n.nm.toFixed(1)) +
       ' NM and ' +
       ft(Math.round(n.ft / 10) * 10) +
       ' ft apart, ' +

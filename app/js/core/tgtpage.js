@@ -1773,7 +1773,7 @@ export function createTargetPage(deps) {
       }
       const i = deps.info ? deps.info() : {};
       if (t.flight && i.tot) L('TOT ' + i.tot);
-    } else if (D) L('No attack: plan it on the Pop-up, HADB or TOSS tab.', p.mu);
+    } else if (D) L('No attack: plan it on the Attack tab.', p.mu);
     else M();
     y += LH / 3;
     if (s.rem) H('6. REMARKS'); // only when there are some
@@ -2735,7 +2735,7 @@ export function createTargetPage(deps) {
             if (!R || R.hdg == null) {
               if (deps.toast)
                 deps.toast(
-                  'No attack heading: plan the attack on the Pop-up, HADB or TOSS tab, or fill from the datacard.',
+                  'No attack heading: plan the attack on the Attack tab, or fill from the datacard.',
                   true
                 );
               return;
