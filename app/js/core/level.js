@@ -13,8 +13,7 @@ import { FT_NM, FT_KT, norm, project, dist, bearing, bombFall, stickImpacts, fuz
 import { maskLimit } from './buddylase.js';
 import { egressTurn, EGRESS_STRAIGHT } from './egress.js';
 
-const D = Math.PI / 180,
-  G0 = 32.174;
+const D = Math.PI / 180;
 const thou = v => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, '\u2009');
 
 export const LEVEL_DEFAULTS = {
@@ -178,10 +177,7 @@ export function computeLevel(target, ref, inp) {
       pupToTarget: dist(vrp, target),
       pupBearing: bearing(vrp, target),
       lineUpNm: v.lineUp / FT_NM,
-      oa2Time: E.path
-        ? Math.min(v.egressRange, E.lead + E.arc) / (v.releaseSpeed * FT_KT) +
-          Math.max(0, v.egressRange - E.lead - E.arc) / (v.releaseSpeed * FT_KT)
-        : 0,
+      oa2Time: v.releaseSpeed > 0 ? v.egressRange / (v.releaseSpeed * FT_KT) : 0,
     },
   };
 }
