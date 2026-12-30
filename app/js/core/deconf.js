@@ -73,7 +73,8 @@ export function attackTrack(segs, v, kind) {
     A = num(v.attackHeading),
     E = num(v.egressHeading) ?? A,
     p1 = A == null ? null : project(relP0, A, POST_STRAIGHT),
-    out = kind == 'level' ? segs.filter(z => z[0] == 'egress' && z[1].length > 1) : [], // Level draws its flown egress: the turn away
+    // Level, and since 1.5.0-beta.98 Pop-up, HADB and TOSS, draw their flown egress (the turn away): its first line from the release point
+    out = kind == 'level' || v.egressFlown ? segs.filter(z => z[0] == 'egress' && z[1].length > 2) : [],
     post = out.length
       ? walk(out)
       : p1

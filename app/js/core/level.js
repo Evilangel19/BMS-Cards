@@ -11,9 +11,9 @@
 // - The release altitude 500-40 000 ft AGL and the speed 300-600 KTAS, from 20 000 ft and 450 KTAS (ESTIMATED, approved by the user 2026-12-30).
 import { FT_NM, FT_KT, norm, project, dist, bearing, bombFall, stickImpacts, fuzeData } from './popup.js';
 import { maskLimit } from './buddylase.js';
+import { egressTurn, EGRESS_STRAIGHT } from './egress.js';
 
-const D = Math.PI / 180,
-  G0 = 32.174;
+const D = Math.PI / 180;
 const thou = v => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, '\u2009');
 
 export const LEVEL_DEFAULTS = {
@@ -49,45 +49,25 @@ export const LEVEL_LIMITS = {
   zonePos: [-100, 100, 1],
   stickSpacing: [0, 1000, 25],
 };
-export const LEVEL_STRAIGHT = 2; // s wings level after the release before the turn (ESTIMATED: the bombs leave the rails)
+export const LEVEL_STRAIGHT = EGRESS_STRAIGHT; // s wings level after the release before the turn (ESTIMATED: the bombs leave the rails)
 
 /**
- * The place, the heading and the bank of the aircraft t s after the release (t < 0: on the line-up). v.egressSide, egressAngle, turnG, releaseSpeed
+ * The place, the heading and the bank of the aircraft t s after the release (t < 0: on the line-up). v.egressSide, egressAngle, turnG, releaseSpeed.
+ * The turn is core/egress.js (shared with Pop-up, HADB and TOSS since 1.5.0-beta.98).
  * @returns {(t: number) => {n: number, e: number, hdg: number, bank: number}}
  */
 export function levelPath(release, attack, v) {
-  const vf = v.releaseSpeed * FT_KT,
-    g = Math.max(1.05, v.turnG),
-    R = (vf * vf) / (G0 * Math.sqrt(g * g - 1)),
-    s = v.egressSide == 'right' ? 1 : -1,
-    ang = Math.max(0, v.egressAngle) * D,
-    tt = (ang * R) / vf,
-    bank = Math.acos(1 / g) / D,
-    a0 = attack * D;
-  const fw = { n: Math.cos(a0), e: Math.sin(a0) },
-    rt = { n: Math.cos(a0 + Math.PI / 2), e: Math.sin(a0 + Math.PI / 2) };
-  return t => {
-    const t1 = Math.min(t, LEVEL_STRAIGHT);
-    let x = 0,
-      y = vf * t1,
-      h = 0,
-      b = 0;
-    if (t > LEVEL_STRAIGHT) {
-      const a = Math.min(ang, (vf * (t - LEVEL_STRAIGHT)) / R),
-        m = Math.max(0, t - LEVEL_STRAIGHT - tt) * vf;
-      y += R * Math.sin(a) + m * Math.cos(ang);
-      x += s * (R * (1 - Math.cos(a)) + m * Math.sin(ang));
-      h = s * a;
-      b = t - LEVEL_STRAIGHT < tt ? s * bank : 0;
-    }
-    return {
-      n: release.n + fw.n * y + rt.n * x,
-      e: release.e + fw.e * y + rt.e * x,
-      hdg: norm(attack + h / D),
-      bank: b,
-    };
-  };
+  return levelEgress(release, attack, v).path;
 }
+const levelEgress = (release, attack, v) =>
+  egressTurn(release, attack, {
+    speed: v.releaseSpeed,
+    side: v.egressSide,
+    angle: v.egressAngle,
+    g: v.turnG,
+    lead: v.releaseSpeed * FT_KT * LEVEL_STRAIGHT,
+    range: v.egressRange,
+  });
 
 /**
  * THE LEVEL ATTACK. target {n, e} ft; ref (VIP steerpoint) unused here, as computeToss; inp: the sliders and the weapon (fallFn of a guided bomb).
@@ -117,18 +97,14 @@ export function computeLevel(target, ref, inp) {
     attack = norm(v.heading),
     release = project(target, attack + 180, relRange),
     vrp = project(release, attack + 180, v.lineUp),
-    path = levelPath(release, attack, v),
-    vf = gsFps,
-    g = Math.max(1.05, v.turnG),
-    R = (vf * vf) / (G0 * Math.sqrt(g * g - 1)),
-    tt = (v.egressAngle * D * R) / vf,
-    turnEnd = LEVEL_STRAIGHT + tt,
-    arcLen = vf * LEVEL_STRAIGHT + v.egressAngle * D * R,
-    // OA2 along the egress: the place on the path at Egress range from the release (on the turn when the turn is longer)
-    tOa2 = v.egressRange <= arcLen ? Math.min(turnEnd, v.egressRange / vf) : turnEnd + (v.egressRange - arcLen) / vf,
-    egressHdg = norm(attack + (v.egressSide == 'right' ? 1 : -1) * v.egressAngle);
-  const oa2 = v.oa2Mode === 'target' ? { ...target } : v.oa2Mode === 'egress' ? path(tOa2) : null;
-  const egr = Array.from({ length: 31 }, (_, i) => path((Math.max(tOa2, turnEnd) * i) / 30));
+    E = levelEgress(release, attack, v),
+    path = E.path,
+    R = E.R,
+    tt = E.turnTime,
+    egressHdg = E.hdg;
+  const g = Math.max(1.05, v.turnG);
+  const oa2 = v.oa2Mode === 'target' ? { ...target } : v.oa2Mode === 'egress' ? v.egressTo || E.oa2 : null; // egressTo: the joined egress (1.5.0-beta.98)
+  const egr = E.pts;
   const rr = -relRange;
   return {
     target,
@@ -201,7 +177,7 @@ export function computeLevel(target, ref, inp) {
       pupToTarget: dist(vrp, target),
       pupBearing: bearing(vrp, target),
       lineUpNm: v.lineUp / FT_NM,
-      oa2Time: tOa2,
+      oa2Time: v.releaseSpeed > 0 ? v.egressRange / (v.releaseSpeed * FT_KT) : 0,
     },
   };
 }

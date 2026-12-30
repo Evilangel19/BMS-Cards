@@ -116,7 +116,7 @@ try:
             if pg.locator('[data-role]').count() == 0: pg.click('[data-split]'); pg.wait_for_timeout(300)
             if eg:
                 pg.click('[data-who=lead]'); pg.wait_for_timeout(300)
-                pg.evaluate("h=>{document.querySelector('[data-set=oa2Mode][data-v=egress]').click();const e=document.querySelector('[data-sl=egressHeading]');e.value=h;e.dispatchEvent(new Event('input',{bubbles:true}))}", eg); pg.wait_for_timeout(400)
+                pg.evaluate("h=>{document.querySelector('[data-set=oa2Mode][data-v=egress]').click();const e=document.querySelector('[data-sl=egressAngle]');e.value=h;e.dispatchEvent(new Event('input',{bubbles:true}))}", eg); pg.wait_for_timeout(400)
             if not pg.locator('[data-role=lase].on').count(): pg.click('[data-role=lase]'); pg.wait_for_timeout(300)
             pg.click('[data-who=elem]'); pg.wait_for_timeout(400)
             check('%s: the start values: not too near' % m, LZ(pg)['near'] is None)

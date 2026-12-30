@@ -13,10 +13,10 @@ import {
   diveFall,
   stickImpacts,
   fuzeData,
-  egressHeading,
   offsetRow,
 } from './popup.js';
 import { toMag } from './magvar.js';
+import { egressTurn, diveLeadIn, EGRESS_STRAIGHT } from './egress.js';
 import { mavFall } from './maverick.js';
 
 const thou = v => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, '\u2009'); // 12 000, as the pages write it
@@ -37,7 +37,9 @@ const COMMON = {
   egressRange: 10000,
   egressTurn: 'set',
   egressHeading: 360,
-  egressAngle: 45,
+  egressAngle: 60, // the turn after the release (1.5.0-beta.98): core/egress.js EGRESS_TURN
+  egressSide: 'left',
+  egressG: 5,
   egressAltitude: 2000,
   fuzeMode: 'c1',
   ad1: 4,
@@ -63,6 +65,8 @@ export const TOSS_DEFAULTS = {
   releaseExtra: 0,
   zonePos: 0, // the place of the release in the zone of a guided bomb (-100 the shortest, 0 the free fall, 100 the longest; core/bombs.js jdamFall)
   angleOff: 0,
+  egressAngle: 90, // TOSS: 90° left at 3 G, 2 s after the release (core/egress.js EGRESS_TURN)
+  egressG: 3,
 };
 export const HADB_LIMITS = {
   diveAngle: [10, 60, 1],
@@ -89,16 +93,24 @@ export const TOSS_LIMITS = {
 const unit = h => ({ n: Math.cos(rad(h)), e: Math.sin(rad(h)) });
 const add = (p, q, k = 1) => ({ n: p.n + q.n * k, e: p.e + q.e * k });
 
-// the common tail: stick, fuze, OA2 / egress (out along the egress heading from the release point), wheel
-function tail(target, attack, v, fall, pulses, gsFps, extra, release) {
+// the common tail: stick, fuze, OA2 / egress (the turn of core/egress.js from the release point, after a lead-in), wheel
+function tail(target, attack, v, fall, pulses, gsFps, extra, release, lead) {
   const stickLen = (pulses - 1) * v.stickSpacing,
-    egressHdg = egressHeading(v, attack);
+    EG = egressTurn(release || target, attack, {
+      speed: v.releaseSpeed,
+      side: v.egressSide,
+      angle: v.egressAngle,
+      g: v.egressG,
+      lead,
+      range: v.egressRange,
+    }),
+    egressHdg = EG.hdg;
   const oa2 =
     v.oa2Mode === 'target'
       ? { ...target }
       : v.oa2Mode === 'egress'
-        ? project(release || target, egressHdg, v.egressRange)
-        : null;
+        ? { n: (v.egressTo || EG.oa2).n, e: (v.egressTo || EG.oa2).e }
+        : null; // egressTo: the joined egress
   return {
     impacts: stickImpacts(target, attack, v, pulses, stickLen, gsFps),
     fuze: fuzeData(fall, v),
@@ -106,6 +118,7 @@ function tail(target, attack, v, fall, pulses, gsFps, extra, release) {
     oa2Alt: v.oa2Mode === 'egress' ? v.egressAltitude : v.oa2Mode === 'target' ? 0 : undefined,
     stickLen,
     egressHdg,
+    EG,
     ...extra,
   };
 }
@@ -203,7 +216,18 @@ export function computeHadb(target, ref, inp) {
       [[-relRange, v.releaseAltitude], 'Release · ' + thou(v.releaseAltitude) + ' ft AGL', '#4aa3ff'],
     ],
   };
-  const t = tail(target, attack, v, fall, pulses, gsFps, {}, release);
+  // the egress: the turn when the nose is on the horizon after the dive recovery, as the pop-up (1.5.0-beta.98)
+  const t = tail(
+    target,
+    attack,
+    v,
+    fall,
+    pulses,
+    gsFps,
+    {},
+    release,
+    diveLeadIn(v.releaseSpeed, v.diveAngle, (gsFps > 0 ? ((pulses - 1) * v.stickSpacing) / gsFps : 0) + 2)
+  );
   const slant = Math.hypot(dist(pup, target), ingressAlt);
   return {
     target,
@@ -216,13 +240,14 @@ export function computeHadb(target, ref, inp) {
     fuze: t.fuze,
     impacts: t.impacts,
     kind: 'hadb',
+    egress: t.EG,
     draw: {
       segs: [
         ['ingress', [oa, pup]],
         ['pull', arc],
         ['dive', [endTurn, release]],
         ['fall', [release, target]],
-        ...(t.oa2 && v.oa2Mode == 'egress' ? [['egress', [release, t.oa2]]] : []),
+        ['egress', t.EG.pts],
       ],
       marks: [
         [oa, 'OA1', '#a78bfa', 'dia'],
@@ -264,6 +289,10 @@ export function computeHadb(target, ref, inp) {
       pupBearing: bearing(pup, target),
       wheelRange: slant,
       egressHeading: t.egressHdg,
+      egressFlown: true,
+      egressTurnTime: t.EG.turnTime,
+      egressBank: t.EG.bank,
+      egressLead: t.EG.lead,
       tofStick: fall.time + (gsFps > 0 ? stickLen / gsFps : 0),
     },
   };
@@ -372,7 +401,18 @@ export function computeToss(target, ref, inp) {
       [[xRel, relAlt], 'Release · ' + thou(relAlt) + ' ft AGL', '#4aa3ff'],
     ],
   };
-  const tl = tail(target, attack, { ...v, releaseAltitude: relAlt }, fall, pulses, gsFps, {}, release);
+  // the egress: 2 s straight on the climb after the release, then the turn (1.5.0-beta.98, as Level)
+  const tl = tail(
+    target,
+    attack,
+    { ...v, releaseAltitude: relAlt },
+    fall,
+    pulses,
+    gsFps,
+    {},
+    release,
+    v.releaseSpeed * FT_KT * Math.cos(rad(v.releaseAngle)) * EGRESS_STRAIGHT
+  );
   const preTurn = vrp
     ? [
         ['ingress', [oa2L, vrp]],
@@ -391,6 +431,7 @@ export function computeToss(target, ref, inp) {
     fuze: tl.fuze,
     impacts: tl.impacts,
     kind: 'toss',
+    egress: tl.EG,
     zone: fall.zone || null,
     impact: fall.angle === undefined ? null : { deg: fall.angle, fps: fall.impactFps },
     hasTurn: !!vrp,
@@ -400,7 +441,7 @@ export function computeToss(target, ref, inp) {
         ['ingress', [oa, pup]],
         ['climb', [pup, release]],
         ['fall', [release, target]],
-        ['egress', [release, project(release, tl.egressHdg, v.egressRange)]],
+        ['egress', tl.EG.pts],
       ],
       marks: [
         ...(vrp
@@ -442,6 +483,10 @@ export function computeToss(target, ref, inp) {
       pupBearing: bearing(pup, target),
       tofStick: fall.time + (gsFps > 0 ? stickLen / gsFps : 0),
       egressHeading: tl.egressHdg,
+      egressFlown: true,
+      egressTurnTime: tl.EG.turnTime,
+      egressBank: tl.EG.bank,
+      egressLead: tl.EG.lead,
     },
   };
 }

@@ -1880,7 +1880,8 @@ export function createWeaponsPage(deps) {
     const keep = snapOf(m),
       relOf = r => r.release || r.vrp;
     let P = null,
-      lp = null;
+      lp = null,
+      lh = null;
     try {
       putSnap(m, L);
       const c = gather();
@@ -1888,7 +1889,9 @@ export function createWeaponsPage(deps) {
         const r = ENG(m)(c.tPos, c.ref, engIn(m, { ...st[PK(m)], ...fuzeInputs() }));
         if (r && !r.error && relOf(r)) {
           lp = { ...st[PK(m)] };
-          P = project(relOf(r), r.v.egressHeading, lp.egressRange);
+          lh = r.v.egressHeading;
+          // the egress point of the lead: its OA2 along its flown egress (1.5.0-beta.98), else on its egress heading
+          P = r.egress ? r.egress.oa2 : project(relOf(r), r.v.egressHeading, lp.egressRange);
         }
       }
     } catch (e) {
@@ -1902,30 +1905,21 @@ export function createWeaponsPage(deps) {
     const me = st[PK(m)],
       r = ENG(m)(c.tPos, c.ref, engIn(m, { ...me, ...fuzeInputs() }));
     if (!r || r.error || !relOf(r)) return;
-    if (m == 'level') {
-      // Level: the turn of the element goes onto the egress heading of the lead (1.5.0-beta.92)
-      const LV = clone(L.p),
-        a =
-          ((((norm(LV.heading) + (LV.egressSide == 'right' ? 1 : -1) * LV.egressAngle - me.heading) % 360) + 540) %
-            360) -
-          180;
-      Object.assign(me, {
-        egressSide: Math.abs(a) > 179 ? LV.egressSide : a < 0 ? 'left' : 'right',
-        egressAngle: Math.round(Math.abs(a)),
-        turnG: LV.turnG,
-        egressRange: LV.egressRange,
-        oa2Mode: LV.oa2Mode,
-      });
-      return;
-    }
-    me.egressTurn = 'set';
-    me.egressHeading = Math.round(bearing(relOf(r), P)) || 360;
-    me.egressRange = Math.round(dist(relOf(r), P));
-    me.oa2Mode = lp.oa2Mode;
-    me.egressAltitude = lp.egressAltitude;
+    // the turn of the element goes onto the egress heading of the lead (Level 1.5.0-beta.92; Pop-up, HADB and TOSS turn as Level since 1.5.0-beta.98)
+    const gf = m == 'level' ? 'turnG' : 'egressG',
+      a = ((((norm(lh) - norm(r.v.attackHeading)) % 360) + 540) % 360) - 180;
+    Object.assign(me, {
+      egressSide: Math.abs(a) > 179 ? lp.egressSide : a < 0 ? 'left' : 'right',
+      egressAngle: Math.round(Math.abs(a)),
+      [gf]: lp[gf],
+      egressRange: lp.egressRange,
+      oa2Mode: lp.oa2Mode,
+      egressTo: { n: P.n, e: P.e }, // OA2 of the element on the egress point of the lead: the visual rejoin
+      ...(lp.egressAltitude !== undefined ? { egressAltitude: lp.egressAltitude } : {}),
+    });
   }
   // a toss without a turn before the line-up (angle off 0) is flown in formation: the split is the egress only, the element's attack is the lead's
-  const EGF = ['egressRange', 'egressTurn', 'egressHeading', 'egressAngle', 'egressAltitude', 'oa2Mode'];
+  const EGF = ['egressRange', 'egressSide', 'egressAngle', 'egressG', 'egressAltitude', 'oa2Mode'];
   const tossForm = () => {
     const g = grpOf('toss'),
       L = g.who == 'elem' ? st.fls : snapOf('toss');
@@ -1962,6 +1956,7 @@ export function createWeaponsPage(deps) {
       const g = grpOf(st.mode);
       if (g.split && g.who == 'elem' && !g.inLase && st.mode == 'toss' && tossForm()) formElem();
       if (g.split && g.who == 'elem' && !g.inLase && g.egr == 'shared') shareEgress(st.mode);
+      else if (cur().egressTo) delete cur().egressTo; // its own egress again
     }
     if (!st.fz.loaded) fzLoad();
     if (st.mode == 'strike') {
@@ -2345,7 +2340,7 @@ export function createWeaponsPage(deps) {
         ['pull', r.arc],
         ['dive', [r.map, r.release]],
         ['fall', [r.release, r.target]],
-        ...(r.oa2 && st.inp.oa2Mode == 'egress' ? [['egress', [r.release, r.oa2]]] : []),
+        ...(r.egress ? [['egress', r.egress.pts]] : []), // the flown egress (1.5.0-beta.98)
         ['egress', [r.target, r.oa]],
         ...(vip && dist(vip, r.target) > 50 ? [['ref', [vip, r.target]]] : []),
       ],
@@ -3165,7 +3160,7 @@ export function createWeaponsPage(deps) {
             ['Dive angle', v.diveAngle + '°'],
             ['Tracking', v.timeOnFinal + ' s'],
             ['Release', `${aglT(c.rh)} · ${c.rs} KCAS`],
-            ['Egress', `${hm(v.egressHeading)}° · ${nm(v.egressRange || 0)}`],
+            ['Egress turn', egTurnTxt(v, 'egressG')],
           ]
         : st.mode == 'level'
           ? [
@@ -3189,7 +3184,7 @@ export function createWeaponsPage(deps) {
                 ['Dive angle', v.diveAngle + '°'],
                 ['Tracking', v.timeOnFinal + ' s'],
                 ['Release', `${aglT(c.rh)} · ${c.rs} KCAS`],
-                ['Egress', `${hm(v.egressHeading)}° · ${nm(v.egressRange || 0)}`],
+                ['Egress turn', egTurnTxt(v, 'egressG')],
               ]
             : [
                 ['Ingress', `${aglT(c.ia)} · ${c.is} KCAS`],
@@ -3199,7 +3194,7 @@ export function createWeaponsPage(deps) {
                 ['Release angle', v.releaseAngle + '°'],
                 ['Pull-up distance', nm(v.pullDistance)],
                 ['Release', `${aglT(c.rh)} · ${c.rs} KCAS`],
-                ['Egress', `${hm(v.egressHeading)}° · ${nm(v.egressRange || 0)}`],
+                ['Egress turn', egTurnTxt(v, 'egressG')],
               ];
     const lzT = lzCard();
     if (lzT) rows.push(['Laser', lzT]);
@@ -3358,12 +3353,13 @@ export function createWeaponsPage(deps) {
             ? 'BA ' + fmt(v.burstAltitude)
             : '',
       stick = v.ripplePulses > 1 ? v.ripplePulses + ' × ' + fmt(v.stickSpacing) + ' ft' : 'single',
-      eg = hm(v.egressHeading) + '°',
+      eg = hm(v.egressHeading) + '°', // the heading after the turn (the turn is on the classic card)
       kind = st.mode,
       red = mra != null && v.releaseAltitude < mra;
     // the plan: the segments of the page, the line to OA1 left out, the egress from the release
     const segs = PD0.segs.filter(z => z[0] != 'ref' && z[0] != 'lase' && !(z[0] == 'egress' && z[1][0] === T)); // the lasers of the deadeye: on the page only
-    if (!segs.some(z => z[0] == 'egress') && isFinite(v.egressHeading))
+    if (!segs.some(z => z[0] == 'egress' && z[1].length > 2) && r.egress) segs.push(['egress', r.egress.pts]);
+    else if (!segs.some(z => z[0] == 'egress') && isFinite(v.egressHeading))
       segs.push(['egress', [r.release, project(r.release, v.egressHeading, Math.min(8000, v.egressRange || 8000))]]);
     const marks = PD0.marks
       .filter(m => m[0] && isFinite(m[0].n) && m[1] !== 'VIP')
@@ -7528,6 +7524,11 @@ export function createWeaponsPage(deps) {
       : `<div class="kv wkv1">${turn}</div>`;
   const dataT = () => (st.mode == 'popup' ? 'Turn' : 'Heading');
   // Level: when the own laser is on, the longest range to the target, the TGP mask along the turn (levelLaser)
+  // the egress turn on a card (1.5.0-beta.98): "Left 60° at 5 G · HDG 300°", or straight on
+  const egTurnTxt = (v, gf) =>
+    +v.egressAngle > 0
+      ? `${v.egressSide == 'right' ? 'Right' : 'Left'} ${Math.round(v.egressAngle)}° at ${v[gf] || v.turnG} G · HDG ${hm(v.egressHeading)}°`
+      : `Straight on · HDG ${hm(v.egressHeading)}°`;
   // the rows of the classic card of each role of the pair
   function deadCardRows(Z, lead) {
     const e = '#' + (elemAc() + 1),
@@ -8392,7 +8393,7 @@ export function createWeaponsPage(deps) {
             return slider(f, x[1], x[2], x[3]);
           })
           .join('');
-      // Egress: OA2 (off / target / egress) and where the egress goes
+      // Egress of Strike: OA2 (off / target / egress) and the egress heading (Pop-up, HADB, TOSS and Level: the turn, egTurn)
       const egrBody = `${slider('egressHeading', 'Egress heading', '°', 0)}${slider('egressRange', 'Egress range', ' NM', 1)}${i.egressAltitude !== undefined && md != 'toss' ? slider('egressAltitude', 'Egress alt.', ' ft', 0) : ''}${md == 'strike' ? skTurnRow(i) : ''}`;
       const oa2Seg = seg(
         'oa2Mode',
@@ -8410,18 +8411,39 @@ export function createWeaponsPage(deps) {
             : ge.split
               ? `<div class="wrow wegsh"><label>Egress</label><button type="button" class="btn g wegb${ge.egr == 'shared' ? '' : ' on'}${APPEAR.eg ? '' : ' wnew'}" data-egsplit title="${ge.egr == 'shared' ? `Off: one egress for the flight, the ${secName()} goes out to the egress point of the lead and rejoins visually. Press to split it.` : `On: each its own egress (the mirror turns the ${secName()}'s to the other side). Press for one egress for the flight, a visual rejoin.`}">Split</button></div>`
               : '';
+      // the egress turn, the rows of Level (1.5.0-beta.98): Turn left / right, Turn angle, Turn G (gf: turnG on Level, egressG on the others), the heading
+      const egTurn = gf =>
+        `<div class="wrow"><label>Turn</label>${seg(
+          'egressSide',
+          [
+            ['left', 'Left'],
+            ['right', 'Right'],
+          ],
+          i.egressSide
+        )}</div>${slider('egressAngle', 'Turn angle', '°', 0)}<div class="wrow"><label>Turn G</label>${seg(
+          gf,
+          [
+            [2, '2 G'],
+            [3, '3 G'],
+            [4, '4 G'],
+            [5, '5 G'],
+          ],
+          i[gf]
+        )}</div><div class="wrow"><label>Egress heading</label><b class="wegh" data-eghdg>${res && !res.error && res.v && isFinite(res.v.egressHeading) ? hm(res.v.egressHeading) + '°' : '--'}</b></div>`;
       const egressCard =
-        md == 'toss'
-          ? `<div class="wcard" data-egcard><h3>Egress</h3>${egShare}<div class="woa2"${+i.angleOff > 0 ? ' hidden' : ''}><div class="wrow"><label>OA2</label>${oa2Seg}</div></div>${egrBody}<div class="wegalt"${i.oa2Mode == 'egress' && !(+i.angleOff > 0) ? '' : ' hidden'}>${slider('egressAltitude', 'Egress alt.', ' ft', 0)}</div><p class="hint wnote">The heading flown after the release, drawn from the release point. Without a turn (angle off 0) OA2 can serve the egress.</p></div>`
-          : `<div class="wcard" data-egcard><h3>Egress</h3>${egShare}<div class="wrow"><label>OA2</label>${seg(
-              'oa2Mode',
-              [
-                ['off', 'Off'],
-                ['target', 'TGT'],
-                ['egress', 'Egress'],
-              ],
-              i.oa2Mode
-            )}</div><div class="wegr"${i.oa2Mode == 'egress' ? '' : ' hidden'}>${egrBody}</div></div>`;
+        md == 'popup' || md == 'hadb'
+          ? `<div class="wcard" data-egcard><h3>Egress</h3>${egShare}<div class="wrow"><label>OA2</label>${oa2Seg}</div>${egTurn('egressG')}<div class="wegr"${i.oa2Mode == 'egress' ? '' : ' hidden'}>${slider('egressRange', 'Egress range', ' NM', 1)}${slider('egressAltitude', 'Egress alt.', ' ft', 0)}</div><p class="hint wnote">Pull out of the dive. When the nose is on the horizon, turn. OA2: the point at Egress range along the egress.</p></div>`
+          : md == 'toss'
+            ? `<div class="wcard" data-egcard><h3>Egress</h3>${egShare}<div class="woa2"${+i.angleOff > 0 ? ' hidden' : ''}><div class="wrow"><label>OA2</label>${oa2Seg}</div></div>${egTurn('egressG')}${slider('egressRange', 'Egress range', ' NM', 1)}<div class="wegalt"${i.oa2Mode == 'egress' && !(+i.angleOff > 0) ? '' : ' hidden'}>${slider('egressAltitude', 'Egress alt.', ' ft', 0)}</div><p class="hint wnote">The turn starts 2 s after the release. Without a turn before the line-up (angle off 0) OA2 can serve the egress, at Egress range along it.</p></div>`
+            : `<div class="wcard" data-egcard><h3>Egress</h3>${egShare}<div class="wrow"><label>OA2</label>${seg(
+                'oa2Mode',
+                [
+                  ['off', 'Off'],
+                  ['target', 'TGT'],
+                  ['egress', 'Egress'],
+                ],
+                i.oa2Mode
+              )}</div><div class="wegr"${i.oa2Mode == 'egress' ? '' : ' hidden'}>${egrBody}</div></div>`;
       // Weapon settings: the bomb profile of the DTC (fuze, arming, burst altitude) and how the stick is released
       const selRow = `<div class="wrow"><label>Weapon</label><select data-pick="bomb" title="The bomb sets the lethal zone, the minimum release altitude and the escape check; a Maverick of the loadout (Pop-up, HADB) is launched on the dive line">${bombOpts()}</select></div>`,
         mavRows = mav()
@@ -8592,23 +8614,7 @@ export function createWeaponsPage(deps) {
         <div class="wcard"><h3>Line-up and turn</h3>${sl(['heading'])}${sideRow('Turn')}${sl(['angleOff'])}${gRow('Pull-up G')}${sl(['oa1ToVip'])}${oa1Row}<p class="hint wnote">Angle off 0 = no turn before the line-up (then there are no VRP and OA2). Otherwise the ingress comes in turned away by the angle off, VRP is where the turn starts and OA2 lines up with it. OA1 sits on the attack line before the VIP: it is the line-up point, fly toward it before the pull-up. OA2 exists only when the angle off is more than 0: it sits on the ingress leg before the turn. Both are cues to steer by, not mandatory.</p></div>${egressCard}${weaponCard}`;
       else if (md == 'level') {
         // LEVEL (1.5.0-beta.91, user): the release, the run-in (VRP at the start of the line-up), the egress turn
-        const eg = `<div class="wcard" data-egcard><h3>Egress</h3>${egShare}<div class="wrow"><label>OA2</label>${oa2Seg}</div><div class="wrow"><label>Turn</label>${seg(
-          'egressSide',
-          [
-            ['left', 'Left'],
-            ['right', 'Right'],
-          ],
-          i.egressSide
-        )}</div>${slider('egressAngle', 'Turn angle', '°', 0)}<div class="wrow"><label>Turn G</label>${seg(
-          'turnG',
-          [
-            [2, '2 G'],
-            [3, '3 G'],
-            [4, '4 G'],
-            [5, '5 G'],
-          ],
-          i.turnG
-        )}</div>${slider('egressRange', 'Egress range', ' NM', 1)}<p class="hint wnote">The turn starts 2 s after the release. To the left the target stays on the right, the side of the pod. OA2: the point at Egress range along the egress, at the release altitude.</p></div>`;
+        const eg = `<div class="wcard" data-egcard><h3>Egress</h3>${egShare}<div class="wrow"><label>OA2</label>${oa2Seg}</div>${egTurn('turnG')}${slider('egressRange', 'Egress range', ' NM', 1)}<p class="hint wnote">The turn starts 2 s after the release. To the left the target stays on the right, the side of the pod. OA2: the point at Egress range along the egress, at the release altitude.</p></div>`;
         // the lead of a deadeye pair: no turn of its own (90° left, then the orbit), OA2 off or on the target
         const egDead = `<div class="wcard" data-egcard><h3>Egress</h3><div class="wrow"><label>OA2</label>${seg(
           'oa2Mode',
@@ -8731,6 +8737,11 @@ export function createWeaponsPage(deps) {
   function flagSliders() {
     const root = deps.root,
       an = res && !res.error && res.an;
+    // the heading after the egress turn (1.5.0-beta.98), next to the Turn angle
+    root.querySelectorAll('[data-eghdg]').forEach(e => {
+      e.textContent =
+        res && !res.error && res.v && isFinite(res.v.egressHeading) ? hm(res.v.egressHeading) + '°' : '--';
+    });
     const keepD = dcLevel() == 'bad' ? SWEEP : {};
     root.querySelectorAll('.slr.bad, .wrow.bad').forEach(e => {
       e.classList.remove('bad', 'dcl');
@@ -9002,7 +9013,7 @@ export function createWeaponsPage(deps) {
             st.map.on = v == '1';
             root.querySelector('.wmap .slr').hidden = !st.map.on;
           } else if (f == 'ref') st.ref = v;
-          else cur()[f] = f == 'turnG' || f == 'profileType' ? +v : v;
+          else cur()[f] = f == 'turnG' || f == 'egressG' || f == 'profileType' ? +v : v;
           b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
           if (f == 'oa2Mode') {
             const eg = root.querySelector('.wegr'),
