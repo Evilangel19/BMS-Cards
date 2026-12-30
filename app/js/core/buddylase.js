@@ -28,6 +28,7 @@ export const LASE_BASKET = 60, // ° from the attack line of the lead (ESTIMATED
 export const LASE_DEF = {
   popup: { alt: 5000, rng: 5, off: 35, spd: 480, dir: 'R' },
   hadb: { alt: 15000, rng: 6, off: 30, spd: 400, dir: 'R' },
+  level: { alt: 15000, rng: 6, off: 30, spd: 400, dir: 'R' }, // the orbit of HADB (1.5.0-beta.91)
   toss: { alt: 10000, rng: 10, off: 35, spd: 480, dir: 'R' },
   popupmav: { alt: 5000, rng: 8, off: 35, spd: 480, dir: 'R' },
   hadbmav: { alt: 15000, rng: 6, off: 30, spd: 400, dir: 'R' },

@@ -2,6 +2,7 @@
 import { computeLevel, levelPath, ownLaser, LEVEL_DEFAULTS, LEVEL_STRAIGHT } from '../app/js/core/level.js';
 import { bombFall, FT_NM } from '../app/js/core/popup.js';
 import { podLimits } from '../app/js/core/buddylase.js';
+import { agChecks, agAttack, agLines } from '../app/js/core/agrules.js';
 
 let n = 0,
   bad = 0;
@@ -121,6 +122,33 @@ ck(
 ck(
   'levelPath before the release: on the line-up',
   near(levelPath(r.release, 360, r.v)(-10).n, r.release.n - v * 10, 1)
+);
+
+// the rules of the page (core/agrules.js): the 1 500 ft ceiling of a level delivery, a cloud under the release with a laser bomb, the ROE block
+const cv = { releaseAltitude: 20000, releaseSpeed: 450 };
+ck(
+  'ceiling 1 200 ft AGL: no level delivery',
+  agChecks({ mode: 'level', v: cv, elev: 0, base: 1200 }).list.some(t => /no level delivery/.test(t))
+);
+ck(
+  'ceiling 1 800 ft AGL: a level delivery is cleared (a dive is not)',
+  !agChecks({ mode: 'level', v: cv, elev: 0, base: 1800 }).list.length &&
+    agChecks({ mode: 'popup', v: cv, elev: 0, base: 1800 }).list.length == 1
+);
+const cl = agChecks({ mode: 'level', v: cv, elev: 0, base: 9000, laser: true });
+ck(
+  'a laser bomb, the cloud base under the release: Release alt. red',
+  !!cl.flags.releaseAltitude && /pod does not see/.test(cl.list[0])
+);
+ck('...a GPS bomb: no line', !agChecks({ mode: 'level', v: cv, elev: 0, base: 9000, laser: false }).list.length);
+const rb = agAttack('level', 1200, false);
+ck(
+  'the ROE block LEVEL, ceiling 1 500 ft: ' + JSON.stringify(rb),
+  rb && rb.kind == 'LEVEL' && rb.ceil == 1500 && !rb.abort
+);
+ck(
+  '...its lines: no level delivery under 1 500 ft',
+  agLines(rb, true).some(t => /No level delivery under a ceiling of 1 500/.test(t))
 );
 
 console.log(`level: ${n - bad}/${n} passed`);

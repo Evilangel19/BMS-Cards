@@ -2008,6 +2008,11 @@ export function createWeaponsPage(deps) {
         marks[i] = [t, (marks[i][1] ? marks[i][1] + ' · ' : '') + 'OA1', '#a78bfa', 'dia', ...marks[i].slice(4)];
       else marks.push([t, 'OA1', '#a78bfa', 'dia']);
       if (st.mode == 'popup') segs = segs.filter(z => !(z[0] == 'egress' && z[1][1] === r.oa));
+    } else if (st.mode == 'level') {
+      // Level: OA1 is the release point (1.5.0-beta.91): one mark, one label
+      const i = marks.findIndex(m => m[0] === r.oa);
+      if (i >= 0) marks[i] = [r.oa, marks[i][1] + ' · OA1', '#a78bfa', 'dia', ...marks[i].slice(4)];
+      else marks.push([r.oa, 'OA1', '#a78bfa', 'dia']);
     } else marks.push([r.oa, 'OA1', '#a78bfa', 'dia']);
     if (mav()) {
       marks = marks.map(m => (m[1] == 'Release' ? [m[0], 'Launch', ...m.slice(2)] : m));
@@ -9200,6 +9205,7 @@ export function createWeaponsPage(deps) {
       return L;
     },
     // for the tests: the other group (phases of its drawing) and the deconfliction
+    _fill: () => fillBlock(), // the A-G block of the ROE that Fill datacard writes
     _lase: () => (LZ ? { ...LZ, g: { ...LZ.g, at: undefined }, code: laseCode(laseFor()), lasing: lasing() } : null),
     _dc: () => ({
       ghost: GHO ? GHO.segs.map(z => [z[0], z[1].map(q => [Math.round(q.n), Math.round(q.e)])]) : null,
