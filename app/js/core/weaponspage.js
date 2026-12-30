@@ -3735,7 +3735,10 @@ export function createWeaponsPage(deps) {
         label: 'ATTACK · ' + sm.title.replace(/^ATK · /, ''),
         side: A.side,
         plan: A2 ? { ...A2.plan, marks: A2.plan.marks } : null, // A-G > Strike: the plan in place of the side view (user, 2026-12-28)
-        rows: [sm.foot.slice(0, 2), sm.foot.slice(2)].map(L => L.map(c => c.slice(1).join(' ')).join(' · ')), // the card makes them fit
+        // the card makes them fit; the deadeye (two lines of calls) without the altitude of the run-in: REL is in the box at the top (1.5.0-beta.95)
+        rows: [sm.foot.slice(0, 2), sm.foot.slice(2)].map((L, k) =>
+          L.map((c, i) => c.slice(1, Array.isArray(sm.last) && !k && !i ? 3 : undefined).join(' ')).join(' · ')
+        ),
       },
       tgt: B.tgt,
       sam: casPanel(sm, B, elev, hm(sm.attack) + '°'),

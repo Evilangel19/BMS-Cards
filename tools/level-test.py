@@ -167,7 +167,7 @@ try:
           try{await __app.wpPage.allCards()}finally{P.fillText=f}return T}"""
         def over(T, label): return [(v[0]) for a in T if a[0] == label for v in T if v[0] != label and v[2] == a[2] and v[1] < a[3] and v[3] > a[1]]
         T = pg.evaluate(SPY); tx = [t[0] for t in T]
-        check('the cards of the deadeye: all the calls, not cut', sum('"BOMBS AWAY"' in t for t in tx) >= 4 and sum('"15 SECONDS"' in t for t in tx) >= 4 and not [t for t in tx if 'SECONDS' in t and '\u2026' in t])
+        check('the cards of the deadeye: all the calls, not cut', sum('"BOMBS AWAY"' in t for t in tx) >= 4 and sum('"15 SECONDS"' in t for t in tx) >= 4 and not [t for t in tx if '\u2026' in t])
         check('the classic card: the Laser row is not over its label (%s)' % over(T, 'Laser'), 'Laser' in tx and not over(T, 'Laser'))
         if OUT:
             for i, (n, u) in enumerate(pg.evaluate("async()=>{const s=await __app.wpPage.allCards();return s.map(z=>[z.name,z.c.toDataURL('image/png')])}")):
