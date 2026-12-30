@@ -202,8 +202,7 @@ export function laseChecks(o) {
       'rng'
     );
   else {
-    if (g.masked)
-      bad('The aircraft hides the target from the TGP: put the target on the other side, or fly lower.', 'dir');
+    if (g.masked) bad('The aircraft hides the target from the TGP: change Target side.', 'dir');
     if (g.far > o.pod.nm + 0.05)
       bad(
         'The laser point is ' +
