@@ -43,8 +43,8 @@ try:
         pg.evaluate(SETUP, {})
         plan = lambda: json.loads(pg.evaluate("()=>JSON.stringify(__app.intPage.plan())"))
         pg.click('[data-t=wp]'); pg.wait_for_timeout(500)
-        tabs = pg.locator('#wp .wtabs [data-mode]').all_inner_texts()
-        check('the Interdiction tab after TOSS %s' % tabs, tabs[:4] == ['Pop-up', 'HADB', 'TOSS', 'Interdiction'])
+        tabs = pg.locator('#wp .wtabs [role=tab]').all_inner_texts()
+        check('the Interdiction tab after Attack %s' % tabs, tabs[:2] == ['Attack', 'Interdiction'])
         pg.click('#wp [data-mode=int]'); pg.wait_for_timeout(1500)
         check('the page: three columns, the map 640 px, Add card usable', pg.locator('#wpint .wpg.ib .wpl').count() == 1 and pg.evaluate("()=>document.querySelector('#inmap').getBoundingClientRect().height") == 640 and pg.locator('#wp .wtabs [data-tabcard]').is_enabled())
         check('one ⓘ on the map: the GARS names', pg.locator('#wpint .wpc .wtip').count() == 1 and 'keypad' in (pg.get_attribute('#wpint .wpc .wtip', 'title') or '') and 'Creeping' in (pg.get_attribute('#inpat .wtip', 'title') or ''))
@@ -177,7 +177,7 @@ try:
         check('15 x 30: two quadrants', plan()['size'] == 'r' and pg.locator('#inmap .sdsm').count() == 18)
         # no A-G weapon: the tab orange
         pg.evaluate(SETUP, {'noag': True}); pg.click('#wp [data-mode=popup]'); pg.wait_for_timeout(600)
-        check('no A-G weapon: the Interdiction tab orange', 'warn' in (pg.get_attribute('#wp .wtabs [data-mode=int]', 'class') or '').split())
+        check('no A-G weapon: the Interdiction tab orange', 'warn' in (pg.get_attribute('#wp [data-mode=int]', 'class') or '').split())
         pg.evaluate(SETUP, {}); pg.click('#wp [data-mode=int]'); pg.wait_for_timeout(800)
         # the cards
         for k in ('smart', 'map'):

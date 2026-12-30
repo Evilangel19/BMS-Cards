@@ -22,7 +22,7 @@ with Session(sys.argv[1], root=root) as S:
         print('%-34s %8d %10d %9.1f   %s' % (name, ms, n[0], n[1] / 1024, '%.0f, %.0f; %d' % (r[0], r[1], max(0, ms - (r[2] - t0))) if isinstance(r, list) else ''), flush=True)
     step('the flight', lambda: S.pick(sys.argv[2], 0)); step('A-G', lambda: pg.click('[data-t=wp]'))
     for m in ('popup', 'hadb', 'toss'):
-        step(m, lambda: pg.click('#wp [data-mode=%s]' % m))
+        step(m, lambda: pg.evaluate('m=>__app.wpPage.go(m)', m))
         for f, a, b in (('ingressAltitude', 500, 1500), ('heading', 0, 60), ('releaseAltitude', 2000, 4000)):
             if pg.evaluate("f=>{const e=document.querySelector('#wp input[data-sl='+f+']');return !!e&&!e.disabled&&!e.closest('[hidden]')}", f): step('  %s, 31 steps' % f, lambda: pg.evaluate(SLIDE, [f, a, b, 30]))
     for t in ('the cards of the attack', '...again'): step(t, lambda: pg.evaluate("async()=>{await __app.wpPage.allCards()}"))

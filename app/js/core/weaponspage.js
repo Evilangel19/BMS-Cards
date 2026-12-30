@@ -107,6 +107,7 @@ import {
   laseGeo,
   lasePath,
   laseChecks,
+  laseClose,
 } from './buddylase.js';
 import { rocketChecks, rocketFall } from './rocket.js';
 import { slantOf, minRecovery, gunChecks, FOUL_FT, IN_RANGE_M56, IN_RANGE_PGU28, KCAS_MAX_LOW } from './gun.js';
@@ -1389,7 +1390,9 @@ export function createWeaponsPage(deps) {
       c.textContent = w || '';
       c.closest('.wcard').classList.toggle('wlow', !!w);
     }
-    root.querySelectorAll('.wtabs [data-mode]').forEach(b => {
+    const at = root.querySelector('[data-atk]');
+    if (at) at.classList.toggle('warn', atkWarn());
+    root.querySelectorAll(TABSEL).forEach(b => {
       const w = tabWarn(b.dataset.mode);
       if (b.title === w && b.classList.contains('warn') === !!w) return;
       b.classList.toggle('warn', !!w);
@@ -2193,6 +2196,11 @@ export function createWeaponsPage(deps) {
         })
         .slice(0, 3)
         .map(x => ({ name: x.label }));
+    // the lead and the designator at the same time: the path of the lead with its times and altitudes (core/deconf.js)
+    const vip = st.ref == 'vip' ? ctx.vipPos : null,
+      near = g.ok
+        ? laseClose(g, attackTrack(oa1Plan(r.draw || popupDraw(r, vip), r).segs, v, st.inMode), t, q.alt, q.spd)
+        : null;
     const gp = g.ok ? laseLos(g, T, q.alt, t.hold) : null;
     const ck = laseChecks({
       g,
@@ -2207,6 +2215,8 @@ export function createWeaponsPage(deps) {
       noTgp: lasing() && lzCheck().level == 'red' ? lzCheck().text + '.' : '',
       sams,
       ground: laseGround(gp),
+      near,
+      me: ac + 1,
     });
     return {
       q,
@@ -2216,6 +2226,7 @@ export function createWeaponsPage(deps) {
       fall,
       ck,
       gp,
+      near,
       pod: podLimits(pod && pod.name),
       on: at.on,
       off: at.off,
@@ -7250,7 +7261,7 @@ export function createWeaponsPage(deps) {
           ? rocketCard(v, GN, turn, kv)
           : gunCard(v, GN, turn, kv)
         : fuzeCard(v, r.fuze, turn, kv);
-    const amb = AGC.amb || [],
+    const amb = [...(AGC.amb || []), ...(LZ && LZ.ck.close ? [LZ.ck.close] : [])],
       reds = [...AGC.list, ...lzLead()];
     return `${reds.length || amb.length ? `<div class="wcard"><h3>Checks</h3>${reds.map(t => `<div class="wbad">${esc(t)}</div>`).join('')}${amb.map(t => `<div class="wamb">${esc(t)}</div>`).join('')}</div>` : ''}<div class="wpt">${tiles}</div>${matResult(r)}
     <div class="wcard"><div class="wh"><h3>Vertical envelope</h3><span class="hint">${el && has(el.tgt) && el.tgt > 0 ? `altitudes above the target (${fmt(el.tgt)} ft MSL)` : 'altitudes AGL'} · distances to scale</span></div>${profile(r)}</div>
@@ -7367,7 +7378,50 @@ export function createWeaponsPage(deps) {
   // the lit tab is the mode of the page (1.5.0-beta.82)
   function tabsSync() {
     const r = deps.root;
-    if (r) r.querySelectorAll('.wtabs [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode == st.mode));
+    if (!r) return;
+    r.querySelectorAll(TABSEL).forEach(b => b.classList.toggle('on', b.dataset.mode == st.mode));
+    const a = r.querySelector('[data-atk]');
+    if (a) a.classList.toggle('on', ATK.includes(st.mode));
+  }
+  // THE TABS (1.5.0-beta.90, user): Pop-up, HADB and TOSS are the three pages of the tab Attack, chosen in the bar under the tabs as SEAD and DEAD of
+  // HARM. Their modes ('popup', 'hadb', 'toss') stay. The tab opens the attack used last (st.amode)
+  const TABSEL = '.wtabs [data-mode], .atksub [data-mode]';
+  const ATKHINT = {
+    popup: 'Low ingress, climb, then a dive on the target.',
+    hadb: 'A dive from a high altitude.',
+    toss: 'A pull-up and a release away from the target.',
+  };
+  const ADDCARD =
+    '<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the Interdiction, CAS, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button>';
+  const tabBtn = ([k, l]) => {
+    const w = tabWarn(k);
+    return `<button type="button" role="tab" class="${st.mode == k ? 'on' : ''}${w ? ' warn' : ''}" data-mode="${k}"${w ? ` title="${w}"` : ''}>${l}</button>`;
+  };
+  // Attack is orange when its three pages are
+  const atkWarn = () => ATK.every(k => tabWarn(k));
+  const tabBar = (btns = '') =>
+    `<div class="wtabs" role="tablist"><button type="button" role="tab" class="${ATK.includes(st.mode) ? 'on' : ''}${atkWarn() ? ' warn' : ''}" data-atk>Attack</button>${MODES.filter(
+      m => !ATK.includes(m[0])
+    )
+      .map(tabBtn)
+      .join('')}${btns}</div>${
+      ATK.includes(st.mode)
+        ? `<div class="hsub atksub"><span class="seg" role="tablist">${MODES.filter(m => ATK.includes(m[0]))
+            .map(tabBtn)
+            .join('')}</span><span class="hint">${ATKHINT[st.mode]}</span></div>`
+        : ''
+    }`;
+  /** a page of A-G opened: the click on its tab, or another page of the program */
+  function goMode(m) {
+    if (tabGo(m)) draw(false);
+  }
+  function wireTabs(root) {
+    root.querySelectorAll(TABSEL).forEach(b => (b.onclick = () => goMode(b.dataset.mode)));
+    const a = root.querySelector('[data-atk]');
+    if (a)
+      a.onclick = () => {
+        if (!ATK.includes(st.mode)) goMode(ATK.includes(st.amode) ? st.amode : 'popup');
+      };
   }
   function cardSync() {
     tabsSync();
@@ -7429,19 +7483,9 @@ export function createWeaponsPage(deps) {
       if (deps.applyBtn) deps.applyBtn.classList.add('nil');
       const root = deps.root,
         lab = (MODES.find(m => m[0] == st.mode) || [0, ''])[1];
-      root.innerHTML = `<div class="wtabs" role="tablist">${MODES.map(
-        ([k, l]) =>
-          `<button type="button" role="tab" class="${st.mode == k ? 'on' : ''}" data-mode="${k}">${l}</button>`
-      ).join(
-        ''
-      )}</div><div class="wcard sdnone fx"><h3>${lab}</h3><p class="hint">Open a campaign or a DTC: ${esc(nc)}</p></div>`;
+      root.innerHTML = `${tabBar()}<div class="wcard sdnone fx"><h3>${lab}</h3><p class="hint">Open a campaign or a DTC: ${esc(nc)}</p></div>`;
       DRAWN = st.mode;
-      root.querySelectorAll('[data-mode]').forEach(
-        b =>
-          (b.onclick = () => {
-            if (tabGo(b.dataset.mode)) draw(false);
-          })
-      );
+      wireTabs(root);
       res = null;
       return;
     }
@@ -7469,22 +7513,10 @@ export function createWeaponsPage(deps) {
       if (deps.applyBtn) deps.applyBtn.classList.add('nil');
       const root = deps.root;
       if (!keepLeft || !root.contains(sub.root)) {
-        root.innerHTML = `<div class="wtabs" role="tablist">${MODES.map(([k, l]) => {
-          const w = tabWarn(k);
-          return `<button type="button" role="tab" class="${st.mode == k ? 'on' : ''}${w ? ' warn' : ''}" data-mode="${k}"${w ? ` title="${w}"` : ''}>${l}</button>`;
-        }).join(
-          ''
-        )}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the Interdiction, CAS, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
+        root.innerHTML = tabBar(ADDCARD);
         root.appendChild(sub.root);
         DRAWN = st.mode;
-        root.querySelectorAll('[data-mode]').forEach(
-          b =>
-            (b.onclick = () => {
-              if (!tabGo(b.dataset.mode)) return;
-              sub.leave();
-              draw(false);
-            })
-        );
+        wireTabs(root);
         wireTabCard(root);
       }
       sub.render();
@@ -7534,12 +7566,11 @@ export function createWeaponsPage(deps) {
         )
         .join('');
       const md = st.mode,
-        tabs = `<div class="wtabs" role="tablist">${MODES.map(([k, l]) => {
-          const w = tabWarn(k);
-          return `<button type="button" role="tab" class="${md == k ? 'on' : ''}${w ? ' warn' : ''}" data-mode="${k}"${w ? ` title="${w}"` : ''}>${l}</button>`;
-        }).join(
-          ''
-        )}${deps.roeAg ? '<button type="button" class="btn wtcard" data-roefill title="Write the rules of this attack in the ROE of the datacard. The button is dim when the datacard has them.">Fill datacard</button>' : ''}<button type="button" class="btn wtcard" data-tabcard title="Kneeboard cards of the page shown: the attack (Pop-up, HADB, TOSS), the Interdiction, CAS, SEAD, DEAD or TASMO cards, or the pages of the target">Add card</button></div>`;
+        tabs = tabBar(
+          (deps.roeAg
+            ? '<button type="button" class="btn wtcard" data-roefill title="Write the rules of this attack in the ROE of the datacard. The button is dim when the datacard has them.">Fill datacard</button>'
+            : '') + ADDCARD
+        );
       const gq = grpOf(st.inMode),
         one = seatInfo().size <= 1,
         // the rows and buttons of the split fade in when they appear, not each time the panel is drawn again (a click on them would be lost)
@@ -8373,12 +8404,7 @@ export function createWeaponsPage(deps) {
           upd();
         })
     );
-    root.querySelectorAll('[data-mode]').forEach(
-      b =>
-        (b.onclick = () => {
-          if (tabGo(b.dataset.mode)) draw(false);
-        })
-    );
+    wireTabs(root);
     const eb = root.querySelector('[data-edit]');
     if (eb) {
       const lab = () => {
@@ -8609,6 +8635,7 @@ export function createWeaponsPage(deps) {
       : null;
   return {
     cardSync,
+    go: goMode, // a page of A-G by its mode (1.5.0-beta.90: Pop-up, HADB and TOSS have no tab of their own)
     mode: () => st.mode, // Add all cards of the Kneeboard: the tab to give back
     amode: () => (ATK.includes(st.mode) ? st.mode : ATK.includes(st.amode) ? st.amode : 'popup'), // the attack page last shown
     lethal,

@@ -20,6 +20,8 @@ const FT_NM = 6076.12,
 export const LASE_BASKET = 60, // ° from the attack line of the lead (ESTIMATED: the TO only says "in the vicinity")
   LASE_PAD = 5, // s of laser after the last impact (a margin by hand; the automatic laser stops after 2 s)
   LASE_CAP = 10, // s before LASER ON to capture the target (ESTIMATED)
+  LASE_SEP = 0.5, // NM: the lead and the designator closer than this (and LASE_SEP_ALT) at the same time: a yellow line (user, 2026-12-30)
+  LASE_SEP_ALT = 500, // ft
   LASE_MAV = 10; // s of laser before the launch of an AGM-65L: from the TEN SECONDS call (ESTIMATED)
 
 // the values to start with (ESTIMATED, approved by the user 2026-12-30): low and fast where the area is defended; mav = the flight of the missile is longer
@@ -161,25 +163,73 @@ export function lasePath(g, T, spd) {
       }),
       lase: line(0, g.hold, 40),
     };
-  // the turn away from the target: 90° at 4 g (ESTIMATED: a drawing)
+  // the turn away from the target: 90°
   const v = spd * KT,
-    r = (v * v) / (G0 * Math.sqrt(15)),
+    T90 = (turnR(v) * Math.PI) / 2 / v,
+    out = Array.from({ length: 13 }, (_, i) => placeAt(g, v, g.hold + (T90 * i) / 12));
+  return { in: line(-LASE_CAP, 0, 1), lase: line(0, g.hold, 1), out };
+}
+
+const TURN_G = 4; // the turn away of a pass (ESTIMATED: a drawing)
+const turnR = v => (v * v) / (G0 * Math.sqrt(TURN_G * TURN_G - 1)); // ft
+/** the place of the designator t s after LASER ON, the turn away of a pass included (90°, then straight on) */
+function placeAt(g, v, t) {
+  if (g.bank > 0 || t <= g.hold) return g.at(t);
+  const r = turnR(v),
     e = g.at(g.hold),
     h = g.hdg0 * D,
-    c = { n: e.n + Math.cos(h - (g.s * Math.PI) / 2) * r, e: e.e + Math.sin(h - (g.s * Math.PI) / 2) * r },
-    out = [];
-  for (let i = 0; i <= 12; i++) {
-    const a = h + (g.s * Math.PI) / 2 - (g.s * i * Math.PI) / 24;
-    out.push({ n: c.n + Math.cos(a) * r, e: c.e + Math.sin(a) * r });
+    side = h - (g.s * Math.PI) / 2, // away from the target
+    a = Math.min(Math.PI / 2, (v * (t - g.hold)) / r),
+    more = Math.max(0, v * (t - g.hold) - (r * Math.PI) / 2);
+  return {
+    n: e.n + Math.cos(h) * r * Math.sin(a) + Math.cos(side) * (r * (1 - Math.cos(a)) + more),
+    e: e.e + Math.sin(h) * r * Math.sin(a) + Math.sin(side) * (r * (1 - Math.cos(a)) + more),
+  };
+}
+// the drawn attack is short: straight on for LONG s before its first point and after its last one (the lead comes in and goes out across the place of the
+// designator; ESTIMATED: the same heading, speed and altitude)
+const LONG = 30;
+function longer(trk) {
+  const n = trk.length;
+  if (n < 2) return trk;
+  const go = (p, q, sign) => {
+    const dt = p.t - q.t;
+    if (!(Math.abs(dt) > 0.01)) return [];
+    const vn = (p.n - q.n) / dt,
+      ve = (p.e - q.e) / dt;
+    return Array.from({ length: LONG * 2 }, (_, i) => {
+      const s = (sign * (i + 1)) / 2;
+      return { n: p.n + vn * s, e: p.e + ve * s, alt: p.alt, t: p.t + s };
+    });
+  };
+  return [...go(trk[0], trk[1], -1), ...trk, ...go(trk[n - 1], trk[n - 2], 1)];
+}
+/**
+ * Where the lead and the designator are the nearest at the same time, inside LASE_SEP and LASE_SEP_ALT: trk the path of the lead [{n, e, alt, t}] (t from
+ * its release, core/deconf.js attackTrack), t laseTimes. A pass counts from the capture to 30 s after LASER OFF; an orbit all the time.
+ * @returns {{nm: number, ft: number, t: number, p: {n: number, e: number}} | null}
+ */
+export function laseClose(g, trk, t, alt, spd) {
+  const v = spd * KT;
+  let best = null;
+  for (const p of longer(trk)) {
+    const s = p.t - t.on;
+    if (!(g.bank > 0) && (s < -LASE_CAP || s > g.hold + LONG)) continue;
+    const q = placeAt(g, v, s),
+      nm = Math.hypot(p.n - q.n, p.e - q.e) / FT_NM,
+      dh = Math.abs(p.alt - alt);
+    if (nm >= LASE_SEP || dh >= LASE_SEP_ALT) continue;
+    if (!best || nm < best.nm) best = { nm, ft: dh, t: p.t, p: { n: p.n, e: p.e } };
   }
-  return { in: line(-LASE_CAP, 0, 1), lase: line(0, g.hold, 1), out };
+  return best;
 }
 
 const ft = v => Math.round(v).toLocaleString('en-US').replace(/,/g, ' ');
 /**
  * THE CHECKS: o {g (laseGeo), t (laseTimes), kind, alt, elev (ft MSL of the target) | null, pod (podLimits), base (cloud base ft MSL) | null, drop (ft over
- * the target: the highest point of the bomb or missile) | null, noTgp (text) | '', sams [{name, nm (from the ring)}], ground (text) | '', side}
- * -> {flags {alt | rng | off | spd | dir: text}, red [text], amb [text]}
+ * the target: the highest point of the bomb or missile) | null, noTgp (text) | '', sams [{name}], ground (text) | '', near (laseClose) | null, me (the number of
+ * the designator)}
+ * -> {flags {alt | rng | dir: text}, red [text], amb [text], close (the line of near) | ''}
  */
 export function laseChecks(o) {
   /** @type {Record<string, string>} */
@@ -248,5 +298,24 @@ export function laseChecks(o) {
   (o.sams || []).forEach(s => amb.push('The laser point is inside the WEZ of ' + s.name + '.'));
   if (o.kind != 'mav' && o.t.on < -0.5)
     amb.push('The fall is ' + o.fall.toFixed(0) + ' s: LASER ON ' + Math.round(-o.t.on) + ' s before the release.');
-  return { flags, red, amb };
+  let close = '';
+  if (o.near) {
+    const n = o.near,
+      w = Math.round(Math.abs(n.t)),
+      what2 = o.kind == 'mav' ? 'launch' : 'release';
+    close =
+      '#1 and #' +
+      o.me +
+      ' pass ' +
+      (n.nm < 0.1 ? 'less than 0.1' : n.nm.toFixed(1)) +
+      ' NM and ' +
+      ft(Math.round(n.ft / 10) * 10) +
+      ' ft apart, ' +
+      (w ? w + ' s ' + (n.t < 0 ? 'before' : 'after') : 'at') +
+      ' the ' +
+      what2 +
+      '. Change Laser alt. or Laser angle.';
+    amb.unshift(close);
+  }
+  return { flags, red, amb, close };
 }

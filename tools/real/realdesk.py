@@ -174,8 +174,7 @@ class Session:
     def mode(self, m, ms=1500):
         """A-G on one of its pages: popup, hadb, toss, tgt, harm, tasmo, int, cas -> False when it is not there"""
         self.pg.evaluate("()=>document.querySelector('[data-t=wp]').click()"); self.pg.wait_for_timeout(700)
-        if not self.pg.locator('#wp [data-mode=%s]' % m).count(): return False
-        self.pg.evaluate("m=>document.querySelector('#wp [data-mode='+m+']').click()", m); self.pg.wait_for_timeout(ms); return True
+        self.pg.evaluate("m=>__app.wpPage.go(m)", m); self.pg.wait_for_timeout(ms); return True
 
     def ground(self, n, e):
         """the ground (ft) at a point (BMS feet north, east), straight from the height map: for a second count, not with the code of the program"""

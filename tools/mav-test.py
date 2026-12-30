@@ -152,7 +152,7 @@ try:
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',bomb:'auto'})"); pg.wait_for_timeout(800)
         sel = pg.evaluate("()=>{const s=document.querySelector('select[data-pick=bomb]');return [s.value,s.options[s.selectedIndex].text]}")
         check('Auto with only Mavericks: the Maverick panel, Auto names it (%s)' % sel, pg.locator('input[data-sl=mAlt]').count() == 1 and sel[0] == 'auto' and 'AGM-65D' in sel[1])
-        check('only Mavericks: the TOSS tab orange (no bomb)', pg.locator('#wp .wtabs [data-mode=toss].warn').count() == 1)
+        check('only Mavericks: the TOSS tab orange (no bomb)', pg.locator('#wp [data-mode=toss].warn').count() == 1)
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',bomb:'500'})"); pg.wait_for_timeout(600)
         check('a bomb class set from outside, a Maverick on board: back to Auto, the Maverick (beta.83) %s' % pg.evaluate(W), pg.evaluate(W) == ['', False] and pg.locator('input[data-sl=mAlt]').count() == 1)
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',bomb:'auto'})"); pg.wait_for_timeout(600)

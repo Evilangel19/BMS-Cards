@@ -188,7 +188,7 @@ try:
         pg.click('[data-set=oa2Mode][data-v="egress"]'); pg.click('#wpapply'); pg.wait_for_timeout(500)
         check('Apply writes the terrain elevation as 3rd value of OA1 and as last value of the PUP row', int(ln('OA1-6').split(',')[2]) > 1000 and int(ln('VRPPUP').split(',')[3]) > 1000)
         # sub-menus: HADB and TOSS (LAT)
-        check('the sub-menus: Pop-up, HADB, TOSS, Interdiction, CAS, HARM, TASMO, Strike, Target (and Add card)', pg.locator('#wp .wtabs button[data-mode]').all_inner_texts() == ['Pop-up', 'HADB', 'TOSS', 'Interdiction', 'CAS', 'HARM', 'TASMO', 'Strike', 'Target'] and pg.locator('#wp .wtabs button.on').inner_text() == 'Pop-up')
+        check('the tabs: Attack, Interdiction, CAS, HARM, TASMO, Strike, Target; under Attack: Pop-up, HADB, TOSS (1.5.0-beta.90)', pg.locator('#wp .wtabs [role=tab]').all_inner_texts() == ['Attack', 'Interdiction', 'CAS', 'HARM', 'TASMO', 'Strike', 'Target'] and pg.locator('#wp .atksub [role=tab]').all_inner_texts() == ['Pop-up', 'HADB', 'TOSS'] and pg.locator('#wp .wtabs button.on').inner_text() == 'Attack' and pg.locator('#wp .atksub button.on').inner_text() == 'Pop-up')
         check('Weapons: the DTC points of the map are locked until Edit points is switched on', pg.inner_text('#wp [data-edit]') == 'Edit points: Off' and pg.locator('#wph .leaflet-marker-draggable').count() == 0)
         pg.click('#wp [data-edit]'); pg.wait_for_timeout(250)
         check('Weapons: Edit points On lets the points be dragged', pg.inner_text('#wp [data-edit]') == 'Edit points: On' and pg.locator('#wph .leaflet-marker-draggable').count() > 0)
@@ -545,7 +545,7 @@ try:
             n = pg.evaluate("()=>document.querySelectorAll('#wpp image.wppimg').length")
             check('beta.82: Impact pattern, a building %s km from the target: %d picture' % (d, n), n == want)
         # 1.5.0-beta.82: a tab clicked while the attack cards are made stays the page, and its tab is the one lit (allCards changes the mode for a moment)
-        ON = "()=>[...document.querySelectorAll('#wp .wtabs [data-mode].on')].map(b=>b.dataset.mode)"
+        ON = "()=>[...document.querySelectorAll('#wp [data-mode].on')].map(b=>b.dataset.mode)"
         for a0, b0 in (('toss', 'popup'), ('tgt', 'hadb')):
             pg.click('#wp [data-mode=toss]'); pg.wait_for_timeout(500); pg.click('#wp [data-mode=%s]' % a0); pg.wait_for_timeout(500)
             pg.evaluate("()=>{window.__p=__app.wpPage.allCards()}"); pg.click('#wp [data-mode=%s]' % b0)

@@ -33,7 +33,7 @@ try:
         pg.evaluate(SETUP, {})
         plan = lambda: json.loads(pg.evaluate("()=>JSON.stringify(__app.tasmoPage.plan())"))
         pg.click('[data-t=wp]'); pg.wait_for_timeout(500)
-        check('the TASMO tab between HARM and Strike (Strike since 1.5.0-beta.63)', pg.locator('#wp .wtabs [data-mode]').all_inner_texts()[-4:] == ['HARM', 'TASMO', 'Strike', 'Target'])
+        check('the TASMO tab between HARM and Strike (Strike since 1.5.0-beta.63)', pg.locator('#wp .wtabs [role=tab]').all_inner_texts()[-4:] == ['HARM', 'TASMO', 'Strike', 'Target'])
         pg.click('#wp [data-mode=tasmo]'); pg.wait_for_timeout(1500)
         check('the page as DEAD: three columns, the steps on the right, no Smart card preview, compact rows', pg.locator('#wptasmo .wpg.sdg.dg .wpl').count() == 1 and pg.locator('#wptasmo .wpr #tssh').count() == 1 and pg.locator('#wptasmo .wpr #tsstp').count() == 1 and pg.locator('#wptasmo .wpr canvas').count() == 0 and pg.locator('#tswp .wrow > label').count() >= 5)
         check('Map filters at the right of Fit view; the dark menus', pg.locator('#wptasmo [data-tsfit] + [data-tspf]').count() == 1 and pg.evaluate("()=>getComputedStyle(document.querySelector('#wptasmo select')).backgroundColor") == 'rgb(11, 15, 20)')
@@ -164,7 +164,7 @@ try:
         t99 = pg.evaluate("()=>(__app.lines.find(l=>l.s=='STPT'&&l.k=='target_98')||{}).v")
         check('...no steerpoint near the ship: asked, the ship written as STPT 99 (%s)' % t99, any('steerpoint 99' in m for m in msgs) and t99 and 'Kuznetsov' in t99)
         sel = pg.evaluate("()=>{const s=document.querySelector('#wp [data-pick=tgt]');return s?s.options[s.selectedIndex].text:''}")
-        check('...Attack in A-G > Pop-up opens Pop-up on STPT 99 (%s)' % sel, pg.locator('#wp .wtabs [data-mode=popup].on').count() == 1 and 'STPT 99' in sel)
+        check('...Attack in A-G > Pop-up opens Pop-up on STPT 99 (%s)' % sel, pg.locator('#wp [data-mode=popup].on').count() == 1 and 'STPT 99' in sel)
         # Display > TASMO and the patrol boat rings on the Map page
         pg.click('[data-t=mp]'); pg.wait_for_timeout(1200)
         dsp = pg.evaluate("()=>{const e=document.getElementById('mpdsp');return e?e.innerText:''}")

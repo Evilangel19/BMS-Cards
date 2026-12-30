@@ -6,6 +6,7 @@ import {
   laseGeo,
   lasePath,
   laseChecks,
+  laseClose,
   LASE_DEF,
   LASE_LIM,
 } from '../app/js/core/buddylase.js';
@@ -138,6 +139,38 @@ ck(
 );
 ck('checks: AGM-65L: the laser before the launch is normal', !c({ kind: 'mav', t: { on: -10 } }).amb.length);
 
+// the lead and the designator at the same time (1.5.0-beta.90): under 0.5 NM and 500 ft
+{
+  const t = { on: -6, off: 11, hold: 17 },
+    // the lead through the place of the designator at its release (6 s after LASER ON), to the north
+    x = ps.at(6),
+    lead = (dt, alt) =>
+      Array.from({ length: 61 }, (_, i) => ({ n: x.n + (i - 30) * 800, e: x.e, alt, t: i - 30 + dt })),
+    near0 = laseClose(ps, lead(0, 5300), t, 5000, 480);
+  ck(
+    'close: the same place at the release, 300 ft',
+    !!near0 && near0.nm < 0.05 && near0.ft == 300 && near(near0.t, 0, 1.1),
+    JSON.stringify(near0)
+  );
+  ck('close: 500 ft apart is enough', !laseClose(ps, lead(0, 5500), t, 5000, 480));
+  ck('close: the paths cross 12 s apart: nothing', !laseClose(ps, lead(12, 5300), t, 5000, 480));
+  ck(
+    'close: before the capture of a pass: nothing',
+    !laseClose(ps, [{ ...ps.at(-20), alt: 5000, t: -26 }], t, 5000, 480)
+  );
+  ck(
+    'close: an orbit counts all the time',
+    !!laseClose(orb, [{ ...orb.at(-60), alt: 15000, t: -54 }], { on: 6 }, 15000, 400)
+  );
+  const r = c({ near: { nm: 0.38, ft: 304, t: -8, p: x }, me: 3 });
+  ck(
+    'close: the yellow line',
+    r.close == '#1 and #3 pass 0.4 NM and 300 ft apart, 8 s before the release. Change Laser alt. or Laser angle.' &&
+      r.amb[0] == r.close &&
+      !r.red.length,
+    r.close
+  );
+}
 // the mask table of an aircraft file of BMS (made up)
 {
   const tb =
