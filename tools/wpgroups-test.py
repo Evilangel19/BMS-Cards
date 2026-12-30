@@ -72,9 +72,10 @@ try:
         check('Egress split off (joined): the element\'s egress controls are locked, the card says the rejoin is visual and 500 ft', lk and 'JOINED EGRESS' in t and '500 FT' in t and pg.locator('[data-egsplit].on').count() == 0)
         pg.click('.wshow [data-who=lead]'); pg.wait_for_timeout(400)
         pg.click('[data-set=oa2Mode][data-v=egress]'); pg.wait_for_timeout(400)
+        lo = dc()['oa2']  # the OA2 of the lead along its flown egress (1.5.0-beta.98: the egress turns, its drawing goes past OA2)
         pg.click('.wshow [data-who=elem]'); pg.wait_for_timeout(500)
-        g = dc(); eg = [z for z in g['ghost'] if z[0] == 'egress']
-        check('Joined egress: the element\'s OA2 is the lead\'s egress point %s %s' % (g['oa2'], eg and eg[-1][1][-1]), g['oa2'] and eg and abs(g['oa2'][0] - eg[-1][1][-1][0]) < 100 and abs(g['oa2'][1] - eg[-1][1][-1][1]) < 100)
+        g = dc()
+        check('Joined egress: the element\'s OA2 is the lead\'s egress point %s %s' % (g['oa2'], lo), g['oa2'] and lo and abs(g['oa2'][0] - lo[0]) < 100 and abs(g['oa2'][1] - lo[1]) < 100)
         # the rows of the split do not fade in again at each drawing (Mirror pressed: the panel is drawn anew)
         pg.click('[data-mir]'); pg.wait_for_timeout(400)
         check('Show and Mirror do not fade in again when the panel is drawn anew', pg.locator('.wshow.wnew').count() == 0 and pg.locator('.wmir.wnew').count() == 0)

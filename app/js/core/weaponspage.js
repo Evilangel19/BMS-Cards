@@ -1890,8 +1890,8 @@ export function createWeaponsPage(deps) {
         if (r && !r.error && relOf(r)) {
           lp = { ...st[PK(m)] };
           lh = r.v.egressHeading;
-          if (r.egress) P = r.egress.oa2; // the egress point of the lead: its OA2 along its flown egress (1.5.0-beta.98)
-          P = project(relOf(r), r.v.egressHeading, lp.egressRange);
+          // the egress point of the lead: its OA2 along its flown egress (1.5.0-beta.98), else on its egress heading
+          P = r.egress ? r.egress.oa2 : project(relOf(r), r.v.egressHeading, lp.egressRange);
         }
       }
     } catch (e) {
@@ -3353,12 +3353,7 @@ export function createWeaponsPage(deps) {
             ? 'BA ' + fmt(v.burstAltitude)
             : '',
       stick = v.ripplePulses > 1 ? v.ripplePulses + ' × ' + fmt(v.stickSpacing) + ' ft' : 'single',
-      eg =
-        (v.egressFlown && +v.egressAngle > 0
-          ? (v.egressSide == 'right' ? 'R' : 'L') + Math.round(v.egressAngle) + ' ' + (v.egressG || v.turnG) + 'G '
-          : '') +
-        hm(v.egressHeading) +
-        '°',
+      eg = hm(v.egressHeading) + '°', // the heading after the turn (the turn is on the classic card)
       kind = st.mode,
       red = mra != null && v.releaseAltitude < mra;
     // the plan: the segments of the page, the line to OA1 left out, the egress from the release
