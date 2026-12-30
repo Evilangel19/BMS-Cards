@@ -108,6 +108,7 @@ export function computeLevel(target, ref, inp) {
   const rr = -relRange;
   return {
     target,
+    egress: E, // the flown egress, as Pop-up, HADB and TOSS give it (1.5.0-beta.99: the joined egress of the element reads its OA2)
     release,
     vrp,
     oa: release, // OA1 on the release point, at the release altitude

@@ -20,8 +20,9 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Done
 
+- The three corrections (level.js `egress`, deconf.js `goOn`, weaponspage.js `oldEgress`); node tests and level, lase, weapons, wpgroups, strike, mission, missions pass.
 - The tests that fail: `run-level`, `run-deconf`, `wpgroups-test` (`level-test` failed already).
 
 ## Next step
 
-The corrections, then the browser tests of the attack pages.
+Hammer 1 of PSIKorea, then the version, BETALOG, CHANGELOG, ARCHITECTURE, and publish.

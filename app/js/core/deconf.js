@@ -23,6 +23,13 @@ export const SEP = 1500, // ft: two paths closer than this at about the same alt
 
 const PRE = ['ingress', 'climb', 'pull', 'dive'];
 
+// a flown egress goes on along its heading hdg to at least len ft (1.5.0-beta.99): the drawing ends at OA2 or at the end of the turn, and the check
+// of the two aircraft must not depend on Egress range
+const goOn = (pts, hdg, len) => {
+  const l = pts.reduce((s, p, i) => (i ? s + dist(pts[i - 1], p) : 0), 0);
+  return hdg == null || l >= len ? pts : [...pts, project(pts[pts.length - 1], hdg, len - l)];
+};
+
 // the path of an attack: [{n, e, alt, t}] from its drawing (segs: [[phase, [{n, e}...]]...]), its values (r.v) and its kind ('popup', 'hadb', 'toss', 'level')
 export function attackTrack(segs, v, kind) {
   const num = x => (typeof x == 'number' && isFinite(x) ? x : null),
@@ -76,7 +83,7 @@ export function attackTrack(segs, v, kind) {
     // Level, and since 1.5.0-beta.98 Pop-up, HADB and TOSS, draw their flown egress (the turn away): its first line from the release point
     out = kind == 'level' || v.egressFlown ? segs.filter(z => z[0] == 'egress' && z[1].length > 2) : [],
     post = out.length
-      ? walk(out)
+      ? walk(out.map((z, i) => (i == out.length - 1 ? [z[0], goOn(z[1], E, POST_STRAIGHT + POST_EGRESS)] : z)))
       : p1
         ? walk([['egress', [{ n: relP0.n, e: relP0.e }, p1, project(p1, E, POST_EGRESS)]]])
         : [];

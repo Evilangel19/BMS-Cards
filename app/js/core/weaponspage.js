@@ -225,6 +225,14 @@ const part = (d, v) => {
     }
   return o;
 };
+// the sliders of an attack saved before the egress turn (1.5.0-beta.98): their egressAngle (45) was a default no page used, the new default takes its
+// place. The mark of such a set: egressTurn without egressSide
+const oldEgress = p => {
+  if (!p || typeof p != 'object' || !('egressTurn' in p) || 'egressSide' in p) return p;
+  const o = { ...p };
+  delete o.egressAngle;
+  return o;
+};
 export function createWeaponsPage(deps) {
   const { esc } = deps;
   const blank = () => ({
@@ -307,8 +315,9 @@ export function createWeaponsPage(deps) {
   });
   let st = blank();
   // the state o (the page of a mission, or the session) over the state keep: the parts it holds are completed with the defaults, the others stay as they are
-  const take = (o, keep) => {
-    const d = blank(),
+  const take = (o0, keep) => {
+    const o = { ...o0, inp: oldEgress(o0.inp), hadb: oldEgress(o0.hadb), toss: oldEgress(o0.toss) },
+      d = blank(),
       g = k => (o[k] && typeof o[k] == 'object' && !Array.isArray(o[k]) ? part(d[k], o[k]) : keep[k]),
       r = {
         ...keep,
@@ -329,6 +338,16 @@ export function createWeaponsPage(deps) {
     // the sets of the lead and of the element belong to the state they came with (an older file has none: the flight only)
     r.grp = o.grp && typeof o.grp == 'object' ? o.grp : {};
     r.fls = o.fls && typeof o.fls == 'object' ? o.fls : null;
+    // the attacks of the lead and of the element of a page saved before 1.5.0-beta.98: the egress turn of their page
+    const up = (m, s) =>
+      ATK.includes(m) && s && s.p ? { ...s, p: part(d[m == 'popup' ? 'inp' : m], oldEgress(s.p)) } : s;
+    r.fls = up(o.inMode, r.fls);
+    r.grp = Object.fromEntries(
+      Object.entries(r.grp).map(([m, g]) => [
+        m,
+        g && typeof g == 'object' && g.elem ? { ...g, elem: up(m, g.elem) } : g,
+      ])
+    );
     r.bl = o.bl && typeof o.bl == 'object' ? o.bl : {};
     r.roeFill = o.roeFill && typeof o.roeFill == 'object' ? o.roeFill : {}; // Fill datacard: the A-G block of each flight (1.4.0)
     r.inMode = r.fls && ATK.includes(o.inMode) ? o.inMode : null;
