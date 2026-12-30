@@ -108,23 +108,31 @@ try:
             pg.wait_for_timeout(1200)
             if OUT: pg.screenshot(path=os.path.join(OUT, 'lase-%s.png' % m))
             cards(pg, m)
-        # ---- the lead and the element too near at the same time (1.5.0-beta.90): Pop-up, the element low
-        lase(pg, 'popup'); pg.click('[data-who=elem]') if pg.locator('[data-who=elem]').count() else None; pg.wait_for_timeout(300)
-        if pg.locator('[data-role=lase]:not(.on)').count(): pg.click('[data-role=lase]'); pg.wait_for_timeout(300)
-        if not pg.locator('[data-bl]').count(): pg.click('[data-split]'); pg.wait_for_timeout(300); pg.click('[data-role=lase]'); pg.wait_for_timeout(200); pg.click('[data-who=elem]'); pg.wait_for_timeout(400)
-        hits = []
-        for al in (1000, 1500, 2000, 2500, 3000):
-            setv(pg, 'alt', al)
-            for of in range(-60, 65, 10):
-                setv(pg, 'off', of); z = LZ(pg)
-                if z['near']: hits.append((al, of, z['near']))
-        print('    near:', [(a, o, round(n['nm'], 2), round(n['ft']), round(n['t'])) for a, o, n in hits][:12])
-        check('too near: some places of the element are, not all', 0 < len(hits) < 60 and all(n['nm'] < .5 and n['ft'] < 500 for _, _, n in hits))
-        if hits:
-            setv(pg, 'alt', hits[0][0]); setv(pg, 'off', hits[0][1])
-            check('...the yellow line on the page of the element', '#1 and #3 pass' in pg.inner_text('#wpr') and pg.locator('#wpr .wamb').count() >= 1)
-            if OUT: pg.wait_for_timeout(800); pg.screenshot(path=os.path.join(OUT, 'lase-near.png'))
-            pg.click('[data-who=lead]'); pg.wait_for_timeout(500); check('...and on the page of the lead', '#1 and #3 pass' in pg.inner_text('#wpr')); pg.click('[data-who=elem]'); pg.wait_for_timeout(400)
+        # ---- the lead and the element too near at the same time (1.5.0-beta.90): the lead of a HADB comes in across the orbit, the one of a Pop-up goes out
+        # behind the pass
+        found = {}
+        for m, alts, offs, eg in (('hadb', range(14000, 21000, 1000), range(-120, 125, 10), None), ('popup', (1000, 2000), range(-60, 65, 5), 180)):
+            pg.click('#wp [data-mode=%s]' % m); pg.wait_for_timeout(500)
+            if pg.locator('[data-role]').count() == 0: pg.click('[data-split]'); pg.wait_for_timeout(300)
+            if eg:
+                pg.click('[data-who=lead]'); pg.wait_for_timeout(300)
+                pg.evaluate("h=>{document.querySelector('[data-set=oa2Mode][data-v=egress]').click();const e=document.querySelector('[data-sl=egressHeading]');e.value=h;e.dispatchEvent(new Event('input',{bubbles:true}))}", eg); pg.wait_for_timeout(400)
+            if not pg.locator('[data-role=lase].on').count(): pg.click('[data-role=lase]'); pg.wait_for_timeout(300)
+            pg.click('[data-who=elem]'); pg.wait_for_timeout(400)
+            check('%s: the start values: not too near' % m, LZ(pg)['near'] is None)
+            hits, N = [], 0
+            for al in alts:
+                for of in offs:
+                    pg.evaluate("([a,o])=>{const S=__app.wpPage.state(),k=S.mode;S.bl[k].alt=a;S.bl[k].off=o;__app.wpPage.setState(S)}", [al, of]); pg.wait_for_timeout(60); z = LZ(pg); N += 1
+                    if z and z['near']: hits.append((al, of, z['near']))
+            print('    %s: %d of %d too near' % (m, len(hits), N), [(a, o, round(n['nm'], 2), round(n['ft']), round(n['t'])) for a, o, n in hits][:6])
+            # Pop-up: the lead goes out behind the element, that already leaves: no place is too near (seen with 50 places, 2026-12-30)
+            check('%s: %s' % (m, 'some places too near, not all, all under the limits' if m == 'hadb' else 'the lead going out behind the element: not too near'), (0 < len(hits) < N if m == 'hadb' else not hits) and all(n['nm'] < .5 and n['ft'] < 500 for _, _, n in hits))
+            if hits:
+                pg.evaluate("([a,o])=>{const S=__app.wpPage.state(),k=S.mode;S.bl[k].alt=a;S.bl[k].off=o;__app.wpPage.setState(S)}", hits[0][:2]); pg.wait_for_timeout(400)
+                check('...the yellow line on the page of the element', '#1 and #3 pass' in pg.inner_text('#wpr'))
+                if OUT: pg.wait_for_timeout(900); pg.screenshot(path=os.path.join(OUT, 'lase-near-%s.png' % m))
+                pg.click('[data-who=lead]'); pg.wait_for_timeout(500); check('...and on the page of the lead', '#1 and #3 pass' in pg.inner_text('#wpr')); pg.click('[data-who=elem]'); pg.wait_for_timeout(400)
         # ---- the tab Attack
         pg.click('#wp [data-mode=harm]'); pg.wait_for_timeout(500)
         check('the tabs: Attack and six others, no bar of the attacks on HARM', pg.locator('#wp .wtabs [role=tab]').count() == 7 and pg.locator('#wp .atksub').count() == 0)

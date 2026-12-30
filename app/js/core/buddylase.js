@@ -186,17 +186,35 @@ function placeAt(g, v, t) {
     e: e.e + Math.sin(h) * r * Math.sin(a) + Math.sin(side) * (r * (1 - Math.cos(a)) + more),
   };
 }
+// the drawn attack is short: straight on for LONG s before its first point and after its last one (the lead comes in and goes out across the place of the
+// designator; ESTIMATED: the same heading, speed and altitude)
+const LONG = 30;
+function longer(trk) {
+  const n = trk.length;
+  if (n < 2) return trk;
+  const go = (p, q, sign) => {
+    const dt = p.t - q.t;
+    if (!(Math.abs(dt) > 0.01)) return [];
+    const vn = (p.n - q.n) / dt,
+      ve = (p.e - q.e) / dt;
+    return Array.from({ length: LONG * 2 }, (_, i) => {
+      const s = (sign * (i + 1)) / 2;
+      return { n: p.n + vn * s, e: p.e + ve * s, alt: p.alt, t: p.t + s };
+    });
+  };
+  return [...go(trk[0], trk[1], -1), ...trk, ...go(trk[n - 1], trk[n - 2], 1)];
+}
 /**
  * Where the lead and the designator are the nearest at the same time, inside LASE_SEP and LASE_SEP_ALT: trk the path of the lead [{n, e, alt, t}] (t from
- * its release, core/deconf.js attackTrack), t laseTimes. A pass counts from the capture to 15 s after LASER OFF; an orbit all the time.
+ * its release, core/deconf.js attackTrack), t laseTimes. A pass counts from the capture to 30 s after LASER OFF; an orbit all the time.
  * @returns {{nm: number, ft: number, t: number, p: {n: number, e: number}} | null}
  */
 export function laseClose(g, trk, t, alt, spd) {
   const v = spd * KT;
   let best = null;
-  for (const p of trk) {
+  for (const p of longer(trk)) {
     const s = p.t - t.on;
-    if (!(g.bank > 0) && (s < -LASE_CAP || s > g.hold + 15)) continue;
+    if (!(g.bank > 0) && (s < -LASE_CAP || s > g.hold + LONG)) continue;
     const q = placeAt(g, v, s),
       nm = Math.hypot(p.n - q.n, p.e - q.e) / FT_NM,
       dh = Math.abs(p.alt - alt);
