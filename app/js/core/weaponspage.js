@@ -6187,7 +6187,7 @@ export function createWeaponsPage(deps) {
   function skResults() {
     if (!SK || !SK.aim) return '';
     const s = skP(skWho()),
-      T = el && el.tgt,
+      T = tgtElv(),
       tiles = [
         ['Attack heading', hm(SK.hdg) + '°'],
         ['Release before the target', fmt(SK.fall ? SK.fall.range : 0) + ' ft'],

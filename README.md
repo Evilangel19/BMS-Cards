@@ -20,11 +20,11 @@ Pick a campaign (or a Tactical Engagement) and a flight from the ATO. The progra
 - **Data Cartridge** - opens a DTC `.ini`, edits it (steerpoints, targets, PPTs, lines, avionics settings) and writes it back. The first original of each file is kept in the program folder.
 - **Kneeboard** - arranges cards, imported pictures and PDF pages on the kneeboard pages and writes them as DDS files for the theater you fly. The pages of the program make their own cards, classic or Smart (the plan in one picture), light or dark for the cockpit. Unused cards go in folders; the pages can also be saved for OpenKneeboard. The previous files can be restored.
 - **Map** - the campaign on a map: flight plans, package, airbases, objectives, units, SAM rings and an estimate of the radar coverage. Offline coastlines for Korea, the Balkans and the Mediterranean theaters, the official BMS map, your own picture, or online satellite and topographic layers. Automatic DTC lines and points (threats, bullseye, front line, friendly SAMs, the attack, a low-level valley, the FEZ, tanker tracks), shown before they are written.
-- **A-G** - pop-up, HADB and TOSS geometry with the limits of the manuals, navigation offsets (OA1, OA2, VRP, VIP, pull-up points) that can be placed on the map and written into the DTC; SEAD and DEAD with the HARM; the Maverick; TASMO (the attack of a ship); Interdiction (AI, BAI, SCAR: the GARS kill box, the intel and the search pattern); the target picture (Basic Target Graphic) from the plan of the objective, the map or a screenshot.
+- **A-G** - the attack page: pop-up, HADB, TOSS and Level with the bombs, the Maverick, the rockets or the gun of the loadout, the limits of the manuals, the terrain under the path, the laser (your own, buddy lasing, eyeball / deadeye) and the navigation offsets (OA1, OA2, VRP, VIP, pull-up points) that can be placed on the map and written into the DTC; Strike (a runway with high drag bombs, up to four attacks); SEAD and DEAD with the HARM; CAS (the keyhole and the 9-line without a JTAC); TASMO (the attack of a ship); Interdiction (AI, BAI, SCAR: the GARS kill box, the intel and the search pattern); the target picture (Basic Target Graphic) from the plan of the objective, the map or a screenshot.
 - **A-A** - DCA (the area of a CAP flight and its FEZ), QRA (scramble and intercept), OCA (SWEEP and ESCORT of a package), and the BVR timeline: missile range, MAR and the engagement against a target you describe.
 - **Performance** - turn and Ps charts, cruise, take-off and landing, fuel plan with joker and bingo, air refuelling with the tanker.
 - **Weather** - the campaign weather drawn on the map, with wind and conditions by altitude, and a vertical profile along the route.
-- **Docs** - the PDFs and charts of the Docs folder of your BMS, with pages you can send to the kneeboard.
+- **Docs** - the PDFs and charts of the Docs folder of your BMS, with pages you can send to the kneeboard, and the TacRef: the encyclopedia of BMS with what each threat shows and sounds like on your RWR.
 - **Squadron** - a squadron profile and roster, missions saved as `.bcrd` files (kept in folders) and sent to the other pilots, packages and flights, logbook.
 - **ROE / SOP** - rules of engagement and SOP by phase of flight, written in short form on the datacard: your presets and the squadron's, a default for each kind of mission, and a full ROE / SOP card for the kneeboard.
 - **Briefing** - a live room on the map for the squadron: the briefer draws, the pilots follow his view, and a kneeboard card keeps the result.
@@ -33,6 +33,7 @@ Pick a campaign (or a Tactical Engagement) and a flight from the ATO. The progra
 ![The kneeboard organizer](docs/img/kneeboard.png)
 ![The Smart cards of a flight, added to the kneeboard](docs/img/smart-cards.png)
 ![The A-G page: the HARM shots of a SEAD flight](docs/img/ag-sead.png)
+![The A-G page: Strike, the attack of a runway](docs/img/ag-strike.png)
 ![The A-G page: Interdiction, the kill box and the search pattern of an AI flight](docs/img/ag-interdiction.png)
 ![The Data Cartridge page](docs/img/dtc.png)
 
@@ -66,7 +67,7 @@ There is no updater, and the download never contains your data. Put the new vers
 ## Limits and known problems
 
 - **Mostly tested on Korea.** The Balkans, the Israel and Hellas theaters work, but with far fewer campaigns and Tactical Engagements tried.
-- **Many numbers are estimates.** Missile ranges and MAR, weapon effects, radar coverage and the fuel plan are models of mine, not the game's own code. Performance uses the aircraft data of your BMS: the F-16 and the F-15 are the most carefully checked, the other aircraft are calculated the same way but less verified.
+- **Many numbers are estimates.** Missile ranges and MAR, the fall and the effects of the weapons, radar coverage and the fuel plan are models of mine, not the game's own code. Performance uses the aircraft data of your BMS: the F-16 and the F-15 are the most carefully checked, the other aircraft are calculated the same way but less verified.
 - **Heavy pictures can make it stutter.** Large map pictures and the biggest coastlines can make the window freeze for a moment while the map is drawn. A loading bar is shown when it happens.
 - **Squadron was tested with few people.** Missions, the organization and the live briefing have been tried by three pilots at the same time. Connections depend on your network and firewall (the User Guide says what to do when pilots cannot connect), and bugs are likely.
 - **Some things are not there.** The game's own briefing is not imported, and some squadron values (experience, morale, supply, mission rating) cannot be read from the files.
