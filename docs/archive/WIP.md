@@ -8,10 +8,23 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
+1.5.0-beta.95: the faults found by the check of the betas 89-94 (user, 2026-12-30).
+
 ## Cause and decisions
+
+1. Level split in two attacks: `attackTrack` (deconf.js) takes the aircraft down to `egressAltitude` (2 000 ft, a default that Level does not show) and does not know the turn. For Level: the drawn egress, at the release altitude. Also for `laseClose`.
+2. Smart card of the deadeye: the line of the calls is cut. Two lines.
+3. Classic card of the eyeball: the Laser value is over its label.
+4. Classic card of LASE on Level: no name of the page ("undefined").
+5. `BOMB_RE` of weaponspage does not know BL-755 (and other bombs of the WCD): "No bomb in the loadout" with C2.
+6. "15 SECONDS" of the deadeye: the laser start of the bombs of the element, 15 s or more; no call when the fall is not longer (user approved).
 
 ## Results
 
 ## Done
 
+- The tests that fail: `tests/run-level.mjs`, `tests/run-deadeye.mjs`, `tools/level-test.py`.
+
 ## Next step
+
+The corrections.

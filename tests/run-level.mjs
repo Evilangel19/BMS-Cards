@@ -3,6 +3,7 @@ import { computeLevel, levelPath, ownLaser, LEVEL_DEFAULTS, LEVEL_STRAIGHT } fro
 import { bombFall, FT_NM } from '../app/js/core/popup.js';
 import { podLimits } from '../app/js/core/buddylase.js';
 import { agChecks, agAttack, agLines } from '../app/js/core/agrules.js';
+import { attackTrack } from '../app/js/core/deconf.js';
 
 let n = 0,
   bad = 0;
@@ -150,6 +151,22 @@ ck(
   '...its lines: no level delivery under 1 500 ft',
   agLines(rb, true).some(t => /No level delivery under a ceiling of 1 500/.test(t))
 );
+
+// the path for the check of the two attacks and of the designator (1.5.0-beta.95): level at the release altitude, on the turn that is drawn
+for (const o of [
+  {},
+  { egressAngle: 180, turnG: 4 },
+  { egressAngle: 0 },
+  { egressSide: 'right', releaseAltitude: 5000 },
+]) {
+  const q = computeLevel({ n: 0, e: 0 }, null, { ...LEVEL_DEFAULTS, ...o }),
+    post = attackTrack(q.draw.segs, q.v, 'level').filter(p => p.post),
+    off = Math.max(...post.map(p => Math.hypot(p.n - q.path(p.t).n, p.e - q.path(p.t).e))) / FT_NM;
+  ck(
+    `the track after the release ${JSON.stringify(o)}: at the release altitude, on the drawn egress (${off.toFixed(2)} NM off)`,
+    post.length > 20 && post.every(p => p.alt == q.v.releaseAltitude) && off < 0.05
+  );
+}
 
 console.log(`level: ${n - bad}/${n} passed`);
 if (bad) process.exit(1);

@@ -91,6 +91,8 @@ try:
         pg.click('[data-role=lase]'); pg.wait_for_timeout(800)
         z = pg.evaluate("()=>JSON.parse(JSON.stringify(__app.wpPage._lase()))")
         print(z and z['g']); check('split, LASE: the element in an orbit, as HADB', z and z['g'].get('ok') and z['lasing'] and z['g']['bank'] > 15 and 'ORBIT' in RED(pg))
+        kd = pg.evaluate("()=>__app.wpPage.atkCards().map(c=>c.kind)")
+        check('LASE: the classic card has the name of the page (%s)' % kd, 'LASE (buddy) · LEVEL' in kd)
         pg.wait_for_timeout(1200)
         if OUT: pg.screenshot(path=os.path.join(OUT, 'level-lase.png'))
         # ---- 1.5.0-beta.92: the corrections of the check of beta.91
@@ -121,6 +123,11 @@ try:
         pg.evaluate(SETUP, {'name': 'AGM-65D Maverick'}); pg.evaluate("()=>__app.wpPage.refresh()"); pg.wait_for_timeout(600)
         check('no bomb in the loadout: Level orange', pg.locator('#wp .atksub [data-mode=level].warn').count() == 1)
         pg.evaluate(SETUP, {}); pg.evaluate("()=>__app.wpPage.refresh()"); pg.wait_for_timeout(500)
+        # 1.5.0-beta.95: the names of the bombs of the WCD, with the fuze C2 (CBU)
+        for nm in ('BL-755', 'BLG-66', 'M-117', 'CBU-87B/B'):
+            pg.evaluate(SETUP, {'name': nm}); pg.evaluate("()=>{const s=__app.wpPage.state();s.fz.mode='c2';__app.wpPage.setState(s)}"); pg.wait_for_timeout(500)
+            check('%s with C2: it is a bomb of the loadout' % nm, pg.evaluate("()=>{const e=document.querySelector('[data-wload]');return __app.wpPage.state().fz.mode=='c2'&&(e.hidden||!/No bomb/.test(e.textContent))}"))
+        pg.evaluate(SETUP, {}); pg.evaluate("()=>{const s=__app.wpPage.state();s.fz.mode='c1';__app.wpPage.setState(s)}"); pg.wait_for_timeout(500)
         # 1.5.0-beta.93: the classic card, the target of the side profile whole (the ground was the lower edge of the drawing)
         w = pg.evaluate("""async()=>{const c=(await __app.wpPage.allCards()).find(z=>/^Attack/.test(z.name)).c,x=c.getContext('2d'),d=x.getImageData(150,1395,1405,62).data;let best=0;
           for(let i=0;i<1405;i++){let n=0;for(let j=0;j<62;j++){const k=(j*1405+i)*4;if(d[k]>235&&d[k+1]>235&&d[k+2]>235)n++}best=Math.max(best,n)}return best}""")
@@ -154,7 +161,14 @@ try:
         dd('spacing', 70)
         if OUT: pg.screenshot(path=os.path.join(OUT, 'level-dead-elem.png'), full_page=True)
         C = pg.evaluate("()=>__app.wpPage.atkCards().map(c=>c.sm&&{t:c.sm.title,k:c.sm.key.map(x=>x[0]),l:c.sm.last})")
-        check('the Smart cards: CODE 1 / CODE 2 for #1, LASER #1 for #3, the calls (%s)' % str(C)[:240], len(C) == 2 and 'CODE 2' in C[0]['k'] and 'LASER' in C[1]['k'] and 'CAPTURED' in C[0]['l'] and '15 SECONDS' in C[1]['l'])
+        check('the Smart cards: CODE 1 / CODE 2 for #1, LASER #1 for #3, the calls (%s)' % str(C)[:240], len(C) == 2 and 'CODE 2' in C[0]['k'] and 'LASER' in C[1]['k'] and 'CAPTURED' in C[0]['l'][0] and '15 SECONDS' in C[1]['l'][1])
+        # 1.5.0-beta.95: every text drawn on the cards, to find a cut line and a value over its label
+        SPY = """async()=>{const P=CanvasRenderingContext2D.prototype,f=P.fillText,T=[];P.fillText=function(t,x,y,...a){const w=this.measureText(t).width,l=this.textAlign=='right'?x-w:this.textAlign=='center'?x-w/2:x;T.push([String(t),l,y,l+w]);return f.call(this,t,x,y,...a)};
+          try{await __app.wpPage.allCards()}finally{P.fillText=f}return T}"""
+        def over(T, label): return [(v[0]) for a in T if a[0] == label for v in T if v is not a and v[2] == a[2] and v[1] < a[3] and v[3] > a[1]]
+        T = pg.evaluate(SPY); tx = [t[0] for t in T]
+        check('the cards of the deadeye: all the calls, not cut', sum('"BOMBS AWAY"' in t for t in tx) >= 4 and sum('"15 SECONDS"' in t for t in tx) >= 4 and not [t for t in tx if 'SECONDS' in t and '\u2026' in t])
+        check('the classic card: the Laser row is not over its label (%s)' % over(T, 'Laser'), 'Laser' in tx and not over(T, 'Laser'))
         if OUT:
             for i, (n, u) in enumerate(pg.evaluate("async()=>{const s=await __app.wpPage.allCards();return s.map(z=>[z.name,z.c.toDataURL('image/png')])}")):
                 open(os.path.join(OUT, 'level-dead-card-%d.png' % i), 'wb').write(base64.b64decode(u.split(',')[1])); print('    card', i, n)

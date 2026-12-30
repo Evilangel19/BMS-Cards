@@ -6,6 +6,7 @@ import {
   deadClose,
   levelTrack,
   deadCalls,
+  deadCallLines,
   DEAD_DEFAULTS,
   DEAD_LIMITS,
 } from '../app/js/core/deadeye.js';
@@ -115,6 +116,26 @@ ck(
   C.map(c => c[1].split('"')[1]).join('|') == 'CODE SET 1513, CAPTURED|10 SECONDS|LASER ON|BOMBS AWAY|15 SECONDS' &&
     C[0][0] == 57 &&
     C[4][0] == 90
+);
+
+// 1.5.0-beta.95: the time call follows the laser start of the bombs of the element, 15 s or more; none when the fall is not longer
+const last = c => c[c.length - 1];
+ck(
+  'laser start 20 s: "20 SECONDS", at LASER 2 on',
+  /"20 SECONDS"/.test(last(deadCalls(t, 1513, 70, 35, 20))[1]) && last(deadCalls(t, 1513, 70, 35, 20))[0] == 85
+);
+ck('laser start 8 s: "15 SECONDS"', /"15 SECONDS"/.test(last(deadCalls(t, 1513, 70, 35, 8))[1]));
+ck(
+  'a fall of 13.7 s: no time call, "BOMBS AWAY" is the last',
+  /BOMBS AWAY/.test(last(deadCalls(t, 1513, 70, 13.7, 12))[1])
+);
+const CL = deadCallLines(deadCalls(t, 1513, 70, 35, 12), () => '10:20:22');
+ck(
+  'the calls on two lines of the Smart card, all five, 76 characters or less: ' + CL.join(' | '),
+  CL.length == 2 &&
+    ['CAPTURED', '10 SECONDS', 'LASER ON'].every(x => CL[0].includes(x)) &&
+    ['BOMBS AWAY', '15 SECONDS'].every(x => CL[1].includes(x)) &&
+    CL.every(l => l.length <= 76)
 );
 
 console.log(`deadeye: ${n - bad}/${n} passed`);
