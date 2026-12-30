@@ -8,10 +8,21 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
+1.5.0-beta.96: the lead of the deadeye turns onto its orbit (user, 2026-12-30).
+
 ## Cause and decisions
+
+- `eyeballPath` had a corner of about 56° on the circle. Now: straight, a turn to the right at Turn G that touches the circle from inside, the circle.
+- The TGP is checked on the turn too: hidden in LASER 1 or 2 = red (as before), hidden in the capture = yellow (user).
 
 ## Results
 
+- With the mask of the F-16 and the start values the turn is 35-45 s and the TGP is clear. At 10 000 ft and 6 NM the target is hidden 39-44 s, on the straight leg.
+
 ## Done
 
+- Module, page, tests.
+
 ## Next step
+
+Browser tests, pictures, Hammer 1; publish on dev.

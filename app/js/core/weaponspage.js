@@ -128,6 +128,7 @@ import { computeLevel, levelPath, ownLaser, LEVEL_DEFAULTS, LEVEL_LIMITS, LEVEL_
 import {
   deadTimes,
   eyeballPath,
+  captureMask,
   deadClose,
   levelTrack,
   deadCalls,
@@ -825,6 +826,7 @@ export function createWeaponsPage(deps) {
           elev: A.elev,
         }),
         L2 = ownLaser({ path: E.path, T: B.r.target, alt: alt2, on: t.on2, off: t.off2, mask, pod: P, elev: B.elev }),
+        cap = E.ok ? captureMask({ path: E.path, T: B.r.target, alt: alt2, t, mask }) : null,
         gp1 = laseLos({ at: s => E.path(t.on1 + s) }, A.r.target, va.releaseAltitude, t.off1 - t.on1),
         gp2 = laseLos({ at: s => E.path(t.on2 + s) }, B.r.target, alt2, t.off2 - t.on2),
         how = 'raise Release alt. of #1 or change Orbit range.',
@@ -880,11 +882,33 @@ export function createWeaponsPage(deps) {
         );
       if (g1) bad('LASER 1: ' + g1, 'orbit');
       if (g2) bad('LASER 2: ' + g2, 'orbit');
+      if (cap)
+        amb.push(
+          `The aircraft hides the target of #${elemAc() + 1} from the TGP during the capture, ${rel(cap[0])} to ${rel(cap[1])} after the release of #1: change Orbit range or increase Capture time.`
+        );
       if (close && close.nm < 0.5)
         amb.push(
           `#1 and #${elemAc() + 1} are ${close.nm.toFixed(1)} NM apart at the same altitude, ${rel(close.t)} after the release of #1. Change Heading or Release alt. of #${elemAc() + 1}.`
         );
-      return { q, t, E, L1, L2, P, A, B, f1, f2, code1, code2, close, gps: [gp1, gp2], lz2, ck: { red, amb, flags } };
+      return {
+        q,
+        t,
+        E,
+        L1,
+        L2,
+        cap,
+        P,
+        A,
+        B,
+        f1,
+        f2,
+        code1,
+        code2,
+        close,
+        gps: [gp1, gp2],
+        lz2,
+        ck: { red, amb, flags },
+      };
     } finally {
       DEADIN = false;
     }
@@ -7534,12 +7558,16 @@ export function createWeaponsPage(deps) {
           : 'not possible: Orbit range under Release alt.',
         !E.ok || !!hid
       ) +
+      (E.ok && E.sweep >= 1
+        ? k('TO THE ORBIT', `turn right ${Math.round(E.sweep)}° at ${Z.A.r.v.turnG} G · ${c(E.t0)} to ${c(E.tj)}`)
+        : '') +
       k('CAPTURE', `code ${Z.code2} by ${c(Z.t.cp)} · Spacing ${Z.q.spacing} s, at least ${Z.t.min} s`, Z.t.short) +
       k('RELEASE ' + e, `${c(Z.q.spacing)} · +${Z.q.spacing} s · LASER ARM OFF`) +
       k('LASER 2', `${Z.code2} · ${c(Z.t.on2)} to ${c(Z.t.off2)}`) +
       k(
         'TGP',
-        (hid ? 'hidden by the aircraft' : 'clear') + ` · ${far.toFixed(1)} NM · the ${Z.P.name} lases to ${Z.P.nm} NM`,
+        (hid ? 'hidden by the aircraft' : Z.cap ? 'hidden during the capture' : 'clear') +
+          ` · ${far.toFixed(1)} NM · the ${Z.P.name} lases to ${Z.P.nm} NM`,
         !!hid || far > Z.P.nm + 0.05
       )
     );
@@ -9707,6 +9735,8 @@ export function createWeaponsPage(deps) {
             r: DZ.E.r / FT_NM,
             ok: DZ.E.ok,
             close: DZ.close,
+            cap: DZ.cap,
+            turn: [DZ.E.t0, DZ.E.tj, DZ.E.sweep],
             ghost: GHO && GHO.segs.map(z => [z[0], z[1].length]),
           }
         : null,
