@@ -49,8 +49,8 @@ After the update, write the kneeboard again. For an attack that you planned befo
 - **DCA**, **OCA**, **SEAD** and **DEAD**: the altitudes are in thousands of feet and not in flight levels. Two altitudes are a BLOCK (BLOCK 25-35K), also in **Interdiction**. Flight levels stay in **AAR**, from 14,000 ft (7,000 ft in the Balkans).
 - **Squadron > Members**: a yellow label shows the pilots whose program is older than yours ("older than 1.5" for 1.4 and before).
 - **Adjusted ballistics** for many weapons. The release point, the offsets and some minimum altitudes of an attack can change: write the DTC and the cards again.
-- **Unit symbols**: they follow the NATO standard on the Map, in the briefing, in the TacRef and on the A-G pages. SAM, SHORAD and AAA are easy to tell apart. An X above a unit shows a brigade. The legend shows all the units in view.
-- **Squadron > Me**: new pictures of the six medals and of the ten officer ranks. They look like the real ones, with the correct colors of the ribbons.
+- **Unit symbols**: they follow the NATO standard on the Map, in the briefing, in the TacRef and on the A-G pages. SAM, SHORAD and AAA are easy to tell apart. An X above a unit shows a brigade. A brigade at the same place as one of its battalions stands above it, so you see the two. The legend shows all the units in view.
+- **Squadron > Me**: new pictures of the six medals and of the ten officer ranks. They look like the real ones, with the correct colours of the ribbons.
 - **Loading bar**: one bar for all the program, at the bottom centre of the window. It shows only when a load takes more than one second. It does not show each time you move or zoom the BMS map.
 - **A-G cards**: the Smart mission card of an attack has the ROE of that attack. The datacard changes only with **Fill datacard**. The cards of a gun or rocket attack give the recovery altitude and the warnings of the page.
 - **A-G > laser weapons**: Weapon settings has the TGP code, the LST code and the laser start time. **Apply to the DTC** writes them, and the TGP code goes on the datacard. The weapon is red when your aircraft has no TGP. With a JTAC, a yellow line tells you to ask him.
@@ -63,6 +63,7 @@ After the update, write the kneeboard again. For an attack that you planned befo
 
 ### Fixed
 
+- **Datacard**: the JTAC and the target of a CAS, BAI, SCAR, SEAD or DEAD flight are battalions. Sometimes the card gave the number of the brigade with the word "Battalion".
 - The position of the single buildings of an objective that has a heading (most bridges, some towns and cities). Choose again a weapon target that you put on one of them.
 - The folders of Squadron > Missions were lost with an import from another version or a backup.
 - The ROE of an opened mission could change when you selected its flight again.

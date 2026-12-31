@@ -453,6 +453,12 @@ export function chaikin(p, n = 1) {
 export const pathLen = p => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 /** the step of the lines over the range of the ground of a view: at most four levels (250 ft at least) */
 export const levelStep = (lo, hi) => [250, 500, 1000, 2000, 4000].find(s => (hi - lo) / s <= 4) || 4000;
+/** a name of n characters at most, cut at a word: "KUUM-NI AIRBASE" is KUUM-NI and not KUUM-NI AIRBAS; one long word is cut */
+export function cutName(t, n) {
+  if (t.length <= n) return t;
+  const i = t.lastIndexOf(' ', n);
+  return i > 0 ? t.slice(0, i) : t.slice(0, n);
+}
 /** the step of the contour lines for the highest ground of the view: a few lines, never a crowd */
 export const contourStep = top => (top > 6000 ? 2000 : top > 3000 ? 1000 : top > 1200 ? 500 : 250);
 

@@ -7,6 +7,7 @@ import {
   peaks,
   planBox,
   contourStep,
+  cutName,
   labeller,
   drawSmartAttack,
   drawSmartText,
@@ -228,6 +229,13 @@ drawSmartAttack(ctx(), {
   last: 'OA1 339° 3960 ft · EGR 289°',
 });
 const has = t => T.some(z => z.includes(t));
+// a long name of a place on the plan is cut at a word (1.5.0-beta.104: "KUUM-NI AIRBAS")
+ok(
+  'names: cut at a word',
+  cutName('KUUM-NI AIRBASE', 14) == 'KUUM-NI' &&
+    cutName('OSAN AIRBASE', 14) == 'OSAN AIRBASE' &&
+    cutName('CHEONGSONGGYONAM', 14) == 'CHEONGSONGGYON'
+);
 if (process.env.DBG) console.log(T.join(' | '));
 ok(
   'the card: title, key box, the MRA of the side view, the footer',

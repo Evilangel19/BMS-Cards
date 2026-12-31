@@ -634,6 +634,20 @@ canvas {
   background: none;
   border: 0;
 }
+/* a brigade above its battalion (the same place): up by the height of the frame at each size of the symbols */
+.nsym.up {
+  --h: 30px;
+  top: calc(var(--h) * -1);
+}
+.nsym.up:has(.u-friend) {
+  --h: 22px;
+}
+:is(#mpbody, .mpx).zmid .nsym.up {
+  top: calc(var(--h) * -0.8);
+}
+:is(#mpbody, .mpx).zlo .nsym.up {
+  top: calc(var(--h) * -0.55);
+}
 .nsym svg,
 .ico svg,
 .trk svg,

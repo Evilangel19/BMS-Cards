@@ -1,4 +1,5 @@
 import { transAlt } from '../core/alt.js';
+import { cutName } from '../core/smartcard.js';
 import { runwayNumber } from '../core/targets.js';
 import { toMag } from '../core/magvar.js';
 import { createMap } from '../core/mapview.js';
@@ -481,7 +482,7 @@ function campThreats() {
         y: m.u.y,
         r: ringOf(m),
       })),
-      units: UL.filter(m => m.hostile && m.spotted && !m.sam && !m.carrier).map(m => ({
+      units: UL.filter(m => m.hostile && m.spotted && !m.sam && !m.carrier && !m.subs).map(m => ({
         name: m.bn,
         glyph: glyphOf(m.cat, m.u.kind == 'sea'),
         x: m.u.x,
@@ -1626,11 +1627,13 @@ async function smartRefs(b) {
   const inBox = p => p.e >= b.e0 && p.e <= b.e1 && p.n >= b.n0 && p.n <= b.n1,
     out = [],
     nm = t =>
-      String(t || '')
-        .replace(/\s*\(.*$/, '')
-        .replace(/\s+\d+$/, '')
-        .toUpperCase()
-        .slice(0, 14);
+      cutName(
+        String(t || '')
+          .replace(/\s*\(.*$/, '')
+          .replace(/\s+\d+$/, '')
+          .toUpperCase(),
+        14
+      );
   try {
     const d = targetData();
     if (d) {
@@ -1654,7 +1657,7 @@ async function smartRefs(b) {
     if (ST.C) {
       const v = ST.VIEW !== null ? ST.VIEW : ST.C.playerTeam != null ? ST.C.playerTeam : 1;
       mapUnits(ST.C, v)
-        .filter(m => m.hostile && m.spotted && m.u.kind == 'gnd')
+        .filter(m => m.hostile && m.spotted && m.u.kind == 'gnd' && !m.subs)
         .forEach(m => {
           const p = { n: m.u.y * 3280.84, e: m.u.x * 3280.84 };
           if (inBox(p))

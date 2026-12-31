@@ -3573,6 +3573,8 @@ export function createMap(host, deps) {
   // a country that is neither with us nor against us is neutral (core/coalitions.js), not hostile
   const side = m => (m.ally ? 'friend' : m.hostile ? 'hostile' : 'neutral');
   const isBrigade = m => m.u.kind == 'gnd' && m.u.c.t == 2;
+  // a brigade is on the place of one of its battalions: its symbol goes above that of the battalion, so both can be seen and clicked (user, 1.5.0-beta.104)
+  const onBn = m => !!m.subs && m.subs.some(s => s.x == m.u.x && s.y == m.u.y);
   // units and SAM rings (campaign / faction change)
   // the ring of a SAM (km): the range of its pre-planned threat in Ppt.ini when the list has one, else the range of its unit class (the same on the
   // Map page, SEAD and DEAD)
@@ -3591,6 +3593,7 @@ export function createMap(host, deps) {
       if (m.sam) m.rng = samRng(m.name, m.rng);
     }); // same ring as the pre-planned threat of the list
     UL.forEach(m => {
+      const up = onBn(m) ? 28 : 0;
       const s = unitSymbol(m.cat, side(m), { sea: m.u.kind == 'sea', brigade: isBrigade(m) });
       const tip =
         '<b>' +
@@ -3618,13 +3621,13 @@ export function createMap(host, deps) {
           : '');
       const mk = L.marker(m.ll, {
         icon: L.divIcon({
-          className: s.gk == 'hq' ? 'nsym hq' : 'nsym',
+          className: 'nsym' + (s.gk == 'hq' ? ' hq' : '') + (up ? ' up' : ''),
           html: s.html + '<i class="nm">' + deps.esc(m.bn) + '</i>',
           iconSize: [s.w, s.h],
         }),
         keyboard: false,
         zIndexOffset: m.sam ? 800 + Math.round(Math.min(m.rng || 0, 190)) : m.ally ? 0 : 200,
-      }).bindTooltip(tip, { direction: 'top', offset: [0, -s.h / 2] }); // exact position; when icons overlap the SAM / air defense units are on top (the dangerous ones), the longest range on top (SA-10 over SHORAD), then the enemy ones
+      }).bindTooltip(tip, { direction: 'top', offset: [0, -s.h / 2 - up] }); // exact position; when icons overlap the SAM / air defense units are on top (the dangerous ones), the longest range on top (SA-10 over SHORAD), then the enemy ones
       if (!m.ally || (deps.details && deps.details.ok()))
         mk.bindPopup(() => ro(withDetails(m.ally ? allyPopup(m) : samPopup(m), m)), {
           className: 'mpop',
