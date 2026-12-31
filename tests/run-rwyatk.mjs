@@ -463,6 +463,54 @@ ck(
     'strikePath: the egress with a turn is more than two points and ends at OA2',
     sp.segs.find(z => z[0] == 'escape')[1].length > 3
   );
+  // 1.5.0-beta.103 (user): a high release speed made the turn too wide for OA2, and the egress was one straight line: OA2 goes out along its bearing
+  {
+    const at = (R, th, rg = 9000) => {
+        const q = strikePath({
+            aim: { o: { n: 0, e: 0 } },
+            bombs: [{ n: 0, e: 0 }],
+            hdg: 90,
+            fallRange: 3000,
+            runIn: 30000,
+            vip: null,
+            egHdg: 90 + th,
+            egRange: rg,
+            oa2Mode: 'egress',
+            turnR: R,
+          }),
+          P = q.segs.find(z => z[0] == 'escape')[1],
+          d = Math.hypot(q.oa2.n - q.relLast.n, q.oa2.e - q.relLast.e);
+        return {
+          q,
+          P,
+          d,
+          b: hz(q.relLast, q.oa2),
+          end: Math.hypot(P[P.length - 1].n - q.oa2.n, P[P.length - 1].e - q.oa2.e),
+          h0: hz(P[0], P[1]),
+        };
+      },
+      bad = [];
+    for (const R of [4000, 9000, 14000, 20000])
+      for (const th of [-150, -90, -45, -20, 20, 45, 90, 150]) {
+        const a = at(R, th);
+        if (!(
+          a.P.length > 3 &&
+          a.end < 1 &&
+          Math.abs(a.b - ((90 + th + 360) % 360)) < 0.1 &&
+          Math.abs(a.h0 - 90) < 10 &&
+          a.d >= 8999
+        ))
+          bad.push([R, th, a.P.length, Math.round(a.d)].join('/'));
+      }
+    ck(
+      'strikePath: the egress is a turn at every speed, it ends at OA2 on the egress heading ' + bad.slice(0, 4),
+      !bad.length
+    );
+    ck(
+      'strikePath: OA2 stays at Egress range when the turn fits',
+      Math.abs(at(4000, 45, 30000).d - 30000) < 1 && !at(4000, 45, 30000).q.oa2Out && at(20000, 90).q.oa2Out > 9000
+    );
+  }
   // its final run crosses the line of a member that runs straight to an aim on the left
   const aL = { n: 0, e: -3000 },
     cr = (p1, p2, p3, p4) => {

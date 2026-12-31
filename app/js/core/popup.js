@@ -292,15 +292,17 @@ export function fuzeData(fall, v) {
 // one, not the one of each release. The nose is on the target and the bomb flies along the dive line (AOD 0, as the Maverick); when the line is longer than the
 // glide, the release waits for the glide (user, 1.5.0-beta.34). The time is the one of the glide, for the length of the path.
 export function diveFall(v) {
-  if (v.fallFn && v.fallFn.dive) return v.fallFn.dive(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
+  // v.relMax (ft, 1.5.0-beta.103): the release not farther than this: the bomb needs range for the turn of its azimuth
+  if (v.fallFn && v.fallFn.dive)
+    return v.fallFn.dive(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel, v.relMax);
   const f = (v.fallFn || bombFall)(v.releaseAltitude, v.releaseSpeed, v.diveAngle, v.rangeModel);
   if (!f || !v.fallFn || !v.fallFn.glide) return f;
   const h = v.releaseAltitude,
-    line = h / Math.tan(rad(v.diveAngle));
+    line = Math.min(h / Math.tan(rad(v.diveAngle)), v.relMax > 0 ? v.relMax : Infinity);
   if (!(line < f.range)) return f;
   const time = (f.time * Math.hypot(h, line)) / Math.hypot(h, f.range),
     track = Array.from({ length: 21 }, (_, i) => ({ t: (time * i) / 20, x: (line * i) / 20, alt: h * (1 - i / 20) }));
-  return { ...f, range: line, time, angle: v.diveAngle, track };
+  return { ...f, range: line, time, angle: deg(Math.atan2(h, line)), track };
 }
 
 import { egressTurn, diveLeadIn } from './egress.js';

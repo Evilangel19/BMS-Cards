@@ -50,6 +50,9 @@ export function fragClass(name) {
   if (/BGL-?250|SBU-?(38|64)|AL TARIQ|GCS-?1.*(MK-?82|JM-?117)|OFAB-?250/i.test(n)) return { lb: 500, approx: true };
   if (/BGL-?400|OFAB-?500/i.test(n)) return { lb: 1000, approx: true };
   if (/BGL-?1000/i.test(n)) return { lb: 2000, approx: true };
+  // the penetrator warheads (1.5.0-beta.103, user): the WCD gives the GBU-24/B the BlastRadius of the Mk-84; the GBU-24A/B and GBU-27 have the warhead
+  // of the GBU-10G/B (BLU-109), which has this class
+  if (/GBU-?(24|27)(?!\d)/i.test(n)) return { lb: 2000, approx: true };
   return null;
 }
 // GPS / INS guided bombs (JDAM, JSOW, GBU-54, SDB): they glide, so the ballistic range and fall time of the page are only a rough guide, and their arming delay is set on the SMS CNTL page (PROF 1-4), not in the DTC

@@ -84,6 +84,12 @@ ck(
     w => bombClass(w) === null
   )
 );
+// 1.5.0-beta.103 (user): the GBU-24 and GBU-27 had none; the WCD gives the GBU-24/B the BlastRadius of the Mk-84 (550)
+ck(
+  'GBU-24 and GBU-27: the fragments of the 2 000 lb class; GBU-28 none',
+  ['GBU-24/B /HE', 'GBU-24A/B /AP', 'GBU-27/B /AP'].every(w => (fragClass(w) || {}).lb === 2000) &&
+    fragClass('GBU-28/B /AP') === null
+);
 ck(
   'the other bombs of the WCD have the fragments of their class; cluster, fuel-air and practice bombs have none',
   fragClass('BGL-250').lb === 500 &&
@@ -95,7 +101,7 @@ ck(
     fragClass('OFAB-500').lb === 1000 &&
     fragClass('BGL-1000').lb === 2000 &&
     fragClass('Mk-84').lb === 2000 &&
-    ['BLG-66', 'ODAB-500', 'BDU-59/B', 'OFAB-100', 'CBU-87', 'GBU-24'].every(w => fragClass(w) === null)
+    ['BLG-66', 'ODAB-500', 'BDU-59/B', 'OFAB-100', 'CBU-87', 'GBU-28'].every(w => fragClass(w) === null)
 );
 ck(
   'a mixed loadout picks the heaviest covered bomb and lists the others as skipped',

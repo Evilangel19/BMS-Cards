@@ -359,12 +359,13 @@ export function jdamFall(alt, speedKt, diveDeg, model, pos = 0, gain = JDAM_KIT.
 // The fall of a JDAM in a dive (Pop-up, HADB; diveDeg positive). The nose is on the target and the bomb is released on the dive line (AOD 0) while the line
 // is inside the zone; a longer line releases at the longest range (the AOD is the rest, as the beta.34 did with the glide); a shorter line is too close: released
 // on the line anyway, `tooClose` set (the shortest range is in `zone`). User, 2026-12-26 (the same zone as the loft).
-export function jdamDive(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain) {
+export function jdamDive(alt, speedKt, diveDeg, model, gain = JDAM_KIT.gain, relMax = 0) {
   const z = jdamZone(alt, speedKt, diveDeg, model, gain);
   if (!z || !(diveDeg > 0)) return null;
   const line = alt / Math.tan((diveDeg * Math.PI) / 180);
   if (line >= z.rMin) {
-    const f = pathAt(z, Math.min(line, z.rMax) / z.rFF);
+    // relMax: a nearer release, with range left for the turn of an azimuth (1.5.0-beta.103)
+    const f = pathAt(z, Math.min(line, z.rMax, relMax > 0 ? Math.max(z.rMin, relMax) : Infinity) / z.rFF);
     f.line = line;
     return f;
   }
@@ -435,7 +436,7 @@ export const fallFnFor = b =>
       glide: ['jdam', 'iam', 'wcmd'].includes(bombKind(b && b.name)),
       zoned: ['jdam', 'wcmd'].includes(bombKind(b && b.name)),
       ...(['jdam', 'wcmd'].includes(bombKind(b && b.name))
-        ? { dive: (alt, sp, dv, m) => jdamDive(alt, sp, dv, m, kitGain(b, alt, sp, dv, m)) } // in a dive (Pop-up, HADB): core/bombs.js jdamDive
+        ? { dive: (alt, sp, dv, m, far) => jdamDive(alt, sp, dv, m, kitGain(b, alt, sp, dv, m), far) } // in a dive (Pop-up, HADB): core/bombs.js jdamDive
         : {}),
     }
   );
