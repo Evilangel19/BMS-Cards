@@ -393,7 +393,30 @@ export function createWeaponsPage(deps) {
           : st.mode == 'strike'
             ? skP(skWho())
             : st.inp;
-  const ENG = m => (m == 'hadb' ? computeHadb : m == 'toss' ? computeToss : m == 'level' ? computeLevel : computePopup);
+  const ENG0 = m =>
+    m == 'hadb' ? computeHadb : m == 'toss' ? computeToss : m == 'level' ? computeLevel : computePopup;
+  // a guided bomb with an azimuth in a dive (1.5.0-beta.103, user: the azimuth of a JDAM never worked): the page releases it at the edge of its zone, and
+  // the turn makes the path longer than the bomb can fly. The release goes nearer until the path fits; no place fits: the bomb flies direct
+  const ENG = m => {
+    const f = ENG0(m);
+    if (m != 'popup' && m != 'hadb') return f;
+    return (T, ref, inp) => {
+      const r0 = f(T, ref, inp);
+      if (!inp.fallFn || !inp.fallFn.glide || inp.msl || !r0 || r0.error) return r0;
+      let r = r0;
+      for (let i = 0; i < 8; i++) {
+        const a = azOf(r, m);
+        if (!a) return r0;
+        if (a.mode == 'az') return r;
+        const rel = Math.hypot(r.release.n - r.target.n, r.release.e - r.target.e),
+          far = rel * Math.min(0.98, (0.995 * a.reach) / a.need);
+        if (!(a.need > 0) || !(far > 0.3 * a.reach) || (r.zone && far < r.zone.rMin)) return r0;
+        r = f(T, ref, { ...inp, relMax: far });
+        if (!r || r.error) return r0;
+      }
+      return r0;
+    };
+  };
   // a bomb of the loadout of any kind (general purpose, guided, cluster, practice), for Auto; the classes of lethal.js and the usual names
   const BOMB_RE =
     /\b(MK-?\d{2}|BLU|BDU|GBU|CBU|JDAM|JSOW|AGM-?154|KAB|FAB|OFAB|RBK|BETAB|ZAB|ODAB|M-?117|BL[ -]?755|BLG|BGL|SBU|AL TARIQ|GCS|BAP|SUU|Durandal|Rockeye|bomb)/i;
@@ -413,8 +436,9 @@ export function createWeaponsPage(deps) {
   const mav = () => mavOf(st.mode);
   // the gun (user, 2026-12-27): a weapon of Pop-up and HADB. A strafe pass on the dive line with the sliders of the page; the limits are in core/gun.js
   // Auto with a loadout of no bomb and no missile (1.5.0-beta.77, user): the rockets of the loadout, else the gun of the flight -> 'rkt:NAME' | 'gun:NAME' | null
-  const autoArm = () => {
-    if ((st.bomb || 'auto') != 'auto' || !(deps.loadKnown && deps.loadKnown())) return null;
+  const autoArm = () => ((st.bomb || 'auto') != 'auto' ? null : armOfLoad());
+  const armOfLoad = () => {
+    if (!(deps.loadKnown && deps.loadKnown())) return null;
     const L = (deps.loadout && deps.loadout(acOf())) || [];
     if (loadBombs(L, deps.bombTable && deps.bombTable()).length || mavsOf().length) return null;
     const RT = new Set(((deps.rocketTable && deps.rocketTable()) || []).map(r => r.name)),
@@ -1816,8 +1840,18 @@ export function createWeaponsPage(deps) {
     }
     if (k == 'strike') {
       if (deps.misFit && !deps.misFit('strike')) return 'The flight is not a Strike flight.';
-      const b = skBlock();
-      return b && !b.busy ? b.tab : '';
+      // from another page (1.5.0-beta.103, user: the tab stayed orange until it was pressed): the target of now, and its airbase read here too
+      const c0 = ctx;
+      try {
+        if (st.mode != 'strike') {
+          ctx = gather();
+          if (skWeapon(0)) skLoad();
+        }
+        const b = skBlock();
+        return b && !b.busy ? b.tab : '';
+      } finally {
+        ctx = c0;
+      }
     }
     if ((k == 'harm' || k == 'tasmo') && deps.misFit && !deps.misFit(k))
       return k == 'harm' ? 'The flight is not a SEAD or DEAD flight.' : 'The flight is not a TASMO flight.';
@@ -1879,8 +1913,18 @@ export function createWeaponsPage(deps) {
         LB.length > 1 || (LB.length && (M.length || cur0 || autoArm()))
           ? `<optgroup label="Loadout">${LB.map(e => `<option value="ld:${esc(e.name)}"${st.bomb == 'ld:' + e.name ? ' selected' : ''}>${esc(e.name)}${e.lb ? ' (' + e.lb + ' lb)' : ''} × ${e.n}</option>`).join('')}</optgroup>`
           : '';
-    const aa = autoArm();
-    return `<option value="auto"${auto || (String(st.bomb).startsWith('msl:') && !cur0) ? ' selected' : ''}>${esc(aa && (st.mode == 'popup' || st.mode == 'hadb') ? aa.slice(4) : auto && cur0 ? cur0 : cur0 ? 'From the loadout' : bombSel().label)}</option>${
+    // the name of the first line: the weapon that Auto takes, also while another one is chosen (1.5.0-beta.103, user: it had the name of the gun)
+    const aa = armOfLoad(),
+      hv = pickLoadBomb((deps.loadout && deps.loadout(acOf())) || [], deps.bombTable && deps.bombTable(), null),
+      autoName = () =>
+        auto
+          ? bombSel().label
+          : M.length
+            ? M[0].name
+            : hv
+              ? hv.name + (hv.lb ? ' (' + hv.lb + ' lb)' : '')
+              : 'From the loadout';
+    return `<option value="auto"${auto || (String(st.bomb).startsWith('msl:') && !cur0) ? ' selected' : ''}>${esc(aa && (st.mode == 'popup' || st.mode == 'hadb') ? aa.slice(4) : auto && cur0 ? cur0 : autoName())}</option>${
       M.length || cur0
         ? `<optgroup label="Maverick">${[...M.map(w => w.name), ...(cur0 && !M.some(w => w.name == cur0) ? [cur0] : [])]
             .map(
@@ -2073,6 +2117,16 @@ export function createWeaponsPage(deps) {
       if (gr && gr.los && mav()) {
         res.an.flags = { ...res.an.flags, mAlt: gr.los };
         AGC = { ...AGC, list: [...AGC.list, gr.los + '.'] };
+      }
+      // the azimuth (1.5.0-beta.103, user): red with its line when the weapon cannot fly it, or over 60° (Training Manual 15.2)
+      const azc = azOf(res);
+      if (azc && (azc.mode == 'direct' || azc.over)) {
+        const t =
+          azc.mode == 'direct'
+            ? 'Impact azimuth: ' + azc.why + '. The weapon flies direct.'
+            : 'Impact azimuth is more than 60° from the bearing of the target: the weapon loses much range.';
+        res.an.flags = { ...res.an.flags, az: t };
+        AGC = { ...AGC, list: [...AGC.list, t] };
       }
       // C2 (1.5.0-beta.83, user): AD1, Burst alt. and Release alt. red when the CBU opens before it is armed, or at the release (Release alt. at or
       // under Burst alt.)
@@ -5282,6 +5336,7 @@ export function createWeaponsPage(deps) {
       if (RWY.key !== key) return;
       RWY = { key, data: d || null, busy: false, miss: !d, at: Date.now() };
       if (st.mode == 'strike') draw(false);
+      else if (deps.root) loadWarn(); // the colour of the tab
     };
     Promise.resolve(deps.rwyAt(ctx.t.e / FT_KM, ctx.t.n / FT_KM))
       .then(done)
@@ -5637,6 +5692,18 @@ export function createWeaponsPage(deps) {
         finalRun: null, // the line of the flight (skCompute) gives it for every member
       })
         .concat(gLine ? [[gLine + '.', true]] : [])
+        .concat(
+          path.oa2Out
+            ? [
+                [
+                  'The egress turn is wide at this speed: OA2 is at ' +
+                    (path.oa2Out / FT_NM).toFixed(1) +
+                    ' NM, not at Egress range. Lower Release speed or use more G.',
+                  false,
+                ],
+              ]
+            : []
+        )
         .concat(pathChecks({ threats: thr, aimFt, stpt: ctx.sp ? ctx.sp.n : 0 })),
     };
   }
@@ -7372,8 +7439,8 @@ export function createWeaponsPage(deps) {
     return k == 'jdam' || k == 'iam' || k == 'wcmd';
   };
   // the path of the weapon with its azimuth (core/azimuth.js): the reach is the longest release of the zone, or the glide range
-  const azOf = r => {
-    if (!r || !r.release || !r.target || !azOn() || !(+st.fz.az > 0)) return null;
+  const azOf = (r, m = st.mode) => {
+    if (!r || !r.release || !r.target || mavOf(m) || !azOn() || !(+st.fz.az > 0)) return null;
     const sel = bombSel(),
       v = r.v || {},
       spd = +v.releaseSpeed || 450;
@@ -7383,7 +7450,7 @@ export function createWeaponsPage(deps) {
       const g = sel.fallFn(+v.releaseAltitude, spd, 0, v.rangeModel);
       if (g && g.range) reach = g.range;
     }
-    return azPlan(
+    const P = azPlan(
       { x: r.release.e, y: r.release.n },
       { x: r.target.e, y: r.target.n },
       toTrue(+st.fz.az),
@@ -7391,6 +7458,7 @@ export function createWeaponsPage(deps) {
       reach,
       iamKind() ? robEff() * FT_NM : 0
     );
+    return { ...P, reach };
   };
   const azRows = r => {
     const a = azOf(r);
@@ -8831,7 +8899,7 @@ export function createWeaponsPage(deps) {
     };
     Object.entries(an.flags || {}).forEach(([k, m]) => {
       if (/^ad\d$/.test(k)) mark(`input[data-fz="${fzKeys()[+k.slice(2)]}"]`, m);
-      else if (k == 'c2ba') mark('input[data-fz="c2ba"]', m);
+      else if (k == 'c2ba' || k == 'az') mark(`input[data-fz="${k}"]`, m);
       else if (k == 'spacing' || k == 'orbit' || k == 'capture') mark(`input[data-dd="${k}"]`, m);
       else if (k == 'weapon') {
         // the Weapon row (1.5.0-beta.87: a laser weapon and no TGP)

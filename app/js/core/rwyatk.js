@@ -395,11 +395,17 @@ export function strikePath({
     rel = go(first, hdg, -fallRange),
     relLast = go(last, hdg, -fallRange),
     start = vip ? { n: vip.n, e: vip.e } : go(rel, hdg, -runIn),
+    // the turn at this speed (1.5.0-beta.103, user): a point inside the turn circle is never reached (the egress was one straight line), so OA2 goes out
+    // along its bearing to the first point the turn reaches: the chord 2 R sin(th), and a little more
+    egD = Math.max(
+      egRange,
+      turnR > 0 ? 2 * turnR * Math.sin(rad(Math.abs(wrap(egHdg - hdg)))) * 1.02 + 0.02 * turnR : 0
+    ),
     oa2 =
       oa2Mode == 'egress'
         ? oa2At
           ? { n: oa2At.n, e: oa2At.e }
-          : go(relLast, egHdg, egRange)
+          : go(relLast, egHdg, egD)
         : oa2Mode == 'target'
           ? { n: aim.o.n, e: aim.o.e }
           : null,
@@ -413,7 +419,16 @@ export function strikePath({
   if (oa2Mode == 'egress') segs.push(['escape', turnR > 0 ? turnTo(relLast, hdg, oa2, turnR) : [relLast, oa2]]);
   // final: the straight run before the release, from the end of the last turn (or the start)
   const fin = ing[ing.length - 2];
-  return { rel, relLast, start, via: V, final: Math.hypot(rel.n - fin.n, rel.e - fin.e), oa2, segs };
+  return {
+    rel,
+    relLast,
+    start,
+    via: V,
+    final: Math.hypot(rel.n - fin.n, rel.e - fin.e),
+    oa2,
+    oa2Out: oa2Mode == 'egress' && !oa2At && egD > egRange + 1 ? egD : 0, // OA2 is farther than Egress range (ft)
+    segs,
+  };
 }
 // THE SPLIT OF A FLIGHT (1.5.0-beta.76, user 2026-12-28): the members fly together from the VRP or VIP to the PUP, the split point, then each flies to
 // its section. trail and abreast: straight from the PUP to the aim (trail one after the other, abreast together); cross: the last member extends to the

@@ -92,6 +92,7 @@ export function azPlan(rel, tgt, az, speedKt, reach = Infinity, rob = 0) {
       pts: [rel, tgt],
       length: direct,
       why: 'the turn is longer than the weapon can fly',
+      need: d.length, // the length the path would have (ft)
     };
   return { ...out, mode: 'az', pts: d.pts, length: d.length, turn: d.turn };
 }

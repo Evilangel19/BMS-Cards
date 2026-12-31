@@ -20,10 +20,12 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Results
 
+The five tests pass; the pages looked at on Hammer 1 and Cajun 7.
+
 ## Done
 
-- The tests that fail: run-lethal, run-rwyatk, gun-test, strike-test.
+The five corrections, version, BETALOG, ARCHITECTURE.
 
 ## Next step
 
-The corrections.
+The full suite, then publish as beta.103.

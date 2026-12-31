@@ -101,7 +101,7 @@ ck(
     fragClass('OFAB-500').lb === 1000 &&
     fragClass('BGL-1000').lb === 2000 &&
     fragClass('Mk-84').lb === 2000 &&
-    ['BLG-66', 'ODAB-500', 'BDU-59/B', 'OFAB-100', 'CBU-87', 'GBU-24'].every(w => fragClass(w) === null)
+    ['BLG-66', 'ODAB-500', 'BDU-59/B', 'OFAB-100', 'CBU-87', 'GBU-28'].every(w => fragClass(w) === null)
 );
 ck(
   'a mixed loadout picks the heaviest covered bomb and lists the others as skipped',
