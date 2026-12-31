@@ -84,6 +84,12 @@ ck(
     w => bombClass(w) === null
   )
 );
+// 1.5.0-beta.103 (user): the GBU-24 and GBU-27 had none; the WCD gives the GBU-24/B the BlastRadius of the Mk-84 (550)
+ck(
+  'GBU-24 and GBU-27: the fragments of the 2 000 lb class; GBU-28 none',
+  ['GBU-24/B /HE', 'GBU-24A/B /AP', 'GBU-27/B /AP'].every(w => (fragClass(w) || {}).lb === 2000) &&
+    fragClass('GBU-28/B /AP') === null
+);
 ck(
   'the other bombs of the WCD have the fragments of their class; cluster, fuel-air and practice bombs have none',
   fragClass('BGL-250').lb === 500 &&

@@ -289,6 +289,13 @@ try:
         tx = [t.replace('\u2009', ' ') for t in pg.evaluate(TXT)]
         check('beta.85: the classic card says the release AGL and MSL', any('ft AGL (' in t and 'MSL)' in t for t in tx))
         check('beta.85: the column of the offsets says MSL', 'Elev. MSL' in tx and 'Elev. ft' not in tx)
+        # 1.5.0-beta.103 (user): the Strike tab was orange until it was pressed (the airbase was read only by its page, the target of another tab was not known)
+        W = "()=>[document.querySelector('#wp [data-mode=strike]').classList.contains('warn'),document.querySelector('#wp [data-mode=strike]').title]"
+        pg.click('#wp [data-mode=harm]'); pg.wait_for_timeout(500)
+        pg.evaluate("([air, tab])=>__app.wpPage._test({loadout:()=>[{name:'Mk-82 SE',n:12}],loadKnown:()=>true,misFit:()=>true,bombTable:eval(tab),rwyAt:async()=>null})", [AIR, TABLE]); pg.click('#wp [data-mode=tasmo]'); pg.wait_for_timeout(700)
+        w0 = pg.evaluate(W)
+        pg.evaluate("a=>__app.wpPage._test({rwyAt:eval('('+a+')')})", AIR); pg.click('#wp [data-mode=harm]'); pg.wait_for_timeout(700); w1 = pg.evaluate(W)
+        check('beta.103: the Strike tab from another page: orange with no runway, not orange on an airbase %s %s' % (w0, w1), w0[0] and 'runway' in w0[1] and not w1[0])
         check('no page errors', not errs)
         if errs: print(errs[:3])
         b.close()

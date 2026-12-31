@@ -34,7 +34,20 @@ try:
         pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',src:'dtc',bomb:'auto'})"); pg.wait_for_timeout(600)
         opts = pg.evaluate("()=>[...document.querySelectorAll('select[data-pick=bomb] option')].map(o=>o.value)")
         check('beta.77: the Weapon list has the gun of the flight only (%s)' % opts[:4], 'gun:20mm M61' in opts and 'gun:30mm GAU8' not in opts and not any(o.startswith('rkt') for o in opts))
+        # 1.5.0-beta.103 (user): the azimuth of a JDAM in a dive: the bomb leaves at the edge of its zone, so every azimuth was refused
+        LO = pg.evaluate("()=>1"); pg.evaluate("()=>{window.__h=__app.wpPage.state().inp.heading;__app.wpPage.setState({inp:{...__app.wpPage.state().inp,releaseAltitude:8000,diveAngle:30}})}")
+        def az(o):
+            pg.evaluate("o=>{const e=document.querySelector('[data-fz=az]'),h=+__app.wpPage.state().inp.heading||0;e.value=o==null?0:((Math.round(h)+o+359)%360)+1;e.dispatchEvent(new Event('input',{bubbles:true}))}", o); pg.wait_for_timeout(500)
+            return pg.inner_text('#wpr'), pg.evaluate("()=>document.querySelector('[data-fz=az]').closest('.slr').classList.contains('bad')")
+        JD = "l=>__app.wpPage._test({loadout:()=>l,loadKnown:()=>true})"
+        pg.evaluate(JD, [{'name': 'GBU-31(v)1/B /HE', 'n': 2}]); pg.wait_for_timeout(700)
+        t20, b20 = az(20); t90, b90 = az(90); az(None)
+        check('beta.103: JDAM in a pop-up: 20 deg of azimuth is flown, 90 is refused in red with a Checks line', 'flies direct' not in t20 and 'path' in t20 and not b20 and b90 and 'Impact azimuth' in t90.split('PUP TO TARGET')[0])
+        pg.evaluate(SETUP, {}); pg.evaluate("()=>__app.wpPage.setState({mode:'popup',tgt:'r:4',src:'dtc',bomb:'auto'})"); pg.wait_for_timeout(700)
         pg.select_option('select[data-pick=bomb]', 'gun:20mm M61'); pg.wait_for_timeout(800)
+        # 1.5.0-beta.103 (user): with the gun chosen, the first line (Auto) had the name of the gun, not of the weapon of the loadout
+        t2 = "()=>[...document.querySelectorAll('select[data-pick=bomb] option')].map(o=>[o.value,o.textContent.split(' (')[0].split(' \u00d7')[0],o.selected])"
+        a1 = pg.evaluate(t2); check('beta.103: the gun chosen: Auto keeps the name of the bomb of the loadout %s' % a1[:3], a1[0][0] == 'auto' and a1[0][1] != '20mm M61' and a1[0][1] and not a1[0][2])
         L = pg.inner_text('#wp .wpl')
         check('the gun: the sliders of the page (dive angle, release altitude, release speed), none of the Maverick', all(pg.locator('input[data-sl=%s]' % k).count() == 1 for k in ('diveAngle', 'releaseAltitude', 'releaseSpeed')) and pg.locator('input[data-sl=mAlt]').count() == 0)
         check('...the bomb controls dark and off (pulses, spacing, fuze)', pg.locator('.woff [data-num=ripplePulses]').count() == 1 and pg.locator('.woff [data-num=ripplePulses]').is_disabled())

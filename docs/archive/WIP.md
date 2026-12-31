@@ -8,10 +8,22 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
+1.5.0-beta.103: five faults found by the user (2026-12-31).
+
 ## Cause and decisions
+
+1. Weapon list: with the gun (or the rockets) chosen, the Auto line takes the name of the weapon shown (`bombSel().label`).
+2. Impact azimuth of a JDAM or a CBU with the kit in a dive: the release is at the edge of the zone, so any turn is longer than the reach and every azimuth is refused. Only the results said it.
+3. GBU-24: out of the fragment classes. The WCD gives the GBU-24/B the BlastRadius of the Mk-84 (550). GBU-24A/B and GBU-27 have the warhead of the GBU-10G/B, which has the class: 2 000 lb, Estimated.
+4. Strike tab: the airbase and the target are read only by the Strike page; from another page the tab uses the old ones.
+5. Strike egress: with a wide turn OA2 is inside the circle and `turnTo` gives a straight line. OA2 goes out along the egress heading to the first point that the turn reaches.
 
 ## Results
 
 ## Done
 
+- The tests that fail: run-lethal, run-rwyatk, gun-test, strike-test.
+
 ## Next step
+
+The corrections.
