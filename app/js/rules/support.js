@@ -82,7 +82,7 @@ function tgtFlight(C, ws) {
 function sdBox(C, f, g) {
   try {
     const pts = mapUnits(C, f.owner)
-      .filter(m => m.hostile && m.spotted && !m.sam && !m.carrier && m.u.kind == 'gnd')
+      .filter(m => m.hostile && m.spotted && !m.sam && !m.carrier && m.u.kind == 'gnd' && !m.subs)
       .map(m => ({ x: m.u.x, y: m.u.y }));
     const { K } = autoBox(
       g.map(p => ({ x: p.x, y: p.y })),
@@ -103,13 +103,15 @@ function qraTgt(C, f) {
   const n = nAcf(t);
   return { tgt: 'INTERCEPT ' + (n ? n + ' × ' : '') + acOf(C, t), ll: geoLL(C, t.x, t.y) };
 }
+// a brigade (class type 2) has no vehicles and stands on one of its battalions: never a target or a JTAC, the battalion is (1.5.0-beta.104)
+const isBde = u => u.c.t == 2;
 // the hostile ground unit (battalion) closest to a point, within km; null when there is none
 function hostileGnd(C, f, x, y, km = 1) {
   /** @type {any} */
   let b = null,
     bd = km;
   C.units.forEach(u => {
-    if (u.kind != 'gnd' || u.nameId == null || !hostileOf(C, u.owner, f.owner)) return;
+    if (u.kind != 'gnd' || isBde(u) || u.nameId == null || !hostileOf(C, u.owner, f.owner)) return;
     const d = Math.hypot(u.x - x, u.y - y);
     if (d < bd) {
       bd = d;
@@ -235,7 +237,7 @@ function jtacPick(C, f) {
     tg = cs.length ? cs : f.wps.filter(p => !B.includes(p.act));
   if (!tg.length) return null;
   const ally = o => allyOf(C, o, f.owner),
-    g = C.units.filter(u => u.kind == 'gnd'),
+    g = C.units.filter(u => u.kind == 'gnd' && !isBde(u)),
     en = g.filter(u => hostileOf(C, u.owner, f.owner));
   if (!en.length) return null;
   const dm = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / 1.852;

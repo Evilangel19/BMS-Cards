@@ -86,6 +86,12 @@ try {
 ck('JTAC: an allied battalion of team 5 serves, the hostile one of team 3 is the enemy', jp && jp.u === jt5);
 const C3 = { ...C2, units: [f, jt5, gnd(12, 5, 1, 112, 112), gnd(13, 6, 1, 112.5, 112.5)] };
 ck('JTAC: no hostile unit (a neutral one is not an enemy), no JTAC', jtacPick(C3, f) === null);
+// a brigade has no vehicles and stands on one of its battalions: the JTAC is the battalion, also when the brigade is first in the save (1.5.0-beta.104)
+{
+  const bde = { ...gnd(14, 5, 1, 111, 111), c: { i: 1, t: 2 } },
+    C5 = { ...C2, units: [f, bde, jt5, en3] };
+  ck('JTAC: the battalion, not the brigade on the same place', jtacPick(C5, f)?.u === jt5);
+}
 let tk = [];
 try {
   tk = pickTankers(C2, f, null);

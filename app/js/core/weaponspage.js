@@ -4984,11 +4984,12 @@ export function createWeaponsPage(deps) {
   const zoneEm = () => {
     const z = res && !res.error && res.zone,
       p = Math.round(cur().zonePos || 0);
-    if (!z) return p + '';
+    if (!z || !res.impact) return p + '';
     return `${((res.release ? dist(res.release, res.target) : z.rFF) / FT_NM).toFixed(1)} NM<small>${Math.round(res.impact.deg)}° impact</small>`;
   };
   const zoneSync = () => {
-    const e = deps.root.querySelector('.slr em[data-em="zonePos"]');
+    // the slider of the page before is still there while another page opens: a JDAM has a zone in the dive too, with no impact angle here (1.5.0-beta.104)
+    const e = zoned() && deps.root.querySelector('.slr em[data-em="zonePos"]');
     if (e) e.innerHTML = zoneEm();
   };
   // what the datacard shows in its Delivery section (OA1 / OA2 values come from the NAV OFFSETS rows)

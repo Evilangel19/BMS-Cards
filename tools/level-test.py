@@ -196,6 +196,11 @@ try:
         pg.evaluate("()=>__app.wpPage.go('hadb')"); pg.wait_for_timeout(700)
         pg.click('[data-split]'); pg.wait_for_timeout(500)
         check('HADB: no Deadeye', pg.locator('[data-role=dead]').count() == 0)
+        # 1.5.0-beta.104: a JDAM chosen on Level, then the other pages of Attack: the slider Release in zone of the old page stopped the new one
+        pg.evaluate(SETUP, {'name': 'GBU-31(V)1/B'}); pg.evaluate("()=>__app.wpPage.go('level')"); pg.wait_for_timeout(600)
+        for m in ('popup', 'level', 'hadb', 'toss', 'popup'):
+            pg.click('.atksub [data-mode=%s]' % m); pg.wait_for_timeout(500)
+            check('JDAM: the page %s opens' % m, pg.locator('.atksub [data-mode=%s].on' % m).count() == 1)
         check('no page errors %s' % errs[:3], not errs)
         b.close()
 finally:

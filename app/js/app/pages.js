@@ -481,7 +481,7 @@ function campThreats() {
         y: m.u.y,
         r: ringOf(m),
       })),
-      units: UL.filter(m => m.hostile && m.spotted && !m.sam && !m.carrier).map(m => ({
+      units: UL.filter(m => m.hostile && m.spotted && !m.sam && !m.carrier && !m.subs).map(m => ({
         name: m.bn,
         glyph: glyphOf(m.cat, m.u.kind == 'sea'),
         x: m.u.x,
@@ -1654,7 +1654,7 @@ async function smartRefs(b) {
     if (ST.C) {
       const v = ST.VIEW !== null ? ST.VIEW : ST.C.playerTeam != null ? ST.C.playerTeam : 1;
       mapUnits(ST.C, v)
-        .filter(m => m.hostile && m.spotted && m.u.kind == 'gnd')
+        .filter(m => m.hostile && m.spotted && m.u.kind == 'gnd' && !m.subs)
         .forEach(m => {
           const p = { n: m.u.y * 3280.84, e: m.u.x * 3280.84 };
           if (inBox(p))

@@ -235,6 +235,16 @@ try:
         q = pg.evaluate(ALL, 'b'); pg.wait_for_timeout(400); t = pg.locator('.dtp').last.inner_text()
         check('a brigade: its name, its battalions, their vehicles (%s: %s)' % (q, t.replace('\n', ' ')), 'Brigade' in t and 'Battalions' in t and '--' not in t)
         if SHOTS: pg.screenshot(path=SHOTS + '/map-brigade.png')
+        # 1.5.0-beta.104: a brigade on the place of one of its battalions stands above it: the two symbols do not cover each other, at each zoom
+        HID = '''z=>{const M=__app.mapV.leaflet;const U=__app.mapV.units(),B=U.find(m=>m.ally&&m.subs&&m.mk._map&&m.subs.some(s=>s.x==m.u.x&&s.y==m.u.y));if(!B)return null;M.setView(B.ll,z,{animate:false});
+          const b=U.find(m=>!m.subs&&m.u.x==B.u.x&&m.u.y==B.u.y&&m.mk._map),r=m=>m.mk._icon.querySelector('svg .fr').getBoundingClientRect(),p=r(B),q=r(b);return [Math.round(q.top-p.bottom),Math.round(Math.abs(p.left-q.left))]}'''
+        pg.evaluate("()=>{const M=__app.mapV.leaflet;M.closePopup();window._vw=[M.getCenter(),M.getZoom()]}")
+        for z in (7, 9, 11):
+            v = pg.evaluate(HID, z); pg.wait_for_timeout(350); v = pg.evaluate(HID, z)
+            check('zoom %d: the brigade is above its battalion (gap, side %s)' % (z, v), v and 0 <= v[0] <= 12 and v[1] <= 1)
+        if SHOTS: pg.screenshot(path=SHOTS + '/map-brigade-above.png')
+        pg.evaluate("()=>{__app.mapV.leaflet.setView(..._vw,{animate:false})}"); pg.wait_for_timeout(300)
+        pg.evaluate(ALL, 'b'); pg.wait_for_timeout(400)
         pg.locator('.dtp [data-a=det]').last.click(); pg.wait_for_timeout(400); check('and its list', pg.locator('.dtp .dtv button').count() > 0 or pg.is_visible('#trback'))
         pg.click('[data-t=dc]'); pg.wait_for_timeout(200)
         # a spotted enemy: its own popup (PPT or target) keeps its controls and has Details too
