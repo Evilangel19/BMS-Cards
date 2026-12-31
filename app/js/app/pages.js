@@ -1,4 +1,5 @@
 import { transAlt } from '../core/alt.js';
+import { cutName } from '../core/smartcard.js';
 import { runwayNumber } from '../core/targets.js';
 import { toMag } from '../core/magvar.js';
 import { createMap } from '../core/mapview.js';
@@ -1626,11 +1627,13 @@ async function smartRefs(b) {
   const inBox = p => p.e >= b.e0 && p.e <= b.e1 && p.n >= b.n0 && p.n <= b.n1,
     out = [],
     nm = t =>
-      String(t || '')
-        .replace(/\s*\(.*$/, '')
-        .replace(/\s+\d+$/, '')
-        .toUpperCase()
-        .slice(0, 14);
+      cutName(
+        String(t || '')
+          .replace(/\s*\(.*$/, '')
+          .replace(/\s+\d+$/, '')
+          .toUpperCase(),
+        14
+      );
   try {
     const d = targetData();
     if (d) {
