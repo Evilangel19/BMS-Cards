@@ -460,6 +460,92 @@ Every function or button that is added comes with its animation, in the same cha
 - After editing code: `npm run format`, `npm run lint`, `npm test`, then the browser tests of the page touched.
 - The browser tests use the flights of the Bear Trap of the fixtures (the DTC `Evil19_2_.ini` is Jackal 6's). `tgdlg` `lookOnly` skips a window with `data-look` (Add all cards). mapview `toast`: the Map messages go to `deps.toastOut` only when the page that holds `#mptoast` is hidden. intpage `cardChecks`: the checks of the cards.
 
+## Code that is not used (list of 1.5.0-beta.104)
+
+The user decided (2026-12-31) to leave this code where it is. It never runs, or it matches nothing on the pages, so it has no effect on the program. Before you use one of these names, or remove it, search for it again: this list is a picture of beta.104. When a name of the list is used again or removed, change its row.
+
+How it was checked: each name declared in a module of `app/js` was counted in the parsed code of the program (espree, also the second and the next names of one `export const`), and each class of `app/css` was searched in the code without its comments; then both in `tests` and `tools`. A name that two modules use for different things can hide one that is not used. For the classes, the names that the code builds from pieces were searched too.
+
+### Functions and constants with no use (20)
+
+| Name                           | File                 | What it does                                                               | Why it is not used                                                                                                                     |
+| ------------------------------ | -------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `autoField(k, v)`              | `app/datacard.js`    | puts a value of a page (AAR fuel) on the datacard, if not typed by hand    | since 1.4.0 the datacard changes only with **Fill datacard**. Do not use it again: it is against that rule                             |
+| `msfMapshot(u)`                | `app/mission.js`     | sets the map picture of the datacard (`ST.MAPSHOT`) from an address        | the load of a mission reads the picture itself, before it changes anything (`mission-test` checks it)                                  |
+| `terrMaxReady()`               | `app/terrmax.js`     | says if the grid of the highest ground is ready                            | the pages do not ask                                                                                                                   |
+| `clMax(ac, M, aoa)`            | `core/airperf.js`    | the highest lift coefficient under the alpha limit                         | from the first version; `alphaFor`, next to it, is used                                                                                |
+| `RHO0`                         | `core/airperf.js`    | the density of the air at sea level                                        | the page takes the density of its altitude. It shares its `export` with `G` and `KT`, which are used                                   |
+| `LIFT`                         | `core/bombs.js`      | a second name for values of `JDAM_KIT`                                     | the code reads the kit with `liftKitOf`                                                                                                |
+| `kbLw(w)`                      | `core/cardink.js`    | the smallest line width of a card                                          | the cards set their widths; `kbPx`, for the text, is used                                                                              |
+| `EGRESS_TURN`, `EGRESS_LIMITS` | `core/egress.js`     | the default turn of the egress of each page, and the limits of its sliders | each page has its own copy (`core/popup.js`, `core/strike.js`). Their comments name `EGRESS_TURN` as the source: change the copies too |
+| `ROUNDS_S`                     | `core/gun.js`        | the rate of fire of the M61A1, with its source                             | it is not shown. It shares its `export` with constants that are used                                                                   |
+| `magGrid()`                    | `core/magvar.js`     | gives the grid of the magnetic variation                                   | the functions of the module read the grid                                                                                              |
+| `ALLY`, `ENEMY`                | `core/mapconst.js`   | the blue and the red of the two sides                                      | the colours come from `AB_COL` and `SIDE_COL`                                                                                          |
+| `warpImage(img, ...)`          | `core/mapwarp.js`    | changes the projection of a map picture in one step                        | the program does it in slices, so that the page does not stop; the two share `warpSteps`                                               |
+| `customs()`                    | `core/roesop.js`     | gives the custom sections of the SOP                                       | the pages use `sopAll` and `topicsAll`, which include them                                                                             |
+| `planExtent(P, box)`           | `core/smartaa.js`    | the area in km that the plan of a Smart card shows                         | made for the terrain of the Interdiction card; the comment above it says that Interdiction uses it, which is not true now              |
+| `scLines(x, a, y, rows, s, d)` | `core/smartcard.js`  | writes rows of text on a Smart card                                        | the cards write their rows themselves                                                                                                  |
+| `hasCoast()`                   | `core/smartcoast.js` | says if the coast of the theater is loaded                                 | `drawCoast` can be called without the coast                                                                                            |
+| `ctFromXml(x)`                 | `parsers/cam.js`     | reads the class table from its XML text                                    | from the prototype; `bmsdata` reads the tables                                                                                         |
+| `objOwners(E)`                 | `parsers/cam.js`     | the owners of the objectives, from `objDeltas`                             | the callers read `objDeltas` directly                                                                                                  |
+
+### Functions used only by the tests (20)
+
+Keep them: the tests use them to check the calculations and the formats.
+
+| File                   | Names                        | Test                                 |
+| ---------------------- | ---------------------------- | ------------------------------------ |
+| `bmsdata/heightmap.js` | `heightAt`                   | `run-heightmap`                      |
+| `core/bombs.js`        | `glideRatio`, `kitZone`      | `run-bombs`                          |
+| `core/coalitions.js`   | `neutralOf`                  | `run-coalitions`                     |
+| `core/interdiction.js` | `garsBox`                    | `run-interdiction`                   |
+| `core/lethal.js`       | `pickBomb`                   | `run-lethal`                         |
+| `core/magvar.js`       | `magRef`                     | `run-magvar`                         |
+| `core/mapsymbols.js`   | `GLYPH_KEYS`                 | `run-maplegend`                      |
+| `core/medals.js`       | `medalNames`                 | `run-swarm`                          |
+| `core/misindex.js`     | `folderOf`, `folderPath`     | `run-misindex`                       |
+| `core/mission.js`      | `snapshotFlight`, `dtcEdits` | `run-mission`                        |
+| `core/msa.js`          | `cellMaxOn`                  | `tools/terrmax-test.py`              |
+| `core/roesop.js`       | `SOP_TOPICS`                 | `run-roesop`, `tools/roesop-test.py` |
+| `core/smartcard.js`    | `contourStep`                | `run-smartcard`                      |
+| `core/squadron.js`     | `encodeLbk`                  | `run-squadron`                       |
+| `core/tasmo.js`        | `isAntiShip`                 | `run-tasmo`                          |
+| `core/tgtdraw.js`      | `geoBox`, `featKind`         | `run-tgtdraw`                        |
+
+Four names look unused in their module, but they are used: `saveBlob` (`platform/desktop.js`, imported as `saveFile`), `laseCheck` (`core/laser.js`, imported as `laserWho`), `scDiamond` (`core/smartcard.js`, in `core/smartsead.js`) and `scHhmm` (`core/smartsead.js`, in `core/smartcombo.js`). Search the plain text of all the files, imports included.
+
+### CSS classes with no use (50)
+
+| Part of the program                            | File           | Classes                                                                                                                 |
+| ---------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| A-G > Target, the first layouts (1.2.1, 1.3.0) | `style-12.css` | `tgapp` `tgc` `tgchips` `tgcols` `tgnrow` `tgok` `tgph` `tgrem` `tgright` `tgsl` `tgstage` `tgtools` `tgtopbar` `tgunh` |
+| A-G > HARM > SEAD, the first timeline (1.3.0)  | `style-12.css` | `sdarr` `sdarrh` `sdtr` `sdtn` `sdtb` `sdwz` `sdhm` `sd85` `sd85m`                                                      |
+| A-G > HARM > DEAD, the first tags (1.3.0)      | `style-12.css` | `ddpt` `ddlo` `ddtri` `oapt`                                                                                            |
+| Map, old bars and lists                        | `style-03.css` | `mpl` `mpfun` `mpback` `mpt` `mpoc`                                                                                     |
+| Map                                            | `style-05.css` | `mped` `mpn`                                                                                                            |
+| Squadron                                       | `style-03.css` | `sqkv` `sqbig` `ogbtns` `ogtools` `ogseg`                                                                               |
+| Squadron                                       | `style-04.css` | `sqme` `sqcname` `sqace`                                                                                                |
+| Data Cartridge, the list of the threats        | `style-07.css` | `gSAM` `gFCR` `gEWR`                                                                                                    |
+| Docs, the search box                           | `style-07.css` | `dsearch`                                                                                                               |
+| Weather                                        | `style-08.css` | `wxck`                                                                                                                  |
+| General                                        | `style-01.css` | `subbar`                                                                                                                |
+| General                                        | `style-02.css` | `wdz`                                                                                                                   |
+| General: lets the user select a text           | `style-08.css` | `sel-ok` (in one rule with `input` and `textarea`: do not remove the rule)                                              |
+
+A rule can name one of these classes together with a class that is used (for example `.leaflet-marker-icon.sdtag .ddpt, ...`): remove the class from the selector, not the rule.
+
+### CSS classes that look unused but are used (21)
+
+The code builds these names from pieces, so a search for the full name finds only the CSS. Do not remove them.
+
+| Classes                                               | Built in                                      |
+| ----------------------------------------------------- | --------------------------------------------- |
+| `u-friend` `u-hostile` `u-neutral`                    | `core/mapsymbols.js`, `u-${side}`             |
+| `w-lead` `w-elem`                                     | `core/weaponspage.js`, `w-${w}`               |
+| `pl1` `pl2` `pl3`                                     | `core/mapview.js`, `' pl pl' + place`         |
+| `ht0` `ht1` `ht2` `hp0` `hp1` `hp2`                   | `core/dtcpage.js`, `'ht' + t` and `'hp' + pt` |
+| `e-in` `e-k` `e-harm` `e-me` `e-imp` `e-gap` `e-task` | `core/seadpage.js`, `e-${e.c}`                |
+
 ## Open items
 
 See `ROADMAP.md`.
