@@ -20,6 +20,11 @@ The last thorough check before the merge on main: faults, missing things, texts 
 
 - One page per kind of flight (210 kinds, 4 campaigns, 6 tabs): no broken text, no page error.
 
+- Random use of all the pages (3 campaigns, 4300 actions) and of the attack pages (756 states): one fault, the JDAM one. The memory goes back after a collection: no leak.
+- The flight plans of 546 flights: times, distances, speeds and fuel agree with the save; the odd ones are odd in the save.
+- Every name in bold of the guide, README and CHANGELOG is in the program.
+- Strike: "12 of 6 bombs" is now "12 bombs (6 needed)".
+
 ## Done
 
 - The three corrections above, with tests (`run-coalitions`, `level-test`, `tacref-test`).

@@ -6281,10 +6281,10 @@ export function createWeaponsPage(deps) {
             <tr><td>Target</td>${all.map(r => `<td>${esc(r.aim.label)}</td>`).join('')}</tr>
             <tr><td>Attack heading</td>${all.map(r => `<td>${hm(r.hdg)}°</td>`).join('')}</tr>
             <tr><td>TOT</td>${all.map(r => `<td>${(r.tot >= 0 ? '+' : '') + Math.round(r.tot || 0)} s</td>`).join('')}</tr></table>
-            <table class="dt" style="margin-top:8px"><tr><th>Target hit</th>${all.map(r => `<th>${skName(r.k)}</th>`).join('')}<th>Needed</th></tr>${R.map(
+            <table class="dt" style="margin-top:8px"><tr><th>Target hit</th>${all.map(r => `<th>${skName(r.k)}</th>`).join('')}<th>Total</th></tr>${R.map(
               o => {
                 const t = o.n.reduce((a, b) => a + b, 0);
-                return `<tr><td>${esc(o.label)}</td>${o.n.map(v => `<td>${v || ''}</td>`).join('')}<td class="${o.immune || (o.need && t < o.need) ? 'wamb' : ''}">${o.immune ? 'no damage' : o.need ? t + ' of ' + o.need : t}</td></tr>`;
+                return `<tr><td>${esc(o.label)}</td>${o.n.map(v => `<td>${v || ''}</td>`).join('')}<td class="${o.immune || (o.need && t < o.need) ? 'wamb' : ''}">${o.immune ? 'no damage' : o.need ? t + ' (' + o.need + ' needed)' : t}</td></tr>`;
               }
             ).join('')}</table></div>`;
         })()
@@ -6293,7 +6293,7 @@ export function createWeaponsPage(deps) {
       ? SK.hits
           .map(
             h =>
-              `<tr><td>${esc(h.label)}</td><td class="${h.immune || (h.need && h.n < h.need) ? 'wamb' : ''}">${h.immune ? h.n + ' · no damage in BMS' : h.need ? h.n + ' of ' + h.need + ' bomb' + (h.need > 1 ? 's' : '') : h.n + ' bomb' + (h.n > 1 ? 's' : '')}</td></tr>`
+              `<tr><td>${esc(h.label)}</td><td class="${h.immune || (h.need && h.n < h.need) ? 'wamb' : ''}">${h.immune ? h.n + ' · no damage in BMS' : h.need ? h.n + ' bomb' + (h.n > 1 ? 's' : '') + ' (' + h.need + ' needed)' : h.n + ' bomb' + (h.n > 1 ? 's' : '')}</td></tr>`
           )
           .join('')
       : '<tr><td>No aim hit</td><td class="wamb">0</td></tr>';
@@ -7055,7 +7055,7 @@ export function createWeaponsPage(deps) {
       // the space of the side profile (not on this card): the bombs on each aim and the fragments
       ...R.hits.map(x => [
         'Hits · ' + x.label.replace(/^RWY [^·]*· /, ''),
-        x.immune ? x.n + ' · no damage' : x.n + (x.need ? ' of ' + x.need + ' needed' : ''),
+        x.immune ? x.n + ' · no damage' : x.n + (x.need ? ' (' + x.need + ' needed)' : ''),
       ]),
       ...(R.off ? [['Off the runway', R.off + ' bomb' + (R.off > 1 ? 's' : '')]] : []),
       ['Fragments clear', R.fragMra != null ? fmt(Math.round(R.fragMra)) + ' ft AGL' : 'n/a'],
