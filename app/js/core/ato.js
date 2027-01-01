@@ -15,6 +15,7 @@ import {
   nearObj,
   totMs,
 } from './flight.js';
+import { svc } from '../rules/support.js';
 const CAT = {
   'Offensive Counter Air': ['OCA STRIKE', 'SWEEP', 'ESCORT'],
   'Defensive Counter Air': ['DCA', 'BARCAP', 'HAVCAP', 'TARCAP', 'RESCORT', 'AMBUSHCAP', 'QRA', 'INTERCEPTION'],
@@ -30,7 +31,8 @@ export const CATEGORIES = [...Object.keys(CAT), 'Other'];
 export const categoryOf = m => CATEGORIES.find(c => (CAT[c] || []).includes(m)) || 'Other';
 const TEAMS = ['None', 'U.S.', 'ROK', 'Japan', 'CIS', 'PRC', 'DPRK', 'NATO'];
 export const teamName = (D, t) => D.S[40 + t] || TEAMS[t] || 'Team ' + t;
-const B = [0, 1, 2, 3, 4, 7, 8];
+const B = [0, 1, 2, 3, 4, 7, 8],
+  GROUND = [14, 15, 16, 17, 19]; // the actions against a ground target or a ship
 // The flight the player chose in BMS: a flight with a seat taken by a player (pslots, saved in the campaign file). BMS keeps that mark on a flight
 // already flown (PSI BEAR TRAP 26: Gamble 1, landed at 22:55, and Jackal 6, the flight of the DTC, at 23:06), so a flight that lands before the campaign
 // time loses against one still to fly. list: [{f}]; returns the item or undefined.
@@ -50,7 +52,9 @@ export function buildAto(C, L16) {
         t0 = w[0],
         tg = w.find(p => !B.includes(p.act)),
         ab = t0 && nearAb(C, t0.x, t0.y),
-        ob = tg && nearObj(C, tg.x, tg.y),
+        // a ground target: the name of the datacard (never the nearest place: 1.5.0-beta.109); a patrol: the place near it
+        sv = tg && GROUND.includes(tg.act) ? svc(C, f) : null,
+        ob = tg && !sv && nearObj(C, tg.x, tg.y),
         cs = csOf(C, f),
         r = rmf(C, cs),
         l = L16 && L16[f.campId],
@@ -78,7 +82,7 @@ export function buildAto(C, L16) {
         t0: t0 && t0.arr ? t0.arr : 0, // the take-off time with its day (ms of the campaign): the list is in this order, a flight after midnight comes after the evening
         tot: totMs(C, f) ? hms(totMs(C, f)).slice(0, 5) : '',
         totMs: totMs(C, f) || 0,
-        target: ob ? clean(ob[1]) : '',
+        target: sv ? clean(sv.tgt) : ob ? clean(ob[1]) : '',
         uhf: r[0],
         vhf: r[1],
         stn: l ? l.s : '',

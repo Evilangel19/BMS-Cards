@@ -55,6 +55,7 @@ export function manClear() {
   ST.OVR = new Map();
   ST.L16OV = new Map(); // the Link 16 changes of the flights (app/l16link.js)
   ST.AUTO = null;
+  ST.FTGT = null;
   ST.CURK = null;
   ST.MANK = new Set();
   ST.DCHAND = false;
@@ -102,6 +103,7 @@ export function apply(i, mode) {
     if (G.length > 1) CYC.ldsel = G.map(g => g.label);
     else delete CYC.ldsel;
     Object.assign(F, CAM.fillCard(ST.C, lf, ST.LDX.get(fkey(lf)) | 0));
+    ST.FTGT = { k: fkey(lf), pri: F.pri, ll1: F.ll1, sec: F.sec, ll2: F.ll2 }; // the targets of the flight, under STPT 99 / 98 (app/dtcapply.js dtcTargets)
   }
   wxApply(i, (k, v) => {
     F[k] = v;
@@ -130,6 +132,7 @@ export function apply(i, mode) {
       });
   }
   seatCheck(); // the seat chosen must exist in this flight
+  ST.MANK = new Set(); // the changes by hand of the flight before are not of this one (STPT 99 / 98 would be left out); its own come back below
   applyDTC(ST.CL[i].f);
   mdcAuto();
   roeAuto(ST.CL[i].f); // ROE / SOP: the default of the squadron for this kind of mission

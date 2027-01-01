@@ -102,6 +102,44 @@ ck('JTAC: no hostile unit (a neutral one is not an enemy), no JTAC', jtacPick(C3
   ck('datacard: only spotted, or not: no name', !/Battalion/.test(at(0x24)) && !/Battalion/.test(at(0)));
   ck('datacard: the one that the plan names keeps its name', /Battalion/.test(at(0, true)));
 }
+// 1.5.0-beta.109 (user, Falcon 1 of Bear Trap: "Expo 1 School 2"): the name of a place only when BMS gives it as the target, to the flight or to its
+// package; else the mission and its steerpoints
+{
+  const school = [7, 'School 2', 110.5, 110.5, 1],
+    plant = [8, 'Steel Plant', 110.2, 110.2, 2],
+    S = { ...C2.D.S, 341: 'CAS', 342: 'SEAD', 343: 'TASMO', 344: 'STRIKE', 345: 'PRE-PLAN CAS', 300: '' },
+    wp = (act, x, tid) => ({ act, arr: 2, dep: 3, x, y: x, ...(tid ? { tid: { n: tid, c: 0 } } : {}) }),
+    fl = (omis, wps, o = {}) => ({
+      ...f,
+      omis,
+      id: { n: 6000, c: 0 },
+      wps: [{ act: 1, arr: 1, dep: 1, x: 90, y: 90 }, ...wps],
+      ...o,
+    }),
+    run = (me, units = [], ob = [school]) => {
+      const C = { ...C2, D: { ...C2.D, S, ob, un: { 1: ['Osa II', 0, 0, -1, 0] } }, units: [me, ...units] };
+      C.byId = Object.fromEntries(C.units.map(u => [u.id.n + ':' + u.id.c, u]));
+      return svc(C, me) || {};
+    };
+  const g2 = [wp(16, 110), wp(16, 111)];
+  ck(
+    'target: a CAS with no battalion gives its steerpoints, not the nearest place',
+    run(fl(41, g2)).tgt === 'CAS STPT 2-3'
+  );
+  ck('target: with the position of the first of them', !!run(fl(41, g2)).ll);
+  ck('target: a pre-planned CAS too', run(fl(45, [wp(14, 110)])).tgt === 'CAS STPT 2');
+  ck('target: a unit of the plan that is gone is not a place', run(fl(45, [wp(14, 110, 9000)])).tgt === 'CAS STPT 2');
+  ck('target: the place that BMS names', run(fl(44, [wp(17, 110, 3)]), [], [plant]).tgt === 'Steel Plant');
+  ck('target: a TASMO with no ship', run(fl(43, [wp(11, 110), wp(11, 111)])).tgt === 'TASMO STPT 2-3');
+  const ship = (n, owner) => ({ kind: 'sea', id: { n, c: 0 }, owner, x: 130, y: 130, c: { i: 1 } }),
+    cv = fl(43, [wp(2, 100, 6001), wp(11, 110), wp(11, 111, 6002)]);
+  ck('target: a TASMO never has its own ship', run(cv, [ship(6001, 2)]).tgt === 'TASMO STPT 3-4');
+  ck(
+    'target: a TASMO with a ship of the plan gives its name',
+    !/STPT/.test(run(cv, [ship(6001, 2), ship(6002, 3)]).tgt)
+  );
+  ck('target: a SEAD alone', run(fl(42, [wp(19, 110)])).tgt === 'SEAD STPT 2');
+}
 // a brigade has no vehicles and stands on one of its battalions: the JTAC is the battalion, also when the brigade is first in the save (1.5.0-beta.104)
 {
   const bde = { ...gnd(14, 5, 1, 111, 111), c: { i: 1, t: 2 } },

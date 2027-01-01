@@ -77,6 +77,14 @@ try:
         # STPT 99 / 98 set by coordinates only (feature index -1, the way the map and the DTC write them) are the Primary / Secondary of the datacard
         pg.evaluate("()=>{const f=(k,v)=>{const l=__app.lines.find(l=>l.k==k);l.v=v;l.dirty=1};f('target_98','1000000.000000, 2000000.000000, -50.000000, -1, Test primary');f('target_97','1100000.000000, 2100000.000000, -60.000000, -1, Test secondary');const s=document.querySelector('#fsel');s.dispatchEvent(new Event('change'))}"); pg.wait_for_timeout(2500)
         check('STPT 99 / 98 with coordinates and no feature (-1) fill Primary and Secondary of the datacard', pg.evaluate("__app.F.pri") == 'Test primary' and pg.evaluate("__app.F.sec") == 'Test secondary' and bool(pg.evaluate("__app.F.ll1")) and bool(pg.evaluate("__app.F.ll2")))
+        # 1.5.0-beta.109: each target on its own; one that is taken out gives back the target of the flight
+        SETT = "async([n,v])=>{const M=await import('/app/js/app/dtcapply.js');v?M.dtcSet('prec',n,v):M.dtcClear('prec',n);return [__app.F.pri,__app.F.sec]}"
+        own = pg.evaluate("[__app.ST.FTGT.pri,__app.ST.FTGT.sec]")
+        r1 = pg.evaluate(SETT, [18, None]); r2 = pg.evaluate(SETT, [17, None]); r3 = pg.evaluate(SETT, [18, {'x': 500, 'y': 400, 'name': 'Test primary'}])
+        check('STPT 99 taken out: the target of the flight, and STPT 98 stays %s' % r1, own[0] and r1 == [own[0], 'Test secondary'])
+        check('STPT 98 taken out too: the two targets of the flight %s' % r2, r2 == [own[0], own[1] or ''])
+        check('STPT 99 alone: the secondary of the flight stays %s' % r3, r3 == ['Test primary', own[1] or ''])
+        pg.evaluate(SETT, [17, {'x': 500, 'y': 410, 'name': 'Test secondary'}])
         card = lambda lab: "[...document.querySelectorAll('#form label')].find(l=>l.textContent=='%s').nextSibling" % lab
         setcard = lambda lab, v: pg.evaluate("v=>{const e=%s;e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}" % card(lab), v)
         go('sys'); check('the "from Datacard" switch is on by default (ICP, EWS and Weapons)', pg.evaluate("document.querySelector('[data-sync=icp]').classList.contains('on')") and pg.evaluate("()=>{const d=__app.ST.DCS;return d.icp&&d.ews&&d.wpn}"))
