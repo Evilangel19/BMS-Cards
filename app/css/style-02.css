@@ -777,14 +777,6 @@ canvas {
   stroke: var(--c);
   stroke-width: 1.8;
 }
-.trk path.bd {
-  fill: var(--c);
-}
-.trk path.ol {
-  stroke: #0d1b2a;
-  stroke-width: 2.4;
-  stroke-linejoin: round;
-}
 .trk rect.sel {
   fill: var(--c);
 }
