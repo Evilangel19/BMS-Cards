@@ -134,7 +134,7 @@ if (EK) {
   );
   ck(
     'enemy units spotted by an allied team only',
-    U.filter(u => !u.ally && u.spotted).every(u =>
+    U.filter(u => !u.ally && u.spot0).every(u =>
       (u.subs || [u.u]).every(x =>
         spottedBy(
           x,
@@ -273,7 +273,7 @@ for (const f of ['beartrap/PSI_BEAR_TRAP_26.cam', 'psikorea/PSIKorea.cam', 'evil
   const C = CAM.openCam(new Uint8Array(fs.readFileSync(new URL('./fixtures/' + f, import.meta.url))), CAM.D, f);
   ck(
     f + ' every unit category has a NATO sign',
-    mapUnits(C, C.playerTeam).every(u => glyphOf(u.cat) !== 'unk')
+    mapUnits(C, C.playerTeam).every(u => glyphOf((u.real || u).cat) !== 'unk')
   );
 }
 {

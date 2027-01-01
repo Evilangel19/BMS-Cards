@@ -790,6 +790,7 @@ export function createIntPage(deps) {
       : '';
   };
   // the intel of a unit: SEEN (spotted now), LOST hh:mm (spotted then, not now), EST (never spotted: the estimate of the command)
+  const catSm = u => (String(u.name).startsWith(u.cat) ? '' : `<br><small>${esc(u.cat)}</small>`); // UNKNOWN 1: no kind under it
   const stTag = u => (u.st == 'seen' ? 'SEEN' : u.st == 'lost' ? 'LOST ' + hm(u.spot) : 'EST');
   function intel() {
     const sel = U.length
@@ -908,7 +909,7 @@ export function createIntPage(deps) {
             const c = centroidOf(K.poly),
               brg = h3(toMag(bearing(c, u.e.p), u.e.p.x, u.e.p.y)),
               nm = (Math.max(0, toLine(u.e.p, K.poly)) / KM_NM).toFixed(0);
-            return `<tr>${td(esc(uName(u)) + `<br><small>${esc(u.cat)}</small>`)}${td(stTag(u))}${td(
+            return `<tr>${td(esc(uName(u)) + catSm(u))}${td(stTag(u))}${td(
               (u.cross && !u.cross.into ? 'left ' + hm(u.cross.t) + ' · ' : 'near the box · ') + brg + '° ' + nm + ' NM'
             )}</tr>`;
           })
@@ -931,7 +932,7 @@ export function createIntPage(deps) {
                       ? [u.front ? 'to the front' : '', u.logi ? 'logistic' : ''].filter(Boolean).join(', ') || mv
                       : mv,
                 bad = X.kind == 'BAI' && u.fr != null && u.fr / KM_NM < FRIEND_NM;
-              return `<tr${u === T ? ' class="on"' : ''}>${td(esc(uName(u)) + `<br><small>${esc(u.cat)}</small>`)}${td(
+              return `<tr${u === T ? ' class="on"' : ''}>${td(esc(uName(u)) + catSm(u))}${td(
                 intl(u),
                 u.st == 'seen' ? 'inseen' : ''
               )}${td(kpOf(u.e.p))}${td(esc(third), bad ? 'wbad' : '')}${td(area(u))}</tr>`;
@@ -1588,7 +1589,7 @@ export function createIntPage(deps) {
       ],
       warn: cardChecks().map(c => c[0]),
       rows: [
-        ['TARGET', T ? uName(T) + ' · ' + T.cat : 'none'],
+        ['TARGET', T ? uName(T) + (T.name.startsWith(T.cat) ? '' : ' · ' + T.cat) : 'none'],
         ['AREA', T ? ((2 * DT.a) / KM_NM).toFixed(0) + ' × ' + ((2 * DT.b) / KM_NM).toFixed(0) + ' NM' : '--'],
         ['SPACING', S.sp.toFixed(1) + ' NM · legs ' + S.leg.toFixed(1) + ' NM'],
         ...kpRows(),

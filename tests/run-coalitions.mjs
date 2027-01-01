@@ -1,7 +1,7 @@
 // Friend and foe come from the relations of the campaign (.tea), the same everywhere: map, ATO, tankers, JTAC, FAC(A), hostile battalion near a target
 import { allyOf, hostileOf, neutralOf } from '../app/js/core/coalitions.js';
 import { allyOf as allyMap } from '../app/js/core/mapdata.js';
-import { jtacPick, pickTankers } from '../app/js/rules/support.js';
+import { jtacPick, pickTankers, svc } from '../app/js/rules/support.js';
 import { fac } from '../app/js/core/flight.js';
 let ok = true;
 const ck = (n, c) => {
@@ -98,8 +98,8 @@ ck('JTAC: no hostile unit (a neutral one is not an enemy), no JTAC', jtacPick(C3
         }
       ).tgt;
     };
-  ck('datacard: an identified battalion is named', /Battalion/.test(at(0x202)));
-  ck('datacard: only spotted, or not: no name', !/Battalion/.test(at(2)) && !/Battalion/.test(at(0)));
+  ck('datacard: an identified battalion is named', /Battalion/.test(at(0x2424)));
+  ck('datacard: only spotted, or not: no name', !/Battalion/.test(at(0x24)) && !/Battalion/.test(at(0)));
   ck('datacard: the one that the plan names keeps its name', /Battalion/.test(at(0, true)));
 }
 // a brigade has no vehicles and stands on one of its battalions: the JTAC is the battalion, also when the brigade is first in the save (1.5.0-beta.104)

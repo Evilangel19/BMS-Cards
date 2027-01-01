@@ -118,6 +118,7 @@ export const CAT_GLYPH = {
   'ASW/SUW': 'ship',
   Sub: 'sub',
   MV: 'mv',
+  UNKNOWN: 'unk', // spotted, not identified: also a ship
 };
 // sea: a naval unit; one of an unknown category is a ship of no kind (the anchor)
 export const glyphOf = (cat, sea = false) => CAT_GLYPH[cat] || (sea ? 'mv' : 'unk');

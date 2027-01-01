@@ -141,16 +141,47 @@ export { allyOf, hostileOf };
 // A unit is "spotted" when the low byte of its spotted field has the bit of one of the given teams (1 << team).
 // (Reading checked on the sample campaigns: ROK, the player's allies in the data, hold the bits of enemy units they spotted.)
 export const spottedBy = (u, teams) => teams.some(t => ((u.spA | 0) >> t) & 1);
+// ... and identified by the high byte. BMS shows an enemy ground unit or ship only when it is identified, or when it cannot move (a fixed SAM: always); an enemy
+// flight that is only spotted is a triangle with no type. Checked against the map of BMS with four saves (user, 1.5.0-beta.107).
+export const identifiedBy = (u, teams) => teams.some(t => ((u.spA | 0) >> (8 + t)) & 1);
+const FIXED_RX = /^SA-[235] |Nike/;
+export const fixedUnit = (D, u) =>
+  u.kind == 'gnd' && !!((D.fx || {})[u.c.i] || FIXED_RX.test((D.ac || {})[u.c.i] || ''));
+export const friendsOf = (C, view) => [0, 1, 2, 3, 4, 5, 6, 7].filter(t => allyOf(C, t, view));
+/** our side (the teams `mates`) knows what the unit is: its own, identified, a fixed SAM; a TE (no time has run): every unit, as before */
+export const knownTo = (C, u, mates) =>
+  !!C.isTe || mates.includes(u.owner) || identifiedBy(u, mates) || fixedUnit(C.D || {}, u);
+export const UNKNOWN = 'UNKNOWN';
+// what a unit that is not known shows: no name, no kind, no range (so no ring, and no part in the SAM calculations)
+const MASK = {
+  bn: UNKNOWN,
+  name: UNKNOWN,
+  cat: UNKNOWN,
+  rng: 0,
+  low: 0,
+  det: 0,
+  detAir: 0,
+  slot: -1,
+  sam: false,
+  navSam: false,
+  noFcr: false,
+  telar: -1,
+  carrier: null,
+};
 const SAMCAT = new Set(['Air Defense', 'SHORAD']);
 
 // A brigade (class type 2) is in the save as a unit with no vehicles, on the place of one of its battalions: subs = its battalions.
 // Ground and naval units: [{u, ll, owner, name, cat, rng, low, sam, navSam, noFcr, ally, spotted}] seen from team `view`.
 // noFcr: a SAM unit whose fire control radar vehicle is gone (the class names the slot of that vehicle, the roster has 2 bits of count per slot): it cannot engage, so no ring and no automatic threat.
 // telar: for the classes whose radar is in every launcher vehicle (slot 0, SA-8/11/15/17/19...) the TELARs that are left (-1 for the others); 0 = no TELAR, the same as noFcr there.
-export function mapUnits(C, view) {
+// unk: spotted, but not known (knownTo): the map shows a "?". Every enemy or neutral unit not known is masked (MASK), spotted or not; `real` keeps what
+// it is, only for the FLOT and the sides of a drawing that do not say it. order: the unit that the plan of `flight` names (its steerpoints): not masked.
+// spot0: spotted in the save, without the fixed SAMs (the FLOT and the threat axis of DCA / OCA: as before beta.107, user).
+export function mapUnits(C, view, flight = null) {
   const cvs = new Map(carriers(C).map(r => [r.unit, r]));
   const D = C.D,
-    mates = [0, 1, 2, 3, 4, 5, 6, 7].filter(t => allyOf(C, t, view)),
+    mates = friendsOf(C, view),
+    orders = new Set(((flight && flight.wps) || []).filter(w => w.tid && w.tid.n).map(w => w.tid.n + ':' + w.tid.c)),
     subs = new Map(); // brigade -> its battalions
   for (const u of C.units)
     if (u.kind == 'gnd' && u.parent && u.parent.n) {
@@ -161,10 +192,18 @@ export function mapUnits(C, view) {
   // place only when one of those is there), and know only those (1.5.0-beta.106)
   const known = u => {
     const all = subs.get(u.id.n + ':' + u.id.c) || [];
-    if (allyOf(C, u.owner, view)) return { u, all, seen: true };
+    if (allyOf(C, u.owner, view)) return { u, all, seen: true, known: true, ids: all };
     const S = all.filter(s => spottedBy(s, mates)),
-      at = S.find(s => s.x == u.x && s.y == u.y) || S[0];
-    return { u: at && (at.x != u.x || at.y != u.y) ? { ...u, x: at.x, y: at.y } : u, all: S, seen: S.length > 0 };
+      K = S.filter(s => knownTo(C, s, mates)),
+      Q = K.length ? K : S, // where it is: a battalion identified, else one only spotted
+      at = Q.find(s => s.x == u.x && s.y == u.y) || Q[0];
+    return {
+      u: at && (at.x != u.x || at.y != u.y) ? { ...u, x: at.x, y: at.y } : u,
+      all: S,
+      seen: S.length > 0,
+      known: !!C.isTe || K.length > 0,
+      ids: C.isTe ? S : K,
+    };
   };
   return C.units
     .filter(u => (u.kind == 'gnd' || u.kind == 'sea') && u.c)
@@ -174,7 +213,11 @@ export function mapUnits(C, view) {
       const i = (D.un || {})[u.c.i] || ['?', 0, 0, -1, 0],
         ally = allyOf(C, u.owner, view),
         hostile = hostileOf(C, u.owner, view);
-      return {
+      const id = u.id ? u.id.n + ':' + u.id.c : '',
+        order = !ally && orders.has(id),
+        spot0 = bde ? bde.seen : ally || spottedBy(u, mates),
+        isKnown = bde ? bde.known : ally || order || knownTo(C, u, mates);
+      const m = {
         u,
         ll: toLL(u.x, u.y),
         owner: u.owner,
@@ -196,9 +239,14 @@ export function mapUnits(C, view) {
         telar: SAMCAT.has(i[0]) && i[1] > 0 && i[3] === 0 && u.roster != null ? u.roster & 3 : -1,
         ally,
         hostile,
-        spotted: bde ? bde.seen : ally || spottedBy(u, mates),
+        spotted: spot0 || (!C.isTe && !bde && fixedUnit(D, u)),
+        spot0,
+        order,
+        unk: false,
+        ids: bde ? bde.ids : null, // the battalions of a brigade that are known
         carrier: cvs.has(u) ? Object.assign({ name: cvs.get(u)[1] }, carrierRadio(C, cvs.get(u))) : null,
       };
+      return isKnown ? m : { ...m, ...MASK, unk: m.spotted, real: m };
     });
 }
 
@@ -420,9 +468,11 @@ export function samEdge(U, route, n = 6, near = 30 * 1.852) {
 const REAR = new Set(['Supply', 'HQ', 'Engineer']),
   AIRDEF = new Set(['Air Defense', 'SHORAD', 'AAA', 'Missile']);
 export function frontLine(U, n = 6) {
-  const g = U.filter(m => m.u.kind == 'gnd' && (m.ally || !m.subs)), // an enemy brigade is its battalions
+  // an enemy brigade is its battalions; the units spotted in the save, whatever our side knows of them
+  const catOf = m => (m.real || m).cat,
+    g = U.filter(m => m.u.kind == 'gnd' && (m.ally || (!m.subs && m.spot0 !== false))),
     fr = g.filter(m => m.ally && !REAR.has(m.cat) && !AIRDEF.has(m.cat)),
-    en = g.filter(m => !m.ally && m.owner != 0 && !REAR.has(m.cat));
+    en = g.filter(m => !m.ally && m.owner != 0 && !REAR.has(catOf(m)));
   if (fr.length < 2 || !en.length) return null;
   fr.forEach(m => {
     m.fd = Math.min(...en.map(e => Math.hypot(e.u.x - m.u.x, e.u.y - m.u.y)));

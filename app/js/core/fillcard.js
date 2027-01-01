@@ -399,7 +399,7 @@ function fillCard(C, f, ld = 0) {
   let SAMS = null;
   const wez = (e, name) => {
     try {
-      if (!SAMS) SAMS = wezSams(mapUnits(C, f.owner));
+      if (!SAMS) SAMS = wezSams(mapUnits(C, f.owner, f));
       return wezText(wezOf(e.wps, SAMS), name);
     } catch (x) {
       return '';

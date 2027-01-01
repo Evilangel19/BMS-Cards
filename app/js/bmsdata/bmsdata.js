@@ -140,6 +140,14 @@ export function parseSpeeds(ucdXml, vcdXml) {
   return sp;
 }
 
+// The unit classes that cannot move (MoveType 0 and MoveSpeed 0: SA-2, SA-3, SA-5, Nike): BMS always shows them on its map, spotted or not
+export function parseFixed(ucdXml) {
+  const fx = {};
+  for (const m of blocks(ucdXml, 'UCD'))
+    if (tag(m[2], 'Name').trim() && tag(m[2], 'MoveType') === '0' && +tag(m[2], 'MoveSpeed') === 0) fx[m[1]] = 1;
+  return fx;
+}
+
 // Weapon number -> name
 export function parseWeaponNames(wcdXml) {
   const wn = {};
@@ -512,6 +520,7 @@ export async function buildTables(readText) {
   if (x.wcd) run('as', () => parseAntiShip(x.wcd));
   if (x.vcd && x.rcd) run('rr', () => parseRadarRanges(x.vcd, x.rcd));
   if (x.ucd) run('gu', () => parseGroundUnits(x.ucd));
+  if (x.ucd) run('fx', () => parseFixed(x.ucd));
   if (x.ucd) run('un', () => parseUnitInfo(x.ucd));
   if (x.wcd) run('tf', () => parseTankFuel(x.wcd));
   if (x.rack && x.wcd) run('rk', () => parseRacks(x.rack, x.wcd));

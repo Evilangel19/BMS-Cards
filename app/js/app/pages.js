@@ -49,6 +49,7 @@ import {
   allyOf,
   spottedBy,
   flightNow,
+  UNKNOWN,
   frontLine,
 } from '../core/mapdata.js';
 import { radarUnits } from '../core/radarcov.js';
@@ -806,8 +807,8 @@ function seadCtx() {
     });
   let sams = [];
   try {
-    sams = mapUnits(ST.C, e.team)
-      .filter(m => m.sam && !m.noFcr && m.hostile && m.spotted)
+    sams = mapUnits(ST.C, e.team, e.f)
+      .filter(m => m.sam && !m.noFcr && m.hostile && (m.spotted || m.order))
       .map(m => ({
         id: m.u.id.n + ':' + m.u.id.c,
         x: m.u.x,
@@ -1065,8 +1066,8 @@ function deadCtx() {
     KM = 1.852;
   let sams = [];
   try {
-    sams = mapUnits(ST.C, e.team)
-      .filter(m => m.sam && m.hostile)
+    sams = mapUnits(ST.C, e.team, e.f)
+      .filter(m => m.sam && m.hostile) // the SAM of the plan, and the ones our side knows (mapUnits masks the others)
       .map(m => ({
         id: m.u.id.n + ':' + m.u.id.c,
         x: m.u.x,
@@ -1131,7 +1132,7 @@ function tasmoCtx() {
   let ships = [],
     friends = [];
   try {
-    const MU = mapUnits(ST.C, e.team);
+    const MU = mapUnits(ST.C, e.team, e.f);
     // the friendly ships: always known; LOS and BOL must not find one first on the line of the missile
     friends = MU.filter(m => m.u.kind == 'sea' && m.ally).map(m => ({ x: m.u.x, y: m.u.y, name: m.name }));
     ships = MU.filter(m => m.u.kind == 'sea' && m.hostile)
@@ -1251,7 +1252,7 @@ function intCtx() {
     threats = [];
   let flot = null;
   try {
-    const MU = mapUnits(ST.C, e.team),
+    const MU = mapUnits(ST.C, e.team, e.f),
       nearSd = (m, km) => sd.some(p => Math.hypot(m.u.x - p.x, m.u.y - p.y) <= km);
     MU.forEach(m => {
       if (m.u.kind != 'gnd' || m.u.c.t == 2) return; // a brigade has no vehicle: its battalions are in the list
@@ -1285,10 +1286,16 @@ function intCtx() {
     });
     // the FLOT as AUTO > FLOT draws it: the friendly units and the spotted enemy ground units
     const f = frontLine(
-      MU.filter(m => m.ally || m.spotted),
+      MU.filter(m => m.ally || m.spot0),
       12
     );
     flot = f && f.length >= 2 ? f.map(p => ({ x: p.x, y: p.y })) : null;
+    // the units our side does not know: UNKNOWN 1, 2 ... from the nearest to the first S&D steerpoint (the list of the datum tells them apart)
+    units
+      .filter(u => u.cat == UNKNOWN)
+      .map(u => ({ u, d: Math.hypot(u.x - sd[0].x, u.y - sd[0].y) }))
+      .sort((a, b) => a.d - b.d)
+      .forEach(({ u }, i) => (u.name = UNKNOWN + ' ' + (i + 1)));
   } catch (er) {
     /* no unit table */
   }
@@ -1381,7 +1388,7 @@ function casCtx() {
     jtac = null;
   }
   try {
-    const MU = mapUnits(ST.C, e.team);
+    const MU = mapUnits(ST.C, e.team, e.f);
     MU.forEach(m => {
       if (m.u.kind != 'gnd' || m.u.c.t == 2) return; // a brigade has no vehicle: its battalions are in the list
       const id = m.u.id.n + ':' + m.u.id.c;
@@ -1390,7 +1397,8 @@ function casCtx() {
         return;
       }
       if (!m.hostile) return;
-      // the target of the task: the hostile battalion nearest a CAS steerpoint within 5 km, seen or not (the ATO names it)
+      // the target of the task: the hostile battalion nearest a CAS steerpoint within 5 km, seen or not; its name only when our side knows it or the
+      // plan names it (mapUnits)
       if (m.u.nameId != null)
         cas.forEach(i => {
           const d = Math.hypot(m.u.x - route[i].x, m.u.y - route[i].y);
@@ -1401,7 +1409,14 @@ function casCtx() {
         });
       if (!m.spotted) return;
       if (nearC(m.u, 60))
-        enemies.push({ name: m.bn, cat: m.cat, veh: m.name, x: m.u.x, y: m.u.y, spot: m.u.spot || 0 });
+        enemies.push({
+          name: m.bn,
+          cat: m.unk ? '' : m.cat,
+          veh: m.unk ? '' : m.name,
+          x: m.u.x,
+          y: m.u.y,
+          spot: m.u.spot || 0,
+        });
       // a SAM without a fire control radar left cannot shoot: left out (as AUTO > PPT); AAA / SHORAD under 15 km
       if (m.rng > 0 && !m.noFcr && nearC(m.u, 150))
         threats.push({
@@ -1413,7 +1428,7 @@ function casCtx() {
         });
     });
     const f = frontLine(
-      MU.filter(m => m.ally || m.spotted),
+      MU.filter(m => m.ally || m.spot0),
       12
     );
     flot = f && f.length >= 2 ? f.map(p => ({ x: p.x, y: p.y })) : null;
@@ -1449,7 +1464,16 @@ function casCtx() {
     win: [c0.arr, cl.dep || cl.arr],
     now: ST.C.now || 0,
     tgt: T
-      ? { name: T.bn, cat: T.cat, veh: T.name, x: T.u.x, y: T.u.y, spotted: !!T.spotted, spot: T.u.spot || 0 }
+      ? {
+          name: T.bn,
+          cat: T.cat,
+          veh: T.real ? '' : T.name,
+          x: T.u.x,
+          y: T.u.y,
+          spotted: !!T.spotted,
+          spot: T.u.spot || 0,
+          order: T.order,
+        }
       : null,
     jtac,
     friends,
@@ -1699,7 +1723,7 @@ const enemyAbs = (C, team) =>
 function threatOf(C, team) {
   try {
     const H = mapUnits(C, team).filter(m => m.hostile && m.u.kind == 'gnd'),
-      S = H.filter(m => m.spotted);
+      S = H.filter(m => m.spot0);
     return [...(S.length ? S : H).map(m => ({ x: m.u.x, y: m.u.y, name: m.name })), ...enemyAbs(C, team)];
   } catch (er) {
     return [];

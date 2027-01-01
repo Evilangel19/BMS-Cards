@@ -83,6 +83,8 @@ const FIT_FR_NM = 8; // Zoom Keyhole: the friendly units within 8 NM of the Echo
 const fmt = v => (v == null || !isFinite(v) ? '--' : Math.round(v).toLocaleString('en-US').replace(/,/g, ' '));
 const pad3 = d => h3(d);
 // the name of a unit, short: "22nd Spec Ops Battalion" -> "22nd Spec Ops"
+// when our side saw a unit; a fixed SAM that nobody spotted is known all the same
+const seenAt = t => (t.spot ? 'SEEN ' + hm(t.spot) : 'KNOWN');
 const short = n =>
   String(n || '')
     .replace(/\s*\bBattalion\b/gi, '')
@@ -712,9 +714,7 @@ export function createCasPage(deps) {
   // the values of the cards that the sliders and the drags change (live)
   const sitKv = () => {
     const t = X.tgt,
-      tt = t
-        ? short(t.name) + (t.spotted ? ' · SEEN ' + hm(t.spot) : ' · not seen')
-        : 'no battalion at STPT ' + P.st0.n,
+      tt = t ? short(t.name) + (t.spotted ? ' · ' + seenAt(t) : ' · not seen') : 'no battalion at STPT ' + P.st0.n,
       pm = winMin();
     return `${kv('TARGET', esc(tt), t && t.spotted ? 'cy' : t ? 'sdw' : '')}${kv(
       'ON STATION',
@@ -980,12 +980,12 @@ export function createCasPage(deps) {
       .slice(0, 8)
       .map(
         u =>
-          `<tr>${td(esc(short(u.name)) + `<br><small>${esc(u.cat)}${u.veh ? ' · ' + esc(u.veh) : ''}</small>`)}${td('SEEN<br><small>' + hm(u.spot) + '</small>', 'inseen')}${td(card8(u.b) + ' ' + u.d.toFixed(1) + ' NM')}</tr>`
+          `<tr>${td(esc(short(u.name)) + (u.cat ? `<br><small>${esc(u.cat)}${u.veh ? ' · ' + esc(u.veh) : ''}</small>` : ''))}${td(u.spot ? 'SEEN<br><small>' + hm(u.spot) + '</small>' : 'KNOWN', 'inseen')}${td(card8(u.b) + ' ' + u.d.toFixed(1) + ' NM')}</tr>`
       )
       .join('');
     const tg =
       X.tgt && !X.tgt.spotted
-        ? `<tr>${td(esc(short(X.tgt.name)) + '<br><small>tasked by the ATO</small>')}${td('not seen')}${td('STPT ' + P.st0.n)}</tr>`
+        ? `<tr>${td(esc(short(X.tgt.name)) + '<br><small>' + (X.tgt.order ? 'tasked by the ATO' : 'near the CAS steerpoint') + '</small>')}${td('not seen')}${td('STPT ' + P.st0.n)}</tr>`
         : '';
     return `<h3>Targets · seen within 10 NM of the Echo</h3>${
       rows || tg
@@ -1604,7 +1604,7 @@ export function createCasPage(deps) {
   const seenTxt = () =>
     X.tgt
       ? X.tgt.spotted
-        ? 'SEEN ' + hm(X.tgt.spot) + (X.tgt.veh ? ' · ' + X.tgt.veh.toUpperCase() : '')
+        ? seenAt(X.tgt) + (X.tgt.veh ? ' · ' + X.tgt.veh.toUpperCase() : '')
         : 'NOT SEEN'
       : 'NO ENEMY BATTALION AT THE STPT';
   /** the target of the task for the Smart mission card of an attack (A-G > Pop-up, HADB, TOSS; 1.5.0-beta.86, user), without the page shown: {name ('' = no
