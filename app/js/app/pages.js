@@ -508,7 +508,8 @@ function tgtDeps() {
         P = dtcPoints(lines);
       const f = curFlight(),
         sv = f && f.wps && ST.C ? CAM.svc(ST.C, f) : null,
-        unit = sv && sv.unit,
+        unit = sv && sv.open && sv.unit,
+        site = sv && !sv.open && sv.unit ? { name: sv.tgt } : null, // a SEAD / DEAD on a battalion: its name, with the picture of the place
         // a flight with no target, or a CAS with a known battalion: the name of the datacard, not the object near its steerpoint
         free = sv && (sv.none || unit) ? { name: sv.tgt, alone: true, ...(unit ? { reach: 5 } : null) } : null;
       let act0 = -1; // the action of the flight
@@ -525,6 +526,7 @@ function tgtDeps() {
             y: a.y,
             dmpi: false,
             ...free,
+            ...(site ? { ...site, unit: sv.unit } : null),
             ...unit, // the position of the battalion, as on the datacard
           });
       }
@@ -575,7 +577,7 @@ function tgtDeps() {
             y: a.t.n / FT_KM,
             altFt: 0,
             dmpi: true,
-            ...(wp && wp.act == act0 ? { ...free, ...(unit ? { dmpi: false } : null) } : null), // the battalion is the target, not the steerpoint
+            ...(wp && wp.act == act0 ? { ...free, ...site, ...(unit ? { dmpi: false } : null) } : null), // the battalion is the target, not the steerpoint
           });
       } catch (e) {}
       let objs = [];

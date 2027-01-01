@@ -71,7 +71,8 @@ function svc(C, f) {
         : bn
           ? bn.name
           : box || (o && o[1]) || ship || gen || nm,
-    unit: cas && bn ? { x: bn.u.x, y: bn.u.y } : null, // the battalion of a CAS: the Target page is on it
+    unit: bn ? { x: bn.u.x, y: bn.u.y } : null, // the battalion that is the target, for the Target page; the one of a CAS is in the open, the others can be on a site
+    open: cas,
     none: !!gen, // the flight has no target: its steerpoints are not on the object near them (the Target page)
     fl: hv, // the flight protected: not the secondary target too
     nm, // the name of the action (the other HAVCAP of the same asset shows "CAP")

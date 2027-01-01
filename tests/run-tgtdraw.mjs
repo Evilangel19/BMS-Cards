@@ -87,6 +87,19 @@ ok(T[1].objId == null && T[1].label == 'STPT 83' && T[1].x == 700, 'a point on n
     D.length == 1 && D[0].objId === null && D[0].x == 12 && D[0].name == un.name && D[0].refs[0] == 'STPT 6',
     'a battalion: its name and its position, no object'
   );
+  // a SEAD / DEAD on a battalion: its name and its position, with the object of the place (its picture)
+  const E = groupTargets(
+    [
+      { ...fl, name: '1470th Air Defense Battalion', alone: false, unit: { x: 10.1, y: 10 } },
+      { ...st, alone: false },
+    ],
+    [o]
+  );
+  ok(
+    E.length == 1 && E[0].objId === 9 && E[0].name == '1470th Air Defense Battalion' && E[0].place == 'School 2',
+    'a unit on a place: the name of the unit, the object of the place'
+  );
+  ok(E[0].unit.x == 10.1 && E[0].x == 10.5, 'its position, and the picture on the object');
   ok(B.length == 2 && B[1].objId === 9 && B[1].name == 'School 2', 'a TGT steerpoint there takes the object');
 }
 ok(groupTargets([pts[0], pts[0]], objs)[0].dmpis.length == 1, 'the same point twice is one aim point');
