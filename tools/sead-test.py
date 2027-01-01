@@ -119,7 +119,7 @@ try:
         # the package 5 min late: your flight is in the SA-3 ring long before it: a self-protect HARM, the ones for the package stay
         z5 = P()['shots']; ow = [z for z in z5 if z['kind'] == 'own']
         check('your flight first in a ring: one self-protect HARM (SA-3), in the list and on the cards, the first on that SAM, then one for the package %s' % [(z['id'], z['kind']) for z in z5], [z['id'] for z in ow] == ['s3'] and ow[0]['key'] == 's3#own' and pg.locator('#sdso .sdsn em', has_text='self-protect').count() == 1 and any(c['sam'] == 'SA-3 · SELF' for c in pg.evaluate("()=>__app.seadPage.card()")['shots']) and min((z for z in z5 if z['id'] == 's3'), key=lambda z: z['imp'])['kind'] == 'own' and any(z['id'] == 's3' and z['kind'] == 'pkg' for z in z5))
-        check('...SA-8, always behind your flight by then: no shot, the page says why and what to do; the line for your flight moved in place of the package', not any(z['id'] == 's2' for z in z5) and '3-9 line' in pg.inner_text('#sdpr') and 'the launch points stay, and all the times are 5:00 earlier' in pg.inner_text('#sddtn'))
+        check('...SA-8, always behind your flight by then: no shot, the page says why and what to do; the line for your flight moved in place of the package', not any(z['id'] == 's2' for z in z5) and '3-9 line' in pg.inner_text('#sdpr') and 'the same launch points, all the times 5:00 earlier' in pg.inner_text('#sddtn'))
         pg.click('#sdso [data-sdrow="s3#own"] .sdsn'); pg.wait_for_timeout(300)
         check('...the page says how far ahead you are, why that HARM arrives then and which HARM protects you', 'Your flight is the first at 85% in 1 of 3 rings, 5:2' in pg.inner_text('#sdth .sdown') and 'The first HARM there is for you' in pg.inner_text('#sdth .sdown') and 'your flight at 85% of the ring' in pg.inner_text('#sdsh') and 'HARM of #' in pg.inner_text('#sdcv'))
         if shots: pg.locator('#wp').screenshot(path=shots + '/sead-rolex.png')
@@ -127,7 +127,7 @@ try:
         check('LEEROY -4:45: 4 min 45 s earlier (15 s steps)', abs(r0['tin'] - r2['tin'] - 285000) < 1500 and 'LEEROY −4:45' in pg.inner_text('#sdth'))
         pg.click('#wp [data-sdview=sch]'); pg.wait_for_timeout(400)
         check('LEEROY on the scheme', 'LEEROY −4:45' in pg.inner_text('#sdsch'))
-        check('...the line about the times on the page and on the cards', 'all the times are 4:45 later' in pg.inner_text('#sdth') and pg.evaluate("()=>__app.seadPage.card().note") == 'If only your flight moves, all times are 4:45 later')
+        check('...the line about the times on the page and on the cards', 'all the times 4:45 later' in pg.inner_text('#sdth') and pg.evaluate("()=>__app.seadPage.card().note") == 'If only your flight moves, all times are 4:45 later')
         if shots: pg.locator('#sdsch').screenshot(path=shots + '/sead-leeroy-sch.png')
         pg.click('#wp [data-sdview=map]'); pg.wait_for_timeout(500)
         pg.locator('#sdth input[data-sddt]').evaluate("e=>{e.value=0;e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(400)

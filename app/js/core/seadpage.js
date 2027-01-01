@@ -40,6 +40,9 @@ import { drawSmartCombined } from './smartcombo.js';
 import { wxAtTarget } from './smartwx.js';
 import { lightMap, boxInk, coreOf, edgeOf } from './mapink.js';
 
+// the help of the two cards on the left, one for each (1.5.0-beta.116, user: the notes under the sliders were too long). The rules are in sead.js
+const THR_TIP = `The first HARM on each SAM covers the flight that is the first at the percentage of the slider. The others hit the same SAMs again, ${MIN_IMPACT_S} s or more apart. Covered: from the launch to the impact. Presumed hit: after an impact with the radar on. Package time moves the package, not your flight plan.`,
+  SHOT_TIP = `Priority: the first HARM of each SAM to the lead, the next to #2. Azimuth: the SAMs left of your route to #1 and #3, right to #2 and #4. Each aircraft launches every ${MIN_GAP_S} s or more.`;
 const FT_KM = 3280.84,
   KM_NM = 1.852;
 const hms = t => {
@@ -243,7 +246,7 @@ export function createSeadPage(deps) {
       return;
     }
     r.innerHTML = `<div class="wpg sdg"><div class="wpl sdl"><div class="wcard" id="sdpk"></div><div class="wcard" id="sdth"></div><div class="wcard" id="sdso"></div></div>
-      <div class="wpc"><div class="wcard"><div class="wh"><h3>Horizontal plan</h3><span class="seg sdvw">${[
+      <div class="wpc wstick"><div class="wcard"><div class="wh"><h3>Horizontal plan</h3><span class="seg sdvw">${[
         ['map', 'Map'],
         ['sch', 'Scheme'],
       ]
@@ -255,7 +258,7 @@ export function createSeadPage(deps) {
       <div class="wpr"><div class="wcard" id="sdsh"></div><div class="wcard" id="sdcv"></div><div id="sdpr"></div></div></div>
       <div class="sdbar"><span class="hint" id="sdnote"></span></div>`;
     // the buttons of the page at the top, in the bar of the HARM tab (harmTab puts them there)
-    acts.innerHTML = `<button type="button" class="btn g" data-sdtab title="Checks the HARM tables of the DTC against the threats of your seat: adds a missing one only after asking">HARM tables</button><button type="button" class="btn" data-sdppt title="The threats of your seat as pre-planned threats of the DTC (the AUTO PPT of the Map page): an exact steerpoint for POS. Adds the missing ones after asking.">Auto PPT</button>`;
+    acts.innerHTML = `<button type="button" class="btn g" data-sdtab title="Add the threats of your seat that the HARM tables of the DTC do not have. It asks first.">HARM tables</button><button type="button" class="btn" data-sdppt title="Add the threats of your seat to the DTC as PPTs: exact steerpoints for POS. It asks first.">Auto PPT</button>`;
     wire();
   }
   function fill() {
@@ -275,12 +278,12 @@ export function createSeadPage(deps) {
         .join('')}`;
     const R = P.rows;
     const thb =
-      `<h3>Threats on the protected routes</h3>` +
+      `<h3>Threats on the protected routes<span class="wtip" title="${esc(THR_TIP)}">ⓘ</span></h3>` +
       (R.length
         ? `<table class="sdt"><tr><th></th><th>SAM</th><th>ALIC</th><th>Flight</th><th>WEZ in</th><th>Inside</th><th>HARMs</th><th>Table</th></tr>${R.map(
             r => {
               const s = shotOf(st.sel);
-              return `<tr data-sdsam="${esc(r.id)}" class="${s && s.id == r.id ? 'on' : ''}${st.skip[r.id] ? ' off' : ''}"><td><input type="checkbox" data-sdskip="${esc(r.id)}"${st.skip[r.id] ? '' : ' checked'} title="Shoot at this SAM"></td><td><b>${esc(r.sam.name)}</b>${r.sam.telar >= 0 ? ' <span class="sdtel" title="One fire control radar on each launcher (TELAR): a HARM kills one launcher, the others keep shooting">⚠ TELAR</span>' : ''}</td><td>${r.sam.code == null ? '—' : r.sam.code}</td><td>${esc(r.flight)}${r.by.length > 1 ? ' +' + (r.by.length - 1) : ''}</td><td>${hms(r.tin)}</td><td>${mmss(r.ms / 1000)}</td><td><b>${st.skip[r.id] ? '—' : r.shots.length}</b>${st.skip[r.id] ? '' : (r.hit.length ? ' <span class="sdhit">●</span>' : '') + (r.gaps.length ? ' <span class="sdgap">●</span>' : '')}</td><td>${tabTag(r)}</td></tr>`;
+              return `<tr data-sdsam="${esc(r.id)}" class="${s && s.id == r.id ? 'on' : ''}${st.skip[r.id] ? ' off' : ''}"><td><input type="checkbox" data-sdskip="${esc(r.id)}"${st.skip[r.id] ? '' : ' checked'} title="Shoot at this SAM"></td><td><b>${esc(r.sam.name)}</b>${r.sam.telar >= 0 ? ' <span class="sdtel" title="Each launcher has its own radar: one HARM stops one launcher only.">⚠ TELAR</span>' : ''}</td><td>${r.sam.code == null ? '—' : r.sam.code}</td><td>${esc(r.flight)}${r.by.length > 1 ? ' +' + (r.by.length - 1) : ''}</td><td>${hms(r.tin)}</td><td>${mmss(r.ms / 1000)}</td><td><b>${st.skip[r.id] ? '—' : r.shots.length}</b>${st.skip[r.id] ? '' : (r.hit.length ? ' <span class="sdhit">●</span>' : '') + (r.gaps.length ? ' <span class="sdgap">●</span>' : '')}</td><td>${tabTag(r)}</td></tr>`;
             }
           ).join('')}</table>`
         : '<p class="hint">No enemy SAM ring (spotted, radar alive) on the routes of the protected flights.</p>');
@@ -333,16 +336,18 @@ export function createSeadPage(deps) {
       const f0 = X.flights.find(f => !f.sead && st.prot[f.key] !== false && P.task[f.key]),
         tk = f0 && P.task[f0.key];
       q('#sddtn').textContent = tk
-        ? `TOT ${f0.name} STPT ${tk.n} ${st.dt ? hms(tk.t0 - st.dt * 1000) + ' → ' + hms(tk.t0) + ' (' + dtTxt() + (st.dt > 0 ? ': the package late)' : ': the package early)') : hms(tk.t0) + ' (as planned)'}. Every flight of the package but the SEAD ones moves; your flight plan stays.${st.dt ? ` If you move your flight and not the package: the launch points stay, and all the times are ${lateTxt()}.` : ''}`
-        : 'Every flight of the package but the SEAD ones moves by this time; your flight plan stays.';
+        ? `TOT ${f0.name} STPT ${tk.n} ${st.dt ? hms(tk.t0 - st.dt * 1000) + ' → ' + hms(tk.t0) + ' (' + dtTxt() + (st.dt > 0 ? ': the package late)' : ': the package early)') : hms(tk.t0) + ' (as planned)'}.${st.dt ? ` Or move your flight: the same launch points, all the times ${lateTxt()}.` : ''}`
+        : '';
     }
-    q('#sdkn').textContent =
-      `The first HARM on each SAM is for the flight that is the first at ${st.k}% of the ring: yours or a protected flight. The HARM for the package comes next. The HARMs left hit every SAM a second time, then a third time. Two impacts on a SAM are ${MIN_IMPACT_S} s or more apart. A launch is ${MIN_LAUNCH_NM} NM or more from the SAM (estimated). A HARM covers from its launch to its impact. After an impact with the radar on, the SAM is presumed hit (grey). A SAM with a radar on each launcher is never presumed hit. Flight plan times${P.est ? '; ' + BACKUP_NM_MIN + ' nm/min where a steerpoint has no time' : ''}.`;
+    q('#sdkn').textContent = P.est
+      ? `Estimated times: ${BACKUP_NM_MIN} NM a minute where a steerpoint has no time.`
+      : '';
+    q('#sdkn').hidden = !P.est;
     const S = P.seats,
       Z = P.shots.filter(z => !st.skip[z.id]),
       refs = X.refs || [];
     q('#sdso').innerHTML =
-      `<div class="wh"><h3>Shots · ${X.me.n}-ship</h3><span style="flex:1"></span><span class="seg">${[
+      `<div class="wh"><h3>Shots · ${X.me.n}-ship<span class="wtip" title="${esc(SHOT_TIP)}">ⓘ</span></h3><span style="flex:1"></span><span class="seg">${[
         ['prio', 'Priority'],
         ['az', 'Azimuth'],
       ]
@@ -354,14 +359,14 @@ export function createSeadPage(deps) {
       ]
         .map(
           ([v, l]) =>
-            `<button type="button" class="${md == v ? 'on' : ''}" data-sdmode="${v}" title="${v == 'pos' ? 'POS: the HARM flies to a steerpoint (of the flight plan or a PPT) and looks for the threat chosen in the HARM table around it; the SAM need not be radiating at the launch' : 'HAD: the HARM flies to the position that the HTS pod gives and looks for the radar there, as in POS. The pod must see the radar before the launch'}">${l}</button>`
+            `<button type="button" class="${md == v ? 'on' : ''}" data-sdmode="${v}" title="${v == 'pos' ? 'The HARM flies to a steerpoint and looks for the radar there. The radar can be off at the launch.' : 'The HARM flies to the position from the HTS pod. The pod must see the radar before the launch.'}">${l}</button>`
         )
         .join('')}</span><span class="seg">${['EOM', 'PB', 'RUK']
         .map(v => `<button type="button" class="${sub() == v ? 'on' : ''}" data-sdsub="${v}">${v}</button>`)
         .join(
           ''
         )}</span><span class="hint">${md == 'pos' ? 'the SAM within ' + POS_AREA[sub()].toFixed(1) + ' NM of the steerpoint' : X.hts ? 'the HTS must see the radar before the launch' : '<span class="wbad">no HTS pod in the loadout</span>'}</span></div>
-      <label class="sdout" title="On: you launch before you go into the ring of the SAM, also when the HARM then covers less. Off: the impact for the protected flights comes first, also when you are inside the ring (red)"><input type="checkbox" data-sdout${st.out ? ' checked' : ''}> Launch outside the rings</label>` +
+      <label class="sdout" title="On: you launch before you go into the ring. The HARM can cover less time."><input type="checkbox" data-sdout${st.out ? ' checked' : ''}> Launch outside the rings</label>` +
       (Z.length
         ? Z.map(z => {
             const L = z.launch,
@@ -373,7 +378,7 @@ export function createSeadPage(deps) {
                 : '<span class="hint">at the SAM</span>'
             }<span class="mono${me ? ' sdme' : ''}" style="color:${me ? '' : HARM}">L ${hms(L.t)}</span><span class="mono sdimp">◆ ${hms(z.imp)}</span>${!noStpt(z) ? '<span class="sdok">✓</span>' : '<span class="sdw">!</span>'}</div>`;
           }).join('') +
-          `<p class="hint wnote">${st.sort == 'az' ? 'Azimuth: the SAMs left of your route to #1' + (X.me.n > 2 ? ' and #3' : '') + ', right of it to #2' + (X.me.n > 2 ? ' and #4' : '') + '; all the HARMs of a SAM to the same aircraft when it can.' : 'Priority: the first HARM of each SAM to the lead, the next to #2…, in the order the SAMs are reached.'} At least ${MIN_GAP_S} s between two launches of one aircraft. A seat${md == 'pos' ? ' or a steerpoint' : ''} chosen in the lists stays. ${P.noLoadout ? 'The loadout has no AGM-88: one shot for each aircraft.' : S.map(s => s.label.split(' ')[0] + ' ' + s.used + '/' + s.harms).join(' · ')}</p>`
+          `<p class="hint wnote">${P.noLoadout ? 'The loadout has no AGM-88: one shot for each aircraft.' : 'HARMs used: ' + S.map(z => z.label.split(' ')[0] + ' ' + z.used + '/' + z.harms).join(' · ')}</p>`
         : '<p class="hint">No threat to shoot.</p>');
     q('#sdsh').innerHTML = details();
     q('#sdcv').innerHTML = coverCard();
