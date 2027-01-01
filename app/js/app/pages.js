@@ -62,7 +62,7 @@ import { timed } from '../core/sead.js';
 import { sunAlt } from '../rules/ephemerides.js';
 import { wxAtTarget } from '../core/smartwx.js';
 import { capKind } from '../core/faor.js';
-import { nearAb, nearObj, csOf, acOf, tcnStr, rmf, opWin } from '../core/flight.js';
+import { nearAb, nearObj, csOf, acOf, tcnStr, rmf, opWin, holdWps } from '../core/flight.js';
 import { createAarPage } from '../core/aarpage.js';
 import { createTasmoPage } from '../core/tasmopage.js';
 import { createIntPage } from '../core/intpage.js';
@@ -2676,7 +2676,10 @@ export async function init11() {
     trans: () => transAlt(ST.TH ? ST.TH.name : ''),
     cyclePlan: () => mapV.cyclePlan(),
     planMode: () => mapV.planMode(),
-    fuel: w => (pfPage ? pfPage.fuelFor(w) : null),
+    fuel: w => {
+      const x = ST.CL[+$('fsel').value];
+      return pfPage ? pfPage.fuelFor(x && x.f && w ? holdWps(ST.C, { ...x.f, wps: w }) : w) : null;
+    },
     aarFuel: v => setField('setf', v ? String(v) : '', 'fill'), // Fill datacard (1.4.0): a choice of the pilot, kept with the mission
     aarSame: v => (F.setf || '') === String(v),
     toLL: (x, y) => mapV.toLL(x, y),
@@ -2779,7 +2782,7 @@ export async function init11() {
     flightPlan: () => {
       const x = ST.C && ST.CL[+$('fsel').value];
       if (!x || !x.f.wps) return null;
-      return { wps: x.f.wps, labels: x.f.wps.map((_, i) => F['fp' + i + '_0'] || ''), imc: imcOpt(x.f) };
+      return { wps: holdWps(ST.C, x.f), labels: x.f.wps.map((_, i) => F['fp' + i + '_0'] || ''), imc: imcOpt(x.f) };
     },
     env: { get: perfEnv },
     runway: {

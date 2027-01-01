@@ -37,7 +37,7 @@ import {
   FT_KM,
   lineOf,
 } from '../app/js/core/mapdtc.js';
-import { csOf, legKt, legKtOf } from '../app/js/core/flight.js';
+import { csOf, legKt, legKtOf, holdWps } from '../app/js/core/flight.js';
 import { parseDtc } from '../app/js/parsers/dtc.js';
 import { fromLL } from '../app/js/core/mapdata.js';
 import { tmInv, tmFwd } from '../app/js/rules/geo.js';
@@ -645,6 +645,14 @@ ck(
     ck('hold: a speed that the aircraft can fly stays', legKtOf({ D }, hold(650e3), 2) == 465);
     ck('not a hold: the speed of the plan', legKtOf({ D }, hold(630e3, 0), 2) == 780);
     ck('no table of the speeds: the speed of the plan', legKtOf({ D: {} }, hold(609e3), 2) == 2590);
+    // the fuel plan: the time of that leg at the cruise, taken from the time of the hold (the push does not move)
+    const hp = holdWps({ D }, hold(609e3)),
+      ok = hold(650e3);
+    ck(
+      'fuel: the arrival at the hold at the cruise speed',
+      near((hp[2].arr - 600e3) / 1000, 55.5, 0.2) && hp[2].dep == 960e3
+    );
+    ck('fuel: a plan that can be flown stays the same object', holdWps({ D }, ok) === ok.wps);
     ck('map: the flight that goes to its hold', flightNow({ ...T, D }, hold(609e3)).gsKt == 420);
     const BT = opn('beartrap/PSI_BEAR_TRAP_26.cam');
     if (BT && CAM.D.sp) {

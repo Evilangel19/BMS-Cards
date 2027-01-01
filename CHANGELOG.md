@@ -63,6 +63,7 @@ After the update, write the kneeboard again. For an attack that you planned befo
 
 ### Fixed
 
+- **Datacard, Data Cartridge and Map**: the speed to a Holding steerpoint is not impossible (2400 kt) when the campaign gives too little time for that leg. The program then uses the cruise speed of the aircraft, also for the fuel plan.
 - **Datacard**: the JTAC and the target of a CAS, BAI, SCAR, SEAD or DEAD flight are battalions. Sometimes the card gave the number of the brigade with the word "Battalion".
 - The position of the single buildings of an objective that has a heading (most bridges, some towns and cities). Choose again a weapon target that you put on one of them.
 - The folders of Squadron > Missions were lost with an import from another version or a backup.

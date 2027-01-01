@@ -126,6 +126,20 @@ export function parseAircraftNames(ucdXml, vcdXml) {
   return ac;
 }
 
+// Unit class number -> [cruise, maximum] speed in kt of an aircraft: MoveSpeed of the unit and MaxSpeed of its first vehicle (both in km/h)
+export function parseSpeeds(ucdXml, vcdXml) {
+  const max = {},
+    sp = {},
+    kt = v => Math.round((+v || 0) / 1.852);
+  for (const m of blocks(vcdXml, 'VCD')) max[tag(m[2], 'CtIdx')] = kt(tag(m[2], 'MaxSpeed'));
+  for (const m of blocks(ucdXml, 'UCD')) {
+    const c = kt(tag(m[2], 'MoveSpeed')),
+      x = max[tag(m[2], 'VehicleCtIdx_0')];
+    if (c >= 60 && x >= c) sp[m[1]] = [c, x];
+  }
+  return sp;
+}
+
 // Weapon number -> name
 export function parseWeaponNames(wcdXml) {
   const wn = {};
@@ -485,6 +499,7 @@ export async function buildTables(readText) {
   for (const k of Object.keys(FILES)) x[k] = await get(k);
   if (x.ct) run('ct', () => parseCt(x.ct));
   if (x.ucd && x.vcd) run('ac', () => parseAircraftNames(x.ucd, x.vcd));
+  if (x.ucd && x.vcd) run('sp', () => parseSpeeds(x.ucd, x.vcd));
   if (x.wcd) run('wn', () => parseWeaponNames(x.wcd));
   if (x.ocd) run('ob', () => parseCampObjects(x.ocd));
   if (x.rm) run('rm', () => parseRadioMap(x.rm));

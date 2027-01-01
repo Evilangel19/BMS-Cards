@@ -181,6 +181,28 @@ const legKt = (q, p, step = 5) => {
     kt = s > 0 ? (Math.hypot(p.x - q.x, p.y - q.y) * 0.539957 * 3600) / s : 0;
   return step ? Math.round(kt / step) * step : kt;
 };
+// The same for the leg to steerpoint i of flight f. The campaign sets the time of a hold (act 8) back from the push, not from the steerpoint before it: the
+// arrival can be a few seconds after that steerpoint (2 430 kt: Bear Trap, Lightning 2), or before it. To a hold, a speed over the maximum of the
+// aircraft, or no time at all, is its cruise speed (D.sp, from the tables of BMS). The other legs keep the speed that the plan asks for (1.5.0-beta.105).
+const legKtOf = (C, f, i, step = 5) => {
+  const q = f.wps[i - 1],
+    p = f.wps[i],
+    kt = legKt(q, p, 0),
+    sp = p.act == 8 && p.arr > 0 && q && q.arr > 0 && C.D && C.D.sp && C.D.sp[f.c.i];
+  if (!sp || (kt && kt <= sp[1])) return legKt(q, p, step);
+  return step ? Math.round(sp[0] / step) * step : sp[0];
+};
+// the steerpoints for the fuel plan: the arrival at such a hold is the one of the cruise speed (the push stays), else the leg burns the fuel of 800 kt
+const holdWps = (C, f) => {
+  const fix = f.wps.map((p, i) => i > 0 && p.act == 8 && legKtOf(C, f, i, 0) != legKt(f.wps[i - 1], p, 0));
+  if (!fix.includes(true)) return f.wps;
+  return f.wps.map((p, i) => {
+    if (!fix[i]) return p;
+    const q = f.wps[i - 1],
+      arr = (q.dep || q.arr) + ((Math.hypot(p.x - q.x, p.y - q.y) * 0.539957) / legKtOf(C, f, i, 0)) * 3600e3;
+    return { ...p, arr, dep: Math.max(arr, p.dep || 0) };
+  });
+};
 const els0 = (C, f) => {
   const P = C.byId[f.pkg.n + ':' + f.pkg.c];
   return ((P && P.els) || []).map(e => C.byId[e.n + ':' + e.c]).filter(Boolean);
@@ -238,6 +260,8 @@ export {
   nearObj,
   mach,
   legKt,
+  legKtOf,
+  holdWps,
   els0,
   totMs,
 };

@@ -6,7 +6,7 @@ import * as PA from '../core/airperf.js';
 import { climbAltitude, climbScheduleOf, fuelPlan, tankerJB } from '../core/fuelplan.js';
 import { CAM } from '../core/cam-core.js';
 import { isShipBase } from '../core/carriers.js';
-import { isStovl } from '../core/flight.js';
+import { isStovl, holdWps } from '../core/flight.js';
 import { ST } from './state.js';
 import { F, dEl, MIR, TOPOWER, FUELCOL, pushOne } from './datacard.js';
 import { $, jp } from './base.js';
@@ -287,7 +287,7 @@ export async function perfCalc(i) {
         ? PA.refusalText(PA.refusal(ac, { W: gw, elev, dIsa, hw, power: TOPOWER, di, rwy }), { elev, dIsa, hw })
         : null,
     climb,
-    plan: fuelPlan(ac, f.wps, {
+    plan: fuelPlan(ac, holdWps(ST.C, f), {
       empty: ew,
       stores,
       di,

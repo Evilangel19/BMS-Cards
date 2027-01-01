@@ -11,6 +11,7 @@ import {
   els0,
   hms,
   legKt,
+  legKtOf,
   locBE,
   mach,
   nAcf,
@@ -232,9 +233,10 @@ function fillCard(C, f, ld = 0) {
           const q2 = Math.round(dt);
           F[`fp${i}_10`] = String(Math.floor(q2 / 60)).padStart(2, '0') + ':' + String(q2 % 60).padStart(2, '0');
         }
-        const gs = legKt(q, p);
-        F[`fp${i}_4`] = `${Number(mach(gs, az).toFixed(2)).toString().replace(/^0\./, '.')} / ${gs}`;
       }
+      const gs = sp ? legKt(q, p) : legKtOf(C, f, i);
+      if (gs || (dt > 0 && q.arr))
+        F[`fp${i}_4`] = `${Number(mach(gs, az).toFixed(2)).toString().replace(/^0\./, '.')} / ${gs}`;
     }
   });
   {
