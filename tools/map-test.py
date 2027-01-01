@@ -441,10 +441,10 @@ try:
         check('enemy SAM rings are orange and dashed', pg.evaluate("(()=>{let n=0,d=0;__app.mapV.leaflet.eachLayer(l=>{if(l.getRadius&&l.options.color=='#ff9f1a'){n++;if(l.options.dashArray)d++}});return n>0&&n==d})()"))
         cols = pg.evaluate("[...document.querySelectorAll('#mpmap .dts.ppt b')].map(b=>getComputedStyle(b).color)")
         check('PPT symbols: SAM threats red, the others green', set(cols) <= {'rgb(255, 93, 93)', 'rgb(61, 220, 132)'} and len(cols) == ppt_n)
-        sam = pg.evaluate("(()=>{let c=null;__app.mapV.leaflet.eachLayer(l=>{if(!c&&l.getRadius&&l.options.color=='#ff9f1a')c=l});const p=c.getLatLng();return [p.lat,p.lng,c.getRadius()/1000]})()")
+        sam = pg.evaluate("(()=>{let c=null;__app.mapV.leaflet.eachLayer(l=>{if(l.getRadius&&l.options.color=='#ff9f1a'&&(!c||l.getRadius()>c.getRadius()))c=l});const p=c.getLatLng();return [p.lat,p.lng,c.getRadius()/1000]})()")
         pg.evaluate("([a,b])=>__app.mapV.leaflet.setView([a,b],9)", sam[:2]); pg.wait_for_timeout(500)
         # a point of the ring with no symbol under it
-        free = [q for q in (at(sam[0] + sam[2] * k / 111.12, sam[1]) for k in (.5, .4, .3, .6, .7, -.3, -.4, -.5, -.6)) if pg.evaluate("([x,y])=>{const e=document.elementFromPoint(x,y);return !!e&&!!e.closest('#mpmap')&&!e.closest('.leaflet-marker-icon,.leaflet-control')}", list(q))]
+        free = [q for q in (at(sam[0] + sam[2] * k / 111.12, sam[1] + sam[2] * j / 90) for k in (.5, .3, -.3, -.5, .1, -.1) for j in (0, .3, -.3, .5, -.5)) if pg.evaluate("([x,y])=>{const e=document.elementFromPoint(x,y);return !!e&&!!e.closest('#mpmap')&&!e.closest('.leaflet-marker-icon,.leaflet-control,.leaflet-popup')}", list(q))]
         pg.mouse.click(*free[0]); pg.wait_for_timeout(400)
         check('clicking inside a SAM ring does nothing any more', pg.locator('.mpop').count() == 0)
         pg.evaluate("([a,b])=>{let m=null,best=1e9;__app.mapV.leaflet.eachLayer(l=>{if(l.options&&l.options.icon&&l.options.icon.options.className=='nsym'&&l._popup){const d=Math.abs(l.getLatLng().lat-a)+Math.abs(l.getLatLng().lng-b);if(d<best){best=d;m=l}}});m.openPopup()}", sam[:2]); pg.wait_for_timeout(300)
