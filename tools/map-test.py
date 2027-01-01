@@ -205,8 +205,10 @@ try:
         # kneeboard screenshot: a new card, placed by itself in the first free slot
         pg.click('#mpshotkb'); pg.wait_for_timeout(300); pg.click('#mpcap'); pg.wait_for_selector('#mpfr', state='detached', timeout=30000); pg.wait_for_timeout(2000)
         kb = pg.evaluate("__app.kbInfo()"); check('kneeboard screenshot added as a 1024 x 2048 card and placed in a free slot', kb and kb['n'] == 1 and kb['w'] == 1024 and kb['h'] == 2048 and kb['placed'])
+        pg.evaluate("()=>{window.__nt=[];const o=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(t,x,y){if(t=='N'&&this.canvas.width==1024){const m=this.getTransform().transformPoint(new DOMPoint(x,y));__nt.push([m.x,m.y])}return o.apply(this,arguments)}}")
         pg.click('#mpshotkb'); pg.wait_for_timeout(300); pg.evaluate("()=>{const a=document.getElementById('mpang');a.value=30;a.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(200); pg.click('#mpcap'); pg.wait_for_selector('#mpfr', state='detached', timeout=30000); pg.wait_for_timeout(500)
         kb2 = pg.evaluate("__app.kbInfo()"); check('a screenshot taken with the frame turned is still a 1024 x 2048 card', kb2 and kb2['n'] == 2 and kb2['w'] == 1024 and kb2['h'] == 2048)
+        nt = pg.evaluate('__nt'); check('the north is in the corner of a turned screenshot (1.5.0-beta.114) %s' % nt, len(nt) > 0 and all(0 < x < 120 and 0 < y < 120 for x, y in nt))
         # campaign picker and browse beside the map, folding sections
         check('campaign selector and browse button on the map page', pg.is_visible('#mpcam #csel') and pg.is_visible('#mpcam #tesel') and pg.is_visible('#mpcam #cam'))
         hh = pg.locator('#mpbar .mps[data-sec="Navigation"]'); body = pg.locator('#mpbar .mpsb[data-sec="Navigation"]'); hh.click(); pg.wait_for_timeout(400)
@@ -236,7 +238,19 @@ try:
         un = pg.evaluate("()=>{const m=__app.mapV.units().find(m=>m.unk&&m.mk&&m.mk._map);if(!m)return null;m.mk.fire('click',{latlng:m.mk.getLatLng()});return m.real.bn}"); pg.wait_for_timeout(300)
         tx = pg.locator('.dtp').last.inner_text() if pg.locator('.dtp').count() else ''
         check('its popup: Not identified, no Vehicles, no Details, not its name', 'UNKNOWN' in tx and 'Not identified' in tx and 'Vehicles' not in tx and un and un not in tx and pg.locator('.dtp [data-a=det]').count() == 0)
-        pg.keyboard.press('Escape'); pg.evaluate("()=>document.querySelectorAll('.leaflet-popup-close-button').forEach(b=>b.click())")
+        pg.evaluate("()=>{__app.mapV.leaflet.closePopup()}")
+        # 1.5.0-beta.114: the units on one point: far, the first one with their number; a click goes nearer and opens them in two columns
+        STK = '''()=>{const U=__app.mapV.units().filter(m=>m.mk&&m.mk._map&&m.mk._icon),M=new Map();U.forEach(m=>{const k=m.u.x+','+m.u.y;(M.get(k)||M.set(k,[]).get(k)).push(m)});const G=[...M.values()].filter(g=>g.length>1),vis=m=>getComputedStyle(m.mk._icon).display!='none',bdg=m=>m.mk._icon.querySelector('.stn');
+          return {n:G.length,far:G.filter(g=>g.filter(vis).length==1&&g.some(m=>vis(m)&&bdg(m)&&+bdg(m).textContent==g.length)).length,open:G.filter(g=>g.every(m=>vis(m)&&!bdg(m))&&new Set(g.map(m=>m.mk._icon.style.marginLeft+m.mk._icon.style.marginTop)).size==g.length).length,alone:[...M.values()].filter(g=>g.length==1).every(g=>vis(g[0])&&!bdg(g[0]))}}'''
+        v0 = pg.evaluate("()=>{const m=__app.mapV.leaflet,c=m.getCenter();return [c.lat,c.lng,m.getZoom()]}"); pg.evaluate("z=>__app.mapV.leaflet.setZoom(z,{animate:false})", 8); pg.wait_for_timeout(300); g = pg.evaluate(STK)
+        check('the units on one point, map far: one symbol with their number (%s)' % g, g['n'] > 3 and g['far'] == g['n'] and g['alone'])
+        pg.evaluate("z=>__app.mapV.leaflet.setZoom(z,{animate:false})", 12.5); pg.wait_for_timeout(300); g = pg.evaluate(STK)
+        check('map near: every one has its place (%s)' % g, g['open'] == g['n'] and g['alone'])
+        pg.evaluate("()=>{const m=__app.mapV.leaflet;m.setZoom(8,{animate:false});const u=__app.mapV.units().find(m=>m.mk&&m.hostile&&m.mk._icon&&m.mk._icon.querySelector('.stn'));window.__sk=u;m.setView(u.ll,8,{animate:false});u.mk.fire('click',{latlng:u.mk.getLatLng()})}"); pg.wait_for_timeout(700)
+        check('a click on the number opens the group, with no popup', pg.evaluate("()=>__app.mapV.leaflet.getZoom()>=9&&!__sk.mk._icon.querySelector('.stn')") and pg.locator('.dtp').count() == 0)
+        pg.evaluate("()=>__sk.mk.fire('click',{latlng:__sk.mk.getLatLng()})"); pg.wait_for_timeout(300)
+        check('then a click opens the popup of the unit', pg.locator('.dtp').count() == 1 and pg.evaluate("__sk.bn") in pg.locator('.dtp').inner_text())
+        pg.evaluate("()=>__app.mapV.leaflet.closePopup()"); pg.evaluate("([a,b,z])=>__app.mapV.leaflet.setView([a,b],z,{animate:false})", v0); pg.wait_for_timeout(300)
         # tracks and bullseye
         check('flights as radar tracks (square, callsign, FL and speed)', pg.locator('#mpmap .trk').count() >= 1 and pg.locator('#mpmap .trk rect:not(.ol)').count() == pg.locator('#mpmap .trk').count()
               and pg.evaluate("[...document.querySelectorAll('#mpmap .trl')].every(e=>/^[A-Z0-9]+\\s+\\d{3} \\d+$/.test(e.innerHTML.replace(/<br>/g,' ')))"))

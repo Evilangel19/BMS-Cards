@@ -11,6 +11,7 @@ const PPT = new Proxy([], { get: (_, k) => D0.ppt[k], has: (_, k) => k in D0.ppt
 import { objState, featState } from '../parsers/cam.js';
 import { operational } from './objstatus.js';
 import { offsetRow } from './popup.js';
+import { stacksOf, stackPlaces, stackFits, STACK_MIN, STACK_ALL } from './mapstack.js';
 import { OFF_KEYS, OFF_COLORS } from './mapoffs.js';
 import { WAIT as BUSY_WAIT, busyEnd, busyRun, busySet, busyStart } from './busy.js';
 import {
@@ -549,6 +550,10 @@ export function createMap(host, deps) {
       host.classList.toggle('zmid', z >= 8 && z < 9.5);
     };
     map.on('zoomend', zc);
+    map.on('zoomend', () => stacks(true));
+    map.on('layeradd layerremove', e => {
+      if (e.layer._unit) stackSoon(); // a layer of units goes on or off: many at a time
+    });
     map.on('zoomend', msaSyms);
     map.on('zoomend', () => st.on.hm && !away && harmDraw()); // the texts of the HARM drawing placed again for the scale
     map.on(
@@ -3656,9 +3661,124 @@ export function createMap(host, deps) {
           maxWidth: 420,
         }); // an enemy unit can become a PPT threat
       m.mk = mk;
+      mk._unit = { m, s, tip };
       if (m.sam) G.su.addLayer(mk);
       else if (shownU(m)) mk.addTo(G[m.ally ? 'uf' : 'ue']);
     });
+  }
+  // ---- the units on one point (core/mapstack.js): open in two columns, or the first one with their number; a click on it goes nearer and opens them
+  let stkT = false;
+  function stackSoon() {
+    if (stkT) return;
+    stkT = true;
+    queueMicrotask(() => {
+      stkT = false;
+      stacks(false);
+    });
+  }
+  // the symbols are smaller when the map is far (.zlo, .zmid of style-03.css)
+  const stkK = z => (z < 8 ? 0.55 : z < 9.5 ? 0.8 : 1);
+  function stacks(anim) {
+    if (!map) return;
+    const z = map.getZoom(),
+      k = stkK(z),
+      V = UL.filter(m => m.mk && m.mk._map && m.mk._icon),
+      S = stacksOf(V),
+      inS = new Set(S.flat()),
+      pts = [
+        ...S.map(g => ({ g, n: g.length, m: g[0] })),
+        ...V.filter(m => !inS.has(m)).map(m => ({ g: null, n: 1, m })),
+      ];
+    const at = {}, // the places in px for each zoom asked
+      PX = zz => at[zz] || (at[zz] = pts.map(q => Object.assign(xy(map.project(q.m.ll, zz)), { n: q.n }))),
+      fits = (q, zz) => {
+        if (zz >= STACK_ALL || zz < STACK_MIN) return zz >= STACK_ALL;
+        const P = PX(zz),
+          n = pts.indexOf(q);
+        return stackFits(
+          P[n],
+          P.filter((_, i) => i !== n),
+          28 * stkK(zz),
+          Math.max(...q.g.map(m => m.mk._unit.s.h)) * stkK(zz)
+        );
+      };
+    V.filter(m => !inS.has(m)).forEach(m => stkPut(m, null, anim));
+    pts.forEach(q => {
+      if (!q.g) return;
+      const g = q.g,
+        h = Math.max(...g.map(m => m.mk._unit.s.h)) * k;
+      if (fits(q, z)) {
+        const P = stackPlaces(g.length, 28 * k, h);
+        g.forEach((m, i) => stkPut(m, { dx: P[i][0], dy: P[i][1], side: P[i][2] }, anim));
+      } else {
+        g.forEach((m, i) =>
+          stkPut(
+            m,
+            i
+              ? { hide: true }
+              : {
+                  n: g.length,
+                  tip: `<b>${g.length} units here</b><br>${g.map(o => deps.esc(o.bn) + (o.unk || o.name == o.bn ? '' : ' · ' + deps.esc(o.name))).join('<br>')}<br><i>Click to see each one</i>`,
+                  go: () => {
+                    let zz = Math.max(Math.floor(z * 2) / 2 + 0.5, STACK_MIN);
+                    while (zz < STACK_ALL && !fits(q, zz)) zz += 0.5;
+                    g[0].mk.closeTooltip();
+                    // after this click: with no animation the group opens at once, and the same click would open a popup too
+                    setTimeout(() => map.setView(g[0].ll, zz, { animate: !deps.anim || deps.anim() }));
+                  },
+                },
+            anim
+          )
+        );
+      }
+    });
+  }
+  const xy = p => ({ x: p.x, y: p.y });
+  // one symbol: its shift from the point (the marker stays on it), its name, its badge, what a click does
+  function stkPut(m, o, anim) {
+    const mk = m.mk,
+      { s, tip } = mk._unit,
+      i = mk._icon,
+      key = o ? [o.hide, o.n, o.dx, o.dy, o.side].join() : '';
+    if ((i.dataset.stk || '') === key && mk._stkI === i) return;
+    const was = [i.style.marginLeft, i.style.marginTop],
+      first = mk._stkI !== i,
+      dx = (o && o.dx) || 0,
+      dy = (o && o.dy) || 0;
+    mk._stkI = i;
+    i.dataset.stk = key;
+    i.style.marginLeft = -s.w / 2 + dx + 'px';
+    i.style.marginTop = -s.h / 2 + dy + 'px';
+    i.classList.toggle('sth', !!(o && o.hide));
+    ['l', 'r', 't'].forEach(c => i.classList.toggle('st' + c, !!o && o.side == c));
+    let b = i.querySelector('.stn');
+    if (o && o.n) {
+      if (!b) i.appendChild((b = Object.assign(document.createElement('b'), { className: 'stn' })));
+      b.textContent = String(o.n);
+    } else if (b) b.remove();
+    const T = mk.getTooltip(),
+      pop = mk.getPopup(),
+      P = window.L.point;
+    if (T) {
+      T.options.offset = P(dx, dy - s.h / 2);
+      mk.setTooltipContent(o && o.tip ? o.tip : tip);
+    }
+    if (pop) pop.options.offset = P(dx, dy + 7);
+    if (mk._stkGo) mk.off('click', mk._stkGo);
+    mk._stkGo = null;
+    if (pop) {
+      mk.off('click', mk._openPopup, mk);
+      if (!(o && o.go)) mk.on('click', mk._openPopup, mk);
+    }
+    if (o && o.go) mk.on('click', (mk._stkGo = o.go));
+    if (anim && !first && !(o && o.hide) && (!deps.anim || deps.anim()))
+      i.animate(
+        [
+          { marginLeft: was[0], marginTop: was[1] },
+          { marginLeft: i.style.marginLeft, marginTop: i.style.marginTop },
+        ],
+        { duration: 180, easing: 'ease-out' }
+      );
   }
   // SAM range rings. With the "crossing" switch on and a flight selected, only the enemy rings that touch its flight plan are drawn (thicker).
   // an enemy SAM unit that already has a SAM pre-planned threat of the DTC on it (same place, with its ring): only the red PPT ring is shown
@@ -6228,9 +6348,16 @@ export function createMap(host, deps) {
             doc.querySelectorAll('#mpmap .leaflet-marker-icon').forEach(ic => {
               const e = /** @type {HTMLElement} */ (ic);
               if (e.style.width == '0px' && !e.querySelector('svg')) rot(e, '0 0');
-              else if (e.classList.contains('nsym'))
+              else if (e.classList.contains('nsym')) {
                 rot(e, 'center'); // a unit (friendly, enemy, SAM): its symbol and name upright, as a label
-              else
+                // one of a group (core/mapstack.js): its place in the group turns too
+                const [, , dx, dy] = (e.dataset.stk || '').split(',').map(Number),
+                  a = (turn * Math.PI) / 180;
+                if (dx || dy) {
+                  e.style.marginLeft = parseFloat(e.style.marginLeft) - dx + dx * Math.cos(a) - dy * Math.sin(a) + 'px';
+                  e.style.marginTop = parseFloat(e.style.marginTop) - dy + dx * Math.sin(a) + dy * Math.cos(a) + 'px';
+                }
+              } else
                 e.querySelectorAll('span, b, i.nm').forEach(t => {
                   if (!t.querySelector('svg')) rot(t, 'center');
                 });
@@ -6346,6 +6473,7 @@ export function createMap(host, deps) {
         q.translate(ow / 2, oh / 2);
         q.rotate((-shotAng * Math.PI) / 180);
         q.drawImage(c, -c.width / 2, -c.height / 2);
+        q.setTransform(1, 0, 0, 1, 0, 0); // the north is drawn on it after this: it was in the middle of a turned picture
         c = r;
       }
       // the north on the screenshot (turned with the frame; the target picture has its own, on the Target page) (user, beta.93)
