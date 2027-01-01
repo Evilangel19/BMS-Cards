@@ -8,10 +8,18 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
+1.5.0-beta.107: the enemy units and flights as BMS shows them (user, 2027-01-01; the project is in STATO, variant B).
+
 ## Cause and decisions
+
+- The save has two levels: spotted (low byte of `spA`) and identified (high byte). BMS shows a ground unit or a ship only when identified, and a fixed SAM (UCD MoveType 0) always; a flight only spotted is a triangle. Checked on the pictures of the user with four saves.
+- `mapUnits` masks the units that are not known (`unk` when spotted): name, kind, ranges. So they go out of WEZ, SEAD, DEAD, AUTO > PPT. The unit that the plan of the flight names (`tid`) is not masked (third argument: the flight).
+- FLOT and the threat axis of DCA / OCA use the old rule (`spot0`, `real`): user. TE and QRA as before.
 
 ## Results
 
 ## Done
 
 ## Next step
+
+- The code, page by page, then the check.
