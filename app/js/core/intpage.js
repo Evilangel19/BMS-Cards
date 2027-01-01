@@ -9,6 +9,7 @@
 //   roeSet(block), addPpt, ppts, pagePpt, gunElev(points km) -> Promise<ft[] | null>}
 // X: {ok, why, mis, me {key, name, n, ac, tag}, kind 'AI' | 'BAI' | 'SCAR', sd [{n, x, y, arr}], entry {x, y}, now (ms), tot (ms),
 //   units [{id, name, cat, gk, x, y, wps, spotted, spot (the time last spotted)}], friends [{x, y}], threats [{x, y, rng, kind, name}], flot [{x, y}] | null, ag [text], lrc (kt) | null}
+import { stickCols } from './stick.js';
 import { kBlock } from './alt.js';
 import { kcas, spdHtml, mslHtml } from './airspeed.js';
 import { gunElev } from './gunelev.js';
@@ -114,7 +115,7 @@ const AREA_K = 1.3,
   ST_RANK = { seen: 0, lost: 1, est: 2 };
 // the search patterns, one line each (the ⓘ of the Search card)
 const PTIP =
-  'The page chooses the pattern for the intel first; press another to change it. Creeping: legs across the route of a moving column, from one end of its area to the other. Sector: three legs through the datum; for a stationary unit seen a short time ago. Square: legs that grow around the datum; for an old estimate in a small area. Parallel N-S and E-W: lanes across the whole kill box, north-south or east-west; with no intel. The arrow on the map shows the start and the first heading.';
+  'The page chooses a pattern for the intel. Creeping: a moving column. Sector: a stationary unit seen a short time ago. Square: an old estimate in a small area. Parallel: no intel, the full kill box. The arrow on the map is the start.';
 
 export function createIntPage(deps) {
   const { esc } = deps,
@@ -727,12 +728,13 @@ export function createIntPage(deps) {
       return;
     }
     root.innerHTML = `<div class="wpg sdg dg ts ib"><div class="wpl sdl"><div class="wcard" id="inintel"></div><div class="wcard" id="inbox"></div><div class="wcard" id="inpat"></div><div class="wcard" id="indtc"></div></div>
-      <div class="wpc"><div class="wcard"><div class="wh"><h3>Kill box<span class="wtip" title="${esc(
-        'GARS: a cell of 30 minutes (616LS), 4 quadrants of 15 minutes (1 NW, 2 NE, 3 SW, 4 SE), 9 keypads of 5 minutes in a quadrant (1 NW to 9 SE, as a telephone). Say a place as cell, quadrant and keypad: "616LS 3-1". The box is a block of keypads around your first search and destroy steerpoint. Blue box: air attack only. OPEN: attack without more coordination. CLOSED: get clearance first.'
-      )}">ⓘ</span></h3><button class="btn g${deps.isEdit && deps.isEdit() ? ' on' : ''}" type="button" data-inedit title="Edit points: the DTC points of the map (PPT, targets, lines) can be dragged only when this is on. Off by default, so a point is not moved by mistake.">Edit points: ${deps.isEdit && deps.isEdit() ? 'On' : 'Off'}</button><span style="flex:1"></span><span id="inzoom">${zoomSeg()}</span><button class="btn g" type="button" data-infit>Fit view</button><button class="btn g" type="button" style="min-width:104px" data-inpf>Map filters</button></div>
+      <div class="wpc wstick"><div class="wcard"><div class="wh"><h3>Kill box<span class="wtip" title="${esc(
+        'GARS place: cell, quadrant, keypad (616LS 3-1). Quadrants: 1 NW, 2 NE, 3 SW, 4 SE. Keypads: 1 to 9, as a telephone. Blue box: air attack only. OPEN: attack without more coordination. CLOSED: get clearance first.'
+      )}">ⓘ</span></h3><button class="btn g${deps.isEdit && deps.isEdit() ? ' on' : ''}" type="button" data-inedit title="On: you can drag the DTC points of the map (PPT, targets, lines).">Edit points: ${deps.isEdit && deps.isEdit() ? 'On' : 'Off'}</button><span style="flex:1"></span><span id="inzoom">${zoomSeg()}</span><button class="btn g" type="button" data-infit>Fit view</button><button class="btn g" type="button" style="min-width:104px" data-inpf>Map filters</button></div>
       <div id="inmapw"><div id="inmap" class="wmapbox"></div><div class="wleg" id="inleg"></div></div></div><div class="inb2"><div class="wcard" id="inbrief"></div><div class="wcard" id="inroe"></div></div></div>
       <div class="wpr"><div class="invals" id="invals"></div><div class="wcard" id="intgt"></div><div id="inwn"></div><div class="wcard" id="inplan"></div><div class="wcard" id="inthr"></div></div></div>`;
     wire();
+    stickCols(root);
   }
   function update() {
     if (!shown) return;
@@ -1063,9 +1065,9 @@ export function createIntPage(deps) {
   };
   function dtcCard() {
     return `<h3>DTC</h3><span class="indh">LINES</span><div class="indg"><button class="btn" type="button" data-indtc title="${esc(
-      'Two LINEs: the kill box, and its keypad 5 (15′), the line between its quadrants (15′×30′) or its cross (30′). F-15: SIT line KILL. The lines written before by this page are replaced, after asking.'
+      'Write the kill box and its middle on two LINEs (F-15: SIT line KILL). It asks before it replaces a line.'
     )}">Kill box · 2 LINEs</button><button class="btn" type="button" data-inpat title="${esc(
-      'The search pattern on up to the four LINEs (6 points each; F-15: SIT line MISC, 30 points). The LINEs not empty stay: the pattern is then written in part. The lines written before by this button are replaced, after asking.'
+      'Write the search pattern on the free LINEs (F-15: SIT line MISC). With few free LINEs, only a part is written.'
     )}">AUTO PATTERN</button><button class="btn" type="button" data-inflot>FLOT · 1 LINE</button>${pptBtn()}</div>`;
   }
   async function dtcAuto() {

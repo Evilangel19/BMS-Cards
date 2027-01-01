@@ -1,6 +1,7 @@
 // A-G page: pop-up calculator (map of the attack, side profile, sliders, results, NAV OFFSETS). The maths is in popup.js.
 // deps: {root, esc, G, S, lines, route, points, changed, confirm, alert, ll(n, e) -> [lat, lon], attach(el) -> {L, map}, detach()}  (route() -> steerpoints [{n, x: north ft, y: east ft, alt, t}])
 import { pptAct, pptCls, pptLook } from './pageppt.js';
+import { stickCols } from './stick.js';
 import { otherLook, cardDark } from './cardink.js';
 import D0 from '../data/index.js';
 import { busyRun } from './busy.js';
@@ -5965,7 +5966,7 @@ export function createWeaponsPage(deps) {
   }
   // the map card: the same head as the Horizontal envelope of Pop-up, HADB and TOSS (Edit points, Fit view, Map filters, Map layer, Objects)
   const mapHead = title =>
-    `<div class="wh"><h3>${title}</h3><button class="btn g${deps.isEdit && deps.isEdit() ? ' on' : ''}" type="button" data-edit title="Edit points: the DTC points of the map (PPT, targets, lines) can be dragged only when this is on. Off by default, so a point is not moved by mistake.">Edit points: ${deps.isEdit && deps.isEdit() ? 'On' : 'Off'}</button><span style="flex:1"></span><button class="btn g" type="button" data-fit>Fit view</button><button class="btn g" type="button" style="min-width:104px" data-planonly title="Map filters: as chosen on the Map page, none, only the flight plan, or the flight plan with the PPT rings. Press to change.">All filters</button></div>
+    `<div class="wh"><h3>${title}</h3><button class="btn g${deps.isEdit && deps.isEdit() ? ' on' : ''}" type="button" data-edit title="On: you can drag the DTC points of the map (PPT, targets, lines).">Edit points: ${deps.isEdit && deps.isEdit() ? 'On' : 'Off'}</button><span style="flex:1"></span><button class="btn g" type="button" data-fit>Fit view</button><button class="btn g" type="button" style="min-width:104px" data-planonly title="Map filters: as chosen on the Map page, none, only the flight plan, or the flight plan with the PPT rings. Press to change.">All filters</button></div>
           <div class="wrow wmap"><label>Map layer</label>${seg(
             'mapon',
             [
@@ -8768,10 +8769,10 @@ export function createWeaponsPage(deps) {
     }
     if (st.mode == 'strike') {
       skPaint(root);
-      stickPlace();
+      stickCols(deps.root);
       return;
     }
-    stickPlace();
+    stickCols(deps.root);
     const rv = root.querySelector('#wpr');
     // the Maverick: the line after the launch is the missile
     PH.escape[0] = st.mode == 'level' ? 'After the release' : 'Safe escape (CLM)'; // Level has no climb out (1.5.0-beta.92)
@@ -8803,25 +8804,6 @@ export function createWeaponsPage(deps) {
           /* none */
         }
       }, 350);
-  }
-  // Pop-up, HADB, TOSS: the map and the impact pattern stay in view while the page scrolls (user request, 1.4.0-beta.78). The centre column is sticky
-  // (CSS .wstick); taller than the window, it scrolls with the page until its bottom shows, then stops there. One column (narrow window): not sticky.
-  let stickRO = null;
-  function stickPlace() {
-    const c = /** @type {HTMLElement|null} */ (deps.root.querySelector('.wpc.wstick'));
-    if (!c) return;
-    const h = c.offsetHeight,
-      room = window.innerHeight - 16;
-    // (1.5.0-beta.76 made the Strike map lower to fit the window; taken out in 1.5.0-beta.78, user: the map as large as on Pop-up)
-    c.style.top = (h > room ? Math.round(room - h + 8) : 8) + 'px';
-    if (!stickRO && window.ResizeObserver) {
-      stickRO = new ResizeObserver(() => stickPlace());
-      window.addEventListener('resize', stickPlace);
-    }
-    if (stickRO) {
-      stickRO.disconnect();
-      stickRO.observe(c);
-    }
   }
   // sliders whose value breaks a limit turn red (lethal.js flags): a tip says why. The release altitude track shows the minimum acceptable altitude as a red stretch.
   function flagSliders() {

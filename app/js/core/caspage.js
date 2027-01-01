@@ -9,6 +9,7 @@
 // X: {ok, why, mis, kind, me {key, name, n, ac, tag, pkg}, route [{n, x, y, ft, act, arr, dep}], cas [indices], win [ms, ms], now, tgt {name, cat,
 //   veh, x, y, spotted, spot} | null, jtac {id, name, cat, x, y} | null, friends [{id, name, cat, x, y}], enemies [{name, cat, veh, x, y, spot}],
 //   threats [{name, x, y, rng (km), kind}], flot, ag [text], gun text, tgp text, lgb}
+import { stickCols } from './stick.js';
 import D0 from '../data/index.js';
 import { toLL as kmLL, fromLL as kmXY, fmtLL } from './mapdata.js';
 import { toMag } from './magvar.js';
@@ -97,13 +98,13 @@ const short = n =>
     .trim();
 // one tooltip a card (the letters and the drags: the tooltip of the map)
 const ECHO_TIP =
-  'E is the Echo point. Target: the enemy battalion of the CAS, when your side saw it. STPT: the first CAS steerpoint. JTAC: the friendly unit that is the JTAC.';
+  'The place of the Echo point (E): the enemy battalion that your side saw, the first CAS steerpoint or the JTAC.';
 const HOLD_TIP =
-  'The IP is also the hold point. The hold goes out from the IP for the length of Leg. AUTO puts the IP out of the threat rings, near the friendly units, within 30 NM of the JTAC and near your way in. Radial is magnetic.';
+  'The IP is also the hold point. AUTO puts it out of the threat rings, on the friendly side and within 30 NM of the JTAC. Radial is magnetic.';
 const ATK_TIP =
-  'AUTO: the final attack heading is parallel to the friendly front near the Echo. The minimum altitude is above the AAA that your side saw. Own: you set the values.';
+  'AUTO: the heading is parallel to the friendly front, the minimum altitude is above the known AAA. Own: you set them.';
 const MAP_TIP =
-  'The keyhole: A north, B east, C south, D west of the Echo point (E), rings every 10 NM. The IP is the hold point, on a letter or on a radial. Drag E or the IP to move them. Yellow: the final attack heading. Lime: the hold and the run-in. Cyan: the egress.';
+  'A north, B east, C south, D west of the Echo point (E). One ring is 10 NM. Drag E or the IP to move them. Yellow: final attack heading. Lime: hold and run-in. Cyan: egress.';
 
 export function createCasPage(deps) {
   const { esc } = deps,
@@ -846,7 +847,7 @@ export function createCasPage(deps) {
   function dtcCard() {
     return `<h3>DTC</h3><div class="indg">${pptBtn()}<button class="btn" type="button" data-csflot${X.flot ? '' : ' disabled'} title="${esc(
       'The FLOT as one LINE of the DTC, as AUTO > FLOT of the Map page'
-    )}">FLOT · 1 LINE</button></div><span class="indh">NAV OFFSETS OF PPT ECH · TYPE THEM ON BOARD (DED) · BRG TRUE</span><table class="csoa" id="csoa">${oaRows()}</table><p class="cshint hint">The DTC keeps the NAV OFFSETS only for STPT 1-24. When the JTAC gives a new Echo, type it into PPT ECH: OA1 and OA2 follow it.</p>`;
+    )}">FLOT · 1 LINE</button></div><span class="indh">NAV OFFSETS OF PPT ECH · TYPE THEM ON BOARD (DED) · BRG TRUE</span><table class="csoa" id="csoa">${oaRows()}</table><p class="cshint hint">The DTC keeps the NAV OFFSETS only for STPT 1-24. For a new Echo, change PPT ECH on board: OA1 and OA2 follow it.</p>`;
   }
   const zoomSeg = () =>
     seg(
@@ -863,10 +864,11 @@ export function createCasPage(deps) {
       return;
     }
     root.innerHTML = `<div class="wpg sdg dg ts cs"><div class="wpl sdl"><div class="wcard" id="cssit"></div><div class="wcard" id="cshold"></div><div class="wcard" id="csatk"></div><div class="wcard" id="csegr"></div><div class="wcard" id="csdtc"></div></div>
-      <div class="wpc"><div class="wcard"><div class="wh"><h3>Keyhole<span class="wtip" title="${esc(MAP_TIP)}">ⓘ</span></h3><button class="btn g${deps.isEdit && deps.isEdit() ? ' on' : ''}" type="button" data-csedit title="Edit points: the DTC points of the map (PPT, targets, lines) can be dragged only when this is on. Off by default, so a point is not moved by mistake.">Edit points: ${deps.isEdit && deps.isEdit() ? 'On' : 'Off'}</button><span style="flex:1"></span><span id="cszoom">${zoomSeg()}</span><button class="btn g" type="button" data-csfit>Fit view</button><button class="btn g" type="button" style="min-width:104px" data-cspf>Map filters</button></div>
+      <div class="wpc wstick"><div class="wcard"><div class="wh"><h3>Keyhole<span class="wtip" title="${esc(MAP_TIP)}">ⓘ</span></h3><button class="btn g${deps.isEdit && deps.isEdit() ? ' on' : ''}" type="button" data-csedit title="On: you can drag the DTC points of the map (PPT, targets, lines).">Edit points: ${deps.isEdit && deps.isEdit() ? 'On' : 'Off'}</button><span style="flex:1"></span><span id="cszoom">${zoomSeg()}</span><button class="btn g" type="button" data-csfit>Fit view</button><button class="btn g" type="button" style="min-width:104px" data-cspf>Map filters</button></div>
       <div id="csmapw"><div id="csmap" class="wmapbox"></div><div class="wleg" id="csleg"></div></div></div><div class="inb2"><div class="wcard" id="csbrief"></div><div class="wcard" id="csroe"></div></div></div>
       <div class="wpr"><div class="invals" id="csvals"></div><div class="wcard" id="cstgt"></div><div id="csck"></div><div class="wcard" id="csfr"></div><div class="wcard" id="csthr"></div></div></div>`;
     wire();
+    stickCols(root);
   }
   function update() {
     if (!shown) return;

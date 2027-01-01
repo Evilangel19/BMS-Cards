@@ -10,6 +10,7 @@
 // X: {ok, why, me {key, name, n, ac, pkgNo, tag}, wps, task {n, x, y, t0}, ships [{id, x, y, name, cat, rng, low, det, detAir, spotted, boat, d, grp}],
 //   friends [{x, y, name}] (the friendly ships),
 //   weapons [{id, name, n, rngKm, kind: 'asm' | 'mav' | 'bomb'}], radar (NM), target (ship id)}
+import { stickCols } from './stick.js';
 import { kcas, spdHtml, mslHtml } from './airspeed.js';
 import { oaHeld } from './pageppt.js';
 import {
@@ -578,7 +579,7 @@ export function createTasmoPage(deps) {
       return;
     }
     root.innerHTML = `<div class="wpg sdg dg ts"><div class="wpl sdl"><div class="wcard" id="tstg"></div><div class="wcard" id="tswp"></div><div class="wcard" id="tsal"></div></div>
-      <div class="wpc"><div class="wcard"><div class="wh"><h3 id="tsph">${st.view == 'map' ? 'Horizontal plan' : 'Profile'}</h3><span class="seg sdvw">${[
+      <div class="wpc wstick"><div class="wcard"><div class="wh"><h3 id="tsph">${st.view == 'map' ? 'Horizontal plan' : 'Profile'}</h3><span class="seg sdvw">${[
         ['map', 'Map'],
         ['prof', 'Profile'],
       ]
@@ -589,6 +590,7 @@ export function createTasmoPage(deps) {
       <div id="tsmapw"${st.view == 'map' ? '' : ' hidden'}><div id="tsmap" class="wmapbox"></div><div class="wleg" id="tsleg"></div></div><div id="tsprof"${st.view == 'prof' ? '' : ' hidden'}></div></div></div>
       <div class="wpr"><div class="wcard" id="tssh"></div><div class="wcard" id="tsoa"></div><div id="tswn"></div><div class="wcard" id="tsstp"></div></div></div>`;
     wire();
+    stickCols(root);
   }
   function update() {
     if (!shown) return;
@@ -653,7 +655,7 @@ export function createTasmoPage(deps) {
       )
       .join(
         ''
-      )}</select></div><div class="kv">${kv('GROUP', g.length ? esc(ship.name) + ' + ' + g.length + ' (within 10 NM)' : 'alone')}${kv('SAM', ship.rng > 0 ? (ship.rng / KM_NM).toFixed(0) + ' NM (' + ship.rng + ' km)' + (ship.low > 0 ? ' · low ' + (ship.low / KM_NM).toFixed(0) + ' NM' : '') : ship.boat ? 'MANPADS ' + (ship.low / KM_NM).toFixed(0) + ' NM under ' + fmt(MANPADS_FT) + ' ft' : 'none', ship.rng > 0 ? 'wbad' : '')}${kv('RADAR', ship.detAir || ship.det ? 'detects at ' + ((ship.detAir || ship.det) / KM_NM).toFixed(0) + ' NM' + (ship.det ? ' (low ' + (ship.det / KM_NM).toFixed(0) + ')' : '') : '--')}${kv('POSITION', ship.spotted ? 'spotted · ±' + U + ' NM' : 'NOT SPOTTED · ±' + U + ' NM', ship.spotted ? '' : 'wbad')}</div><p class="hint wnote">The fog of war: the ship can be anywhere in its area. A spotted ship ±3 NM, a ship not spotted ±40 NM.</p>`;
+      )}</select></div><div class="kv">${kv('GROUP', g.length ? esc(ship.name) + ' + ' + g.length + ' (within 10 NM)' : 'alone')}${kv('SAM', ship.rng > 0 ? (ship.rng / KM_NM).toFixed(0) + ' NM (' + ship.rng + ' km)' + (ship.low > 0 ? ' · low ' + (ship.low / KM_NM).toFixed(0) + ' NM' : '') : ship.boat ? 'MANPADS ' + (ship.low / KM_NM).toFixed(0) + ' NM under ' + fmt(MANPADS_FT) + ' ft' : 'none', ship.rng > 0 ? 'wbad' : '')}${kv('RADAR', ship.detAir || ship.det ? 'detects at ' + ((ship.detAir || ship.det) / KM_NM).toFixed(0) + ' NM' + (ship.det ? ' (low ' + (ship.det / KM_NM).toFixed(0) + ')' : '') : '--')}${kv('POSITION', ship.spotted ? 'spotted · ±' + U + ' NM' : 'NOT SPOTTED · ±' + U + ' NM', ship.spotted ? '' : 'wbad')}</div><p class="hint wnote">The ship can be anywhere in this area.</p>`;
   }
   function weapon() {
     const sel = `<select data-tswpn aria-label="Weapon">${X.weapons

@@ -1,5 +1,6 @@
 // Missiles page: HARM shot at a threat (POS / HAS) with the map, and radar missile range against aspect (BVR). The maths is in airmissile.js, the numbers come
 // from the BMS Misdata tables (missiledata.js; three missiles are built in). deps: {root, esc, points(), ll(n, e), attach(el), detach(), missiles() -> {name: data}}
+import { stickCols } from './stick.js';
 import D0 from '../data/index.js';
 import { mapKeep } from './mapkeep.js';
 import { spdHtml, mslHtml } from './airspeed.js';
@@ -377,7 +378,7 @@ export function createMissilesPage(deps) {
           !r.seekerOk
         ) +
         `</div></div>
-        <div class="wcard"><h3>Seeker options<span class="wtip" title="In POS and HAD the missile flies to the steerpoint and only then opens its seeker; the submode decides where and how wide. The HAS seeker sees 120° in all. Target Isolate (TI) and Glide Inhibit (GI) are two independent switches (the HARM page shows TI, TI highlighted, NC or SD): TI stops the flex, GI stops the glide.">ⓘ</span></h3><div class="kv wkv1">` +
+        <div class="wcard"><h3>Seeker options<span class="wtip" title="In POS and HAD the seeker opens near the steerpoint; the submode sets where. Target Isolate (TI): no other emitter types. Glide Inhibit (GI): no glide after the search.">ⓘ</span></h3><div class="kv wkv1">` +
         (r.has
           ? kv('HAS', 'the missile is the sensor: ±60°, only radars that emit are seen')
           : kv('SEEKER ON', sub.on + ' NM from the steerpoint · ' + sub.fov + ' FOV') +
@@ -709,7 +710,7 @@ export function createMissilesPage(deps) {
     }
     if (o.flex) t += txt(px(-trip) - 40, py(tp[1]) - 28, '#fbbf24', 'FLEX: looks for other threats');
     if (!glide && !o.flex) t += txt(W - 10, 22, '#9aa8b8', 'TI + GI: no flex, no glide', 'end');
-    return `<h3>Vertical envelope · schematic<span class="wtip" title="From the manual: after the trip point the seeker looks for the primary threat; unless Target Isolate is on it then flexes to other emitter types, unless Glide Inhibit is on the missile glides (LOTG / EOMG) with the seeker wide open, to find a threat further out. Shapes are schematic: the manual gives no numbers.">ⓘ</span></h3><svg viewBox="0 0 ${W} ${H}" class="wpv" style="width:100%;height:auto" role="img" aria-label="Side view of the HARM shot"><rect width="${W}" height="${H}" rx="6" fill="#0f1419"/><path d="M0 ${py(0)} H${W}" stroke="#2a3441"/>
+    return `<h3>Vertical envelope · schematic<span class="wtip" title="After the trip point the seeker looks for the primary threat, then for other types (not with TI), then the missile glides with the seeker open (not with GI). The shapes are not to scale.">ⓘ</span></h3><svg viewBox="0 0 ${W} ${H}" class="wpv" style="width:100%;height:auto" role="img" aria-label="Side view of the HARM shot"><rect width="${W}" height="${H}" rx="6" fill="#0f1419"/><path d="M0 ${py(0)} H${W}" stroke="#2a3441"/>
       <path d="${P(arc)}" fill="none" stroke="#4aa3ff" stroke-width="2.6"/>${g}<circle cx="${px(-sh).toFixed(1)}" cy="${py(v.alt).toFixed(1)}" r="4" fill="#4aa3ff"/><circle cx="${px(-trip).toFixed(1)}" cy="${py(tp[1]).toFixed(1)}" r="4" fill="#fbbf24"/><path d="M${px(0)} ${py(tg) - 6} l6 6 l-6 6 l-6 -6z" fill="#fff" stroke="#111" stroke-width="1.5"/>
       <g fill="#9aa8b8" font-size="10" font-family="system-ui,sans-serif">${txt(px(-sh) + 8, py(v.alt) + 18, '#9aa8b8', 'Launch ' + fmt(v.alt) + ' ft')}${txt(px(-trip) - 30, py(tp[1]) + 16, '#fbbf24', 'Seeker opens')}${txt(px(0) + 8, py(tg) - 8, '#9aa8b8', 'Emitter')}${t}</g></svg>`;
   }
@@ -885,7 +886,7 @@ export function createMissilesPage(deps) {
       const msel = `<div class="wrow"><label>Missile</label><select data-pick="msl">${L.map(k => `<option value="${esc(k)}"${k === shown() ? ' selected' : ''}>${esc(mslName(k))}</option>`).join('')}</select></div>`;
       const left =
         st.mode == 'harm'
-          ? `<div class="wcard"><h3>Shot<span class="wtip" title="POS: the HARM is shot at the known position of the emitter (a steerpoint). HAS: the HARM is the sensor and sees only emitting radars within ±60°. HAD: the HTS pod gives the position; the missile is shot as in POS. The range is the table range of the missile for the launch altitude and speed; the flight time is an estimate.">ⓘ</span></h3>
+          ? `<div class="wcard"><h3>Shot<span class="wtip" title="POS: the HARM flies to a steerpoint. HAS: the HARM itself finds a radar that is on, within ±60°. HAD: the HTS pod gives the position. The flight time is an estimate.">ⓘ</span></h3>
           <div class="wrow"><label>Mode</label>${seg(
             'mode',
             [
@@ -941,7 +942,7 @@ export function createMissilesPage(deps) {
       else
         root.innerHTML = `${tabs}<div class="wpg"><div class="wpl">${left}</div>${
           st.mode == 'harm'
-            ? `<div class="wpc"><div class="wcard" id="wpmc"><div class="wh"><h3>Horizontal envelope</h3><button class="btn g${deps.isEdit && deps.isEdit() ? ' on' : ''}" type="button" data-edit title="Edit points: the DTC points of the map (PPT, targets, lines) can be dragged only when this is on. Off by default, so a point is not moved by mistake.">Edit points: ${deps.isEdit && deps.isEdit() ? 'On' : 'Off'}</button><span style="flex:1"></span><button class="btn g" type="button" data-fit>Fit view</button><button class="btn g" type="button" style="min-width:104px" data-planonly title="Map filters: as chosen on the Map page, none, only the flight plan, or the flight plan with the PPT rings. Press to change.">Map filters</button></div><div class="wrow wmap"><label>Map layer</label>${seg(
+            ? `<div class="wpc wstick"><div class="wcard" id="wpmc"><div class="wh"><h3>Horizontal envelope</h3><button class="btn g${deps.isEdit && deps.isEdit() ? ' on' : ''}" type="button" data-edit title="On: you can drag the DTC points of the map (PPT, targets, lines).">Edit points: ${deps.isEdit && deps.isEdit() ? 'On' : 'Off'}</button><span style="flex:1"></span><button class="btn g" type="button" data-fit>Fit view</button><button class="btn g" type="button" style="min-width:104px" data-planonly title="Map filters: as chosen on the Map page, none, only the flight plan, or the flight plan with the PPT rings. Press to change.">Map filters</button></div><div class="wrow wmap"><label>Map layer</label>${seg(
                 'mapon',
                 [
                   ['1', 'On'],
@@ -959,6 +960,7 @@ export function createMissilesPage(deps) {
             : ''
         }<div class="wpr"><div id="msv" style="display:contents"></div><div id="msr" style="display:contents"></div></div></div>`;
       wire(root);
+      stickCols(root);
     }
     root.querySelector('#msr').innerHTML = results();
     if (st.mode == 'harm') {
