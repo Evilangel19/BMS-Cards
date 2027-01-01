@@ -27,6 +27,8 @@ import {
   n180,
   LETTERS,
   JTAC_NM,
+  FRI_NM,
+  friDist,
   BLOCK_FT,
   CROSS_DEG,
 } from './cas.js';
@@ -80,6 +82,7 @@ const PP = {
 const PPK = ['ech', 'ip1', 'jta', 'fri'];
 const TGT_NM = 7; // Zoom Target: 7 NM around the Echo
 const FIT_FR_NM = 8; // Zoom Keyhole: the friendly units within 8 NM of the Echo in the view
+const friTxt = d => friDist(d).replace(/ M$/, ' m');
 const fmt = v => (v == null || !isFinite(v) ? '--' : Math.round(v).toLocaleString('en-US').replace(/,/g, ' '));
 const pad3 = d => h3(d);
 // the name of a unit, short: "22nd Spec Ops Battalion" -> "22nd Spec Ops"
@@ -721,7 +724,9 @@ export function createCasPage(deps) {
       hm(X.win[0]) + '–' + hm(X.win[1]) + (pm != null ? ' · ' + Math.round(pm) + ' min' : '')
     )}${kv('JTAC', X.jtac ? esc(short(X.jtac.name)) + ' · ' + nm(P.E, X.jtac).toFixed(1) + ' NM' : 'none', X.jtac ? '' : 'sdw')}${kv(
       'FRIENDLIES',
-      esc(P.l8) + (P.near ? ' m · ' + esc(short(P.near.name)) : '')
+      P.near
+        ? card8(P.near.b) + ' ' + friTxt(P.near.d) + ' · ' + esc(short(P.near.name))
+        : 'none within ' + FRI_NM + ' NM'
     )}`;
   };
   const holdKv = () =>
@@ -994,16 +999,19 @@ export function createCasPage(deps) {
     }${en.length > 8 ? `<p class="hint">${en.length - 8} more.</p>` : ''}<div class="kv">${kv('A-G', X.ag.length ? esc(X.ag.join(' · ')) : 'none', X.ag.length ? '' : 'sdw')}</div>`;
   }
   function friendsHtml() {
-    const fr = P.fr.slice(0, 6);
+    // within 10 NM of the Echo, and the JTAC at any distance (user, 1.5.0-beta.113)
+    const isJ = u => !!X.jtac && u.id == X.jtac.id,
+      fr = P.fr.filter(u => u.d <= FRI_NM || isJ(u)).slice(0, 6);
+    if (X.jtac && !fr.some(isJ)) fr.push(...P.fr.filter(isJ));
     return `<h3>Friendlies · nearest to the Echo</h3>${
       fr.length
         ? `<table class="intab"><tr><th>Unit</th><th>From E</th><th></th></tr>${fr
             .map(
               u =>
-                `<tr>${td(esc(short(u.name)) + `<br><small>${esc(u.cat)}</small>`)}${td(card8(u.b) + ' ' + fmt(Math.round((u.d * 1852) / 100) * 100) + ' m')}${td(X.jtac && u.id == X.jtac.id ? 'JTAC' : '', 'jt')}</tr>`
+                `<tr>${td(esc(short(u.name)) + `<br><small>${esc(u.cat)}</small>`)}${td(card8(u.b) + ' ' + friTxt(u.d))}${td(isJ(u) ? 'JTAC' : '', 'jt')}</tr>`
             )
             .join('')}</table>`
-        : '<p class="hint">No friendly unit near the Echo.</p>'
+        : '<p class="hint">No friendly unit within ' + FRI_NM + ' NM of the Echo.</p>'
     }`;
   }
   function threatsHtml() {
@@ -1618,7 +1626,7 @@ export function createCasPage(deps) {
         seen: seenTxt(),
         at: X.tgt && X.tgt.spotted ? { x: X.tgt.x, y: X.tgt.y } : null,
         pts: X.cas.map(i => ({ x: X.route[i].x, y: X.route[i].y })),
-        lines: ['FRIENDLIES ' + P.l8 + (P.near ? ' M' : ''), ...thrRows().slice(0, 2).map(thrLine)],
+        lines: ['FRIENDLIES ' + P.l8, ...thrRows().slice(0, 2).map(thrLine)],
       };
     } catch (e) {
       return null;
@@ -1651,7 +1659,7 @@ export function createCasPage(deps) {
           'FAH ' + P.fahTxt + ' · MIN ' + kft(P.floor),
           'EGRESS ' + P.egCall.toUpperCase(),
           'ELEV ' + nine()[3][2],
-          'FRND ' + P.l8 + (P.near ? ' M' : ''),
+          'FRND ' + P.l8,
           pptText() || 'ECH · IP1',
           ...P.oa.map(oaShort),
         ],
@@ -1661,7 +1669,7 @@ export function createCasPage(deps) {
       sam: {
         label: 'TARGET',
         name: X.tgt ? short(X.tgt.name).toUpperCase() : 'STPT ' + P.st0.n,
-        text: [seenTxt(), 'FRIENDLIES ' + P.l8 + (P.near ? ' M' : ''), ...thr.map(thrLine)],
+        text: [seenTxt(), 'FRIENDLIES ' + P.l8, ...thr.map(thrLine)],
         sketch: false,
       },
       wx: W0,
