@@ -927,15 +927,7 @@ export function createMap(host, deps) {
         G[k].eachLayer(l => {
           const o = opt(l);
           if (o && /^trk/.test(o.className) && inView(l))
-            add(
-              'In flight',
-              / al/.test(o.className)
-                ? 'Friendly flight'
-                : / bdt/.test(o.className)
-                  ? 'Enemy flight, not identified'
-                  : 'Enemy flight',
-              icon(l)
-            );
+            add('In flight', / al/.test(o.className) ? 'Friendly flight' : 'Enemy flight', icon(l));
         });
     });
     // the enemy radar coverage: the colour of its first area on the screen, the altitude asked for (Filters > Display)
@@ -3952,7 +3944,7 @@ export function createMap(host, deps) {
       const ally = allyOf(C, f.owner, view);
       if (!ally && !C.isTe && !spottedBy(f, mates)) return; // a TE has nothing spotted (no time has run): every flight
       if (ally && st.on.fs && !SUPPORT.has(deps.flightInfo(f).cat)) return; // "support only": tankers, AWACS, airlift, CSAR...
-      // an enemy flight spotted but not identified: a triangle the way it flies and BANDIT, as BMS (1.5.0-beta.107)
+      // an enemy flight spotted but not identified: the same square, with the name BANDIT (user, 1.5.0-beta.108)
       const bandit = !ally && !C.isTe && !identifiedBy(f, mates),
         col = ally ? pal.trk : pal.foe,
         info = bandit ? { cs: 'BANDIT', text: 'BANDIT · not identified' } : deps.flightInfo(f),
@@ -3988,13 +3980,10 @@ export function createMap(host, deps) {
           dashArray: '0.1 7',
           interactive: false,
         }).addTo(g);
-      const TRI = 'M7 .6L12.4 13L7 10.2L1.6 13Z',
-        mark = bandit
-          ? `<svg width="14" height="14" viewBox="0 0 14 14"><g transform="rotate(${Math.round(s.hdg)} 7 7)" style="--c:${col}"><path d="${TRI}" class="ol"/><path d="${TRI}" class="bd"/></g></svg>`
-          : `<svg width="14" height="14" viewBox="0 0 14 14"><rect x=".25" y=".25" width="13.5" height="13.5" class="ol"/><rect x="2.75" y="2.75" width="8.5" height="8.5" class="ol"/><rect x="2" y="2" width="10" height="10" class="${f === sel ? 'sel' : ''}${deps.canSelect && !deps.canSelect(f) ? ' ns' : ''}" style="--c:${col}"/></svg>`,
+      const mark = `<svg width="14" height="14" viewBox="0 0 14 14"><rect x=".25" y=".25" width="13.5" height="13.5" class="ol"/><rect x="2.75" y="2.75" width="8.5" height="8.5" class="ol"/><rect x="2" y="2" width="10" height="10" class="${f === sel ? 'sel' : ''}${deps.canSelect && !deps.canSelect(f) ? ' ns' : ''}" style="--c:${col}"/></svg>`,
         html = `${mark}<span class="trl" style="color:${col};--c:${col}">${deps.esc(info.cs)}<br>${String(fl).padStart(3, '0')} ${s.gsKt}</span>`;
       L.marker(s.ll, {
-        icon: L.divIcon({ className: ally ? 'trk al' : bandit ? 'trk bdt' : 'trk', html, iconSize: [14, 14] }),
+        icon: L.divIcon({ className: ally ? 'trk al' : 'trk', html, iconSize: [14, 14] }),
         zIndexOffset: 500,
         keyboard: false,
       })

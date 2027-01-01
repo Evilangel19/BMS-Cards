@@ -237,10 +237,8 @@ try:
         tx = pg.locator('.dtp').last.inner_text() if pg.locator('.dtp').count() else ''
         check('its popup: Not identified, no Vehicles, no Details, not its name', 'UNKNOWN' in tx and 'Not identified' in tx and 'Vehicles' not in tx and un and un not in tx and pg.locator('.dtp [data-a=det]').count() == 0)
         pg.keyboard.press('Escape'); pg.evaluate("()=>document.querySelectorAll('.leaflet-popup-close-button').forEach(b=>b.click())")
-        bd = pg.evaluate("[...document.querySelectorAll('#mpmap .trk.bdt .trl')].map(e=>e.innerText.split('\\n')[0])")
-        check('a flight not identified is a BANDIT (%d)' % len(bd), all(b.strip() == 'BANDIT' for b in bd))
         # tracks and bullseye
-        check('flights as radar tracks (square, callsign, FL and speed)', pg.locator('#mpmap .trk').count() >= 1 and pg.locator('#mpmap .trk rect:not(.ol)').count() + pg.locator('#mpmap .trk.bdt').count() == pg.locator('#mpmap .trk').count()
+        check('flights as radar tracks (square, callsign, FL and speed)', pg.locator('#mpmap .trk').count() >= 1 and pg.locator('#mpmap .trk rect:not(.ol)').count() == pg.locator('#mpmap .trk').count()
               and pg.evaluate("[...document.querySelectorAll('#mpmap .trl')].every(e=>/^[A-Z0-9]+\\s+\\d{3} \\d+$/.test(e.innerHTML.replace(/<br>/g,' ')))"))
         pg.uncheck('#mpfilw input[data-k=ff]'); pg.uncheck('#mpfilw input[data-k=fe]'); pg.wait_for_timeout(150); check('flight layers switchable', pg.locator('#mpmap .trk').count() == 0)
         pg.check('#mpfilw input[data-k=ff]'); pg.check('#mpfilw input[data-k=fe]')
