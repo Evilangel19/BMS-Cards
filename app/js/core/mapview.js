@@ -4062,10 +4062,10 @@ export function createMap(host, deps) {
       const s = flightNow(C, f);
       if (!s) return;
       const ally = allyOf(C, f.owner, view);
-      if (!ally && !C.isTe && !spottedBy(f, mates)) return; // a TE has nothing spotted (no time has run): every flight
+      if (!ally && !spottedBy(f, mates)) return; // also in a TE (user, in the game, 1.5.0-beta.115)
       if (ally && st.on.fs && !SUPPORT.has(deps.flightInfo(f).cat)) return; // "support only": tankers, AWACS, airlift, CSAR...
       // an enemy flight spotted but not identified: the same square, with the name BANDIT (user, 1.5.0-beta.108)
-      const bandit = !ally && !C.isTe && !identifiedBy(f, mates),
+      const bandit = !ally && !identifiedBy(f, mates),
         col = ally ? pal.trk : pal.foe,
         info = bandit ? { cs: 'BANDIT', text: 'BANDIT · not identified' } : deps.flightInfo(f),
         g = G[ally ? 'ff' : 'fe'],

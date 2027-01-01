@@ -703,7 +703,13 @@ ck(
       'the unit that the plan of the flight names keeps its name',
       of(V, 2).name == 'SA-10 (S-300P)' && of(V, 2).order && of(V, 4).unk
     );
-    ck('a TE: the names as before', of(mapUnits({ ...C, isTe: true }, 1), 4).name == 'T-90');
+    // 1.5.0-beta.115 (user, checked in BMS: in a TE the mobile SAMs and the aircraft show only when our side is near them)
+    ck(
+      'a TE: the rule of a campaign',
+      of(mapUnits({ ...C, isTe: true }, 1), 4).name == 'UNKNOWN' &&
+        JSON.stringify(mapUnits({ ...C, isTe: true }, 1).map(m => [m.bn, m.spotted, m.unk])) ==
+          JSON.stringify(mapUnits(C, 1).map(m => [m.bn, m.spotted, m.unk]))
+    );
     ck('the symbol of an unknown unit and ship: ?', glyphOf('UNKNOWN') == 'unk' && glyphOf('UNKNOWN', true) == 'unk');
   }
   // 1.5.0-beta.106 (user): a brigade of the enemy is known by its battalions that our side spotted, where one of them is

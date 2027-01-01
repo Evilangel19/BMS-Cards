@@ -148,9 +148,9 @@ const FIXED_RX = /^SA-[235] |Nike/;
 export const fixedUnit = (D, u) =>
   u.kind == 'gnd' && !!((D.fx || {})[u.c.i] || FIXED_RX.test((D.ac || {})[u.c.i] || ''));
 export const friendsOf = (C, view) => [0, 1, 2, 3, 4, 5, 6, 7].filter(t => allyOf(C, t, view));
-/** our side (the teams `mates`) knows what the unit is: its own, identified, a fixed SAM; a TE (no time has run): every unit, as before */
-export const knownTo = (C, u, mates) =>
-  !!C.isTe || mates.includes(u.owner) || identifiedBy(u, mates) || fixedUnit(C.D || {}, u);
+/** our side (the teams `mates`) knows what the unit is: its own, identified, a fixed SAM. The same in a TE: BMS shows the mobile units and
+ * the aircraft only when our side is near them (user, in the game, 1.5.0-beta.115) */
+export const knownTo = (C, u, mates) => mates.includes(u.owner) || identifiedBy(u, mates) || fixedUnit(C.D || {}, u);
 export const UNKNOWN = 'UNKNOWN';
 // what a unit that is not known shows: no name, no kind, no range (so no ring, and no part in the SAM calculations)
 const MASK = {
@@ -201,8 +201,8 @@ export function mapUnits(C, view, flight = null) {
       u: at && (at.x != u.x || at.y != u.y) ? { ...u, x: at.x, y: at.y } : u,
       all: S,
       seen: S.length > 0,
-      known: !!C.isTe || K.length > 0,
-      ids: C.isTe ? S : K,
+      known: K.length > 0,
+      ids: K,
     };
   };
   return C.units
@@ -239,7 +239,7 @@ export function mapUnits(C, view, flight = null) {
         telar: SAMCAT.has(i[0]) && i[1] > 0 && i[3] === 0 && u.roster != null ? u.roster & 3 : -1,
         ally,
         hostile,
-        spotted: spot0 || (!C.isTe && !bde && fixedUnit(D, u)),
+        spotted: spot0 || (!bde && fixedUnit(D, u)),
         spot0,
         order,
         unk: false,
