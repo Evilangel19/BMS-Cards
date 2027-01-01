@@ -3653,7 +3653,7 @@ export function createMap(host, deps) {
           iconSize: [s.w, s.h],
         }),
         keyboard: false,
-        zIndexOffset: m.sam ? 800 + Math.round(Math.min(m.rng || 0, 190)) : m.ally ? 0 : 200,
+        zIndexOffset: m.sam ? 800 + Math.round(Math.min(m.rng || 0, 190)) : m.ally ? 0 : m.unk ? 100 : 200,
       }).bindTooltip(tip, { direction: 'top', offset: [0, -s.h / 2] }); // exact position; when icons overlap the SAM / air defense units are on top (the dangerous ones), the longest range on top (SA-10 over SHORAD), then the enemy ones
       if (!m.ally || (deps.details && deps.details.ok()))
         mk.bindPopup(() => ro(withDetails(m.ally ? allyPopup(m) : samPopup(m), m)), {
