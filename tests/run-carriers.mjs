@@ -57,7 +57,7 @@ ok(
   'fill card: departure is the ship with its TACAN (' + F.ab0_0 + ' ' + F.ab0_1 + ')'
 );
 ok(
-  mapUnits(C, 1).filter(m => m.carrier).length == cv.length,
+  mapUnits(C, 1).filter(m => (m.real || m).carrier).length == cv.length,
   'the map units mark the ships (name, TACAN, UHF for the tooltip)'
 );
 process.exit(bad ? 1 : 0);

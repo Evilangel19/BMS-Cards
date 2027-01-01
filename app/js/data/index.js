@@ -23,6 +23,7 @@ const D = {
   gu: {},
   un: {},
   sp: {},
+  fx: {},
   ppt: [],
   acfb: {},
   mfb: {},

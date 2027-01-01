@@ -71,7 +71,7 @@ const G = {
   mv: () => ({ l: ANCHOR }),
   // the hull with one short periscope
   sub: () => ({ f: 'M-3.7-2.7H-.8V-4.9H.8V-2.7H3.7L7.6 .7L3.7 4.1H-3.7L-7.6 .7Z' }),
-  unk: () => ({ t: ['?', 8.5, 3.2] }),
+  unk: () => ({ t: ['?', 14, 5] }),
 };
 const KEY = { friend: 'r', neutral: 'q' };
 export const unitSign = (gk, side) => (G[gk] || G.unk)(KEY[side] || 'd');
@@ -118,6 +118,7 @@ export const CAT_GLYPH = {
   'ASW/SUW': 'ship',
   Sub: 'sub',
   MV: 'mv',
+  UNKNOWN: 'unk', // spotted, not identified: also a ship
 };
 // sea: a naval unit; one of an unknown category is a ship of no kind (the anchor)
 export const glyphOf = (cat, sea = false) => CAT_GLYPH[cat] || (sea ? 'mv' : 'unk');

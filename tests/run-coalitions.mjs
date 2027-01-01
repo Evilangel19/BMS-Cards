@@ -1,7 +1,7 @@
 // Friend and foe come from the relations of the campaign (.tea), the same everywhere: map, ATO, tankers, JTAC, FAC(A), hostile battalion near a target
 import { allyOf, hostileOf, neutralOf } from '../app/js/core/coalitions.js';
 import { allyOf as allyMap } from '../app/js/core/mapdata.js';
-import { jtacPick, pickTankers } from '../app/js/rules/support.js';
+import { jtacPick, pickTankers, svc } from '../app/js/rules/support.js';
 import { fac } from '../app/js/core/flight.js';
 let ok = true;
 const ck = (n, c) => {
@@ -86,6 +86,22 @@ try {
 ck('JTAC: an allied battalion of team 5 serves, the hostile one of team 3 is the enemy', jp && jp.u === jt5);
 const C3 = { ...C2, units: [f, jt5, gnd(12, 5, 1, 112, 112), gnd(13, 6, 1, 112.5, 112.5)] };
 ck('JTAC: no hostile unit (a neutral one is not an enemy), no JTAC', jtacPick(C3, f) === null);
+// the target of the datacard: a battalion that our side did not identify gives no name (1.5.0-beta.107)
+{
+  const hit = { act: 17, arr: 2, dep: 3, x: 110, y: 110 },
+    at = (spA, tid) => {
+      const en = { ...gnd(21, 9, 4, 110, 110), spA },
+        fl = { ...f, omis: 41, wps: [{ act: 1, arr: 1, dep: 1, x: 90, y: 90 }, tid ? { ...hit, tid: en.id } : hit] };
+      return (
+        svc({ ...C2, D: { ...C2.D, S: { ...C2.D.S, 341: 'CAS', 300: '' }, ob: [] }, units: [fl, en] }, fl) || {
+          tgt: '',
+        }
+      ).tgt;
+    };
+  ck('datacard: an identified battalion is named', /Battalion/.test(at(0x2424)));
+  ck('datacard: only spotted, or not: no name', !/Battalion/.test(at(0x24)) && !/Battalion/.test(at(0)));
+  ck('datacard: the one that the plan names keeps its name', /Battalion/.test(at(0, true)));
+}
 // a brigade has no vehicles and stands on one of its battalions: the JTAC is the battalion, also when the brigade is first in the save (1.5.0-beta.104)
 {
   const bde = { ...gnd(14, 5, 1, 111, 111), c: { i: 1, t: 2 } },

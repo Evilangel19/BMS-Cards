@@ -230,8 +230,17 @@ try:
         pg.uncheck('#mpfilw input[data-k=se]'); pg.wait_for_timeout(150); check('unit layers switchable; with every SAM layer off no unit is left', pg.locator('#mpmap .nsym').count() == 0)
         pg.check('#mpfilw input[data-k=sf]'); pg.wait_for_timeout(150); check('friendly SAM range on brings its units back, whatever the unit layer', cnt('su') > 0 and pg.locator('#mpmap .nsym').count() == cnt('su')); pg.uncheck('#mpfilw input[data-k=sf]')
         pg.check('#mpfilw input[data-k=se]'); pg.check('#mpfilw input[data-k=ue]'); pg.check('#mpfilw input[data-k=uf]')
+        # 1.5.0-beta.107: an enemy unit spotted but not identified is UNKNOWN: no name, no type, no ring, no vehicles; a flight is a BANDIT
+        K = pg.evaluate('''()=>{const U=__app.mapV.units(),q=U.filter(m=>m.unk);return {n:q.length,ok:q.every(m=>!m.ally&&m.spotted&&!m.sam&&!m.rng&&!m.det&&m.name=='UNKNOWN'&&m.bn=='UNKNOWN'),known:U.filter(m=>m.hostile&&!m.unk).length}}''')
+        check('UNKNOWN units on the map, with no type and no ring (%s)' % K, K['n'] > 0 and K['ok'] and K['known'] > 0)
+        un = pg.evaluate("()=>{const m=__app.mapV.units().find(m=>m.unk&&m.mk&&m.mk._map);if(!m)return null;m.mk.fire('click',{latlng:m.mk.getLatLng()});return m.real.bn}"); pg.wait_for_timeout(300)
+        tx = pg.locator('.dtp').last.inner_text() if pg.locator('.dtp').count() else ''
+        check('its popup: Not identified, no Vehicles, no Details, not its name', 'UNKNOWN' in tx and 'Not identified' in tx and 'Vehicles' not in tx and un and un not in tx and pg.locator('.dtp [data-a=det]').count() == 0)
+        pg.keyboard.press('Escape'); pg.evaluate("()=>document.querySelectorAll('.leaflet-popup-close-button').forEach(b=>b.click())")
+        bd = pg.evaluate("[...document.querySelectorAll('#mpmap .trk.bdt .trl')].map(e=>e.innerText.split('\\n')[0])")
+        check('a flight not identified is a BANDIT (%d)' % len(bd), all(b.strip() == 'BANDIT' for b in bd))
         # tracks and bullseye
-        check('flights as radar tracks (square, callsign, FL and speed)', pg.locator('#mpmap .trk').count() >= 1 and pg.locator('#mpmap .trk rect:not(.ol)').count() == pg.locator('#mpmap .trk').count()
+        check('flights as radar tracks (square, callsign, FL and speed)', pg.locator('#mpmap .trk').count() >= 1 and pg.locator('#mpmap .trk rect:not(.ol)').count() + pg.locator('#mpmap .trk.bdt').count() == pg.locator('#mpmap .trk').count()
               and pg.evaluate("[...document.querySelectorAll('#mpmap .trl')].every(e=>/^[A-Z0-9]+\\s+\\d{3} \\d+$/.test(e.innerHTML.replace(/<br>/g,' ')))"))
         pg.uncheck('#mpfilw input[data-k=ff]'); pg.uncheck('#mpfilw input[data-k=fe]'); pg.wait_for_timeout(150); check('flight layers switchable', pg.locator('#mpmap .trk').count() == 0)
         pg.check('#mpfilw input[data-k=ff]'); pg.check('#mpfilw input[data-k=fe]')
@@ -432,9 +441,11 @@ try:
         check('enemy SAM rings are orange and dashed', pg.evaluate("(()=>{let n=0,d=0;__app.mapV.leaflet.eachLayer(l=>{if(l.getRadius&&l.options.color=='#ff9f1a'){n++;if(l.options.dashArray)d++}});return n>0&&n==d})()"))
         cols = pg.evaluate("[...document.querySelectorAll('#mpmap .dts.ppt b')].map(b=>getComputedStyle(b).color)")
         check('PPT symbols: SAM threats red, the others green', set(cols) <= {'rgb(255, 93, 93)', 'rgb(61, 220, 132)'} and len(cols) == ppt_n)
-        sam = pg.evaluate("(()=>{let c=null;__app.mapV.leaflet.eachLayer(l=>{if(!c&&l.getRadius&&l.options.color=='#ff9f1a')c=l});const p=c.getLatLng();return [p.lat,p.lng,c.getRadius()/1000]})()")
+        sam = pg.evaluate("(()=>{let c=null;__app.mapV.leaflet.eachLayer(l=>{if(l.getRadius&&l.options.color=='#ff9f1a'&&(!c||l.getRadius()>c.getRadius()))c=l});const p=c.getLatLng();return [p.lat,p.lng,c.getRadius()/1000]})()")
         pg.evaluate("([a,b])=>__app.mapV.leaflet.setView([a,b],9)", sam[:2]); pg.wait_for_timeout(500)
-        pg.mouse.click(*at(sam[0] + sam[2] * 0.5 / 111.12, sam[1])); pg.wait_for_timeout(400)
+        # a point of the ring with no symbol under it
+        free = [q for q in (at(sam[0] + sam[2] * k / 111.12, sam[1] + sam[2] * j / 90) for k in (.5, .3, -.3, -.5, .1, -.1) for j in (0, .3, -.3, .5, -.5)) if pg.evaluate("([x,y])=>{const e=document.elementFromPoint(x,y);return !!e&&!!e.closest('#mpmap')&&!e.closest('.leaflet-marker-icon,.leaflet-control,.leaflet-popup')}", list(q))]
+        pg.mouse.click(*free[0]); pg.wait_for_timeout(400)
         check('clicking inside a SAM ring does nothing any more', pg.locator('.mpop').count() == 0)
         pg.evaluate("([a,b])=>{let m=null,best=1e9;__app.mapV.leaflet.eachLayer(l=>{if(l.options&&l.options.icon&&l.options.icon.options.className=='nsym'&&l._popup){const d=Math.abs(l.getLatLng().lat-a)+Math.abs(l.getLatLng().lng-b);if(d<best){best=d;m=l}}});m.openPopup()}", sam[:2]); pg.wait_for_timeout(300)
         check('the unit popup offers "Add STPT n" with the next free STPT', 'Add STPT %d' % (56 + ppt_n) in pg.inner_text('.mpop'))
@@ -457,6 +468,7 @@ try:
         pg.evaluate("v=>{const e=document.getElementById('mpfill');e.value=v;e.dispatchEvent(new Event('input'))}", 8)
         check('and back at 8 they follow', all(x == .08 for x in pf()))
         nm = pg.locator('#mpmap .nsym i.nm').all_inner_texts()
+        nm = [t for t in nm if t.strip() != 'UNKNOWN'] # 1.5.0-beta.107: an enemy unit that is not identified
         check('units are named after their battalion (354th Infantry ...)', len(nm) > 10 and sum(1 for t in nm if __import__('re').match(r'^\d+(st|nd|rd|th) ', t)) > len(nm) * 0.8)
         # the PPT just made (was a fixed 69: stale since beta.60)
         fire('#mpmap .dts.ppt:has(b:text-is("%d"))' % (56 + ppt_n)); pg.locator('.mpop [data-a=del]').evaluate('e=>e.click()'); pg.wait_for_timeout(300)

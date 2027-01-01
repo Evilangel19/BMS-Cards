@@ -1,7 +1,7 @@
 // @ts-check
 // Part of the datacard core (prototype logic, moved as-is from cam-core.js).
 import { ord, acOf, actName, els0, hms, nearObj, csOf, nAcf } from '../core/flight.js';
-import { mapUnits, toLL, fromLL } from '../core/mapdata.js';
+import { mapUnits, toLL, fromLL, friendsOf, knownTo } from '../core/mapdata.js';
 import { autoBox } from '../core/interdiction.js';
 import { geoLL, hmN, locXY } from './geo.js';
 import { allyOf, hostileOf } from '../core/coalitions.js';
@@ -82,7 +82,7 @@ function tgtFlight(C, ws) {
 function sdBox(C, f, g) {
   try {
     const pts = mapUnits(C, f.owner)
-      .filter(m => m.hostile && m.spotted && !m.sam && !m.carrier && m.u.kind == 'gnd' && !m.subs)
+      .filter(m => m.hostile && m.spot0 && !(m.real || m).sam && m.u.kind == 'gnd' && !m.subs)
       .map(m => ({ x: m.u.x, y: m.u.y }));
     const { K } = autoBox(
       g.map(p => ({ x: p.x, y: p.y })),
@@ -110,8 +110,11 @@ function hostileGnd(C, f, x, y, km = 1) {
   /** @type {any} */
   let b = null,
     bd = km;
+  const mates = friendsOf(C, f.owner),
+    ids = new Set((f.wps || []).filter(w => w.tid && w.tid.n).map(w => w.tid.n + ':' + w.tid.c));
   C.units.forEach(u => {
     if (u.kind != 'gnd' || isBde(u) || u.nameId == null || !hostileOf(C, u.owner, f.owner)) return;
+    if (!ids.has(u.id.n + ':' + u.id.c) && !knownTo(C, u, mates)) return; // its name is not ours to know: the place of the steerpoint
     const d = Math.hypot(u.x - x, u.y - y);
     if (d < bd) {
       bd = d;

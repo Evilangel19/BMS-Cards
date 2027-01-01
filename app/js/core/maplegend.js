@@ -43,7 +43,7 @@ export const GLYPH_WORD = {
   sup: 'supply',
   sf: 'special forces',
   mar: 'marines',
-  unk: 'type not known',
+  unk: 'unit not identified',
 };
 export const SIDE_WORD = { friend: 'Friendly', hostile: 'Enemy', neutral: 'Neutral', unknown: 'Unknown' };
 

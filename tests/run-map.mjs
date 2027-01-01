@@ -134,7 +134,7 @@ if (EK) {
   );
   ck(
     'enemy units spotted by an allied team only',
-    U.filter(u => !u.ally && u.spotted).every(u =>
+    U.filter(u => !u.ally && u.spot0).every(u =>
       (u.subs || [u.u]).every(x =>
         spottedBy(
           x,
@@ -273,7 +273,7 @@ for (const f of ['beartrap/PSI_BEAR_TRAP_26.cam', 'psikorea/PSIKorea.cam', 'evil
   const C = CAM.openCam(new Uint8Array(fs.readFileSync(new URL('./fixtures/' + f, import.meta.url))), CAM.D, f);
   ck(
     f + ' every unit category has a NATO sign',
-    mapUnits(C, C.playerTeam).every(u => glyphOf(u.cat) !== 'unk')
+    mapUnits(C, C.playerTeam).every(u => glyphOf((u.real || u).cat) !== 'unk')
   );
 }
 {
@@ -651,6 +651,60 @@ ck(
     ck('map: late, or too little time: not over the maximum', go(507.4, 600e3, 700e3) == 551);
     ck('map: late at its steerpoint, a slow plan: the cruise', go(500, 9000e3, 8000e3) == 420);
     ck('map: a wait in the plan is not a speed (33 kt)', go(507.4, 600e3, 6000e3) == 420);
+  }
+  // 1.5.0-beta.107 (user, checked on the pictures of BMS): the name of an enemy unit only when it is identified (the high byte of the field), is a fixed SAM, or
+  // is the one the plan of the flight names; a unit only spotted is UNKNOWN, with no range
+  {
+    const g = (c, cls, spA, x = 50, kind = 'gnd') => ({
+        kind,
+        c: { i: cls, t: 1 },
+        id: { n: c, c: 1 },
+        owner: 4,
+        x,
+        y: 100,
+        nameId: c,
+        roster: -1,
+        spA,
+      }),
+      st = Array.from({ length: 8 }, (_, a) => Array.from({ length: 8 }, (_, b) => (a == b ? 1 : 5))),
+      C = {
+        D: {
+          ac: { 7: 'SA-2 (S-75)', 8: 'SA-10 (S-300P)', 9: 'T-90', 10: 'Osa II CLS' },
+          un: {
+            7: ['Air Defense', 40, 20, 1, 60, 100],
+            8: ['Air Defense', 90, 20, 1, 60, 100],
+            9: ['Tank', 0, 0, -1, 0, 0],
+            10: ['MV', 0, 9, -1, 0, 0],
+          },
+          gu: {},
+          fx: { 7: 1 },
+        },
+        stance: st,
+        units: [g(1, 7, 0), g(2, 8, 2), g(3, 8, 0x202), g(4, 9, 2), g(5, 9, 0), g(6, 10, 2, 60, 'sea'), g(7, 9, 0x400)],
+      },
+      of = (U, n) => U.find(m => m.u.id.n == n),
+      U = mapUnits(C, 1);
+    ck(
+      'fixed SAM never spotted: known, with its ring',
+      of(U, 1).spotted && of(U, 1).sam && of(U, 1).name == 'SA-2 (S-75)'
+    );
+    ck(
+      'mobile SAM only spotted: UNKNOWN, no ring',
+      of(U, 2).spotted && of(U, 2).unk && !of(U, 2).sam && of(U, 2).rng === 0
+    );
+    ck(
+      'UNKNOWN: no name, no kind',
+      [2, 4, 5, 6].every(n => of(U, n).bn == 'UNKNOWN' && of(U, n).name == 'UNKNOWN' && of(U, n).cat == 'UNKNOWN')
+    );
+    ck('identified: its name and its ring', of(U, 3).sam && of(U, 3).rng == 90 && !of(U, 3).unk);
+    ck('not spotted stays not spotted', !of(U, 5).spotted && !of(U, 7).spotted);
+    const V = mapUnits(C, 1, { wps: [{ tid: { n: 2, c: 1 } }] });
+    ck(
+      'the unit that the plan of the flight names keeps its name',
+      of(V, 2).name == 'SA-10 (S-300P)' && of(V, 2).order && of(V, 4).unk
+    );
+    ck('a TE: the names as before', of(mapUnits({ ...C, isTe: true }, 1), 4).name == 'T-90');
+    ck('the symbol of an unknown unit and ship: ?', glyphOf('UNKNOWN') == 'unk' && glyphOf('UNKNOWN', true) == 'unk');
   }
   // 1.5.0-beta.106 (user): a brigade of the enemy is known by its battalions that our side spotted, where one of them is
   {

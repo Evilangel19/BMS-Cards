@@ -52,6 +52,7 @@ import {
   frontLine,
   samEdge,
   spottedBy,
+  identifiedBy,
   crossesRoute,
   theaterBounds,
 } from './mapdata.js';
@@ -642,14 +643,14 @@ export function createMap(host, deps) {
     nav: 'VOR and TACAN stations',
     fp: 'The line and the steerpoints of the selected flight',
     fd: 'The label of the selected flight and the distances between its steerpoints',
-    ue: 'Only the units your side has spotted',
-    se: 'The rings of the spotted enemy SAMs',
+    ue: 'The units that your side knows. A question mark is a unit that is spotted, but not identified',
+    se: 'The rings of the enemy SAMs that your side knows',
     sx: 'Only the enemy SAMs whose ring crosses the flight plan of the selected flight',
     wz: 'WEZ exposure time of the selected flight: when and how long the route is inside each enemy SAM ring, and the total along the route (also on the flight label)',
     sf: 'The rings of the friendly SAMs',
     sj: 'Only the JTAC unit of the selected CAS flight',
     fs: 'Only support flights: tankers, AWACS, JSTARS...',
-    fe: 'Only the enemy flights your side has spotted',
+    fe: 'The enemy flights that your side has spotted. BANDIT: the type is not identified',
     rc: 'Approximate coverage of the enemy radars at the chosen altitude',
     da: 'The attack worked out on the A-G page: the lines of each phase and the marks (pop-up, HADB, toss, level)',
     hm: 'The drawing of A-G > HARM for the flight: its SEAD plan, its DEAD tactic, or else the Single shot',
@@ -926,7 +927,15 @@ export function createMap(host, deps) {
         G[k].eachLayer(l => {
           const o = opt(l);
           if (o && /^trk/.test(o.className) && inView(l))
-            add('In flight', / al/.test(o.className) ? 'Friendly flight' : 'Enemy flight', icon(l));
+            add(
+              'In flight',
+              / al/.test(o.className)
+                ? 'Friendly flight'
+                : / bdt/.test(o.className)
+                  ? 'Enemy flight, not identified'
+                  : 'Enemy flight',
+              icon(l)
+            );
         });
     });
     // the enemy radar coverage: the colour of its first area on the screen, the altitude asked for (Filters > Display)
@@ -3620,10 +3629,7 @@ export function createMap(host, deps) {
         '<b>' +
         deps.esc(m.bn) +
         '</b><br>' +
-        deps.esc(m.name) +
-        ' · ' +
-        deps.esc(m.cat) +
-        ' · ' +
+        (m.unk ? 'Spotted, not identified · ' : deps.esc(m.name) + ' · ' + deps.esc(m.cat) + ' · ') +
         deps.esc(teamName(C.D, m.owner)) +
         (m.sam || m.navSam ? '<br>Range ' + m.rng + ' km (low ' + m.low + ' km)' : '') +
         (m.u.kind == 'sea' && patrolBoat(m) ? '<br>MANPADS ' + m.low + ' km, under 15,000 ft' : '') +
@@ -3647,7 +3653,7 @@ export function createMap(host, deps) {
           iconSize: [s.w, s.h],
         }),
         keyboard: false,
-        zIndexOffset: m.sam ? 800 + Math.round(Math.min(m.rng || 0, 190)) : m.ally ? 0 : 200,
+        zIndexOffset: m.sam ? 800 + Math.round(Math.min(m.rng || 0, 190)) : m.ally ? 0 : m.unk ? 100 : 200,
       }).bindTooltip(tip, { direction: 'top', offset: [0, -s.h / 2] }); // exact position; when icons overlap the SAM / air defense units are on top (the dangerous ones), the longest range on top (SA-10 over SHORAD), then the enemy ones
       if (!m.ally || (deps.details && deps.details.ok()))
         mk.bindPopup(() => ro(withDetails(m.ally ? allyPopup(m) : samPopup(m), m)), {
@@ -3776,7 +3782,7 @@ export function createMap(host, deps) {
       row = (k, v, c = '') => `<span>${k}</span><b${c}>${v}</b>`,
       dead = m.telar == 0 ? 'No TELAR' : m.noFcr ? 'No FCR' : '';
     w.className = 'dtp unb';
-    w.innerHTML = `${unitHead(m)}<div class="ung">${row('Type', m.name == m.bn || m.name == m.cat ? deps.esc(m.cat) : deps.esc(m.name) + ' · ' + deps.esc(m.cat))}${
+    w.innerHTML = `${unitHead(m)}<div class="ung">${row('Type', m.unk ? 'Not identified' : m.name == m.bn || m.name == m.cat ? deps.esc(m.cat) : deps.esc(m.name) + ' · ' + deps.esc(m.cat))}${
       nm
         ? row(
             'Range',
@@ -3784,7 +3790,7 @@ export function createMap(host, deps) {
             dead ? ' class="bad"' : ''
           )
         : ''
-    }${m.subs ? row(m.ally ? 'Battalions' : 'Battalions seen', m.subs.length) : ''}${X && m.u.c ? row('Vehicles', '…', ' data-a="cnt"') : ''}${row('Position', fmtLL(m.ll[0], m.ll[1]))}</div><div class="unbar">${btn}</div>${hint ? `<div class="hint">${hint}</div>` : ''}`;
+    }${m.subs ? row(m.ally ? 'Battalions' : 'Battalions seen', m.subs.length) : ''}${X && m.u.c && !m.unk ? row('Vehicles', '…', ' data-a="cnt"') : ''}${row('Position', fmtLL(m.ll[0], m.ll[1]))}</div><div class="unbar">${btn}</div>${hint ? `<div class="hint">${hint}</div>` : ''}`;
     return w;
   }
   const unitHead = m => `<div class="unh">${flagSvg(teamName(deps.getC().D, m.owner))}<b>${deps.esc(m.bn)}</b></div>`;
@@ -3795,11 +3801,11 @@ export function createMap(host, deps) {
   function withDetails(w, m) {
     const X = deps.details,
       bar = w.querySelector('.unbar');
-    if (!X || !X.ok() || !bar || !m.u.c) return w;
+    if (!X || !X.ok() || !bar || !m.u.c || m.unk) return w; // not identified: no vehicles
     const b = document.createElement('button'),
       cnt = w.querySelector('[data-a=cnt]'),
       sum = L => L.reduce((t, v) => t + v.left, 0) + ' of ' + L.reduce((t, v) => t + v.all, 0),
-      list = X.list((m.subs || [m.u]).map(u => [u.c.i, u.roster])); // a brigade: all its battalions
+      list = X.list((m.ids || [m.u]).map(u => [u.c.i, u.roster])); // a brigade: its battalions (of the enemy: the ones identified)
     list.then(L => {
       cnt.textContent = L.length ? sum(L) : '--';
     });
@@ -3946,8 +3952,10 @@ export function createMap(host, deps) {
       const ally = allyOf(C, f.owner, view);
       if (!ally && !C.isTe && !spottedBy(f, mates)) return; // a TE has nothing spotted (no time has run): every flight
       if (ally && st.on.fs && !SUPPORT.has(deps.flightInfo(f).cat)) return; // "support only": tankers, AWACS, airlift, CSAR...
-      const col = ally ? pal.trk : pal.foe,
-        info = deps.flightInfo(f),
+      // an enemy flight spotted but not identified: a triangle the way it flies and BANDIT, as BMS (1.5.0-beta.107)
+      const bandit = !ally && !C.isTe && !identifiedBy(f, mates),
+        col = ally ? pal.trk : pal.foe,
+        info = bandit ? { cs: 'BANDIT', text: 'BANDIT · not identified' } : deps.flightInfo(f),
         g = G[ally ? 'ff' : 'fe'],
         fl = Math.round(s.altFt / 100);
       const ahead = (s.gsKt * 1.852 * 2) / 60 / 111.12; // 2 minutes of flight, degrees of latitude (small-scale vector)
@@ -3980,9 +3988,13 @@ export function createMap(host, deps) {
           dashArray: '0.1 7',
           interactive: false,
         }).addTo(g);
-      const html = `<svg width="14" height="14" viewBox="0 0 14 14"><rect x=".25" y=".25" width="13.5" height="13.5" class="ol"/><rect x="2.75" y="2.75" width="8.5" height="8.5" class="ol"/><rect x="2" y="2" width="10" height="10" class="${f === sel ? 'sel' : ''}${deps.canSelect && !deps.canSelect(f) ? ' ns' : ''}" style="--c:${col}"/></svg><span class="trl" style="color:${col};--c:${col}">${deps.esc(info.cs)}<br>${String(fl).padStart(3, '0')} ${s.gsKt}</span>`;
+      const TRI = 'M7 .6L12.4 13L7 10.2L1.6 13Z',
+        mark = bandit
+          ? `<svg width="14" height="14" viewBox="0 0 14 14"><g transform="rotate(${Math.round(s.hdg)} 7 7)" style="--c:${col}"><path d="${TRI}" class="ol"/><path d="${TRI}" class="bd"/></g></svg>`
+          : `<svg width="14" height="14" viewBox="0 0 14 14"><rect x=".25" y=".25" width="13.5" height="13.5" class="ol"/><rect x="2.75" y="2.75" width="8.5" height="8.5" class="ol"/><rect x="2" y="2" width="10" height="10" class="${f === sel ? 'sel' : ''}${deps.canSelect && !deps.canSelect(f) ? ' ns' : ''}" style="--c:${col}"/></svg>`,
+        html = `${mark}<span class="trl" style="color:${col};--c:${col}">${deps.esc(info.cs)}<br>${String(fl).padStart(3, '0')} ${s.gsKt}</span>`;
       L.marker(s.ll, {
-        icon: L.divIcon({ className: ally ? 'trk al' : 'trk', html, iconSize: [14, 14] }),
+        icon: L.divIcon({ className: ally ? 'trk al' : bandit ? 'trk bdt' : 'trk', html, iconSize: [14, 14] }),
         zIndexOffset: 500,
         keyboard: false,
       })
