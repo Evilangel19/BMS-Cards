@@ -232,20 +232,20 @@ try:
         pg.locator('.dtp .dtv .noe').first.click(); pg.wait_for_timeout(200)
         check('a vehicle with no entry: a message, the list stays (%s)' % pg.inner_text('#mptoast'), 'is not in the TacRef' in pg.inner_text('#mptoast') and pg.locator('.dtp .dtv button').count() > 0)
         if SHOTS: pg.screenshot(path=SHOTS + '/map-noentry.png')
+        # 1.5.0-beta.106: Brigades next to Friendly units and Enemy units: the brigades in place of the battalions, never both (as BMS)
+        CNT = '''a=>{const U=__app.mapV.units().filter(m=>m.u.kind=='gnd'&&!m.sam&&!!m.ally==a),v=m=>m.mk._map?1:0;return [U.filter(m=>m.subs).reduce((t,m)=>t+v(m),0),U.filter(m=>!m.subs).reduce((t,m)=>t+v(m),0)]}'''
+        for a, k in ((True, 'bf'), (False, 'be')):
+            c0 = pg.evaluate(CNT, a); ch = pg.is_checked('#mpfilw input[data-k=%s]' % ('uf' if a else 'ue'))
+            pg.evaluate("k=>document.querySelector('#mpfilw [data-b='+k+']').click()", k); pg.wait_for_timeout(350); c1 = pg.evaluate(CNT, a)
+            check('%s: battalions, then brigades (%s %s)' % (k, c0, c1), c0[0] == 0 and c0[1] > 0 and c1[1] == 0 and (c1[0] > 0 or not a))
+            check('%s: lit, the layer does not change' % k, pg.evaluate("k=>document.querySelector('#mpfilw [data-b='+k+']').getAttribute('aria-pressed')", k) == 'true' and ch == pg.is_checked('#mpfilw input[data-k=%s]' % ('uf' if a else 'ue')))
+        if SHOTS: pg.screenshot(path=SHOTS + '/map-brigades.png')
         q = pg.evaluate(ALL, 'b'); pg.wait_for_timeout(400); t = pg.locator('.dtp').last.inner_text()
         check('a brigade: its name, its battalions, their vehicles (%s: %s)' % (q, t.replace('\n', ' ')), 'Brigade' in t and 'Battalions' in t and '--' not in t)
         if SHOTS: pg.screenshot(path=SHOTS + '/map-brigade.png')
-        # 1.5.0-beta.104: a brigade on the place of one of its battalions stands above it: the two symbols do not cover each other, at each zoom
-        HID = '''z=>{const M=__app.mapV.leaflet;const U=__app.mapV.units(),B=U.find(m=>m.ally&&m.subs&&m.mk._map&&m.subs.some(s=>s.x==m.u.x&&s.y==m.u.y));if(!B)return null;M.setView(B.ll,z,{animate:false});
-          const b=U.find(m=>!m.subs&&m.u.x==B.u.x&&m.u.y==B.u.y&&m.mk._map),r=m=>m.mk._icon.querySelector('svg .fr').getBoundingClientRect(),p=r(B),q=r(b);return [Math.round(q.top-p.bottom),Math.round(Math.abs(p.left-q.left))]}'''
-        pg.evaluate("()=>{const M=__app.mapV.leaflet;M.closePopup();window._vw=[M.getCenter(),M.getZoom()]}")
-        for z in (7, 9, 11):
-            v = pg.evaluate(HID, z); pg.wait_for_timeout(350); v = pg.evaluate(HID, z)
-            check('zoom %d: the brigade is above its battalion (gap, side %s)' % (z, v), v and 0 <= v[0] <= 12 and v[1] <= 1)
-        if SHOTS: pg.screenshot(path=SHOTS + '/map-brigade-above.png')
-        pg.evaluate("()=>{__app.mapV.leaflet.setView(..._vw,{animate:false})}"); pg.wait_for_timeout(300)
         pg.evaluate(ALL, 'b'); pg.wait_for_timeout(400)
         pg.locator('.dtp [data-a=det]').last.click(); pg.wait_for_timeout(400); check('and its list', pg.locator('.dtp .dtv button').count() > 0 or pg.is_visible('#trback'))
+        for b in ('bf', 'be'): pg.evaluate("k=>document.querySelector('#mpfilw [data-b='+k+']').click()", b)
         pg.click('[data-t=dc]'); pg.wait_for_timeout(200)
         # a spotted enemy: its own popup (PPT or target) keeps its controls and has Details too
         pg.click('[data-t=mp]'); pg.wait_for_timeout(500)

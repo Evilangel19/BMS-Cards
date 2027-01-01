@@ -789,8 +789,9 @@ export function createMap(host, deps) {
       if (p) p.style.opacity = o < 1 ? o : '';
     });
   };
+  const BDE = { ue: 'be', uf: 'bf' }; // the switch Brigades of a row of units
   const layerRow = l =>
-    `<label class="mpr${l[3] ? ' sub' : ''}" data-row="${l[0]}"${TIP[l[0]] ? ` title="${TIP[l[0]]}"` : ''}><input type="checkbox" data-k="${l[0]}"${st.on[l[0]] ? ' checked' : ''}> <span class="lt">${fe(l[1])}</span></label>`;
+    `<label class="mpr${l[3] ? ' sub' : ''}" data-row="${l[0]}"${TIP[l[0]] ? ` title="${TIP[l[0]]}"` : ''}><input type="checkbox" data-k="${l[0]}"${st.on[l[0]] ? ' checked' : ''}> <span class="lt">${fe(l[1])}</span>${BDE[l[0]] ? `<button type="button" class="mpill" data-b="${BDE[l[0]]}" aria-pressed="${!!st.on[BDE[l[0]]]}" title="Show the brigades in place of the battalions. The SAM sites stay.">Brigades</button>` : ''}</label>`;
   // THE LEGEND (1.4.0-beta.59): the symbols of the layers that are on, in the part of the map on the screen, as the map draws them (a copy of the icon
   // of a marker, its numbers and names taken out). Sorted and written by core/maplegend.js. ssSet / legSet: the SCREENSHOT and LEGEND buttons
   let ssSet = () => {},
@@ -1287,6 +1288,26 @@ export function createMap(host, deps) {
           }
           masters();
           sync();
+        })
+    );
+    el.querySelectorAll('.mpill').forEach(
+      b =>
+        (b.onclick = e => {
+          e.preventDefault(); // the row is the label of its layer
+          const k = b.dataset.b,
+            par = k == 'bf' ? 'uf' : 'ue';
+          st.on[k] = !st.on[k];
+          b.setAttribute('aria-pressed', !!st.on[k]);
+          map && map.closePopup();
+          if (st.on[k] && !st.on[par]) setLayers([par], true);
+          save();
+          sync();
+          if (!deps.anim || deps.anim())
+            UL.forEach(m => {
+              const i = m.mk && m.mk._icon;
+              if (i && m.u.kind == 'gnd' && !m.sam && !!m.ally == (k == 'bf'))
+                i.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+            });
         })
     );
     // SCREENSHOT opens its three buttons above it (no panel, as the DTC functions); a choice closes them. LEGEND and SCREENSHOT: one open at a time
@@ -3573,8 +3594,9 @@ export function createMap(host, deps) {
   // a country that is neither with us nor against us is neutral (core/coalitions.js), not hostile
   const side = m => (m.ally ? 'friend' : m.hostile ? 'hostile' : 'neutral');
   const isBrigade = m => m.u.kind == 'gnd' && m.u.c.t == 2;
-  // a brigade is on the place of one of its battalions: its symbol goes above that of the battalion, so both can be seen and clicked (user, 1.5.0-beta.104)
-  const onBn = m => !!m.subs && m.subs.some(s => s.x == m.u.x && s.y == m.u.y);
+  // as BMS: the battalions or the brigades, never both (Brigades next to Enemy units and Friendly units: st.on.be, st.on.bf). With the brigades on,
+  // every battalion goes but the SAM sites: their ring would have no symbol (user, 1.5.0-beta.106)
+  const shownU = m => m.u.kind != 'gnd' || m.sam || !!m.subs == !!(m.ally ? st.on.bf : st.on.be);
   // units and SAM rings (campaign / faction change)
   // the ring of a SAM (km): the range of its pre-planned threat in Ppt.ini when the list has one, else the range of its unit class (the same on the
   // Map page, SEAD and DEAD)
@@ -3593,7 +3615,6 @@ export function createMap(host, deps) {
       if (m.sam) m.rng = samRng(m.name, m.rng);
     }); // same ring as the pre-planned threat of the list
     UL.forEach(m => {
-      const up = onBn(m) ? 28 : 0;
       const s = unitSymbol(m.cat, side(m), { sea: m.u.kind == 'sea', brigade: isBrigade(m) });
       const tip =
         '<b>' +
@@ -3621,13 +3642,13 @@ export function createMap(host, deps) {
           : '');
       const mk = L.marker(m.ll, {
         icon: L.divIcon({
-          className: 'nsym' + (s.gk == 'hq' ? ' hq' : '') + (up ? ' up' : ''),
+          className: s.gk == 'hq' ? 'nsym hq' : 'nsym',
           html: s.html + '<i class="nm">' + deps.esc(m.bn) + '</i>',
           iconSize: [s.w, s.h],
         }),
         keyboard: false,
         zIndexOffset: m.sam ? 800 + Math.round(Math.min(m.rng || 0, 190)) : m.ally ? 0 : 200,
-      }).bindTooltip(tip, { direction: 'top', offset: [0, -s.h / 2 - up] }); // exact position; when icons overlap the SAM / air defense units are on top (the dangerous ones), the longest range on top (SA-10 over SHORAD), then the enemy ones
+      }).bindTooltip(tip, { direction: 'top', offset: [0, -s.h / 2] }); // exact position; when icons overlap the SAM / air defense units are on top (the dangerous ones), the longest range on top (SA-10 over SHORAD), then the enemy ones
       if (!m.ally || (deps.details && deps.details.ok()))
         mk.bindPopup(() => ro(withDetails(m.ally ? allyPopup(m) : samPopup(m), m)), {
           className: 'mpop',
@@ -3638,7 +3659,7 @@ export function createMap(host, deps) {
         }); // an enemy unit can become a PPT threat
       m.mk = mk;
       if (m.sam) G.su.addLayer(mk);
-      else mk.addTo(G[m.ally ? 'uf' : 'ue']);
+      else if (shownU(m)) mk.addTo(G[m.ally ? 'uf' : 'ue']);
     });
   }
   // SAM range rings. With the "crossing" switch on and a flight selected, only the enemy rings that touch its flight plan are drawn (thicker).
@@ -3733,9 +3754,10 @@ export function createMap(host, deps) {
   function unitVis() {
     const sj = !!st.on.sj,
       jt = sj ? jtacOf() : null;
-    UL.filter(m => !m.sam && m.ally && m.mk).forEach(m => {
-      if (!sj || m.u === jt) G.uf.addLayer(m.mk);
-      else G.uf.removeLayer(m.mk);
+    UL.filter(m => !m.sam && m.mk).forEach(m => {
+      const g = G[m.ally ? 'uf' : 'ue'];
+      if (sj && m.ally ? m.u === jt : shownU(m)) g.addLayer(m.mk);
+      else g.removeLayer(m.mk);
     }); // "JTAC only": that unit alone - and none when the flight has no JTAC
     UL.filter(m => m.sam && m.mk).forEach(m => {
       const on = m.ally ? (st.on.uf && !sj) || st.on.sf : st.on.ue || (st.on.se && (!SX || m.hit)); // allied air defense: not part of "JTAC only" (its own range switch still shows it)
@@ -3762,7 +3784,7 @@ export function createMap(host, deps) {
             dead ? ' class="bad"' : ''
           )
         : ''
-    }${m.subs ? row('Battalions', m.subs.length) : ''}${X && m.u.c ? row('Vehicles', '…', ' data-a="cnt"') : ''}${row('Position', fmtLL(m.ll[0], m.ll[1]))}</div><div class="unbar">${btn}</div>${hint ? `<div class="hint">${hint}</div>` : ''}`;
+    }${m.subs ? row(m.ally ? 'Battalions' : 'Battalions seen', m.subs.length) : ''}${X && m.u.c ? row('Vehicles', '…', ' data-a="cnt"') : ''}${row('Position', fmtLL(m.ll[0], m.ll[1]))}</div><div class="unbar">${btn}</div>${hint ? `<div class="hint">${hint}</div>` : ''}`;
     return w;
   }
   const unitHead = m => `<div class="unh">${flagSvg(teamName(deps.getC().D, m.owner))}<b>${deps.esc(m.bn)}</b></div>`;
