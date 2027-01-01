@@ -768,6 +768,57 @@ canvas {
 .nsym.hq .nm {
   margin-top: 8px;
 }
+/* the units on one point (core/mapstack.js): one of a far group is hidden, the number on the first; the names beside an open group */
+.nsym.sth {
+  display: none !important;
+}
+.nsym .stn {
+  position: absolute;
+  right: -6px;
+  top: -6px;
+  min-width: 13px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  background: #0d1b2a;
+  border: 1px solid #e6edf3;
+  color: #e6edf3;
+  font: 700 9.5px/12px system-ui;
+  text-align: center;
+  transition:
+    background 0.15s,
+    color 0.15s;
+  animation: appear 0.15s ease-out;
+}
+:is(#mpbody, .mpx).zlo .nsym .stn {
+  right: 1px;
+  top: -2px;
+}
+:is(#mpbody, .mpx).zmid .nsym .stn {
+  right: -3px;
+  top: -4px;
+}
+.nsym:hover .stn {
+  background: #e6edf3;
+  color: #0d1b2a;
+}
+.nsym:is(.stl, .str) .nm {
+  top: 50%;
+  margin-top: 0;
+  transform: translateY(-50%);
+}
+.nsym.str .nm {
+  left: calc(100% + 2px);
+}
+.nsym.stl .nm {
+  left: auto;
+  right: calc(100% + 2px);
+}
+.nsym.stt .nm {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 1px;
+}
 .nsym .t {
   fill: var(--c);
   font: 700 8.5px system-ui;
