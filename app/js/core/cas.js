@@ -34,7 +34,7 @@ export const JTAC_NM = 30, // the JTAC of BMS answers within 30 NM (Comms & Nav 
   CROSS_DEG = 3, // a radial within 3° of a cardinal direction takes its letter (the IP dragged on the map)
   PASS_NM = 1, // the egress drawn: on the final attack heading 1 NM past the Echo, then a turn of 1.5 NM radius (a drawing, estimated)
   TURN_NM = 1.5,
-  FRI_NM = 10, // the PPT FRI: the nearest friendly unit within 10 NM of the Echo, more than 1 NM from the JTAC (one PPT for one place)
+  FRI_NM = 10, // the friendly units of the page and of line 8: within 10 NM of the Echo (user, 1.5.0-beta.113); the PPT FRI: the nearest, more than 1 NM from the JTAC (one PPT for one place)
   FRI_SAME_NM = 1;
 export const LETTERS = /** @type {const} */ ({ A: 0, B: 90, C: 180, D: 270 });
 const CARD = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -57,6 +57,8 @@ export const n180 = a => {
 export const brg = (a, b) => n360((Math.atan2(b.x - a.x, b.y - a.y) * 180) / Math.PI);
 /** the distance in NM */
 export const nm = (a, b) => Math.hypot(b.x - a.x, b.y - a.y) / KM_NM;
+/** the distance of a friendly unit: metres under 1 NM, as line 8 of the 9-line; then miles (the save has the units on a grid of 1 km) */
+export const friDist = d => (d < 1 ? fmt(Math.round((d * 1852) / 100) * 100) + ' M' : d.toFixed(1) + ' NM');
 /** the point at a true bearing and a distance (NM) from p */
 export const at = (p, b, d) => {
   const r = (b * Math.PI) / 180;
@@ -297,8 +299,8 @@ export function casPlan(X, S, mag) {
   const eg = egressPath(E, fahT, egT, dest);
   // the friendly units from the Echo; line 8 the nearest
   const fr = X.friends.map(u => ({ ...u, d: nm(E, u), b: brg(E, u) })).sort((p, q) => p.d - q.d),
-    near = fr[0] || null,
-    l8 = near ? card8(near.b) + ' ' + fmt(Math.round((near.d * 1852) / 100) * 100) : 'NONE';
+    near = fr[0] && fr[0].d <= FRI_NM ? fr[0] : null,
+    l8 = near ? card8(near.b) + ' ' + friDist(near.d) : 'NONE WITHIN ' + FRI_NM + ' NM';
   // ---- the checks: [text, true red | 'y' yellow | false grey]; bad: what turns a slider of the page red
   const C = [],
     R = [],
@@ -455,7 +457,7 @@ export function nineLine(P, o) {
     ['5', 'DESC', o.desc || '____'],
     ['6', 'LOC', ll],
     ['7', 'MARK', o.mark || 'NONE'],
-    ['8', 'FRND', P.l8 + (P.near ? ' M' : '')],
+    ['8', 'FRND', P.l8],
     ['9', 'EGRS', P.egCall.toUpperCase()],
   ];
 }

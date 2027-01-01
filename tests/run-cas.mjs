@@ -18,6 +18,7 @@ import {
   DEF,
   D_MIN,
   JTAC_NM,
+  friDist,
 } from '../app/js/core/cas.js';
 import { cleanAg, agLines, agBox } from '../app/js/core/agrules.js';
 import { KM_NM } from '../app/js/core/interdiction.js';
@@ -139,7 +140,12 @@ ck(
   'clear: the grey line',
   P.checks.some(c => c[1] === false && /clear of the threats seen/.test(c[0])) && !P.checks.some(c => c[1] === true)
 );
-ck('line 8: the nearest friendly SW 11 200 m (' + P.l8 + ')', P.l8 == 'SW 11 200' && P.near.name == '31st Armor');
+// 1.5.0-beta.113 (user): within 10 NM; metres under 1 NM, then miles
+ck(
+  'distance of a friendly unit',
+  friDist(0.54) == '1 000 M' && friDist(0.99) == '1 800 M' && friDist(1) == '1.0 NM' && friDist(5.08) == '5.1 NM'
+);
+ck('line 8: the nearest friendly SW 6.0 NM (' + P.l8 + ')', P.l8 == 'SW 6.0 NM' && P.near.name == '31st Armor');
 ck('the PPT: ECH, IP1, JTA, FRI', P.ppt.map(p => p.k).join() == 'ech,ip1,jta,fri' && P.ppt[3].label == '31st Armor');
 ck(
   'OA1 the IP, OA2 the end of the hold, the block',
@@ -334,7 +340,7 @@ const L9 = nineLine(P, { elev: 820, desc: 'ARMOR', ll: 'N 37 30.000 E 127 00.000
 ck(
   'the 9-line: D8, 098 offset right, 8.0 NM, 820 FT, the location, no mark, SW, the egress',
   L9.map(l => l[2]).join('|') ==
-    'D8|098 · RIGHT|8.0 NM|820 FT|ARMOR|N 37 30.000 E 127 00.000|NONE|' + P.l8 + ' M|' + P.egCall.toUpperCase()
+    'D8|098 · RIGHT|8.0 NM|820 FT|ARMOR|N 37 30.000 E 127 00.000|NONE|' + P.l8 + '|' + P.egCall.toUpperCase()
 );
 ck('the 9-line with no elevation: blank', nineLine(P, {})[3][2] == '____ FT' && nineLine(P, {})[5][2] == '____');
 const ci = checkIn(P, {
