@@ -8,10 +8,17 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
+1.5.0-beta.105: Lightning 2 (Bear Trap) had 2 430 kt on the datacard and on the map while it goes to its hold (user, 2027-01-01).
+
 ## Cause and decisions
+
+- The save has times, not speeds. It puts the arrival at a hold from its push, back: it can be a few seconds after the steerpoint before it, or before it. 24 holds of 407 in five campaigns.
+- To a hold only: over the maximum speed of the aircraft (VCD MaxSpeed), or no time = its cruise (UCD MoveSpeed). The other legs keep the speed of the plan: the pilot needs it for the time on target.
 
 ## Results
 
 ## Done
 
 ## Next step
+
+- The correction, the tables of the tests made again, the golden test.
