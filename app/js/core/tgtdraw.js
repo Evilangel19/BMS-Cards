@@ -100,7 +100,7 @@ export function groupTargets(points, objs, km = 3) {
     if (!isFinite(p.x) || !isFinite(p.y)) continue;
     let ob = null,
       bd = km;
-    // alone: a steerpoint of a flight with no target (rules/support.js svc `none`), not on the object near it
+    // alone: a steerpoint of a flight with no target, or whose target is a unit (rules/support.js svc `none`, `unit`), not on the object near it
     for (const o of p.alone ? [] : objs || []) {
       const d = Math.hypot(o.x - p.x, o.y - p.y);
       if (d < bd) {
@@ -108,9 +108,14 @@ export function groupTargets(points, objs, km = 3) {
         ob = o;
       }
     }
-    const key = ob
-      ? 'o' + ob.id
-      : 'p' + (p.alone ? p.name : p.ref || p.short || p.name) + ':' + p.x.toFixed(3) + ',' + p.y.toFixed(3);
+    // reach: the steerpoint near the unit that is the target of the flight (a CAS) goes with it
+    const mate =
+        p.alone && p.reach ? out.find(t => t.name == p.name && Math.hypot(t.x - p.x, t.y - p.y) < p.reach) : null,
+      key = mate
+        ? mate.key
+        : ob
+          ? 'o' + ob.id
+          : 'p' + (p.alone ? p.name : p.ref || p.short || p.name) + ':' + p.x.toFixed(3) + ',' + p.y.toFixed(3);
     let t = by.get(key);
     if (!t) {
       t = {

@@ -521,6 +521,8 @@ export function createTargetPage(deps) {
     });
   }
 
+  // the unit that is the target itself (a CAS): not one of the units near it
+  const isTgt = (t, u) => t.objId == null && u.nm < 0.05 && u.name == t.name;
   // ---- what the datacard gives for the target on screen (ground in km)
   function dc() {
     const t = tgt();
@@ -1758,6 +1760,7 @@ export function createTargetPage(deps) {
       DM.slice(0, o.dmpis || 4).forEach(a =>
         L(`${a.t}${a.ref ? ' (' + a.ref + ')' : ''}: ${a.d} · ${a.w} · fuze ${a.fz}`)
       );
+    else if (D && !t.dmpis.length) L('No DMPI in the DTC.', p.mu);
     else M();
     y += LH / 3;
     H('4. THREATS');
@@ -1769,6 +1772,7 @@ export function createTargetPage(deps) {
         )
       );
       D.units
+        .filter(q => !isTgt(t, q))
         .slice(0, 6)
         .forEach(q => L(`${q.name}: ${q.nm.toFixed(1)} NM ${brgM(q.brg)}`, PF.pst == 'prog' ? COL.unit : '#b00000'));
       if (!D.sams.length && !D.units.length) L('No known enemy SAM or unit near the target.', p.mu);
@@ -1781,7 +1785,8 @@ export function createTargetPage(deps) {
         L(
           `${R.mode || 'Attack'} · run-in ${R.hdg != null ? brgM(R.hdg) : '—'}${R.kcas ? ' · ' + R.kcas + ' KCAS' : ''}${R.rel ? ' · release ' + Math.round(R.rel).toLocaleString('en-US').replace(/,/g, ' ') + ' ft AGL' : ''}`
         );
-        L(`Egress ${R.ehdg != null ? brgM(R.ehdg) : '—'}${R.wpn ? ' · ' + R.wpn : ''}`);
+        const wpn = R.wpn || (!t.dmpis.length && deps.info && deps.info().wpn) || ''; // with no DMPI line, the weapon of the loadout is here
+        L(`Egress ${R.ehdg != null ? brgM(R.ehdg) : '—'}${wpn ? ' · ' + wpn : ''}`);
       } else {
         L(
           `Flight plan: STPT ${R.stpt}${R.ipName ? ' from ' + R.ipName : ''}${R.hdg != null ? ' · in ' + brgM(R.hdg) : ''}`
@@ -2194,7 +2199,10 @@ export function createTargetPage(deps) {
             ])
         : []),
       ...(D0 && PF.show.unit
-        ? D0.units.slice(0, 2).map(z => String(z.name).toUpperCase() + ' ' + z.nm.toFixed(1) + ' NM')
+        ? D0.units
+            .filter(z => !isTgt(t, z))
+            .slice(0, 2)
+            .map(z => String(z.name).toUpperCase() + ' ' + z.nm.toFixed(1) + ' NM')
         : []),
       ...(NEAR.key == t.key
         ? NEAR.list.map(r => {

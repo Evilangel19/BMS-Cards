@@ -508,7 +508,9 @@ function tgtDeps() {
         P = dtcPoints(lines);
       const f = curFlight(),
         sv = f && f.wps && ST.C ? CAM.svc(ST.C, f) : null,
-        free = sv && sv.none ? { name: sv.tgt, alone: true } : null; // a flight with no target: the name of the datacard, no object near it
+        unit = sv && sv.unit,
+        // a flight with no target, or a CAS with a known battalion: the name of the datacard, not the object near its steerpoint
+        free = sv && (sv.none || unit) ? { name: sv.tgt, alone: true, ...(unit ? { reach: 5 } : null) } : null;
       let act0 = -1; // the action of the flight
       if (f && f.wps) {
         const a = f.wps.find(p => ![0, 1, 2, 3, 4, 7, 8].includes(p.act));
@@ -523,6 +525,7 @@ function tgtDeps() {
             y: a.y,
             dmpi: false,
             ...free,
+            ...unit, // the position of the battalion, as on the datacard
           });
       }
       if (P)
@@ -572,7 +575,7 @@ function tgtDeps() {
             y: a.t.n / FT_KM,
             altFt: 0,
             dmpi: true,
-            ...(wp && wp.act == act0 ? free : null),
+            ...(wp && wp.act == act0 ? { ...free, ...(unit ? { dmpi: false } : null) } : null), // the battalion is the target, not the steerpoint
           });
       } catch (e) {}
       let objs = [];
