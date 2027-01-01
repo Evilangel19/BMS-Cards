@@ -3,7 +3,7 @@
 // center) to latitude/longitude and builds the point/line sets the map layers draw. Pure functions, no DOM.
 import { carriers, carrierRadio } from './carriers.js';
 import { tmInv, tmFwd, getGeo } from '../rules/geo.js';
-import { ord, legKt } from './flight.js';
+import { ord, legKtOf } from './flight.js';
 import { allyOf, hostileOf } from './coalitions.js';
 import { clean } from './flight.js';
 import { toMag } from './magvar.js';
@@ -245,7 +245,7 @@ export function flightNow(C, f) {
     hdg: (brg + 360) % 360,
     mhdg: toMag(brg, f.x, f.y),
     altFt,
-    gsKt: Math.round(legKt(a, p, 0)),
+    gsKt: Math.round(legKtOf(C, f, f.curwp - 1, 0)),
   };
 }
 // The track behind a flight (s: its state from flightNow), n points, one every sec seconds, from the aircraft back: [lat, lon]. A flight on its leg came

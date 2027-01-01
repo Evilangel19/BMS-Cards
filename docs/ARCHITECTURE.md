@@ -43,6 +43,8 @@ docs/              this file, ROADMAP.md, the logo and the pictures of the READM
 5. A mission file (`core/mission.js`) carries one package to a pilot without the campaign, but not without the game data (the tables of `data/index.js`: a mission is refused without them, like a campaign). A mission of another pilot brings only the DTC block (`DTC_BLOCK_SECS`, checked line by line like the edits): it goes into the pilot's own DTC (`<callsign>.ini` of the DTC folder, opened by itself); when no DTC is open a window waits: open the DTC, open the mission without the DTC data, or cancel. `msfLoad` returns true only when the mission was opened.
 6. Kneeboard: the DDS files are written in the kneeboard folder; the originals are kept once for each folder in `backup\kneeboard` (`index.json` gives the sub-folder of each folder; the copies made before the index belong to the first folder that asks).
 
+Speed of a leg: `core/flight.js` `legKt` (distance / time of the save) and `legKtOf`, the one to use for a flight: to a hold it does not go over the maximum speed of the aircraft (`D.sp`: cruise and maximum, kt). `holdWps` gives the same plan to the fuel plan.
+
 ## State and settings
 
 - `ST` (`app/js/app/state.js`) holds what several modules assign. Settings: `config.json` next to the exe (desktop) or the browser storage; remembered choices (last DTC / campaign) live under `ui` in the config.

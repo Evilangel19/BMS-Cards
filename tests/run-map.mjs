@@ -37,7 +37,7 @@ import {
   FT_KM,
   lineOf,
 } from '../app/js/core/mapdtc.js';
-import { csOf, legKt } from '../app/js/core/flight.js';
+import { csOf, legKt, legKtOf, holdWps } from '../app/js/core/flight.js';
 import { parseDtc } from '../app/js/parsers/dtc.js';
 import { fromLL } from '../app/js/core/mapdata.js';
 import { tmInv, tmFwd } from '../app/js/rules/geo.js';
@@ -629,6 +629,37 @@ ck(
     ck('PSIKorea, Lancer 3: on STPT 3', dNm(flightNow(PK, l3), l3.wps[2]) < 1);
     ck('PSIKorea, Jump 5: about 11 NM from STPT 8', near(dNm(flightNow(PK, j5), j5.wps[7]), 11, 1));
   }
+  // 1.5.0-beta.105 (user): the save puts the arrival at a hold a few seconds after the steerpoint before it: 2 430 kt on the datacard and on the map
+  {
+    const D = { sp: { 7: [420, 551] } },
+      hold = (arr, act = 8) => ({
+        c: { i: 7 },
+        curwp: 3,
+        x: 510,
+        y: 500,
+        z: -12000,
+        wps: [w(450, 500, 0, 1000, 0, 1), w(500, 500, 1100, 600e3), w(512, 500, 1200, arr, 960e3, act)],
+      });
+    ck('hold: a speed over the maximum of the aircraft = its cruise', legKtOf({ D }, hold(609e3), 2) == 420);
+    ck('hold: an arrival before the steerpoint before it = the cruise', legKtOf({ D }, hold(540e3), 2) == 420);
+    ck('hold: a speed that the aircraft can fly stays', legKtOf({ D }, hold(650e3), 2) == 465);
+    ck('not a hold: the speed of the plan', legKtOf({ D }, hold(630e3, 0), 2) == 780);
+    ck('no table of the speeds: the speed of the plan', legKtOf({ D: {} }, hold(609e3), 2) == 2590);
+    // the fuel plan: the time of that leg at the cruise, taken from the time of the hold (the push does not move)
+    const hp = holdWps({ D }, hold(609e3)),
+      ok = hold(650e3);
+    ck(
+      'fuel: the arrival at the hold at the cruise speed',
+      near((hp[2].arr - 600e3) / 1000, 55.5, 0.2) && hp[2].dep == 960e3
+    );
+    ck('fuel: a plan that can be flown stays the same object', holdWps({ D }, ok) === ok.wps);
+    ck('map: the flight that goes to its hold', flightNow({ ...T, D }, hold(609e3)).gsKt == 420);
+    const BT = opn('beartrap/PSI_BEAR_TRAP_26.cam');
+    if (BT && CAM.D.sp) {
+      const l2 = find(BT, 'Lightning 2');
+      ck('Bear Trap, Lightning 2: 420 kt to the hold', / 420$/.test(CAM.fillCard(BT, l2).fp2_4));
+    }
+  }
   const EI = opn('eviliron/EvilIron.cam');
   if (EI) {
     const l2 = find(EI, 'Lancer 2');
@@ -641,7 +672,7 @@ ck(
           const F = CAM.fillCard(EI, f);
           return f.wps.slice(0, 23).every((p, i) => {
             const c = /\/ (\d+)$/.exec(F['fp' + i + '_4'] || '');
-            return !i || !c || p.act == 7 || (f.wps[i - 1].act == 7 && i > 1) || +c[1] == legKt(f.wps[i - 1], p);
+            return !i || !c || p.act == 7 || (f.wps[i - 1].act == 7 && i > 1) || +c[1] == legKtOf(EI, f, i);
           });
         })
     );
