@@ -100,14 +100,17 @@ export function groupTargets(points, objs, km = 3) {
     if (!isFinite(p.x) || !isFinite(p.y)) continue;
     let ob = null,
       bd = km;
-    for (const o of objs || []) {
+    // alone: a steerpoint of a flight with no target (rules/support.js svc `none`), not on the object near it
+    for (const o of p.alone ? [] : objs || []) {
       const d = Math.hypot(o.x - p.x, o.y - p.y);
       if (d < bd) {
         bd = d;
         ob = o;
       }
     }
-    const key = ob ? 'o' + ob.id : 'p' + (p.ref || p.short || p.name) + ':' + p.x.toFixed(3) + ',' + p.y.toFixed(3);
+    const key = ob
+      ? 'o' + ob.id
+      : 'p' + (p.alone ? p.name : p.ref || p.short || p.name) + ':' + p.x.toFixed(3) + ',' + p.y.toFixed(3);
     let t = by.get(key);
     if (!t) {
       t = {

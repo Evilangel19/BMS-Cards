@@ -506,9 +506,13 @@ function tgtDeps() {
     async points() {
       const pts = [],
         P = dtcPoints(lines);
-      const f = curFlight();
+      const f = curFlight(),
+        sv = f && f.wps && ST.C ? CAM.svc(ST.C, f) : null,
+        free = sv && sv.none ? { name: sv.tgt, alone: true } : null; // a flight with no target: the name of the datacard, no object near it
+      let act0 = -1; // the action of the flight
       if (f && f.wps) {
         const a = f.wps.find(p => ![0, 1, 2, 3, 4, 7, 8].includes(p.act));
+        if (a) act0 = a.act;
         if (a && [14, 15, 16, 17, 19].includes(a.act))
           pts.push({
             kind: 'flight',
@@ -518,6 +522,7 @@ function tgtDeps() {
             x: a.x,
             y: a.y,
             dmpi: false,
+            ...free,
           });
       }
       if (P)
@@ -567,6 +572,7 @@ function tgtDeps() {
             y: a.t.n / FT_KM,
             altFt: 0,
             dmpi: true,
+            ...(wp && wp.act == act0 ? free : null),
           });
       } catch (e) {}
       let objs = [];

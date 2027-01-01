@@ -71,6 +71,7 @@ function svc(C, f) {
         : bn
           ? bn.name
           : box || (o && o[1]) || ship || gen || nm,
+    none: !!gen, // the flight has no target: its steerpoints are not on the object near them (the Target page)
     fl: hv, // the flight protected: not the secondary target too
     nm, // the name of the action (the other HAVCAP of the same asset shows "CAP")
     ll: bn ? geoLL(C, bn.u.x, bn.u.y) : box || ship || gen ? geoLL(C, g[0].x, g[0].y) : o ? geoLL(C, o[2], o[3]) : '',

@@ -68,6 +68,20 @@ ok(
 ok(T[0].dmpis.map(d => d.ref).join() == 'TGT STPT 81,TGT STPT 82,WPN TGT 1', 'its aim points are the DTC points on it');
 ok(T[0].refs.join() == 'STPT 81,STPT 82,WPN 1', 'its steerpoints');
 ok(T[1].objId == null && T[1].label == 'STPT 83' && T[1].x == 700, 'a point on no objective is a target of its own');
+{
+  // a flight with no target (1.5.0-beta.109 / 110): its steerpoint is not the object near it; a point of the DTC there still is
+  const o = { id: 9, name: 'School 2', x: 10.5, y: 10, type: 1 },
+    fl = { kind: 'flight', short: 'FLIGHT', ref: '', name: 'CAS STPT 6-7', x: 10, y: 10, dmpi: false, alone: true },
+    st = { kind: 'stpt', ref: 'STPT 6', short: 'STPT 6', name: 'CAS STPT 6-7', x: 10, y: 10, dmpi: true, alone: true },
+    tg = { kind: 'prec', ref: 'TGT STPT 99', short: 'STPT 99', name: 'X', x: 10.4, y: 10, dmpi: true };
+  const A = groupTargets([fl, st], [o]),
+    B = groupTargets([fl, st, tg], [o]);
+  ok(
+    A.length == 1 && A[0].objId === null && A[0].name == 'CAS STPT 6-7' && A[0].dmpis.length == 1,
+    'no target: one group, no object'
+  );
+  ok(B.length == 2 && B[1].objId === 9 && B[1].name == 'School 2', 'a TGT steerpoint there takes the object');
+}
 ok(groupTargets([pts[0], pts[0]], objs)[0].dmpis.length == 1, 'the same point twice is one aim point');
 
 // threats: a ring that covers the target, one far away, a unit near, one far
