@@ -205,8 +205,10 @@ try:
         # kneeboard screenshot: a new card, placed by itself in the first free slot
         pg.click('#mpshotkb'); pg.wait_for_timeout(300); pg.click('#mpcap'); pg.wait_for_selector('#mpfr', state='detached', timeout=30000); pg.wait_for_timeout(2000)
         kb = pg.evaluate("__app.kbInfo()"); check('kneeboard screenshot added as a 1024 x 2048 card and placed in a free slot', kb and kb['n'] == 1 and kb['w'] == 1024 and kb['h'] == 2048 and kb['placed'])
+        pg.evaluate("()=>{window.__nt=[];const o=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(t,x,y){if(t=='N'&&this.canvas.width==1024){const m=this.getTransform().transformPoint(new DOMPoint(x,y));__nt.push([m.x,m.y])}return o.apply(this,arguments)}}")
         pg.click('#mpshotkb'); pg.wait_for_timeout(300); pg.evaluate("()=>{const a=document.getElementById('mpang');a.value=30;a.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(200); pg.click('#mpcap'); pg.wait_for_selector('#mpfr', state='detached', timeout=30000); pg.wait_for_timeout(500)
         kb2 = pg.evaluate("__app.kbInfo()"); check('a screenshot taken with the frame turned is still a 1024 x 2048 card', kb2 and kb2['n'] == 2 and kb2['w'] == 1024 and kb2['h'] == 2048)
+        nt = pg.evaluate('__nt'); check('the north is in the corner of a turned screenshot (1.5.0-beta.114) %s' % nt, len(nt) > 0 and all(0 < x < 120 and 0 < y < 120 for x, y in nt))
         # campaign picker and browse beside the map, folding sections
         check('campaign selector and browse button on the map page', pg.is_visible('#mpcam #csel') and pg.is_visible('#mpcam #tesel') and pg.is_visible('#mpcam #cam'))
         hh = pg.locator('#mpbar .mps[data-sec="Navigation"]'); body = pg.locator('#mpbar .mpsb[data-sec="Navigation"]'); hh.click(); pg.wait_for_timeout(400)
@@ -244,7 +246,7 @@ try:
         check('the units on one point, map far: one symbol with their number (%s)' % g, g['n'] > 3 and g['far'] == g['n'] and g['alone'])
         pg.evaluate("z=>__app.mapV.leaflet.setZoom(z,{animate:false})", 12.5); pg.wait_for_timeout(300); g = pg.evaluate(STK)
         check('map near: every one has its place (%s)' % g, g['open'] == g['n'] and g['alone'])
-        pg.evaluate("()=>{const m=__app.mapV.leaflet;m.setZoom(8,{animate:false});const u=__app.mapV.units().find(m=>m.mk&&m.mk._icon&&m.mk._icon.querySelector('.stn'));window.__sk=u;m.setView(u.ll,8,{animate:false});u.mk.fire('click',{latlng:u.mk.getLatLng()})}"); pg.wait_for_timeout(700)
+        pg.evaluate("()=>{const m=__app.mapV.leaflet;m.setZoom(8,{animate:false});const u=__app.mapV.units().find(m=>m.mk&&m.hostile&&m.mk._icon&&m.mk._icon.querySelector('.stn'));window.__sk=u;m.setView(u.ll,8,{animate:false});u.mk.fire('click',{latlng:u.mk.getLatLng()})}"); pg.wait_for_timeout(700)
         check('a click on the number opens the group, with no popup', pg.evaluate("()=>__app.mapV.leaflet.getZoom()>=9&&!__sk.mk._icon.querySelector('.stn')") and pg.locator('.dtp').count() == 0)
         pg.evaluate("()=>__sk.mk.fire('click',{latlng:__sk.mk.getLatLng()})"); pg.wait_for_timeout(300)
         check('then a click opens the popup of the unit', pg.locator('.dtp').count() == 1 and pg.evaluate("__sk.bn") in pg.locator('.dtp').inner_text())

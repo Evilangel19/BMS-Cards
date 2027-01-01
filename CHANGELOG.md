@@ -97,6 +97,7 @@ After the update, write the kneeboard again. For an attack that you planned befo
 - The **Overhead altitude** (1,500 ft) is above the field, but the datacard wrote it as MSL. The datacard now adds the elevation of the landing airfield.
 - A pilot with an old version (1.3 or before) could make the others lose the rules of the Smart ROE / SOP card of the squadron. With 1.5 they stay, and a pilot who lost them gets them back. A pilot with 1.4 or before can still lose them.
 - The map showed the units of a neutral country in red. They are now green.
+- On a screenshot of the map with a turned frame, the north arrow was in the middle of the picture. It is now in the corner.
 - The LHD had the symbol of a carrier, and some carriers had the symbol of a ship.
 - The Smart mission card of an attack of a CAS flight could name a friendly objective as the target. It now gives the enemy battalion of the CAS page.
 - A flight with no target had the name of the nearest place on the datacard (a CAS flight: "Expo 1 School 2"). The datacard, the cards and the ATO now show the mission and its steerpoints (**CAS STPT 6-7**). A-G > Target has no object for it: put a TGT steerpoint on an object to see it. For a CAS with a known battalion, A-G > Target is on the battalion. For a SEAD or a DEAD, it has the name and the position of the battalion, with the picture of the place.

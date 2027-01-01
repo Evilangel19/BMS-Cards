@@ -6473,6 +6473,7 @@ export function createMap(host, deps) {
         q.translate(ow / 2, oh / 2);
         q.rotate((-shotAng * Math.PI) / 180);
         q.drawImage(c, -c.width / 2, -c.height / 2);
+        q.setTransform(1, 0, 0, 1, 0, 0); // the north is drawn on it after this: it was in the middle of a turned picture
         c = r;
       }
       // the north on the screenshot (turned with the frame; the target picture has its own, on the Target page) (user, beta.93)
