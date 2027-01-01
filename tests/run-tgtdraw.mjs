@@ -80,6 +80,13 @@ ok(T[1].objId == null && T[1].label == 'STPT 83' && T[1].x == 700, 'a point on n
     A.length == 1 && A[0].objId === null && A[0].name == 'CAS STPT 6-7' && A[0].dmpis.length == 1,
     'no target: one group, no object'
   );
+  // a CAS with a known battalion: one group at the battalion, also with the steerpoint of the attack 2 km from it
+  const un = { ...fl, name: '113th Rocket Battalion', x: 12, y: 10, reach: 5 },
+    D = groupTargets([un, { ...st, name: un.name, reach: 5, dmpi: false }], [o]);
+  ok(
+    D.length == 1 && D[0].objId === null && D[0].x == 12 && D[0].name == un.name && D[0].refs[0] == 'STPT 6',
+    'a battalion: its name and its position, no object'
+  );
   ok(B.length == 2 && B[1].objId === 9 && B[1].name == 'School 2', 'a TGT steerpoint there takes the object');
 }
 ok(groupTargets([pts[0], pts[0]], objs)[0].dmpis.length == 1, 'the same point twice is one aim point');

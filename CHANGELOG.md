@@ -98,7 +98,7 @@ After the update, write the kneeboard again. For an attack that you planned befo
 - The map showed the units of a neutral country in red. They are now green.
 - The LHD had the symbol of a carrier, and some carriers had the symbol of a ship.
 - The Smart mission card of an attack of a CAS flight could name a friendly objective as the target. It now gives the enemy battalion of the CAS page.
-- A flight with no target had the name of the nearest place on the datacard (a CAS flight: "Expo 1 School 2"). The datacard, the cards and the ATO now show the mission and its steerpoints (**CAS STPT 6-7**). A-G > Target has no object for it: put a TGT steerpoint on an object to see it. A TASMO flight shows the ship that BMS gives it.
+- A flight with no target had the name of the nearest place on the datacard (a CAS flight: "Expo 1 School 2"). The datacard, the cards and the ATO now show the mission and its steerpoints (**CAS STPT 6-7**). A-G > Target has no object for it: put a TGT steerpoint on an object to see it. For a CAS with a known battalion, A-G > Target is on the battalion. A TASMO flight shows the ship that BMS gives it.
 - **STPT 99** and **STPT 98** of the DTC: a change of one of them emptied the other target on the datacard. When you remove one, the target of the flight comes back.
 - On the classic attack cards, the target was cut at the bottom of the side profile.
 - The program did not know the targeting pods of the F/A-18 (ATFLIR, AAS-38) and the BL-755 bomb.
