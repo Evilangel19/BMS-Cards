@@ -91,7 +91,7 @@ export const brg3 = b => String(Math.round(((b % 360) + 360) % 360) || 360).padS
 // ---- the targets: the DTC points (TGT steerpoints, weapon targets, the target of the attack planner), the target of the flight and the points picked here,
 // put together by the objective they are on. points: [{ref, short, name, x, y, altFt, dmpi, kind}], objs: [{id, name, x, y, type}]
 /**
- * @returns {{key:string,label:string,name:string,x:number,y:number,objId:number|null,type:number,refs:string[],dmpis:any[],flight:boolean}[]}
+ * @returns {{key:string,label:string,name:string,x:number,y:number,objId:number|null,type:number,refs:string[],dmpis:any[],flight:boolean,place:string,unit:{x:number,y:number}|null}[]}
  */
 export function groupTargets(points, objs, km = 3) {
   const out = [],
@@ -129,6 +129,8 @@ export function groupTargets(points, objs, km = 3) {
         refs: [],
         dmpis: [],
         flight: false,
+        place: '', // the object, when the target is a unit on it
+        unit: null, // the position of that unit
       };
       by.set(key, t);
       out.push(t);
@@ -136,6 +138,7 @@ export function groupTargets(points, objs, km = 3) {
     if (p.kind == 'flight') {
       t.flight = true;
       t.label = p.short || t.label;
+      if (ob && p.unit) Object.assign(t, { name: p.name, place: ob.name, unit: p.unit });
     } else if (!t.refs.includes(p.short || p.ref)) t.refs.push(p.short || p.ref);
     if (p.dmpi && !t.dmpis.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 0.005)) t.dmpis.push(p);
   }

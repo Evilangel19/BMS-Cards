@@ -190,14 +190,20 @@ export function createTargetPage(deps) {
   const st = () => {
     const t = tgt();
     if (!t) return null;
+    const s0 = ST[t.key],
+      fac = t.name.toUpperCase();
+    // the same place for another flight (a strike on it, a SEAD on the battalion there): a title that the pilot did not change follows the target
+    if (s0 && !t.pic && s0.fac != fac && (s0.fac === s0.fac0 || (t.place && s0.fac === t.place.toUpperCase())))
+      s0.fac = s0.fac0 = fac;
     return (
-      ST[t.key] ||
+      s0 ||
       (ST[t.key] = {
         view: t.pic ? 'shot' : t.objId != null ? 'plan' : 'map',
         shot: null,
         map: null,
         ann: { plan: [], map: [], shot: [] },
-        fac: t.name.toUpperCase(),
+        fac,
+        fac0: fac, // the title given by the program
         auto: true, // Fill from the datacard on at first
         rem: '',
         bv: 0,
@@ -522,7 +528,8 @@ export function createTargetPage(deps) {
   }
 
   // the unit that is the target itself (a CAS): not one of the units near it
-  const isTgt = (t, u) => t.objId == null && u.nm < 0.05 && u.name == t.name;
+  const isTgt = (t, u) =>
+    u.name == t.name && (t.unit ? Math.hypot(u.x - t.unit.x, u.y - t.unit.y) < 0.1 : t.objId == null && u.nm < 0.05);
   // ---- what the datacard gives for the target on screen (ground in km)
   function dc() {
     const t = tgt();
@@ -1482,7 +1489,7 @@ export function createTargetPage(deps) {
     x.fillText(fit((s && s.fac) || '', 770), 16, 50);
     x.font = '13px ' + FONT;
     if (t && !t.pic) {
-      const elv = elvTxt(t.dmpis.find(d => d.altFt) || t.dmpis[0]),
+      const elv = elvTxt(t.dmpis.find(d => d.altFt) || t.unit || t.dmpis[0]),
         F = [
           [
             ['TGT ID', t.objId != null ? 'OBJ ' + t.objId : t.label],
@@ -1490,7 +1497,7 @@ export function createTargetPage(deps) {
             ['STPT', t.refs.join(', ') || '—'],
           ],
           [
-            ['COORDS', deps.geoLL ? deps.geoLL(t.x, t.y) : ''],
+            ['COORDS', deps.geoLL ? deps.geoLL((t.unit || t).x, (t.unit || t).y) : ''],
             ['ELEV', elv],
             ['STATUS', f && f.pct != null ? f.pct + '% OPERATIONAL' : '—'],
           ],
@@ -1712,10 +1719,13 @@ export function createTargetPage(deps) {
     H('1. TARGET DESCRIPTION');
     L(
       t.name.toUpperCase() +
-        (t.objId != null ? ' (OBJ ' + t.objId + ')' : '') +
+        (t.objId != null ? (t.place ? ' at ' + t.place : '') + ' (OBJ ' + t.objId + ')' : '') +
         (t.type >= 0 && OBJ_TYPES[t.type] ? ' · ' + OBJ_TYPES[t.type] : '')
     );
-    L((deps.geoLL ? deps.geoLL(t.x, t.y) : '') + (t.refs.length ? ' · ' + t.refs.join(', ') : ''));
+    L(
+      (deps.geoLL ? deps.geoLL((t.unit || t).x, (t.unit || t).y) : '') +
+        (t.refs.length ? ' · ' + t.refs.join(', ') : '')
+    );
     L(
       f && f.feats
         ? `Status: ${f.pct != null ? f.pct + '% operational · ' : ''}${f.feats.length} component${f.feats.length == 1 ? '' : 's'}`
@@ -2065,7 +2075,7 @@ export function createTargetPage(deps) {
     x.font = '700 21px ' + FONT;
     x.fillText(fit((s && s.fac) || '', CW - 32), 16, 52);
     if (!t) return;
-    const elv = t.pic ? '' : elvTxt(t.dmpis.find(d => d.altFt) || t.dmpis[0]),
+    const elv = t.pic ? '' : elvTxt(t.dmpis.find(d => d.altFt) || t.unit || t.dmpis[0]),
       rows = t.pic
         ? [
             [
@@ -2080,7 +2090,7 @@ export function createTargetPage(deps) {
               ['STATUS', f && f.pct != null ? f.pct + '%' : '—'],
             ],
             [
-              ['COORDS', deps.geoLL ? deps.geoLL(t.x, t.y) : ''],
+              ['COORDS', deps.geoLL ? deps.geoLL((t.unit || t).x, (t.unit || t).y) : ''],
               ['ELEV', elv],
             ],
             [
@@ -2148,7 +2158,7 @@ export function createTargetPage(deps) {
     const i = deps.info ? deps.info() : {},
       R = attackRoute(t),
       D0 = s && s.auto ? dc() : null,
-      d0 = t.dmpis[0],
+      d0 = t.dmpis.find(d => d.kind != 'stpt') || t.unit || t.dmpis[0], // an aim point, else the unit, else the steerpoint
       elv = t.dmpis.find(d => d.altFt),
       ll = String(deps.geoLL ? deps.geoLL(d0 ? d0.x : t.x, d0 ? d0.y : t.y) : '').split(/\s+(?=[EW]\s?\d)/),
       feats = (f && f.feats) || [],
@@ -2232,6 +2242,7 @@ export function createTargetPage(deps) {
       ],
       cx: t.x,
       cy: t.y,
+      unit: t.unit,
       feats: feats.map(q => ({ x: q.x, y: q.y, h: q.h || 0, st: q.st, name: q.name })),
       around: around.map(q => ({ x: q.x, y: q.y, h: q.h || 0, st: q.st, name: q.name })),
       rows,
@@ -2292,7 +2303,7 @@ export function createTargetPage(deps) {
       return q.length > 24 ? q.slice(0, 23) + '.' : q;
     };
   async function elvLoad(D) {
-    const pt = [...D.refs, ...D.dmpis, { x: D.cx, y: D.cy }]
+    const pt = [...D.refs, ...D.dmpis, { x: D.cx, y: D.cy }, ...(D.unit ? [D.unit] : [])]
       .map(q => [q.x, q.y])
       .filter(q => !ELV.has(q[0].toFixed(3) + ',' + q[1].toFixed(3)));
     if (pt.length && deps.heights)
@@ -3503,7 +3514,9 @@ export function createTargetPage(deps) {
     if (s) setView(s.view);
     else draw();
   }
-  async function loadPlan(t) {
+  const PLAN = {}; // the reading of each objective: a card waits for it
+  const loadPlan = t => (PLAN[t.key] = FEAT[t.key] && PLAN[t.key] ? PLAN[t.key] : loadPlan0(t));
+  async function loadPlan0(t) {
     if (t.objId == null || !deps.features || FEAT[t.key]) return;
     FEAT[t.key] = { loading: true };
     try {
@@ -3745,6 +3758,7 @@ export function createTargetPage(deps) {
     await loaded();
     const t = tgt();
     if (!t) return [];
+    await loadPlan(t); // the components of the place: without them the first cards said "Reading the objective files…"
     await nearLoad();
     await terrLoad();
     if (t.pic) {
