@@ -157,9 +157,20 @@ export function mapUnits(C, view) {
       const k = u.parent.n + ':' + u.parent.c;
       (subs.get(k) || subs.set(k, []).get(k)).push(u);
     }
+  // a brigade has no "spotted" of its own in the save: the other sides know it by its battalions that they spotted, where one of them is (its own
+  // place only when one of those is there), and know only those (1.5.0-beta.106)
+  const known = u => {
+    const all = subs.get(u.id.n + ':' + u.id.c) || [];
+    if (allyOf(C, u.owner, view)) return { u, all, seen: true };
+    const S = all.filter(s => spottedBy(s, mates)),
+      at = S.find(s => s.x == u.x && s.y == u.y) || S[0];
+    return { u: at && (at.x != u.x || at.y != u.y) ? { ...u, x: at.x, y: at.y } : u, all: S, seen: S.length > 0 };
+  };
   return C.units
     .filter(u => (u.kind == 'gnd' || u.kind == 'sea') && u.c)
-    .map(u => {
+    .map(u0 => {
+      const bde = u0.kind == 'gnd' && u0.c.t == 2 ? known(u0) : null,
+        u = bde ? bde.u : u0;
       const i = (D.un || {})[u.c.i] || ['?', 0, 0, -1, 0],
         ally = allyOf(C, u.owner, view),
         hostile = hostileOf(C, u.owner, view);
@@ -173,7 +184,7 @@ export function mapUnits(C, view) {
             ? ord(u.nameId) + ' ' + ((D.gu || {})[u.c.i] || i[0]) + (u.c.t == 2 ? ' Brigade' : ' Battalion')
             : D.ac[u.c.i] || i[0],
         cat: i[0],
-        subs: u.kind == 'gnd' && u.c.t == 2 ? subs.get(u.id.n + ':' + u.id.c) || [] : null,
+        subs: bde ? bde.all : null,
         rng: i[1],
         low: i[2],
         det: i[4] || 0,
@@ -185,7 +196,7 @@ export function mapUnits(C, view) {
         telar: SAMCAT.has(i[0]) && i[1] > 0 && i[3] === 0 && u.roster != null ? u.roster & 3 : -1,
         ally,
         hostile,
-        spotted: ally || spottedBy(u, mates),
+        spotted: bde ? bde.seen : ally || spottedBy(u, mates),
         carrier: cvs.has(u) ? Object.assign({ name: cvs.get(u)[1] }, carrierRadio(C, cvs.get(u))) : null,
       };
     });
@@ -220,9 +231,13 @@ export function flightState(f, t) {
 // The state of a flight at the time of the save: where BMS says it is, not where the plan puts it (user, 1.5.0-beta.34). In the 5 campaigns of the tests a
 // third of the flights in the air was more than 5 NM from the plan: late, holding, on station, or on the way home before the end of the plan.
 // From the .cam: x, y (km), z (feet, negative up) and curwp, the steerpoint the flight goes to (1 = the first one: still at its base).
-// The file has no heading and no speed: the speed is the one of the plan for that leg; the heading goes from the aircraft to its steerpoint or, close to
+// The file has no heading and no speed. The speed (1.5.0-beta.106): the distance left to its steerpoint in the time left, as the flights of BMS fly to be there on
+// time (Lightning 2 of Bear Trap at 00:37: 456 kt, about 490 in BMS a few seconds later; the plan of the leg gave 33 kt to a tanker with a wait in it), not
+// over the maximum of the aircraft; late at its steerpoint, or with a wait, the speed of the plan, or the cruise when that is no speed of the aircraft. ESTIMATED. The heading goes from the aircraft to its steerpoint or, close to
 // it, along the leg (the place is in whole km). A TE has not run yet: the plan.
 const NEAR_NM = 2,
+  NEED_NM = 3, // the place is in whole km: too rough under this distance
+  SLOW = 0.5, // under half the cruise it is a wait, not a speed
   LAND_NM = 3,
   LAND_FT = 300;
 export function flightNow(C, f) {
@@ -238,6 +253,15 @@ export function flightNow(C, f) {
     dx = near ? p.x - a.x : p.x - f.x,
     dy = near ? p.y - a.y : p.y - f.y,
     brg = (Math.atan2(dx, dy) * 180) / Math.PI;
+  const sp = C.D && C.D.sp && f.c && C.D.sp[f.c.i],
+    left = (p.arr - C.now) / 3600000,
+    plan = legKtOf(C, f, f.curwp - 1, 0);
+  let kt = plan;
+  if (sp) {
+    const slow = sp[0] * SLOW,
+      need = left > 0 && nm >= NEED_NM ? nm / left : 0;
+    kt = need >= slow ? Math.min(need, sp[1]) : plan >= slow && plan <= sp[1] ? plan : sp[0];
+  }
   return {
     x: f.x,
     y: f.y,
@@ -245,7 +269,7 @@ export function flightNow(C, f) {
     hdg: (brg + 360) % 360,
     mhdg: toMag(brg, f.x, f.y),
     altFt,
-    gsKt: Math.round(legKtOf(C, f, f.curwp - 1, 0)),
+    gsKt: Math.round(kt),
   };
 }
 // The track behind a flight (s: its state from flightNow), n points, one every sec seconds, from the aircraft back: [lat, lon]. A flight on its leg came
@@ -396,7 +420,7 @@ export function samEdge(U, route, n = 6, near = 30 * 1.852) {
 const REAR = new Set(['Supply', 'HQ', 'Engineer']),
   AIRDEF = new Set(['Air Defense', 'SHORAD', 'AAA', 'Missile']);
 export function frontLine(U, n = 6) {
-  const g = U.filter(m => m.u.kind == 'gnd'),
+  const g = U.filter(m => m.u.kind == 'gnd' && (m.ally || !m.subs)), // an enemy brigade is its battalions
     fr = g.filter(m => m.ally && !REAR.has(m.cat) && !AIRDEF.has(m.cat)),
     en = g.filter(m => !m.ally && m.owner != 0 && !REAR.has(m.cat));
   if (fr.length < 2 || !en.length) return null;

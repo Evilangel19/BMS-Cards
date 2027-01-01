@@ -575,6 +575,29 @@ canvas {
 .mpr input {
   width: auto;
 }
+/* a switch on the row of a layer (Brigades) */
+.mpill {
+  margin-left: auto;
+  padding: 1px 8px;
+  border: 1px solid var(--ln, #2b3542);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mu);
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.mpill:hover {
+  color: var(--tx);
+}
+.mpill[aria-pressed='true'] {
+  background: #1f7a46;
+  border-color: #1f7a46;
+  color: #fff;
+}
 .mpr.sub {
   margin-left: 22px;
   font-size: 12px;
@@ -633,20 +656,6 @@ canvas {
 .bulls {
   background: none;
   border: 0;
-}
-/* a brigade above its battalion (the same place): up by the height of the frame at each size of the symbols */
-.nsym.up {
-  --h: 30px;
-  top: calc(var(--h) * -1);
-}
-.nsym.up:has(.u-friend) {
-  --h: 22px;
-}
-:is(#mpbody, .mpx).zmid .nsym.up {
-  top: calc(var(--h) * -0.8);
-}
-:is(#mpbody, .mpx).zlo .nsym.up {
-  top: calc(var(--h) * -0.55);
 }
 .nsym svg,
 .ico svg,

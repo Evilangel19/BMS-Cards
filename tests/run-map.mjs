@@ -135,9 +135,11 @@ if (EK) {
   ck(
     'enemy units spotted by an allied team only',
     U.filter(u => !u.ally && u.spotted).every(u =>
-      spottedBy(
-        u.u,
-        [0, 1, 2, 3, 4, 5, 6, 7].filter(t => allyOf(C, t, C.playerTeam))
+      (u.subs || [u.u]).every(x =>
+        spottedBy(
+          x,
+          [0, 1, 2, 3, 4, 5, 6, 7].filter(t => allyOf(C, t, C.playerTeam))
+        )
       )
     )
   );
@@ -628,6 +630,52 @@ ck(
       j5 = find(PK, 'Jump 5');
     ck('PSIKorea, Lancer 3: on STPT 3', dNm(flightNow(PK, l3), l3.wps[2]) < 1);
     ck('PSIKorea, Jump 5: about 11 NM from STPT 8', near(dNm(flightNow(PK, j5), j5.wps[7]), 11, 1));
+  }
+  // 1.5.0-beta.106 (user): the speed on the map = what is left to the steerpoint in the time left (BMS gives about 490 kt for Lightning 2 at 00:37)
+  {
+    const D = { sp: { 7: [420, 551] } },
+      go = (x, now, arr, extra) =>
+        flightNow(
+          { isTe: false, now, D },
+          {
+            c: { i: 7 },
+            curwp: 2,
+            x,
+            y: 500,
+            z: -12000,
+            wps: [w(400, 500, 0, 1000, 0, 1), w(600, 500, 1200, arr)],
+            ...extra,
+          }
+        ).gsKt;
+    ck('map: the distance left in the time left', near(go(507.4, 600e3, 1000e3), 450, 1));
+    ck('map: late, or too little time: not over the maximum', go(507.4, 600e3, 700e3) == 551);
+    ck('map: late at its steerpoint, a slow plan: the cruise', go(500, 9000e3, 8000e3) == 420);
+    ck('map: a wait in the plan is not a speed (33 kt)', go(507.4, 600e3, 6000e3) == 420);
+  }
+  // 1.5.0-beta.106 (user): a brigade of the enemy is known by its battalions that our side spotted, where one of them is
+  {
+    const g = (c, t, owner, x, spA, parent) => ({
+        kind: 'gnd',
+        c: { i: 9, t },
+        id: { n: c, c: 1 },
+        parent: parent ? { n: parent, c: 1 } : null,
+        owner,
+        x,
+        y: 100,
+        nameId: c,
+        roster: 3,
+        spA,
+      }),
+      st = Array.from({ length: 8 }, (_, a) => Array.from({ length: 8 }, (_, b) => (a == b ? 1 : 5))),
+      C = {
+        D: { ac: {}, un: {}, gu: {} },
+        stance: st,
+        units: [g(1, 2, 4, 50, 0), g(2, 1, 4, 50, 0, 1), g(3, 1, 4, 60, 2, 1), g(4, 2, 4, 70, 0), g(5, 1, 4, 70, 0, 4)],
+      },
+      U = mapUnits(C, 1),
+      b = U.find(m => m.u.id.n == 1);
+    ck('enemy brigade: known by its spotted battalion, at its place', b.spotted && b.u.x == 60 && b.subs.length == 1);
+    ck('enemy brigade: no battalion spotted, not known', !U.find(m => m.u.id.n == 4).spotted);
   }
   // 1.5.0-beta.105 (user): the save puts the arrival at a hold a few seconds after the steerpoint before it: 2 430 kt on the datacard and on the map
   {
