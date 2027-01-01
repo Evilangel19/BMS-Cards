@@ -443,7 +443,9 @@ try:
         check('PPT symbols: SAM threats red, the others green', set(cols) <= {'rgb(255, 93, 93)', 'rgb(61, 220, 132)'} and len(cols) == ppt_n)
         sam = pg.evaluate("(()=>{let c=null;__app.mapV.leaflet.eachLayer(l=>{if(!c&&l.getRadius&&l.options.color=='#ff9f1a')c=l});const p=c.getLatLng();return [p.lat,p.lng,c.getRadius()/1000]})()")
         pg.evaluate("([a,b])=>__app.mapV.leaflet.setView([a,b],9)", sam[:2]); pg.wait_for_timeout(500)
-        pg.mouse.click(*at(sam[0] + sam[2] * 0.5 / 111.12, sam[1])); pg.wait_for_timeout(400)
+        # a point of the ring with no symbol under it
+        free = [q for q in (at(sam[0] + sam[2] * k / 111.12, sam[1]) for k in (.5, .4, .3, .6, .7, -.3, -.4, -.5, -.6)) if pg.evaluate("([x,y])=>{const e=document.elementFromPoint(x,y);return !!e&&!!e.closest('#mpmap')&&!e.closest('.leaflet-marker-icon,.leaflet-control')}", list(q))]
+        pg.mouse.click(*free[0]); pg.wait_for_timeout(400)
         check('clicking inside a SAM ring does nothing any more', pg.locator('.mpop').count() == 0)
         pg.evaluate("([a,b])=>{let m=null,best=1e9;__app.mapV.leaflet.eachLayer(l=>{if(l.options&&l.options.icon&&l.options.icon.options.className=='nsym'&&l._popup){const d=Math.abs(l.getLatLng().lat-a)+Math.abs(l.getLatLng().lng-b);if(d<best){best=d;m=l}}});m.openPopup()}", sam[:2]); pg.wait_for_timeout(300)
         check('the unit popup offers "Add STPT n" with the next free STPT', 'Add STPT %d' % (56 + ppt_n) in pg.inner_text('.mpop'))
@@ -466,6 +468,7 @@ try:
         pg.evaluate("v=>{const e=document.getElementById('mpfill');e.value=v;e.dispatchEvent(new Event('input'))}", 8)
         check('and back at 8 they follow', all(x == .08 for x in pf()))
         nm = pg.locator('#mpmap .nsym i.nm').all_inner_texts()
+        nm = [t for t in nm if t.strip() != 'UNKNOWN'] # 1.5.0-beta.107: an enemy unit that is not identified
         check('units are named after their battalion (354th Infantry ...)', len(nm) > 10 and sum(1 for t in nm if __import__('re').match(r'^\d+(st|nd|rd|th) ', t)) > len(nm) * 0.8)
         # the PPT just made (was a fixed 69: stale since beta.60)
         fire('#mpmap .dts.ppt:has(b:text-is("%d"))' % (56 + ppt_n)); pg.locator('.mpop [data-a=del]').evaluate('e=>e.click()'); pg.wait_for_timeout(300)
