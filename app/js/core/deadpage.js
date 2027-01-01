@@ -5,6 +5,7 @@
 // (OA1 from the target steerpoint, written to the DTC; the anchor as a PPT). Buttons that ask before they write: HARM tables, Auto PPT, Add card.
 // deps: {esc, toast, confirm, ctx() -> {ok, why} | {ok, me, sams, target, seat, harms, hts}, harm(), toLL, attach, detach, cyclePlan, planMode, layerOn,
 //   pal, dtc: {harm(), setHarm(t, n, code), has(sec), setOA(key, value)}, ppt([{x, y, rng, name}]), addPpt({x, y, name}), planLines(mode, {x, y}), pptTypes(), snap, kbAdd}
+import { stickCols } from './stick.js';
 import { kft } from './alt.js';
 import { oaHeld } from './pageppt.js';
 import { otherLook, cardDark } from './cardink.js';
@@ -344,7 +345,7 @@ export function createDeadPage(deps) {
       return;
     }
     r.innerHTML = `<div class="wpg sdg dg"><div class="wpl sdl"><div class="wcard" id="ddtg"><div class="wh"><h3 id="ddtgh"></h3><span style="flex:1"></span><select data-ddtgt aria-label="Target"></select></div><div id="ddtgk"></div><div class="slr"><label>ECM on WEZ</label><input type="range" min="30" max="100" step="5" value="${st.ecm}" data-ddecm><em data-ddecme>${st.ecm}%</em></div></div><div class="wcard" id="ddtc"></div><div class="wcard" id="ddro"></div><div class="wcard" id="ddal"><div class="wh"><h3>Altitude · speed</h3><button type="button" class="ddinfo" aria-label="The altitude blocks of the manual" data-ddinfo>!</button></div><div id="ddalt"></div><div class="ddpop" hidden>${ALT_BLOCKS.map(([a, b, c]) => `<div style="background:${c}">${a}</div><div style="background:${c}">${b}</div>`).join('')}<p class="hint">The flight plan gives MSL altitudes.</p></div></div></div>
-      <div class="wpc"><div class="wcard"><div class="wh"><h3>Horizontal plan</h3><span class="seg sdvw">${[
+      <div class="wpc wstick"><div class="wcard"><div class="wh"><h3>Horizontal plan</h3><span class="seg sdvw">${[
         ['map', 'Map'],
         ['sch', 'Scheme'],
       ]
@@ -358,6 +359,7 @@ export function createDeadPage(deps) {
     // the buttons of the page at the top, in the bar of the HARM tab (harmTab puts them there)
     acts.innerHTML = `<button type="button" class="btn g" data-ddtab title="Checks the HARM tables of the DTC for the target: adds it only after asking">HARM tables</button><button type="button" class="btn" data-ddppt title="The target as a pre-planned threat of the DTC (the AUTO PPT of the Map page), after asking">Auto PPT</button>`;
     wire();
+    stickCols(r);
   }
   const kv = (a, b, c) => `<span>${a}</span><b${c ? ` class="${c}"` : ''}>${b}</b>`;
   // a part of the page is written again only when it changed; what appears for the first time animates (data-fx: its key), what was there already does
@@ -428,10 +430,10 @@ export function createDeadPage(deps) {
           ''
         )}</span>${t != 'bomb' ? `<span class="seg sm" data-fx="md">${['pos', 'had'].map(v => `<button type="button" class="${mode() == v ? 'on' : ''}" data-ddmode="${v}">${v.toUpperCase()}</button>`).join('')}</span><span class="seg sm" data-fx="sb">${['EOM', 'PB', 'RUK'].map(v => `<button type="button" class="${sub() == v ? 'on' : ''}" data-ddsub="${v}">${v}</button>`).join('')}</span>` : ''}</div><p class="hint wnote">${
         t == 'hs'
-          ? 'Location known: launch outside the WEZ, then turn in and fly the arc inside it (the bait, ECM as needed): the SAM radiates and the HARM finds it (a HARM misses a radar that is off).'
+          ? 'Location known: launch outside the WEZ, then fly the arc inside it as the bait. The SAM turns its radar on and the HARM finds it.'
           : t == 'hk'
-            ? 'Location unknown: the hunter baits the SAM on the arc inside the WEZ; when it shoots at the hunter, the killer, the same way round outside the WEZ, turns in and shoots its HARM. Both back to the anchor.'
-            : 'No HARM: the hunter baits the SAM, the killer marks it (MARK point); both back to the anchor, then the killer attacks with Mavericks, CBUs or IAMs (the profile: On the map) while the hunter covers.'
+            ? 'Location unknown: the hunter baits the SAM from the arc inside the WEZ. When the SAM shoots, the killer turns in and launches its HARM.'
+            : 'No HARM: the hunter baits the SAM and the killer marks it. Then the killer attacks with its bombs or Mavericks and the hunter covers.'
       }</p>`
     );
     const R = roles();
@@ -509,12 +511,12 @@ export function createDeadPage(deps) {
       const z = P.seats.find(w => w.role == 'shooter' && mine(w.i)) || P.seats.find(w => w.role == 'shooter');
       if (!z) return '<h3>Shot</h3><p class="hint">No shooter.</p>';
       const mg = P.dL - P.R;
-      return `<h3>Shot · ${esc(seatName(z.i))}</h3><div class="kv">${kv('MISSILE', esc((H && H.m && H.m.name) || 'AGM-88') + ' · ' + mode().toUpperCase() + (mode() == 'pos' ? ' ' + sub() : ''))}${kv('LAUNCH', hms(z.tl) + ' · ' + P.dL.toFixed(1) + ' NM · ' + Math.round(P.alt).toLocaleString('en-US').replace(/,/g, ' ') + ' ft MSL · ' + P.kcas + ' KCAS', mine(z.i) ? 'sdme' : '')}${kv('RANGE', 'HARM ' + P.rTh.toFixed(1) + ' NM', P.dL <= P.rTh ? '' : 'wbad')}${kv('FLIGHT TIME', z.tof + ' s')}${kv('IMPACT', hms(z.imp) + (z.imp > P.tIn ? ' · you inside the WEZ (the SAM on)' : ' · <span class="sdw">before you are inside the WEZ</span>'))}${kv('YOUR MARGIN', (mg >= 0 ? '+' : '−') + Math.abs(mg).toFixed(1) + ' NM ' + (mg >= 0 ? 'outside' : 'INSIDE') + ' the WEZ · +' + (P.dL - P.Recm).toFixed(1) + ' NM (ECM on)', mg < 0 ? 'wbad' : '')}</div><p class="hint wnote">The missile of the HARM page; aimed at the SAM, from the altitude and speed of your flight plan on the way in.</p>`;
+      return `<h3>Shot · ${esc(seatName(z.i))}</h3><div class="kv">${kv('MISSILE', esc((H && H.m && H.m.name) || 'AGM-88') + ' · ' + mode().toUpperCase() + (mode() == 'pos' ? ' ' + sub() : ''))}${kv('LAUNCH', hms(z.tl) + ' · ' + P.dL.toFixed(1) + ' NM · ' + Math.round(P.alt).toLocaleString('en-US').replace(/,/g, ' ') + ' ft MSL · ' + P.kcas + ' KCAS', mine(z.i) ? 'sdme' : '')}${kv('RANGE', 'HARM ' + P.rTh.toFixed(1) + ' NM', P.dL <= P.rTh ? '' : 'wbad')}${kv('FLIGHT TIME', z.tof + ' s')}${kv('IMPACT', hms(z.imp) + (z.imp > P.tIn ? ' · you inside the WEZ (the SAM on)' : ' · <span class="sdw">before you are inside the WEZ</span>'))}${kv('YOUR MARGIN', (mg >= 0 ? '+' : '−') + Math.abs(mg).toFixed(1) + ' NM ' + (mg >= 0 ? 'outside' : 'INSIDE') + ' the WEZ · +' + (P.dL - P.Recm).toFixed(1) + ' NM (ECM on)', mg < 0 ? 'wbad' : '')}</div><p class="hint wnote">Altitude and speed of your flight plan on the way in.</p>`;
     }
     const k = P.seats.find(w => w.role == 'killer'),
       km = k && mine(k.i);
     if (t == 'hk')
-      return `<h3>Killer · HARM${k ? ' · ' + esc(seatName(k.i)) : ''}</h3><div class="kv">${kv('MISSILE', esc((H && H.m && H.m.name) || 'AGM-88') + ' · ' + mode().toUpperCase() + (mode() == 'pos' ? ' ' + sub() : ''))}${kv('LAUNCH', hms(P.tHL) + ' · ' + P.dLk.toFixed(1) + ' NM · ' + h3(toMag(P.attackHdg)) + '°', km ? 'sdme' : '')}${kv('RANGE', 'HARM ' + P.rThK.toFixed(1) + ' NM', P.dLk <= P.rThK ? '' : 'wbad')}${kv('FLIGHT TIME', P.tofK + ' s')}${kv('IMPACT', hms(P.tImpK) + ' · the killer on its way back')}${kv('HUNTER', P.seats.some(w => w.role == 'hunter') ? 'bait arc ' + P.Rb.toFixed(0) + ' NM (ECM as needed) · the SAM shoots ' + hms(P.tLaunch) : '—')}</div><p class="hint wnote">The killer shoots when the SAM shoots at the hunter (its radar on). The missile of the HARM page.</p>`;
+      return `<h3>Killer · HARM${k ? ' · ' + esc(seatName(k.i)) : ''}</h3><div class="kv">${kv('MISSILE', esc((H && H.m && H.m.name) || 'AGM-88') + ' · ' + mode().toUpperCase() + (mode() == 'pos' ? ' ' + sub() : ''))}${kv('LAUNCH', hms(P.tHL) + ' · ' + P.dLk.toFixed(1) + ' NM · ' + h3(toMag(P.attackHdg)) + '°', km ? 'sdme' : '')}${kv('RANGE', 'HARM ' + P.rThK.toFixed(1) + ' NM', P.dLk <= P.rThK ? '' : 'wbad')}${kv('FLIGHT TIME', P.tofK + ' s')}${kv('IMPACT', hms(P.tImpK) + ' · the killer on its way back')}${kv('HUNTER', P.seats.some(w => w.role == 'hunter') ? 'bait arc ' + P.Rb.toFixed(0) + ' NM (ECM as needed) · the SAM shoots ' + hms(P.tLaunch) : '—')}</div><p class="hint wnote">The killer launches when the SAM shoots at the hunter.</p>`;
     return `<h3>Attack${k ? ' · ' + esc(seatName(k.i)) : ''}</h3><div class="kv">${kv('MARK', hms(P.tLaunch) + ' · when the SAM shoots at the hunter')}${kv('ATTACK', hms(P.tAtk) + ' · from the anchor' + (st.atk ? ' · ' + ATKN[st.atk] : ''), km ? 'sdme' : '')}${kv('WEZ', 'enters at ' + P.R.toFixed(0) + ' NM · ECM on ' + P.Recm.toFixed(0) + ' NM')}${kv('HUNTER', P.seats.some(w => w.role == 'hunter') ? 'covers from its cover point' : '—')}</div>${
       t == 'bomb'
         ? `<div class="ddbtns"><span class="hint">On the map:</span><span class="seg sm">${[
@@ -523,7 +525,7 @@ export function createDeadPage(deps) {
           ]
             .map(
               ([m, l]) =>
-                `<button type="button" class="${(st.atk || '') == m ? 'on' : ''}" data-ddatk="${m}" title="${m ? 'The lines of the ' + l + ' page of Weapons (its settings), on the target steerpoint nearest to ' + esc(sam().name) : 'No attack lines'}">${l}</button>`
+                `<button type="button" class="${(st.atk || '') == m ? 'on' : ''}" data-ddatk="${m}" title="${m ? 'Show the ' + l + ' attack of the Attack tab on the map' : 'No attack lines'}">${l}</button>`
             )
             .join('')}</span></div>${atkNote()}`
         : ''
@@ -606,7 +608,7 @@ export function createDeadPage(deps) {
         route
           ? `<button type="button" class="btn" data-ddoaw>Write OA1 to the DTC</button>`
           : `<button type="button" class="btn g ddman" disabled title="STPT ${o.n} is not in the flight plan (1-24): BMS does not take its offsets from the DTC">Manual</button>`
-      }</div><p class="hint wnote">${route ? 'BMS takes the offsets of a flight plan steerpoint from the DTC. ' : 'Type OA1 in the DED. '}Offsets from a PPT or a markpoint are not taken from the DTC: type them on board (DED).</p>`
+      }</div><p class="hint wnote">${route ? 'The DTC gives these offsets to BMS. For a PPT or a markpoint, type them in the DED.' : 'BMS does not take the offsets of a PPT or a markpoint from the DTC: type OA1 in the DED.'}</p>`
     );
     oaSync();
   }

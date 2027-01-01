@@ -12,6 +12,7 @@
 // deps: {esc, toast, confirm, ctx() -> {ok, why} | {ok, me, flights, sams, seat, harms, hts, refs}, harm() -> Promise<{m, v}>, toLL(x, y), attach(el),
 //   detach(), cyclePlan(), planMode(), layerOn(k), pal(), dtc: {harm(), setHarm(t, n, code)}, ppt([{x, y, rng, name}]) -> Promise<string>, snap(scale),
 //   kbAdd(blob, name)}
+import { stickCols } from './stick.js';
 import { kft } from './alt.js';
 import { otherLook, cardDark } from './cardink.js';
 import { pickAll } from './tgdlg.js';
@@ -260,6 +261,7 @@ export function createSeadPage(deps) {
     // the buttons of the page at the top, in the bar of the HARM tab (harmTab puts them there)
     acts.innerHTML = `<button type="button" class="btn g" data-sdtab title="Add the threats of your seat that the HARM tables of the DTC do not have. It asks first.">HARM tables</button><button type="button" class="btn" data-sdppt title="Add the threats of your seat to the DTC as PPTs: exact steerpoints for POS. It asks first.">Auto PPT</button>`;
     wire();
+    stickCols(r);
   }
   function fill() {
     if (!X || !X.ok || !root.querySelector('#sdpk')) return;
