@@ -730,6 +730,7 @@ const SNAPK = [
   'L16OV',
   'LDX',
   'AUTO',
+  'FTGT',
   'CURK',
   'MANK',
   'WX',

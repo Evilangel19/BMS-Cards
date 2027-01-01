@@ -40,7 +40,13 @@ function svc(C, f) {
   // SCAR, BAI, AI with no battalion on the S&D steerpoint: the AUTO kill box of the Interdiction page ("S&D 617LP2/4"), from the hostile ground units our
   // side has spotted (where they are now; the page moves them to the TOT), not a village near the point (user, beta.93)
   const box = sad && !bn && /^(BAI|SCAR|AI)$/.test(mn) ? sdBox(C, f, g) : '';
-  const o = gnd && !bn && !box ? nearObj(C, g[0].x, g[0].y) : null;
+  // the place, only when BMS gives it as the target: to this flight, else to a flight of the package at the same point (the SEAD of a strike). Never the
+  // place that is only the nearest one (user, 1.5.0-beta.109: a CAS with two S&D points had a school as its target)
+  const pl = gnd && !bn && !box ? placeOf(C, f, g) : null,
+    o = pl ? nearObj(C, pl.x, pl.y) : null,
+    ship = mn == 'TASMO' ? shipOf(C, f) : null,
+    // no target: the mission and its steerpoints, "CAS STPT 6-7"
+    gen = (gnd || mn == 'TASMO') && !bn && !box && !o && !ship ? (cas ? 'CAS' : mn || nm) + ' STPT ' + stpts(w, g) : '';
   // ESCORT: the flights of the package that attack ground targets are the ones escorted: "Escort Cobra 6, Viper 2"
   const esc =
     mn == 'ESCORT'
@@ -64,11 +70,47 @@ function svc(C, f) {
         ? 'HAVCAP ' + csOf(C, hv) + ' ' + acOf(C, hv)
         : bn
           ? bn.name
-          : box || (o && o[1]) || nm,
+          : box || (o && o[1]) || ship || gen || nm,
     fl: hv, // the flight protected: not the secondary target too
     nm, // the name of the action (the other HAVCAP of the same asset shows "CAP")
-    ll: bn ? geoLL(C, bn.u.x, bn.u.y) : box ? geoLL(C, g[0].x, g[0].y) : o ? geoLL(C, o[2], o[3]) : '',
+    ll: bn ? geoLL(C, bn.u.x, bn.u.y) : box || ship || gen ? geoLL(C, g[0].x, g[0].y) : o ? geoLL(C, o[2], o[3]) : '',
   };
+}
+// "6-7", "6": the steerpoints of the action
+const stpts = (w, g) => {
+  const a = w.indexOf(g[0]) + 1,
+    b = w.indexOf(g[g.length - 1]) + 1;
+  return a == b ? String(a) : a + '-' + b;
+};
+// The target of a steerpoint is an objective or a unit of the save. The objectives have the low numbers, the units start after them: a number that is no unit
+// of the save and is not under the first of them is a unit that is gone (checked on the five campaigns: objectives to 5661, units from 5823)
+const firstUnit = new WeakMap();
+function isPlace(C, t) {
+  if (!t || !t.n || C.byId[t.n + ':' + t.c]) return false;
+  let m = firstUnit.get(C);
+  if (m == null) firstUnit.set(C, (m = C.units.reduce((a, u) => Math.min(a, u.id.n), Infinity)));
+  return t.n < m;
+}
+// the steerpoint whose target is an objective: one of the action g of this flight, else one of its package within 3 km of it
+function placeOf(C, f, g) {
+  const own = g.find(p => isPlace(C, p.tid));
+  if (own) return own;
+  return (
+    els0(C, f)
+      .filter(e => e !== f && e.kind == 'flight')
+      .flatMap(e => (e.wps || []).filter(p => isPlace(C, p.tid)))
+      .find(p => Math.hypot(p.x - g[0].x, p.y - g[0].y) < 3) || null
+  );
+}
+// the ship that BMS gives to a TASMO flight, '' when there is none (the position of the ship is not ours to know: the place is the steerpoint)
+function shipOf(C, f) {
+  for (const p of f.wps || []) {
+    const u = p.tid && C.byId[p.tid.n + ':' + p.tid.c];
+    // (the take-off and the landing of a flight of a carrier name its own ship)
+    if (u && u.kind == 'sea' && hostileOf(C, u.owner, f.owner))
+      return C.D.ac[u.c.i] || ((C.D.un || {})[u.c.i] || [])[0] || '';
+  }
+  return '';
 }
 // the flight a steerpoint points at (the target of a CAP or an intercept steerpoint)
 function tgtFlight(C, ws) {
@@ -111,7 +153,13 @@ function hostileGnd(C, f, x, y, km = 1) {
   let b = null,
     bd = km;
   const mates = friendsOf(C, f.owner),
-    ids = new Set((f.wps || []).filter(w => w.tid && w.tid.n).map(w => w.tid.n + ':' + w.tid.c));
+    // the unit in the plan of the flight, or of its package (the SEAD of a strike has no target of its own)
+    ids = new Set(
+      [f, ...els0(C, f)]
+        .flatMap(e => e.wps || [])
+        .filter(w => w.tid && w.tid.n)
+        .map(w => w.tid.n + ':' + w.tid.c)
+    );
   C.units.forEach(u => {
     if (u.kind != 'gnd' || isBde(u) || u.nameId == null || !hostileOf(C, u.owner, f.owner)) return;
     if (!ids.has(u.id.n + ':' + u.id.c) && !knownTo(C, u, mates)) return; // its name is not ours to know: the place of the steerpoint

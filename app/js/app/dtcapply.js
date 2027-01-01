@@ -250,19 +250,31 @@ function applyDTC0(fl) {
           (F.free ? F.free + '\n' : '') + 'IFF\tfrom ' + out.slice(0, 3).join(' | ') + (show3 ? ' (M3 Leader)' : '');
     }
   }
+  dtcTargets();
+}
+// Primary and secondary of the datacard: STPT 99 and 98 of the DTC when they are used, else the targets of the flight (ST.FTGT, app/selection.js). Each on its
+// own: before 1.5.0-beta.109 a change of one of them, or of a weapon target, emptied the other. A point chosen by hand stays
+function dtcTargets() {
+  if (!ST.C) return;
   [
     ['target_98', 'pri', 'll1', 'STPT 99'],
     ['target_97', 'sec', 'll2', 'STPT 98'],
   ].forEach(([k, fk, lk, dn]) => {
     if (ST.MANK && ST.MANK.has(fk)) return;
-    const s = g('STPT', k)
-      .split(',')
-      .map(x => x.trim());
-    if (s.length >= 4 && (+s[0] || +s[1]) && ST.C) {
-      F[fk] = s[4] && !/^not set$/i.test(s[4]) ? s[4] : dn;
-      F[lk] = CAM.geoLL(ST.C, +s[1] / 3280.84, +s[0] / 3280.84);
-      F[fk + '_alt'] = +s[2] ? String(Math.round(-s[2])) : ''; // feet, for the ELEV cell of the MDC
-    }
+    const q = G('STPT', k, '')
+        .split(',')
+        .map(x => x.trim()),
+      own = ST.FTGT || {},
+      v =
+        q.length >= 4 && (+q[0] || +q[1])
+          ? {
+              [fk]: q[4] && !/^not set$/i.test(q[4]) ? q[4] : dn,
+              [lk]: CAM.geoLL(ST.C, +q[1] / 3280.84, +q[0] / 3280.84),
+              [fk + '_alt']: +q[2] ? String(Math.round(-q[2])) : '', // feet, for the ELEV cell of the MDC
+            }
+          : { [fk]: own[fk] || '', [lk]: own[lk] || '', [fk + '_alt']: '' };
+    Object.assign(F, v);
+    if (ST.AUTO && ST.CURK === own.k) Object.assign(ST.AUTO, v); // the rule gives it: not a change by hand
   });
 }
 /* ATO column: mission categories > packages > flights, for one faction at a time. The player's faction (from the campaign's player squadron) is selectable; other factions can be read but are locked (red). Only F-16 flights fill the datacard. */
@@ -320,23 +332,7 @@ export function afterDtc(k, fromPage) {
     } catch (e) {}
   }
   if (ST.C && /^(target_9[78]|wpntarget_\d+)$/.test(k)) {
-    [
-      ['target_98', 'pri', 'll1', 'STPT 99'],
-      ['target_97', 'sec', 'll2', 'STPT 98'],
-    ].forEach(([kk, fk, lk, dn]) => {
-      if (ST.MANK && ST.MANK.has(fk)) return;
-      const q = G('STPT', kk)
-        .split(',')
-        .map(x => x.trim());
-      if (q.length >= 4 && (+q[0] || +q[1])) {
-        F[fk] = q[4] && !/^not set$/i.test(q[4]) ? q[4] : dn;
-        F[lk] = CAM.geoLL(ST.C, +q[1] / 3280.84, +q[0] / 3280.84);
-        F[fk + '_alt'] = +q[2] ? String(Math.round(-q[2])) : '';
-      } else {
-        F[fk] = '';
-        F[lk] = '';
-      }
-    });
+    dtcTargets();
     mdcAuto();
     draw();
   } else if (/^ppt_\d+$/.test(k)) {
