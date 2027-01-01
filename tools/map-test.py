@@ -230,8 +230,17 @@ try:
         pg.uncheck('#mpfilw input[data-k=se]'); pg.wait_for_timeout(150); check('unit layers switchable; with every SAM layer off no unit is left', pg.locator('#mpmap .nsym').count() == 0)
         pg.check('#mpfilw input[data-k=sf]'); pg.wait_for_timeout(150); check('friendly SAM range on brings its units back, whatever the unit layer', cnt('su') > 0 and pg.locator('#mpmap .nsym').count() == cnt('su')); pg.uncheck('#mpfilw input[data-k=sf]')
         pg.check('#mpfilw input[data-k=se]'); pg.check('#mpfilw input[data-k=ue]'); pg.check('#mpfilw input[data-k=uf]')
+        # 1.5.0-beta.107: an enemy unit spotted but not identified is UNKNOWN: no name, no type, no ring, no vehicles; a flight is a BANDIT
+        K = pg.evaluate('''()=>{const U=__app.mapV.units(),q=U.filter(m=>m.unk);return {n:q.length,ok:q.every(m=>!m.ally&&m.spotted&&!m.sam&&!m.rng&&!m.det&&m.name=='UNKNOWN'&&m.bn=='UNKNOWN'),known:U.filter(m=>m.hostile&&!m.unk).length}}''')
+        check('UNKNOWN units on the map, with no type and no ring (%s)' % K, K['n'] > 0 and K['ok'] and K['known'] > 0)
+        un = pg.evaluate("()=>{const m=__app.mapV.units().find(m=>m.unk&&m.mk&&m.mk._map);if(!m)return null;m.mk.fire('click',{latlng:m.mk.getLatLng()});return m.real.bn}"); pg.wait_for_timeout(300)
+        tx = pg.locator('.dtp').last.inner_text() if pg.locator('.dtp').count() else ''
+        check('its popup: Not identified, no Vehicles, no Details, not its name', 'UNKNOWN' in tx and 'Not identified' in tx and 'Vehicles' not in tx and un and un not in tx and pg.locator('.dtp [data-a=det]').count() == 0)
+        pg.keyboard.press('Escape'); pg.evaluate("()=>document.querySelectorAll('.leaflet-popup-close-button').forEach(b=>b.click())")
+        bd = pg.evaluate("[...document.querySelectorAll('#mpmap .trk.bdt .trl')].map(e=>e.innerText.split('\\n')[0])")
+        check('a flight not identified is a BANDIT (%d)' % len(bd), all(b.strip() == 'BANDIT' for b in bd))
         # tracks and bullseye
-        check('flights as radar tracks (square, callsign, FL and speed)', pg.locator('#mpmap .trk').count() >= 1 and pg.locator('#mpmap .trk rect:not(.ol)').count() == pg.locator('#mpmap .trk').count()
+        check('flights as radar tracks (square, callsign, FL and speed)', pg.locator('#mpmap .trk').count() >= 1 and pg.locator('#mpmap .trk rect:not(.ol)').count() + pg.locator('#mpmap .trk.bdt').count() == pg.locator('#mpmap .trk').count()
               and pg.evaluate("[...document.querySelectorAll('#mpmap .trl')].every(e=>/^[A-Z0-9]+\\s+\\d{3} \\d+$/.test(e.innerHTML.replace(/<br>/g,' ')))"))
         pg.uncheck('#mpfilw input[data-k=ff]'); pg.uncheck('#mpfilw input[data-k=fe]'); pg.wait_for_timeout(150); check('flight layers switchable', pg.locator('#mpmap .trk').count() == 0)
         pg.check('#mpfilw input[data-k=ff]'); pg.check('#mpfilw input[data-k=fe]')

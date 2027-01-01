@@ -18,6 +18,9 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Results
 
+- 290 flights of 7 saves, beta.106 against this: FLOT, threat axis and TE the same; only the names of battalions that are not known change, and the WEZ of KoreaU2 (fixed SA-5, 1 minute).
+- Pages (1,700 looks) and cards (about 1,000) of 130 flights searched for the names and types of the units that are not known: none. Random use: no error.
+
 ## Done
 
 ## Next step

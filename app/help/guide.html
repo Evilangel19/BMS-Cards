@@ -403,6 +403,12 @@
                 <span class="ui">FILTERS</span>, <span class="ui">Brigades</span> shows the brigades (an X above the
                 symbol) in place of the battalions.
               </li>
+              <li>
+                The map shows the enemy as BMS does. A unit that is spotted but not identified is a
+                <b>?</b> with the name UNKNOWN: it has no type and no SAM ring. A flight that is not identified is a
+                triangle with the name <b>BANDIT</b>. The fixed SAMs (SA-2, SA-3, SA-5, Nike) always show. The pages and
+                the cards use the same rule; only the target that the plan of the flight names keeps its name.
+              </li>
             </ul>
           </li>
           <li>
@@ -863,14 +869,14 @@
       </li>
       <li>
         <b>Target.</b> The primary target is the first steerpoint that is not take-off, route, tanker or landing.
-        Against ground units, its name is the hostile battalion within 1 km (5 km for a CAS). An AI, BAI or SCAR flight
+        Against ground units, its name is the identified battalion within 1 km (5 km for a CAS), or the place. An AI, BAI or SCAR flight
         with no battalion shows S&amp;D and the kill box. A HAVCAP shows the aircraft it protects; a QRA, the aircraft
         to intercept. STPT 99 and STPT 98 of the DTC, if used, replace the primary and the secondary target.
       </li>
       <li>
         <b>WEZ exposure.</b> The program gives two values. The window starts when the route enters the first enemy SAM
         ring and ends when it leaves the last ring. The minutes give the total time inside the rings. Only SAMs that are
-        spotted and have their radar are included, at their maximum range at all altitudes.
+        identified or fixed, and have their radar, are included, at their maximum range at all altitudes.
       </li>
       <li>
         <b>Radar coverage.</b> An estimate, not a radar simulation. Each unit has one detection range, at 5,000 ft.
