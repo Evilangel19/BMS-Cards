@@ -97,6 +97,8 @@ Speed of a leg: `core/flight.js` `legKt` (distance / time of the save) and `legK
 
 ## Map: labels, colours, AUTO preview
 
+- Brigades and battalions are never together, as in BMS: `st.on.be` / `st.on.bf` (the switch `Brigades` on the rows `ue` / `uf`), `shownU` in `mapview.js`; the SAM battalions stay. A brigade has no spotted field in the save: `mapUnits` knows an enemy brigade by its spotted battalions (`subs` holds only those), at the place of one of them.
+- Speed of a flight on the map: `flightNow`, the distance left in the time left, from half the cruise to the maximum of the aircraft (`D.sp`); ESTIMATED, the save has no speed.
 - **Labels** (`label()` in `core/mapview.js`): `placeLabels()` puts each on the leg nearest the centre of the view; one with a `key` (`f:<callsign>` the
   flight, `tk:<callsign>` a tanker track) can be dragged along its route and stays there (`MSTY.lbl`: leg and fraction); double click forgets it.
 - **Colours** (`MSTY.col`: flight id `n:c` -> RRGGBB): a flight of the package from its popup (editing on), the selected flight from its label
