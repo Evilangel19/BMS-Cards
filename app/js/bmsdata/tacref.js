@@ -218,6 +218,10 @@ const IRN = /Stinger|Tien Chien I$|FIM-92|HN-5|Mistral/;
 const ARHONLY = /^F-22|^F-35|^J-20|Eurofighter|Typhoon|Rafale|JAS-?39|Gripen/;
 // attack aircraft with active radar missiles (AIM-120 on the AV-8B+, R-77 on the Su-39): the only attackers with a launch (user, 2026-12-21)
 const ARHATK = /^AV-8B\+|^Su-39/;
+// early warning and ground surveillance aircraft: a search contact only, one button as the bombers; the other support aircraft have no air-to-air
+// missile, so no launch (the EA-18G has the AMRAAM) (user, 1.5.0-beta.118)
+const AWACS = /^(A-50|E-2C|E-3A|E-8C)\b/;
+const NOSHOT = e => e.c == 8170 || (e.c == 8160 && !/^EA-18G/.test(e.n));
 // the RWR tone of an active radar missile (the TacRef gives it to the AIM-120 and the R-77)
 const ARH_TONE = 'Twi\\amraam.ogg';
 // an active radar missile by its TacRef text (not "semi-active", not "Fuse: Active radar")
@@ -364,10 +368,11 @@ export function buildRwr(entries, g) {
         // 2026-12-21; the ARH tone of the TacRef missiles AIM-120 and R-77 is Twi\amraam.ogg)
         if (!sn) m = [];
         else if (e.c == 8140) m = [{ ...mode(r.n, 'air', r.sym, b, sn, r, 's'), bomber: true }];
+        else if (AWACS.test(e.n)) m = [{ ...mode(r.n, 'nails', r.sym, b, sn, r, 's'), bomber: true }];
         else {
           m = [mode('Search', 'nails', r.sym, b, sn, r, 's'), mode('Tracking', 'air', r.sym, b, sn, r, 's')];
           const arh = ARHONLY.test(e.n) || ARHATK.test(e.n);
-          if (e.c != 8130 || ARHATK.test(e.n)) {
+          if ((e.c != 8130 || ARHATK.test(e.n)) && !NOSHOT(e)) {
             const L = mode('Launch', arh ? 'arhA' : 'L', r.sym, b, sn, r, 'g');
             if (arh) L.ms = ARH_TONE;
             m.push(L);

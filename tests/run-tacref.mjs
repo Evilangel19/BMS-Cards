@@ -527,6 +527,55 @@ ck(
   'A-4E and Su-17: radar with no tone in the game, no modes',
   by('A-4E Skyhawk').rad == 'AN/APQ-145' && !by('A-4E Skyhawk').m.length && !by('Su-17 Fitter').m.length
 );
+// 1.5.0-beta.118 (check of all the entries, decisions of the user)
+{
+  const say = (n, i, t) => {
+      const w = by(n);
+      return { ...scopeSvg(n, w, i, t), plan: soundPlan(w.m[i], t, w.k, n) };
+    },
+    all = [...W].map(([i, w]) => [E.find(e => e.i == i), w]),
+    types = RWR_TYPES.map(t => t[0]);
+  ck(
+    'no sound with no symbol, on every receiver and for every entry',
+    all.every(([e, w]) =>
+      w.m.every((m, i) =>
+        types.every(t => !/does not see|No symbol/.test(scopeSvg(e.n, w, i, t).note) || !soundPlan(m, t, w.k, e.n))
+      )
+    )
+  );
+  ck('the Spoon Rest is silent on the ALR-56M', !say('SA-2 Guideline (S-75)', 0, '56').plan);
+  ck(
+    'the Tu-95 sounds on the ALR-93, the only one with its symbol',
+    !!say('Tu-95MS Bear', 0, '93').plan && !say('Tu-95MS Bear', 0, '56').plan
+  );
+  ck(
+    'AWACS and JSTARS: one button, a search contact, Nails, the tone of the radar',
+    ['A-50 Mainstay', 'E-2C Hawkeye', 'E-3A Sentry', 'E-8C Joint STARS'].every(n => {
+      const w = by(n),
+        s = say(n, 0, '56');
+      return (
+        w.m.length == 1 &&
+        w.m[0].st == 'nails' &&
+        /^Nails/.test(s.brevity) &&
+        !/<polygon/.test(s.svg) &&
+        s.plan.tone == w.m[0].snd
+      );
+    })
+  );
+  ck(
+    'no launch for the aircraft with no air-to-air missile; the EA-18G keeps it (AMRAAM)',
+    ['EA-6B Prowler', 'EF-111A Raven', 'RF-4C Phantom', 'Tornado ECR', 'MQ-9 Reaper'].every(
+      n =>
+        by(n)
+          .m.map(m => m.label)
+          .join() == 'Search,Tracking'
+    ) && by('EA-18G Growler').m.length == 3
+  );
+  ck(
+    'Tu-16: no symbol in the game file',
+    types.every(t => /No symbol/.test(say('Tu-16 Badger', 0, t).note))
+  );
+}
 ck(
   'Bombers: the radar name only, no search, no launch (B-52H, Tu-95MS)',
   sts('B-52H Stratofortress') == 'air' &&

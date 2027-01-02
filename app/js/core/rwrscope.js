@@ -26,6 +26,9 @@ export const BANDS = {
   S3: 'CDEFGHIJ',
 };
 
+// the receiver does not see the band of the mode
+const outBand = (cm, type) => !!cm.band && cm.band != '?' && !BANDS[type].includes(cm.band);
+
 // Symbol number of the game (RwrSymbol of Falcon4_RCD, Rwrsymbol... of the radar files) -> text: BMS 4.38 "The Vault - Threat Guide"
 // (tables of ALR-56M / ALR-69 and ALR-93), the radar names of the guide put on the numbers of the game. '' = no symbol on the RWR
 // (52: Spoon Rest, B-52, Tu-95, A-4 ..., user 2026-12-19).
@@ -78,8 +81,9 @@ const K93 = s =>
         ? 'aaa'
         : '';
 
-// the text of a symbol on a receiver: '' = no symbol, '?' = not in the Threat Guide
+// the text of a symbol on a receiver: '' = no symbol (also a radar with no symbol number in the game: Tu-16), '?' = not in the Threat Guide
 export function glyph(name, sym, kind, type) {
+  if (!sym) return '';
   if (sym == 'S' || sym == 'SHIP') return sym;
   if (type == '93') {
     if (kind == 'air' && A93[name]) return A93[name];
@@ -327,13 +331,15 @@ export function scopeSvg(name, w, mi, rwr) {
           ? 'SHIP'
           : arhM
             ? 'M'
-            : t56 != null && /^[0-9A-Z]+$/.test(t56)
-              ? t56
-              : G93[n] != null
-                ? G93[n]
-                : t56 != null
-                  ? t56
-                  : 'X';
+            : !n
+              ? ''
+              : t56 != null && /^[0-9A-Z]+$/.test(t56)
+                ? t56
+                : G93[n] != null
+                  ? G93[n]
+                  : t56 != null
+                    ? t56
+                    : 'X';
     txt = ct;
     // new threat (Search of an aircraft or of a surface radar, a bomber, an active radar missile in the air): the diamond with four dots
     // (user, 2026-12-21)
@@ -355,7 +361,7 @@ export function scopeSvg(name, w, mi, rwr) {
         : dia(16) + (isNew(cm) || arhM || st == 'arhL' ? dots : ''));
   }
   const g = txt != null ? txt : glyph(name, s, k, type),
-    out = cm.band && cm.band != '?' && !BANDS[type].includes(cm.band);
+    out = outBand(cm, type);
   if (out || g === '') sym = '';
   const note = out
     ? 'Band ' + cm.band + ': this RWR does not see it.'
@@ -447,7 +453,6 @@ export const OWN = {
 function ownTone(cm, type, kind) {
   const O = OWN[type],
     st = cm.st;
-  if (cm.band && cm.band != '?' && !BANDS[type].includes(cm.band)) return null; // the receiver does not see it
   if (isNew(cm)) return { tone: O.search };
   // a launch: the Carapace repeats it for a SAM, the others do not
   if (st == 'L') return { tone: O.launch, loop: type == 'CA' && kind != 'air' };
@@ -460,11 +465,14 @@ function ownTone(cm, type, kind) {
 /**
  * The sound of a mode on a receiver, null when there is none: {tone, over (a second loop), gap (repeat with a pause when short), once
  * (play the tone once), launch (once on top), recycle (every RECYCLE_MS)}. kind: the k of the entry (air, sam, arh...).
+ * No sound when the receiver does not see the band, and for a radar with no symbol on it (name: the entry; user, 1.5.0-beta.118).
  */
-export function soundPlan(cm, rwr, kind) {
-  if (!cm) return null;
+export function soundPlan(cm, rwr, kind, name = '') {
+  if (!cm || outBand(cm, rwr)) return null;
   const type = rwr == 'S3' ? '93' : rwr; // SPS-3000: as the ALR-93 (Dash-34 2.7.3.8.1); SPS-1000: as the ALR-69 (2.7.3.7.1)
-  const L = cm.st == 'L';
+  const L = cm.st == 'L',
+    own = type == '93' && cm.a93 !== '' && cm.a93 != null;
+  if (name && kind != 'arh' && !own && glyph(name, cm.sym, kind, type) === '') return null;
   if (OWN[type]) {
     const o = ownTone(cm, type, kind);
     return o ? { tone: o.tone, over: '', gap: !!o.loop, once: !o.loop, launch: '', recycle: '' } : null;
@@ -472,7 +480,7 @@ export function soundPlan(cm, rwr, kind) {
   if (!cm.snd) return null;
   // SA-10 / SA-20 / Patriot (tvmL): no launch tone on the RWR, the tracking tone only
   return {
-    tone: (cm.st == 'nails' && NAILS[type]) || cm.snd,
+    tone: (cm.st == 'nails' && !cm.bomber && NAILS[type]) || cm.snd,
     over: cm.ms || '', // a second tone in a loop on top (the missile of an aircraft with active radar missiles only)
     gap: GAPPED.includes(cm.st),
     once: false,
