@@ -321,3 +321,9 @@ One line for every beta of the `dev` branch, oldest first: what changed, why, ho
   RIGHT. Yellow notes: a leg almost due east or west, RV GOLF an estimate. Times to the nearest minute. Smart card: the hold, the headings with the wind, the
   call, POINTS also with a long SOP. Before, the hold was at the steerpoint of the push; the TANK Bingo now has its fuel. Checked: the turns of the tanker of
   the recording within 0.5 NM, all the rendezvous on about 60 flights of five campaigns, run-aar (72), aar-test.
+- 1.5.0-beta.120 (2027-01-02): **Performance > AAR after the second flight of the user.** The altitude and the speed of the tanker after the call are those of the
+  receiver (`refuelPerf`, rules/tankers.js; `refuel_altitude_ft` and `refuel_speed_kts` of its file, `aar` in bmsdata/acperf.js, `deps.refuel`), not
+  22,000 ft and the speed of the tanker for all: the same KC-135 flew at 20,000 ft with two F/A-18D, then at 22,000 ft with the F-16s. Speeds other than
+  310 KCAS are not measured: a note in the Checks. The KC-130 does not go above its measured 290 KCAS. Smart card: the heading to the turn beside its range
+  (it was on the side of the other leg), HOLD at the ARIP in the drawing, when to leave the ARIP in the caption: MAX DME when the largest distance comes within
+  30 s of the best moment (in the flight 9 s), else the distance and CLOSING or OPENING.

@@ -105,6 +105,33 @@ export function createAarPage(deps) {
     };
   }
 
+  // the refuelling speed and altitude of the receiver, from its file (read once for each aircraft; null until then or without the BMS folder)
+  const RX = new Map();
+  function rxLoad(ac) {
+    if (!deps.refuel || !ac) return Promise.resolve();
+    const q = RX.get(ac);
+    if (q) return q.p;
+    const o = { v: null, p: null };
+    RX.set(ac, o);
+    o.p = Promise.resolve(deps.refuel(ac))
+      .catch(() => null)
+      .then(v => {
+        o.v = v;
+        // only when it changes the page (the F-16 has the values used without the file)
+        if (
+          v &&
+          host &&
+          X &&
+          X.me &&
+          X.me.ac == ac &&
+          T &&
+          (v.kcas != T.kcas || Math.min(v.alt, T.alt) != T.ref.alt || T.ref.est)
+        )
+          update();
+      });
+    return o.p;
+  }
+  const rxOf = ac => (RX.get(ac) || { v: null }).v;
   // ---- the numbers
   function compute() {
     X = deps.ctx();
@@ -127,7 +154,8 @@ export function createAarPage(deps) {
     };
     const tk = X.tankers[S.tk];
     if (!tk) return void (why = 'No tanker on the datacard of ' + X.me.name + ' (TANKER 1 / 2).');
-    T = trackOf(tk.wps, tk.type, S.side == 'R' ? 1 : -1);
+    rxLoad(X.me.ac);
+    T = trackOf(tk.wps, tk.type, S.side == 'R' ? 1 : -1, X.me.ac, rxOf(X.me.ac));
     if (!T) return void (why = tk.name + ' has no track (two Fuel steerpoints of a tanker).');
     // the rendezvous at a join time, from a steerpoint, with the wind of the receiver at the anchor
     const rv = (plan, from) =>
@@ -289,11 +317,20 @@ export function createAarPage(deps) {
   // when to leave the ARIP by the distance of the TACAN: the tanker on its oval
   const cueTxt = () =>
     R.cue
-      ? 'Leave it when the tanker is at ' +
+      ? (R.cue.max
+          ? 'Leave it when the distance of the tanker is at its maximum, about ' + R.cue.nm.toFixed(0) + ' NM'
+          : 'Leave it when the tanker is at ' +
+            R.cue.nm.toFixed(0) +
+            ' NM and ' +
+            (R.cue.closing ? 'comes nearer' : 'goes away')) + (holdMin() ? '. Until then hold there' : '')
+      : '';
+  // the same for the cards, short
+  const cueInk = () =>
+    R.cue
+      ? (R.cue.max ? 'MAX DME ' : '') +
         R.cue.nm.toFixed(0) +
-        ' NM and ' +
-        (R.cue.closing ? 'comes nearer' : 'goes away') +
-        (holdMin() ? '. Until then hold there' : '')
+        'NM' +
+        (R.cue.max ? '' : R.cue.closing ? ' CLOSING' : ' OPENING')
       : '';
   const done = () => R.arct + 60000 + (FU ? FU.min * 60000 : 0);
   // the whole flight (one after the other: FU.seq); null without the fuel
@@ -410,6 +447,16 @@ export function createAarPage(deps) {
           ' lb (with the reserve). Know your divert.',
         false,
       ]);
+    if (T.ref.est)
+      W.push([
+        flOf(T.ref.alt) +
+          ' · ' +
+          T.kcas +
+          ' KCAS after the call is an estimate for the ' +
+          X.me.ac +
+          '. Match the speed of the tanker when you join.',
+        false,
+      ]);
     if (FU && FU.short) W.push(['The onload does not cover the rest of the plan (' + fmt(FU.need) + ' lb).', true]);
     if (done() > T.t1) W.push(['The refuelling ends after the tanker leaves (' + hm(T.t1) + ').', true]);
     return W;
@@ -421,7 +468,14 @@ export function createAarPage(deps) {
     const L = legs(),
       mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }),
       at = R.turn ? [mid(R.arip, R.turn.p), mid(R.turn.roll, R.arcp)] : [mid(R.arip, R.arcp)];
-    return at.map((p, i) => ({ t: 'label', p, text: L[i].hdg, col: COL.me, ink: { text: L[i].hdg, bold: true } }));
+    // the cards, head-on: the heading to the turn is in the label of the turn (the two legs are near, its label went to the side of the other leg)
+    return at.map((p, i) => ({
+      t: 'label',
+      p,
+      text: L[i].hdg,
+      col: COL.me,
+      ink: R.turn && !i ? false : { text: L[i].hdg, bold: true },
+    }));
   }
   function spec() {
     const lab = (p, text, col, ink) => ({ t: 'label', p, text, col, ink: ink || false });
@@ -459,7 +513,7 @@ export function createAarPage(deps) {
               p: R.turn.p,
               col: COL.me,
               k: 'dot',
-              ink: { label: 'TURN ' + R.turn.range.toFixed(0) + 'NM', bold: true },
+              ink: { label: 'TURN ' + R.turn.range.toFixed(0) + 'NM · ' + legs()[0].hdg, bold: true },
             },
             lab(R.turn.p, 'TURN · tanker at ' + R.turn.range.toFixed(0) + ' NM · ≈' + hm(R.turn.t), COL.me),
           ]
@@ -470,8 +524,14 @@ export function createAarPage(deps) {
       lab(R.at, 'STPT ' + R.oaN, COL.stpt),
       { t: 'dot', p: T.a, col: COL.anc, k: 'dot', ink: { label: 'ANCHOR', bold: true } },
       lab(T.a, 'ANCHOR', COL.anc),
-      { t: 'dot', p: R.arip, col: COL.ip, k: 'dot', ink: { label: 'ARIP ' + hm(R.arr), bold: true } },
-      lab(R.arip, 'ARIP · OA2 · ' + hm(R.arr), COL.ip),
+      {
+        t: 'dot',
+        p: R.arip,
+        col: COL.ip,
+        k: 'dot',
+        ink: { label: 'ARIP ' + hm(R.arr) + (holdMin() ? ' · HOLD ' + holdMin() + 'MIN' : ''), bold: true },
+      },
+      lab(R.arip, 'ARIP · OA2 · ' + hm(R.arr) + (holdMin() ? ' · hold ' + holdMin() + ' min' : ''), COL.ip),
       { t: 'dot', p: R.arcp, col: COL.tk, k: 'tri', ink: { label: 'ARCP ' + hm(R.arct), bold: true } },
       lab(R.arcp, 'ARCP · OA1 · ' + tk().name + ' at ' + hm(R.arct) + ' (ARCT)', COL.tk),
       lab(T.at(T.full, 0), flOf(T.ref.alt) + ' · ' + T.kcas + ' KCAS after the call', COL.trk, {
@@ -773,6 +833,7 @@ export function createAarPage(deps) {
     // the right column: the Checks, then the Times (the preview of the Smart card was taken away in 1.4.0-beta.69: Add card shows it)
     r.innerHTML = `<div id="aartt"></div>`;
     wire(root);
+    for (const [ac, o] of RX) if (!o.v) RX.delete(ac); // no file the last time: the BMS folder can be set now
     update();
   }
   function fillSync() {
@@ -1050,8 +1111,9 @@ export function createAarPage(deps) {
         (S.side == 'R' ? 'RIGHT' : 'LEFT') +
         ' · ' +
         T.kcas +
-        'KCAS · OFF STATION ' +
-        hm(T.t1),
+        'KCAS · OFF ' +
+        hm(T.t1) +
+        (R.cue ? ' · LEAVE ARIP ' + cueInk() : ''),
       blocks: [
         ...(W.some(w => w[1]) ? [['CHECK', W.filter(w => w[1]).map(w => [w[0].toUpperCase(), true])]] : []),
         [
@@ -1059,7 +1121,7 @@ export function createAarPage(deps) {
           [
             // short lines: the TIMES block keeps one column with FUEL under it
             (R.from ? 'PUSH STPT ' + PU.n + ' ' + hm(R.from.t) + ' · ' : '') + 'ARIP ' + hm(R.arr),
-            ...(holdMin() ? ['HOLD ' + holdMin() + ' MIN · LEAVE ARIP ' + hm(R.tip)] : []),
+            ...(holdMin() ? ['LEAVE ARIP ≈' + hm(R.tip)] : []),
             (R.turn ? 'TURN ≈' + hm(R.turn.t) + ' · ' : '') + 'ARCT ≈' + hm(R.arct),
             // the player (his seat) and the whole flight
             nAc() > 1 && FU
@@ -1176,7 +1238,14 @@ export function createAarPage(deps) {
         ],
         ['ON STATION', t.win || '--'],
         ['ARIP · OA2', hm(R.arr) + ' · ' + fmtLL(...P.arip)],
-        ...(holdMin() ? [['LEAVE ARIP', hm(R.tip) + ' · hold ' + holdMin() + ' min']] : []),
+        ...(holdMin() || R.cue
+          ? [
+              [
+                'LEAVE ARIP',
+                hm(R.tip) + (holdMin() ? ' · hold ' + holdMin() + ' min' : '') + (R.cue ? ' · ' + cueInk() : ''),
+              ],
+            ]
+          : []),
         ['ARCP · OA1', hm(R.arct) + ' · ' + fmtLL(...P.arcp)],
         ['ANCHOR', fmtLL(...P.anchor)],
         ...legs().map(l => [
@@ -1240,6 +1309,10 @@ export function createAarPage(deps) {
   const cardName = k => (k == 'map' ? 'AAR · ' : 'Smart · AAR · ') + X.me.name;
   async function ready(pic = true) {
     compute();
+    if (X && X.ok && !rxOf(X.me.ac)) {
+      await rxLoad(X.me.ac);
+      compute();
+    }
     if (!X || !X.ok || !R) return false;
     CL = classicData();
     if (pic) {
@@ -1322,6 +1395,7 @@ export function createAarPage(deps) {
     _test: o => {
       if (o.ctx) deps.ctx = o.ctx;
       if (o.fuel) deps.fuel = o.fuel;
+      if (o.refuel) ((deps.refuel = o.refuel), RX.clear());
       if (o.sopSet) deps.sopSet = o.sopSet;
     },
   };

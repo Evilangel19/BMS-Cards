@@ -24,9 +24,10 @@ export const TANKER_KCAS = 310, // the tanker while it refuels when its type is 
   RATE = 1000, // lb a minute: the flow of fuel when the tanker type is not known, an estimate (each type: tankerPerf, rules/tankers.js)
   CYCLE_MIN = 1; // minutes between two receivers: disconnect, the next from the observation position to contact (an estimate)
 
-import { tankerPerf, TANKER_RULES as TR } from '../rules/tankers.js';
+import { tankerPerf, refuelPerf, TANKER_RULES as TR } from '../rules/tankers.js';
 export { PROBE, methodOf, tankerKind, serves, tankerPerf } from '../rules/tankers.js';
 
+const CUE_SEC = 30; // s: the largest DME is the sign to leave the ARIP when it comes this near to the best moment (an estimate)
 // ---- the track
 export const hm = t => {
   const m = Math.round((t || 0) / 60000); // to the nearest minute: 05:09:50 is 05:10
@@ -44,13 +45,14 @@ export const turnNm = (tas, bank = TURN_BANK) =>
   (tas * KT_FTS) ** 2 / (32.174 * Math.tan((bank * Math.PI) / 180)) / FT_NM;
 /**
  * The track of a tanker from its route (the campaign waypoints): the two track steerpoints, the time on station, the altitude, the speeds and the legs it
- * flies. null without two track steerpoints. side: -1 it turns left, 1 right.
+ * flies. null without two track steerpoints. side: -1 it turns left, 1 right. ac, rx: the receiver and the values of its file (refuelPerf).
  * alt / tas: with no receiver; ref: {alt, kcas, tas} after the call; out: the true course of its leg away from the anchor; full: that leg on the whole
  * track, hold: on the oval (NM); r: its turn radius; per / ovalPer: the time around (ms); at(al, ac): the point al NM along the leg and ac NM from the
  * inbound leg to the outbound one (2 r: on the outbound one).
  */
-export function trackOf(wps, type, side = -1) {
+export function trackOf(wps, type, side = -1, ac = '', rx = null) {
   const K = tankerPerf(type),
+    C = refuelPerf(type, ac, rx),
     w = timed(wps || []),
     g = w.filter(p => p.act == 24);
   if (g.length < 2) return null;
@@ -62,7 +64,7 @@ export function trackOf(wps, type, side = -1) {
   if (!(leg > 1)) return null;
   const r = turnNm(tas, TR.bank),
     last = g[g.length - 1],
-    refAlt = Math.min(alt, TR.refAlt),
+    refAlt = Math.min(alt, C.alt),
     hdg = brg(b.x - a.x, b.y - a.y),
     // from the far side of the turn at the anchor the leg aims at the second steerpoint
     del = Math.asin(Math.min(0.9, (2 * r) / leg)),
@@ -80,8 +82,8 @@ export function trackOf(wps, type, side = -1) {
     t1: last.dep > last.arr ? last.dep : last.arr,
     alt,
     tas,
-    kcas: K.kcas,
-    ref: { alt: refAlt, kcas: K.kcas, tas: tasOf(K.kcas, refAlt) },
+    kcas: C.kcas,
+    ref: { alt: refAlt, kcas: C.kcas, tas: tasOf(C.kcas, refAlt), est: C.est },
     rate: K.rate, // lb a minute to the receiver
     est: K.est,
     leg,
@@ -200,9 +202,9 @@ export function headTurn(out, sd, wind) {
  *   closes. The ARIP dist NM before that leg.
  * RV HEAD-ON: the receiver flies the reciprocal of the leg, offset by its turn with the wind; it turns behind the tanker and rolls out HEAD_TRAIL in
  *   trail, then closes. The ARIP dist NM before the turn.
- * arr: at the ARIP, tip: leaves it (hold: the ms between them); cue: the tanker from the ARIP at tip {nm, closing} (the oval; null: RV GOLF).
+ * arr: at the ARIP, tip: leaves it (hold: the ms between them); cue: the tanker from the ARIP at tip {nm, closing, max: its largest distance} (the oval; null: RV GOLF).
  * @returns {{mode: string, arct: number, tip: number, arr: number, hold: number, arcp: {x: number, y: number}, arip: {x: number, y: number}, anchor: {x:
- *   number, y: number}, gap: number, close: number, gs: number | null, turn: any, cue: {nm: number, closing: boolean} | null, warn: [string, boolean][]} | null}
+ *   number, y: number}, gap: number, close: number, gs: number | null, turn: any, cue: {nm: number, closing: boolean, max: boolean} | null, warn: [string, boolean][]} | null}
  */
 export function rendezvous(o) {
   const T = o.T,
@@ -237,7 +239,7 @@ export function rendezvous(o) {
         M = headTurn(T.out, sd, o.wind),
         end = M.path[M.path.length - 1],
         off = -end.ri,
-        // the way of the tanker during the turn when it starts sep NM from the receiver: it gains 1 kt a second from the call
+        // the way of the tanker during the turn when it starts sep NM from the receiver: it gains or loses 1 kt a second from the call
         way = sep => {
           const dt = M.sec / (M.path.length - 1);
           let d = 0,
@@ -246,7 +248,7 @@ export function rendezvous(o) {
           for (const q of M.path.slice(1)) {
             d += (v * dt) / 3600;
             called = called || Math.hypot(sep + q.al - d, off + q.ri) < TR.callNm;
-            if (called) v = Math.min(T.ref.tas, v + dt);
+            if (called) v = v < T.ref.tas ? Math.min(T.ref.tas, v + dt) : Math.max(T.ref.tas, v - dt);
           }
           return d;
         };
@@ -287,7 +289,13 @@ export function rendezvous(o) {
       const p = onTrack(T, Math.PI * T.r + s + d, T.hold);
       return Math.hypot(p.x - arip.x, p.y - arip.y) / KM_NM;
     };
-    cue = { nm: c(0), closing: c(0.5) < c(0) };
+    // the largest distance of the tanker from the ARIP, when it comes within CUE_SEC of that moment: the pilot sees the DME stop, a clearer sign than a
+    // number (measured: 27.5 NM, 9 s after the best moment)
+    let top = 0;
+    const lim = (T.tas * CUE_SEC) / 3600;
+    for (let d = -2 * lim; d <= 2 * lim; d += lim / 30) if (c(d) > c(top)) top = d;
+    const max = Math.abs(top) <= lim;
+    cue = { nm: c(max ? top : 0), closing: c(0.5) < c(0), max };
   }
   if (!arcp || !arip) return null;
   arip = { x: arip.x, y: arip.y };

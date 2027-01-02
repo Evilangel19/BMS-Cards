@@ -96,7 +96,8 @@ export function parseAcPerf(text, name = '') {
     gear = ax.gear_nws || {},
     ab = ax.air_brakes || {},
     fuel = ax.fuel || {},
-    chute = ax.drag_chute || {};
+    chute = ax.drag_chute || {},
+    rf = ax.air_air_refuel || {};
   const wheels = [];
   const walk = n => {
     if (n && typeof n == 'object') {
@@ -127,6 +128,11 @@ export function parseAcPerf(text, name = '') {
     name,
     fm: o.fmtype || '',
     tgpMask: mx && my && mx.length > 1 && mx.length == my.length ? { x: mx, y: my } : null,
+    // the speed (KCAS) and the altitude (ft) at which a tanker refuels this aircraft (rules/tankers.js, refuelPerf)
+    aar:
+      rf.refuel_speed_kts > 0 && rf.refuel_altitude_ft > 0
+        ? { kcas: rf.refuel_speed_kts, alt: rf.refuel_altitude_ft }
+        : null,
     hasAb: JSON.stringify(th.ab) !== JSON.stringify(th.mil), // an afterburner: its thrust table is not the military one
     ac: { type: (ax.aircraft || {}).type_ac || '', engine: (ax.engine || {}).type_engine || '' },
     af: {
