@@ -73,11 +73,12 @@ try:
         pg.click('[data-arpf]'); pg.wait_for_timeout(300)
         check('...Map filters cycles (No filters)', pg.inner_text('[data-arpf]') == 'No filters')
         pg.click('[data-arpf]'); pg.click('[data-arpf]'); pg.click('[data-arpf]'); pg.wait_for_timeout(300)
-        check('the turns: both sides on the map legend, the line of the track', 'LEFT OR RIGHT' in pg.inner_text('#aarleg'))
+        check('the map legend: the tanker before and after the call', 'BEFORE YOUR CALL' in pg.inner_text('#aarleg').upper() and 'AFTER YOUR CALL' in pg.inner_text('#aarleg').upper())
+        check('RV GOLF: a note that the place and the time are an estimate, not red', any(not w[1] and w[0].startswith('RV GOLF: the place and the time') for w in P['warn']))
         check('the map: the lent map with the track, the ARIP and the join', pg.locator('#aarmap .leaflet-container, #aarmap.leaflet-container').count() >= 1 and 'ARIP · OA2' in pg.inner_text('#aarmap') and 'ARCT' in pg.inner_text('#aarmap'))
         check('no Smart card preview on the page (1.4.0-beta.69)', pg.locator('#pf .aarpv').count() == 0)
         check('the calls in a column at the right of the Procedure table', pg.evaluate("()=>{const t=document.querySelector('#aartb .arproc > .wtbl'),c=document.querySelector('#aartb .arcalls');if(!t||!c)return false;const a=t.getBoundingClientRect(),b=c.getBoundingClientRect();return b.left>=a.right-1&&/Request Air Flight Refueling/.test(c.innerText)&&/Vector to Tanker/.test(c.innerText)}"))
-        check('the right column: the Times card, with a gap from the Checks above it', pg.evaluate("()=>{const r=[...document.querySelectorAll('#aartt > .wcard')];const t=document.querySelector('#aartt > #aartm');if(!t)return false;const i=r.indexOf(t);if(i==0)return true;const a=r[i-1].getBoundingClientRect(),b=t.getBoundingClientRect();return /Checks/.test(r[i-1].innerText)&&b.top-a.bottom>=10}"))
+        check('the right column: the Times card, with a gap from the Checks above it', pg.evaluate("()=>{const r=[...document.querySelectorAll('#aartt > .wcard')];const t=document.querySelector('#aartt > #aartm');if(!t)return false;const i=r.indexOf(t);if(i==0)return true;const a=r[i-1].getBoundingClientRect(),b=t.getBoundingClientRect();return /Checks/i.test(r[i-1].innerText)&&b.top-a.bottom>=10}"))
         # the other tanker: a KC-130H has no boom
         pg.click('[data-arset=tk][data-v="1"]'); pg.wait_for_timeout(500)
         check('KC-130H for a boom receiver: red check', 'has no boom' in pg.inner_text('#pfr2 #aartt') and any(w[1] and 'no boom' in w[0] for w in plan()['warn']))
@@ -85,14 +86,16 @@ try:
         # RV ECHO, JOKER, the distance of the ARIP
         pg.click('[data-arset=mode][data-v=echo]'); pg.click('[data-arset=fill][data-v=joker]'); pg.wait_for_timeout(500)
         P = plan()
-        check('RV ECHO: the ARCP at the anchor, the ARIP 40 NM behind it', P['S']['mode'] == 'echo' and abs(P['R']['arcp']['y'] - 500) < 0.01 and abs((500 - P['R']['arip']['y']) / 1.852 - 40) < 0.05 and 'ARCP · OA1' in pg.inner_text('#aarmap'))
+        ech = lambda P: ((P['R']['arcp']['x'] - P['R']['arip']['x']) ** 2 + (P['R']['arcp']['y'] - P['R']['arip']['y']) ** 2) ** 0.5 / 1.852
+        e40 = ech(P)
+        check('RV ECHO: along the leg of the tanker, no estimate note, when to leave the ARIP in the Procedure', P['S']['mode'] == 'echo' and P['R']['cue'] and 'Leave it when the tanker is at %.0f NM' % P['R']['cue']['nm'] in pg.inner_text('#aartb') and not any('estimate' in w[0] for w in P['warn']) and 'ARCP · OA1' in pg.inner_text('#aarmap'))
         check('JOKER: after the onload need + joker or more', P['FU']['after'] >= min(12000, 5300 + 1000) - 1)
         # the sliders in real time (input only, no change): the tiles and the times drawn again, the slider kept
         t0 = pg.inner_text('#aartl')
         pg.evaluate("()=>{const e=document.querySelector('[data-arsl=dist]');window.__a=e;e.value=20;e.dispatchEvent(new Event('input',{bubbles:true}))}"); pg.wait_for_timeout(300)
         check('the distance slider in real time: the plan drawn again while it moves, the same slider', pg.inner_text('#aartl') != t0 and pg.evaluate("()=>window.__a===document.querySelector('[data-arsl=dist]')"))
         pg.evaluate("()=>{const e=document.querySelector('[data-arsl=dist]');e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(400)
-        check('the ARIP 20 NM before the ARCP', plan()['S']['dist'] == 20 and abs((500 - plan()['R']['arip']['y']) / 1.852 - 20) < 0.05)
+        check('the ARIP 20 NM nearer', plan()['S']['dist'] == 20 and abs(e40 - ech(plan()) - 20) < 0.05)
         # RV HEAD-ON: the turn side, the turn point on the map and in the tables
         pg.click('[data-arset=mode][data-v=head]'); pg.wait_for_timeout(500)
         hd = [h.strip('°') for h in pg.evaluate("()=>{const t=[...document.querySelectorAll('#aartm table')].pop();return [...t.querySelectorAll('tr')].slice(1).map(r=>r.cells[1].textContent)}")]
@@ -102,6 +105,10 @@ try:
         check('RV HEAD-ON: a left turn by default, the turn point (map, Times, Procedure)', P['S']['mode'] == 'head' and P['S']['turn'] == 'L' and P['R']['turn'] and 'TURN · ' in pg.inner_text('#aarmap') and 'Turn left' in pg.inner_text('#aartt') and 'Head-on' in pg.inner_text('#aartb') and 'ARIP to the turn' in pg.inner_text('#aarl'))
         pg.click('[data-arset=turn][data-v=R]'); pg.wait_for_timeout(400)
         check('...a right turn: offset to the other side', plan()['S']['turn'] == 'R' and plan()['R']['turn']['p']['x'] > 600)
+        x0 = plan()['R']['arcp']['x']
+        pg.click('[data-arset=side][data-v=R]'); pg.wait_for_timeout(400)
+        check('Tanker turns RIGHT: its leg goes to the other side (%.1f NM)' % ((plan()['R']['arcp']['x'] - x0) / 1.852), plan()['S']['side'] == 'R' and abs(plan()['R']['arcp']['x'] - x0) / 1.852 > 3 and 'TURNS RIGHT' in pg.evaluate("()=>__app.aarPage.smart().legend"))
+        pg.click('[data-arset=side][data-v=L]'); pg.wait_for_timeout(400)
         if OUT: pg.screenshot(path=os.path.join(OUT, 'aar-head.png'))
         pg.click('[data-arset=mode][data-v=echo]'); pg.wait_for_timeout(300)
         pg.click('[data-arset=fill][data-v=amount]'); pg.wait_for_timeout(300)
@@ -194,14 +201,15 @@ try:
             mv(sl['min']); s2 = pg.evaluate(SL)
             check('...at the start: red, too early (%s)' % s2['why'], s2['bad'] and s2['why'].startswith('Too early'))
         mv(U['hi']); s2 = pg.evaluate(SL); P = plan()
-        check('...at the latest time that works: not red, the ARCT later (on the slider), a hold at STPT 3, less fuel at the join, the tiles changed while it moves (%s min hold)' % round(P['R'].get('hold', 0) / 60000), not s2['bad'] and P['R']['arct'] > a0 + 60000 and s2['em'] == pg.evaluate("t=>{const m=Math.floor(t/60000);return String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}", P['R']['arct']) and P['R'].get('hold', 0) > 0 and P['FU']['fArct'] < f0 and pg.inner_text('#aartl') != t0 and 'hold ' in pg.inner_text('#aartl'))
+        check('...at the latest time that works: not red, the ARCT later (on the slider), a hold at the ARIP, less fuel at the join, the tiles changed while it moves (%s min hold)' % round(P['R'].get('hold', 0) / 60000), not s2['bad'] and P['R']['arct'] > a0 + 60000 and s2['em'] == pg.evaluate("t=>{const m=Math.round(t/60000);return String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}", P['R']['arct']) and P['R'].get('hold', 0) > 0 and P['FU']['fArct'] < f0 and pg.inner_text('#aartl') != t0 and 'hold ' in pg.inner_text('#aartl'))
         check('...RV GOLF: the ARIP and the ARCP move with the tanker (%.1f NM)' % (((P['R']['arcp']['x'] - c0['x']) ** 2 + (P['R']['arcp']['y'] - c0['y']) ** 2) ** 0.5 / 1.852), ((P['R']['arcp']['x'] - c0['x']) ** 2 + (P['R']['arcp']['y'] - c0['y']) ** 2) ** 0.5 > 1 and P['R']['arip'] != r0)
         check('...the flight done before the tanker goes off station, and 1,000 lb or more at the join (%s, %s)' % (P['FU']['seq'][-1]['end'] / 3600000, P['FU']['fArct']), P['FU']['seq'][-1]['end'] <= 11 * 3600000 and P['FU']['fArct'] >= 999)
         pg.evaluate("()=>{const e=document.querySelector('[data-arsl=at]');e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(300)
         check('...kept after the change', abs(plan()['S']['at'] - U['hi']) < 1 and pg.evaluate("()=>+document.querySelector('[data-arsl=at]').value") == U['hi'])
         D = pg.evaluate("()=>{const s=__app.aarPage.smart();const b=s.blocks.find(b=>/^POINTS/.test(b[0]));return {h:b&&b[0],r:b&&b[1],n:s.plan.note,l:s.plan.labels.map(l=>l.t)}}")
-        check('Smart card: POINTS with the OA steerpoint, ARIP / ARCP / anchor in lat / long; OA1 / OA2 and the headings in the plan (%s)' % D, D['h'] and 'OA ON STPT 3' in D['h'] and D['r'][0].startswith('ARIP N') and any(r.startswith('ANCH ') or r.startswith('ARCP/ANCH ') for r in D['r']) and not any(r.startswith('OA1 ') for r in D['r']) and D['n'][0].startswith('OA1 ') and D['n'][1].startswith('OA2 ') and D['n'][2] == 'OA STPT 3' and any(r.startswith('ARIP>ARCP ') for r in D['n']) and any(t.endswith('°') for t in D['l']))
+        check('Smart card: POINTS with the OA steerpoint, ARIP / ARCP / anchor in lat / long; OA1 / OA2 and the headings in the plan (%s)' % D, D['h'] and 'OA ON STPT 3' in D['h'] and D['r'][0].startswith('ARIP N') and any(r.startswith('ANCH ') or r.startswith('ARCP/ANCH ') for r in D['r']) and not any(r.startswith('OA1 ') for r in D['r']) and D['n'][0].startswith('OA1 ') and D['n'][1].startswith('OA2 ') and D['n'][2] == 'OA STPT 3' and any(r.startswith('FLY HDG ') and ' TRK ' in r for r in D['n']) and any(t.endswith('°') for t in D['l']))
         T = pg.evaluate("()=>__app.aarPage.smart().blocks.find(b=>/^TIMES/.test(b[0]))[1].join('|')")
+        check('Smart card: the hold at the ARIP and when to leave it (%s)' % T, 'HOLD ' in T and ' MIN · LEAVE ARIP ' in T)
         check('Smart card: DONE of the player and of the whole flight only (%s)' % T, 'DONE ' in T and ' · FLIGHT ' in T and '/' not in T)
         for md in ('golf', 'head'):
             pg.click('[data-arset=mode][data-v=%s]' % md); pg.wait_for_timeout(400)

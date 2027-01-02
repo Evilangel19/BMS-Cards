@@ -27,6 +27,8 @@ import {
   HEAD_KT,
   HEAD_TRAIL,
   CYCLE_MIN,
+  PUSH_KT,
+  windFix,
 } from './aar.js';
 import { toMag } from './magvar.js';
 import D0 from '../data/index.js';
@@ -50,8 +52,7 @@ const KINDS = [
 ];
 const DIST = [10, 80, 5];
 const PFL = ['Map filters', 'No filters', 'Plan', 'Plan + PPT']; // the button of the filters of the map (as DEAD and TASMO)
-const PUSH_KT = 420, // to the ARIP from the push steerpoint when the Refuel steerpoint has no time (the speed of the fuel plan without times)
-  ARRIVE = 1000; // the least fuel at the join (lb): as the tanker arrival of the fuel plan
+const ARRIVE = 1000; // the least fuel at the join (lb): as the tanker arrival of the fuel plan
 const MODE = { golf: 'RV GOLF', echo: 'RV ECHO', head: 'RV HEAD-ON' };
 const fmt = v => (v == null || !isFinite(v) ? '--' : Math.round(v).toLocaleString('en-US'));
 const kLb = v => (v == null || !isFinite(v) ? '--' : (Math.round(v / 100) / 10).toFixed(1));
@@ -64,6 +65,7 @@ export function createAarPage(deps) {
     S = null, // the choices for it
     T = null, // the track of the tanker
     R = null, // the rendezvous
+    WD = null, // the wind at the join
     FU = null, // the fuel
     PU = null, // the push: {i (index of the steerpoint in the waypoints), n (its number), next (index of the steerpoint after the refuelling), fixed, list}
     why = '',
@@ -118,14 +120,18 @@ export function createAarPage(deps) {
       amount: Math.max(0, Math.min(20000, +raw.amount || d.amount)),
       dist: Math.max(DIST[0], Math.min(DIST[1], +raw.dist || d.dist)),
       turn: raw.turn == 'R' ? 'R' : 'L',
+      side: raw.side == 'R' ? 'R' : 'L', // the turns of the tanker
       push: +raw.push || 0, // the steerpoint to go to the tanker from (the Refuel steerpoint with no time)
       ppt: raw.ppt && typeof raw.ppt == 'object' ? raw.ppt : {}, // the slots of the RVP / TNK PPT written by the page
       at: +raw.at || 0, // the join time chosen with the slider (the Refuel steerpoint with no time); 0: the earliest
     };
     const tk = X.tankers[S.tk];
     if (!tk) return void (why = 'No tanker on the datacard of ' + X.me.name + ' (TANKER 1 / 2).');
-    T = trackOf(tk.wps, tk.type);
+    T = trackOf(tk.wps, tk.type, S.side == 'R' ? 1 : -1);
     if (!T) return void (why = tk.name + ' has no track (two Fuel steerpoints of a tanker).');
+    // the rendezvous at a join time, from a steerpoint, with the wind of the receiver at the anchor
+    const rv = (plan, from) =>
+      rendezvous({ T, mode: S.mode, dist: S.dist, turn: S.turn, plan, from, wind: (WD = windAt(plan)) });
     const w = timed(X.wps),
       ref = w.find(p => p.n == X.k + 1), // the Refuel steerpoint in the route, with its time
       dep = p => (p.dep > p.arr ? p.dep : p.arr);
@@ -150,43 +156,27 @@ export function createAarPage(deps) {
       pp = list.find(p => p.n == S.push) || def;
       PU = { i: pp.n - 1, n: pp.n, next: pp.n, fixed: false, list: list.map(p => ({ n: p.n, t: dep(p) })), def: def.n };
     }
-    let from = pp ? { x: pp.x, y: pp.y, t: dep(pp) } : null;
+    const from = pp ? { x: pp.x, y: pp.y, t: dep(pp) } : null;
     if (!ref) {
       // the earliest join: the first time at which the push steerpoint reaches the ARIP at 420 kt or slower (the ARIP moves with the tanker: a scan
-      // by 20 s, at most to the end of its station)
+      // by 1 min, as the slider, at most to the end of its station)
       const reach = t => {
-        const r = rendezvous({ T, mode: 'golf', dist: S.dist, turn: S.turn, plan: t, from });
-        return r && (Math.hypot(r.arip.x - from.x, r.arip.y - from.y) / KM_NM / PUSH_KT) * 3600000 <= r.tip - from.t;
+        const r = rv(t, from);
+        return !!(r && r.gs && r.gs <= PUSH_KT + 1);
       };
       // the slider: the whole station of the tanker after you leave the steerpoint, by 1 min
       PU.min = Math.ceil(Math.max(from.t, T.t0) / 60000) * 60000;
       PU.max = Math.max(PU.min, Math.floor(T.t1 / 60000) * 60000);
-      let lo = Math.max(from.t, T.t0);
-      while (lo < Math.max(T.t1, from.t) && !reach(lo)) lo += 20000;
+      let lo = PU.min;
+      while (lo < Math.max(T.t1, from.t) && !reach(lo)) lo += 60000;
       // the times that work (green): from the earliest join to the latest one, at which the whole flight is done before the tanker goes off station and
       // you have 1,000 lb at the join with the hold. null: none.
       PU.lo = PU.hi = null;
-      const at = t => {
-        const r0 = rendezvous({ T, mode: S.mode, dist: S.dist, turn: S.turn, plan: t, from });
-        if (!r0) return null;
-        // you hold at the push steerpoint and push at 420 kt: the push time puts you at the ARIP on time
-        const d = Math.hypot(r0.arip.x - from.x, r0.arip.y - from.y) / KM_NM,
-          late = r0.tip - (d / PUSH_KT) * 3600000,
-          // less than 1 min early: you fly a little slower, no hold
-          push = late - from.t >= 60000 ? late : from.t,
-          f2 = { ...from, t: push };
-        return {
-          R: rendezvous({ T, mode: S.mode, dist: S.dist, turn: S.turn, plan: t, from: f2 }),
-          hold: push - from.t,
-        };
-      };
-      // the plan at a join time t: R and FU (null: the tanker does not fly then)
+      // the plan at a join time t: R and FU (null: the tanker does not fly then). Early at the ARIP: you hold there
       const tryAt = t => {
-        const a = at(t);
-        if (!a || !a.R) return (R = FU = null);
-        R = a.R;
-        R.hold = a.hold;
-        R.from = { ...from, t: from.t + a.hold };
+        R = rv(t, from);
+        if (!R) return (FU = null);
+        R.from = from;
         fuel();
         return R;
       };
@@ -204,16 +194,9 @@ export function createAarPage(deps) {
       R = FU = null;
       plan = S.at ? Math.max(PU.min, Math.min(PU.max, S.at)) : PU.lo != null ? PU.lo : PU.min;
       PU.at = plan;
-      const a = at(plan);
-      R = a && a.R;
-      if (R) {
-        R.hold = a.hold;
-        from = { ...from, t: from.t + a.hold };
-      }
-    } else R = rendezvous({ T, mode: S.mode, dist: S.dist, turn: S.turn, plan, from });
+      R = rv(plan, from);
+    } else R = rv(plan, from);
     if (!R) return void (why = 'The tanker does not fly at the time of the join (' + hm(plan) + ').');
-    // with no time on the Refuel steerpoint the ±1 min of ATP-56 is to the push: the speed to the ARIP says it
-    if (!ref) R.warn = R.warn.filter(x => !/^The ARCT is/.test(x[0]));
     R.from = from;
     // OA1 / OA2 go on the steerpoint the pilot goes to the tanker from: the Refuel steerpoint when it has a time, else the steerpoint chosen in Join after
     // (BMS puts the Refuel steerpoint with no time after the landing: offsets on it pointed at the wrong place, and stayed there when Join after changed)
@@ -244,15 +227,16 @@ export function createAarPage(deps) {
       used = j => rows[0].minExact - rows[j].minExact,
       lg = rows[PU.fixed ? X.k : Math.min(i + 1, rows.length - 1)], // the leg after the push: its burn per NM
       pn = lg && lg.nm > 0 && lg.burn > 0 ? lg.burn / lg.nm : 15,
-      // the burn a minute in the hold at the push steerpoint and behind the tanker: as the leg after the push at 420 kt (an estimate, more than a
+      // the burn a minute in the hold at the ARIP and behind the tanker: as the leg after the push at 420 kt (an estimate, more than a
       // hold at the endurance speed: the safe side)
       hb = (pn * PUSH_KT) / 60,
-      fk1 = F.loaded - used(i) - ((R.hold || 0) / 60000) * hb,
+      fk1 = F.loaded - used(i),
+      fh = (R.hold / 60000) * hb, // the hold at the ARIP
       d1 = R.from ? Math.hypot(R.arip.x - R.from.x, R.arip.y - R.from.y) / KM_NM : 0,
       nm = (p, q) => Math.hypot(q.x - p.x, q.y - p.y) / KM_NM,
-      d2 = R.turn ? nm(R.arip, R.turn.p) + Math.PI * R.turn.r + nm(R.turn.roll, R.arcp) : nm(R.arip, R.arcp),
+      d2 = R.turn ? nm(R.arip, R.turn.p) + (HEAD_KT * R.turn.sec) / 3600 + nm(R.turn.roll, R.arcp) : nm(R.arip, R.arcp),
       fArip = fk1 - pn * d1,
-      fArct = fArip - pn * d2,
+      fArct = fArip - fh - pn * d2,
       nx = rows[PU.next] && rows[PU.next].minExact != null ? PU.next : -1,
       // the rest of the plan after the join: from the ARCP back to the next steerpoint of the route, then its fuel plan (to the landing with the reserve)
       need = PU.fixed
@@ -263,7 +247,7 @@ export function createAarPage(deps) {
       cap = F.cap || F.loaded, // the tanks full (internal and drop tanks): FULL, and the most the tanks take at the join
       O = onload({ at: fArct, need, full: cap, joker: F.joker, fill: S.fill, amount: S.amount, rate: T.rate }),
       // TANK J/B: the fuel at the push to reach the join with 1,000 lb (the plan gives it when the Refuel steerpoint is in the route)
-      b0 = ARRIVE + pn * (d1 + d2),
+      b0 = ARRIVE + fh + pn * (d1 + d2),
       jb = (PU.fixed && tankerJB(F.plan, X.wps, null, F.joker)) || {
         bingo: Math.ceil(b0 / 100) * 100,
         joker: jokerFor(Math.ceil(b0 / 100) * 100, F.joker),
@@ -289,12 +273,28 @@ export function createAarPage(deps) {
       seq.push({ n: k + 1, onload: o.onload, end: t });
       t += CYCLE_MIN * 60000;
     }
-    FU = { fk1, fArip, fArct, need, d1, d2, ...O, jb, full: cap, hb, seq };
+    FU = { fk1, fArip, fh, fArct, need, d1, d2, ...O, jb, full: cap, hb, seq };
   }
   const tk = () => X.tankers[S.tk];
   const method = () => methodOf(X.me.ac);
-  const joinAlt = () => Math.max(1000, T.alt - JOIN_BELOW);
+  // below the altitude at which the tanker refuels: after the call it goes down to it
+  const joinAlt = () => Math.max(1000, T.ref.alt - JOIN_BELOW);
+  // the wind of the receiver at the join (the weather of the campaign): {from (true), kt} or null
+  function windAt(t) {
+    const w = deps.wind ? deps.wind(T.a.x, T.a.y, t, joinAlt()) : null;
+    return w && w.kt >= 1 ? w : null;
+  }
   const turnK = () => (R.turn ? { ...R.turn, kcas: kcas(HEAD_KT, joinAlt()) } : null); // the head-on turn with its speed in KCAS (the steps)
+  const holdMin = () => Math.round((R.hold || 0) / 60000);
+  // when to leave the ARIP by the distance of the TACAN: the tanker on its oval
+  const cueTxt = () =>
+    R.cue
+      ? 'Leave it when the tanker is at ' +
+        R.cue.nm.toFixed(0) +
+        ' NM and ' +
+        (R.cue.closing ? 'comes nearer' : 'goes away') +
+        (holdMin() ? '. Until then hold there' : '')
+      : '';
   const done = () => R.arct + 60000 + (FU ? FU.min * 60000 : 0);
   // the whole flight (one after the other: FU.seq); null without the fuel
   const nAc = () => Math.max(1, +(X && X.me && X.me.n) || 1),
@@ -314,50 +314,57 @@ export function createAarPage(deps) {
       'OA STPT ' + P.n,
       ...(R.turn
         ? [
-            'ARIP>TURN ' + L[0].hdg,
-            'TRACK ' + (2 * R.turn.r).toFixed(1) + 'NM ' + side,
-            'TURN ' + side[0] + '>ARCP ' + L[1].hdg,
+            'FLY HDG ' + L[0].fly + ' TRK ' + L[0].hdg,
+            'TANKER ' + R.turn.off.toFixed(1) + 'NM ' + side,
+            'OUT HDG ' + L[1].fly + ' TRK ' + L[1].hdg,
           ]
-        : ['ARIP>ARCP ' + L[0].hdg]),
+        : ['FLY HDG ' + L[0].fly + ' TRK ' + L[0].hdg]),
     ];
   }
+  // the legs to fly: hdg the track, fly the heading with the wind (magnetic)
   function legs() {
+    const back = (T.out + 180) % 360,
+      fl = (trk, kt, p) => m3(windFix(trk, kt, WD).hdg, p);
     if (R.turn) {
       const side = R.turn.sd > 0 ? 'left' : 'right';
       return [
         {
           leg: 'ARIP → turn',
-          hdg: m3(tb(T.b, T.a), R.arip),
-          note: 'the track ' + (2 * R.turn.r).toFixed(1) + ' NM on your ' + side,
-          short:
-            'ARIP>TURN ' +
-            m3(tb(T.b, T.a), R.arip) +
-            ' TRACK ' +
-            (2 * R.turn.r).toFixed(1) +
-            'NM ' +
-            side.toUpperCase(),
+          hdg: m3(back, R.arip),
+          fly: m3(R.turn.h0, R.arip),
+          note: 'the leg of the tanker ' + R.turn.off.toFixed(1) + ' NM on your ' + side,
         },
         {
           leg: 'Turn → ARCP',
-          hdg: m3(tb(T.a, T.b), R.turn.roll),
-          note: side + ' turn 180°, on the track',
-          short: 'TURN ' + side[0].toUpperCase() + '>ARCP ' + m3(tb(T.a, T.b), R.turn.roll),
+          hdg: m3(T.out, R.turn.roll),
+          fly: m3(R.turn.h1, R.turn.roll),
+          note: side + ' turn, behind the tanker',
         },
       ];
     }
-    const h = m3(tb(R.arip, R.arcp), R.arip);
+    const h = tb(R.arip, R.arcp);
     return [
       {
         leg: 'ARIP → ARCP',
-        hdg: h,
-        note: S.mode == 'echo' ? 'on the line of the track' : 'the tanker ahead',
-        short: 'ARIP>ARCP ' + h,
+        hdg: m3(h, R.arip),
+        fly: fl(h, S.mode == 'echo' ? HEAD_KT : T.tas + OVERTAKE, R.arip),
+        note: S.mode == 'echo' ? 'on the leg of the tanker' : 'the tanker ahead',
       },
     ];
   }
   // the checks: the rendezvous, the tanker for the method, the fuel
   function warns() {
-    const W = [...R.warn],
+    const W = [
+        ...R.warn,
+        ...(S.mode == 'golf'
+          ? [
+              [
+                'RV GOLF: the place and the time of the join are an estimate. The plan does not say where the tanker is on its track: use the distance of the TACAN.',
+                false,
+              ],
+            ]
+          : []),
+      ],
       m = method(),
       s = serves(tk().type, m);
     if (s === false)
@@ -419,17 +426,24 @@ export function createAarPage(deps) {
   function spec() {
     const lab = (p, text, col, ink) => ({ t: 'label', p, text, col, ink: ink || false });
     return [
-      // the side of the turns is not known: both racetracks, faint, and the line of the track
-      ...[-1, 1].map(sd => ({
+      // before the call of a receiver: the oval at the anchor; after it: the whole track, dashed
+      {
         t: 'poly',
-        pts: racetrack(T, sd),
+        pts: racetrack(T),
         col: COL.trk,
         w: 1.5,
         dash: [4, 6],
         close: true,
         ink: { dash: [2, 4], grey: true },
-      })),
-      { t: 'poly', pts: [T.a, T.b], col: COL.trk, w: 3, ink: { w: 2 } },
+      },
+      {
+        t: 'poly',
+        pts: racetrack(T, T.hold),
+        col: COL.trk,
+        w: 3,
+        close: true,
+        ink: { w: 1.5, dash: [7, 4], grey: true },
+      },
       // the join leg fits the view; the way in from the steerpoint before does not (the cards stay on the track)
       ...(R.from
         ? [
@@ -440,8 +454,14 @@ export function createAarPage(deps) {
       ...(R.turn
         ? [
             { t: 'poly', pts: [R.arip, R.turn.p, ...R.turn.arc, R.arcp], col: COL.me, w: 2.5, ink: { w: 2 } },
-            { t: 'dot', p: R.turn.p, col: COL.me, k: 'dot', ink: { label: 'TURN ' + hm(R.turn.t), bold: true } },
-            lab(R.turn.p, 'TURN · ' + hm(R.turn.t) + ' · ' + R.turn.range.toFixed(0) + ' NM', COL.me),
+            {
+              t: 'dot',
+              p: R.turn.p,
+              col: COL.me,
+              k: 'dot',
+              ink: { label: 'TURN ' + R.turn.range.toFixed(0) + 'NM', bold: true },
+            },
+            lab(R.turn.p, 'TURN · tanker at ' + R.turn.range.toFixed(0) + ' NM · ≈' + hm(R.turn.t), COL.me),
           ]
         : [{ t: 'poly', pts: [R.arip, R.arcp], col: COL.me, w: 2.5, ink: { w: 2 } }]),
       // the headings to fly, on their legs (magnetic)
@@ -450,11 +470,13 @@ export function createAarPage(deps) {
       lab(R.at, 'STPT ' + R.oaN, COL.stpt),
       { t: 'dot', p: T.a, col: COL.anc, k: 'dot', ink: { label: 'ANCHOR', bold: true } },
       lab(T.a, 'ANCHOR', COL.anc),
-      { t: 'dot', p: R.arip, col: COL.ip, k: 'dot', ink: { label: 'ARIP ' + hm(R.tip), bold: true } },
-      lab(R.arip, 'ARIP · OA2 · ' + hm(R.tip), COL.ip),
+      { t: 'dot', p: R.arip, col: COL.ip, k: 'dot', ink: { label: 'ARIP ' + hm(R.arr), bold: true } },
+      lab(R.arip, 'ARIP · OA2 · ' + hm(R.arr), COL.ip),
       { t: 'dot', p: R.arcp, col: COL.tk, k: 'tri', ink: { label: 'ARCP ' + hm(R.arct), bold: true } },
       lab(R.arcp, 'ARCP · OA1 · ' + tk().name + ' at ' + hm(R.arct) + ' (ARCT)', COL.tk),
-      lab(T.b, flOf(T.alt) + ' · ' + T.kcas + ' KCAS', COL.trk, { text: flOf(T.alt) }),
+      lab(T.at(T.full, 0), flOf(T.ref.alt) + ' · ' + T.kcas + ' KCAS after the call', COL.trk, {
+        text: flOf(T.ref.alt),
+      }),
     ];
   }
   const layers = (L, map, WL) => drawLeaflet(L, map._arR, WL, deps.toLL, spec(), esc, lightMap(map));
@@ -516,7 +538,7 @@ export function createAarPage(deps) {
             ]),
             S.tk
           )
-    }</div><div class="kv">${kv('TYPE', esc(t.type) + ' · ' + (serves(t.type, m) === false ? 'no ' + (m == 'probe' ? 'drogue' : 'boom') : m == 'probe' ? 'drogue' : 'boom'), serves(t.type, m) === false ? 'wbad' : '')}${kv('A-A TACAN', esc(tcnTxt(t)))}${kv('UHF', esc(t.uhf || '--'))}${T ? kv('TRACK', flOf(T.alt) + ' · ' + T.kcas + ' KCAS · ' + Math.round(T.leg) + ' NM legs') : ''}${kv('ON STATION', esc(t.win || '--'), t.off ? 'aroffk' : '')}</div>${
+    }</div><div class="kv">${kv('TYPE', esc(t.type) + ' · ' + (serves(t.type, m) === false ? 'no ' + (m == 'probe' ? 'drogue' : 'boom') : m == 'probe' ? 'drogue' : 'boom'), serves(t.type, m) === false ? 'wbad' : '')}${kv('A-A TACAN', esc(tcnTxt(t)))}${kv('UHF', esc(t.uhf || '--'))}${T ? kv('TRACK', Math.round(T.leg) + ' NM legs · ' + flOf(T.alt) + ' · ' + kcas(T.tas, T.alt) + ' KCAS · after the call ' + flOf(T.ref.alt) + ' · ' + T.kcas + ' KCAS') : ''}${kv('ON STATION', esc(t.win || '--'), t.off ? 'aroffk' : '')}</div>${
       PU && !PU.fixed
         ? `<div class="wrow"><label>Join after</label><select data-arpush aria-label="Join after" title="The default: the steerpoint nearest to the track while the tanker is on station, else the first one after the target">${PU.list
             .map(
@@ -525,7 +547,7 @@ export function createAarPage(deps) {
             )
             .join(
               ''
-            )}</select></div>${slr('at', 'Join time', [PU.min, PU.max, 60000], PU.at, R ? hm(R.arct) : hm(PU.at), !!PU.why, PU.max <= PU.min, 'The station of the tanker. Red: the refuelling does not work at this time.')}<p class="hint wbad" data-arwhy${PU.why ? '' : ' hidden'}>${esc(PU.why || '')}</p><p class="hint wnote" data-arok>${okTxt()}</p><p class="hint wnote">${X.k > 0 ? 'BMS gives the Refuel steerpoint ' + (X.k + 1) + ' no time.' : X.me.name + ' has no Refuel steerpoint.'} Choose the steerpoint and the join time. You fly to the ARIP at ${PUSH_KT} kt GS. When you are early, you hold at the steerpoint. The slider shows the ARCT.</p>`
+            )}</select></div>${slr('at', 'Join time', [PU.min, PU.max, 60000], PU.at, R ? hm(R.arct) : hm(PU.at), !!PU.why, PU.max <= PU.min, 'The station of the tanker. Red: the refuelling does not work at this time.')}<p class="hint wbad" data-arwhy${PU.why ? '' : ' hidden'}>${esc(PU.why || '')}</p><p class="hint wnote" data-arok>${okTxt()}</p><p class="hint wnote">${X.k > 0 ? 'BMS gives the Refuel steerpoint ' + (X.k + 1) + ' no time.' : X.me.name + ' has no Refuel steerpoint.'} Choose the steerpoint and the join time. You fly to the ARIP at ${PUSH_KT} kt GS. When you are early, you hold at the ARIP. The slider shows the ARCT.</p>`
         : ''
     }<div class="wrow"><label>Rendezvous</label>${seg(
       'mode',
@@ -533,17 +555,17 @@ export function createAarPage(deps) {
         [
           'golf',
           'RV GOLF',
-          'En route (ATP-56 RV Golf): join the tanker where it is at the time of your Refuel steerpoint, from behind on its path',
+          'En route (ATP-56 RV Golf): join the tanker where the plan puts it at the join time, from behind on its path (an estimate)',
         ],
         [
           'echo',
           'RV ECHO',
-          'Anchor (ATP-56 RV Echo): reach the anchor (the first point of the track) behind the tanker as it passes it',
+          'Anchor (ATP-56 RV Echo): come along the track from behind the anchor. You are 2.5 NM behind the tanker when it ends its turn at the anchor',
         ],
         [
           'head',
           'RV HEAD-ON',
-          'Head-on: fly the reciprocal of the first leg, offset 8 NM, turn 180° behind the tanker, roll out 2.5 NM in trail',
+          'Head-on: fly the opposite course beside the leg of the tanker, turn 180° behind it, roll out 2.5 NM in trail',
         ],
       ],
       S.mode
@@ -557,7 +579,7 @@ export function createAarPage(deps) {
       S.fill
     )}</div>${S.fill == 'amount' ? slr('amount', amLab(S.amount), [500, 20000, 500], S.amount, fmt(S.amount) + ' lb', FU && S.amount > maxOn()) : ''}${
       S.mode == 'head'
-        ? `<div class="wrow"><label>Turn</label>${seg(
+        ? `<div class="wrow"><label>Your turn</label>${seg(
             'turn',
             [
               ['L', 'LEFT'],
@@ -566,7 +588,14 @@ export function createAarPage(deps) {
             S.turn
           )}</div>`
         : ''
-    }${slr('dist', S.mode == 'head' ? 'ARIP to the turn' : 'ARIP to the ARCP', DIST, S.dist, S.dist + ' NM')}<div class="wbtns aarbt"><button class="btn" type="button" data-aroa${R ? '' : ' disabled'} title="On ${PU && !PU.fixed ? 'the Join after steerpoint ' + PU.n : 'the Refuel steerpoint ' + (X.k + 1)}: OA1 = the ARCP (where you reach the tanker${S.mode == 'echo' ? ': the anchor' : ''}), OA2 = the ARIP (where the rendezvous starts), at the join altitude">Write OA1/OA2</button>${pptBtn('rvp')}${pptBtn('tnk')}</div>${why ? `<p class="wbad">${esc(why)}</p>` : ''}`;
+    }<div class="wrow"><label title="The side of the turns of the tanker at the ends of its track. When you see the tanker turn the other way, change this side: its leg moves by about ${Math.round(2 * (T ? T.r : 4))} NM">Tanker turns</label>${seg(
+      'side',
+      [
+        ['L', 'LEFT'],
+        ['R', 'RIGHT'],
+      ],
+      S.side
+    )}</div>${slr('dist', { head: 'ARIP to the turn', echo: 'ARIP to the track', golf: 'ARIP to the ARCP' }[S.mode], DIST, S.dist, S.dist + ' NM')}<div class="wbtns aarbt"><button class="btn" type="button" data-aroa${R ? '' : ' disabled'} title="On ${PU && !PU.fixed ? 'the Join after steerpoint ' + PU.n : 'the Refuel steerpoint ' + (X.k + 1)}: OA1 = the ARCP (where you reach the tanker), OA2 = the ARIP (where the rendezvous starts), at the join altitude">Write OA1/OA2</button>${pptBtn('rvp')}${pptBtn('tnk')}</div>${why ? `<p class="wbad">${esc(why)}</p>` : ''}`;
   }
   // ---- the PPT of the rendezvous: RVP (Rendezvous Point) on the ARIP, TNK (TANKER) on the anchor of the track (the types of the Ppt.ini of BMS). The
   // slot written is kept with the flight: the button then moves the PPT where the page puts it now, or removes it (core/pageppt.js).
@@ -649,7 +678,7 @@ export function createAarPage(deps) {
   function tiles() {
     const ab = R.from ? Math.round(R.gs || 0) : 0,
       on = FU && !offSta() ? fmt(FU.onload) + ' lb' : '--';
-    return `<div class="wpt">${tile('ARCT', hm(R.arct), (S.mode != 'golf' ? (R.shift ? (R.shift > 0 ? '+' : '−') + Math.round(Math.abs(R.shift) / 60000) + ' min to the plan · ' : 'on the plan · ') : '') + 'ARIP ' + hm(R.tip) + (ab ? ' · ' + ab + ' kt GS from STPT ' + PU.n : '') + (R.hold >= 60000 ? ' · hold ' + Math.round(R.hold / 60000) + ' min, push ' + hm(R.from.t) : ''))}${tile('Onload', on, offSta() ? 'tanker not on station' : FU ? (S.fill == 'full' ? 'to full' : S.fill == 'joker' ? 'to the Joker' : 'a fixed amount') + ' · ≈ ' + Math.ceil(FU.min) + ' min at the ' + (method() == 'probe' ? 'basket' : 'boom') : 'no aircraft data')}${tile('Join', flOf(joinAlt()), R.turn ? 'turn ' + (R.turn.sd > 0 ? 'left' : 'right') + ' at ' + R.turn.range.toFixed(0) + ' NM, the tanker at ' + R.turn.clock + " o'clock" : fmt(JOIN_BELOW) + ' ft below · tanker ' + R.gap.toFixed(1) + ' NM ahead at the ARIP')}${tile('Fuel at the join', FU ? fmt(FU.fArct) + ' lb' : '--', FU ? 'after: ' + (offSta() ? '--' : fmt(FU.after)) + ' · need ' + fmt(FU.need) : '')}</div>`;
+    return `<div class="wpt">${tile('ARCT', hm(R.arct), 'ARIP ' + hm(R.arr) + (ab ? ' · ' + ab + ' kt GS from STPT ' + PU.n : '') + (R.hold >= 60000 ? ' · hold ' + Math.round(R.hold / 60000) + ' min there, leave at ' + hm(R.tip) : ''))}${tile('Onload', on, offSta() ? 'tanker not on station' : FU ? (S.fill == 'full' ? 'to full' : S.fill == 'joker' ? 'to the Joker' : 'a fixed amount') + ' · ≈ ' + Math.ceil(FU.min) + ' min at the ' + (method() == 'probe' ? 'basket' : 'boom') : 'no aircraft data')}${tile('Join', flOf(joinAlt()), R.turn ? 'turn ' + (R.turn.sd > 0 ? 'left' : 'right') + ' at ' + R.turn.range.toFixed(0) + ' NM, the tanker at ' + R.turn.clock + " o'clock" : fmt(JOIN_BELOW) + ' ft below the tanker after the call · ' + (S.mode == 'echo' ? HEAD_TRAIL + ' NM behind it when it ends its turn' : R.gap.toFixed(1) + ' NM behind it at the ARIP'))}${tile('Fuel at the join', FU ? fmt(FU.fArct) + ' lb' : '--', FU ? 'after: ' + (offSta() ? '--' : fmt(FU.after)) + ' · need ' + fmt(FU.need) : '')}</div>`;
   }
   function tables() {
     const n = X.k + 1,
@@ -673,12 +702,15 @@ export function createAarPage(deps) {
           : []),
         [
           'ARIP · OA2',
-          hm(R.tip),
+          hm(R.arr),
           FU ? Math.round(FU.d1) : '--',
           fmt(ja),
-          kcas(R.turn ? HEAD_KT : tas, ja) + ' KCAS',
+          kcas(S.mode == 'golf' ? tas : HEAD_KT, ja) + ' KCAS',
           f(FU && FU.fArip),
         ],
+        ...(holdMin()
+          ? [['Leave the ARIP', hm(R.tip), '—', fmt(ja), 'hold ' + holdMin() + ' min', f(FU && FU.fArip - FU.fh)]]
+          : []),
         ...(R.turn
           ? [
               [
@@ -699,7 +731,7 @@ export function createAarPage(deps) {
           T.kcas + ' KCAS',
           f(FU && FU.fArct),
         ],
-        ['Done · lead', hm(done()), '—', fmt(T.alt), T.kcas + ' KCAS', offSta() ? '--' : f(FU && FU.after)],
+        ['Done · lead', hm(done()), '—', fmt(T.ref.alt), T.kcas + ' KCAS', offSta() ? '--' : f(FU && FU.after)],
         ...(FU && !offSta()
           ? FU.seq.slice(1).map(q => ['Done · #' + q.n, hm(q.end), '—', '', '+' + fmt(q.onload) + ' lb', ''])
           : []),
@@ -718,12 +750,13 @@ export function createAarPage(deps) {
           : []),
       ],
       proc = procedure(method(), (sopOf('obs') || {}).o, turnK()).map(r => [r[0], esc(r[1])]),
+      cue = cueTxt(),
       W = warns();
     return {
-      mid: `<div class="wcard"><h3>Procedure · ${method() == 'probe' ? 'PROBE' : 'BOOM'}<span class="wtip" title="The calls by their names. Each pilot says them his own way.">ⓘ</span></h3><div class="arproc">${tbl(['When', 'What'], proc, 2)}<div class="arcalls"><h4>Calls to the tanker</h4><ul>${CALLS.tanker.map(c => `<li>${esc(c)}</li>`).join('')}</ul><h4>To the AWACS</h4><ul>${CALLS.awacs.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div></div></div>`,
-      times: `${W.length ? `<div class="wcard"><h3>Checks</h3>${W.map(([t, red]) => `<div class="${red ? 'wbad' : 'hint'}">${esc(t)}</div>`).join('')}</div>` : ''}<div class="wcard" id="aartm"><h3>Times<span class="wtip" title="Rear aspect: you join from behind, inside the 2-10 line of the tanker. The gap closes at ${OVERTAKE} kt to 10,000 ft, then 10 kt per 1,000 ft, 10 kt inside 1,000 ft. Fuel: the fuel plan of the Performance page to the steerpoint before, then its burn per NM (≈). Transfer ${fmt(T.rate)} lb a minute${T.est ? ' (an estimate)' : ''}. Tanker speed ${T.kcas} KCAS${T.est ? ' (an estimate)' : ''}. The flight: one aircraft at a time. A wingman waits at the observation position and burns fuel. He gets to contact ${CYCLE_MIN} min after the aircraft before him disconnects (an estimate). Headings magnetic.">ⓘ</span></h3>${tbl(['Point', 'Time', 'nm', 'Alt (ft)', 'Speed', 'Fuel (lb)'], times)}${tbl(
-        ['Leg', 'Heading', ''],
-        legs().map(l => [l.leg, l.hdg, esc(l.note)])
+      mid: `<div class="wcard"><h3>Procedure · ${method() == 'probe' ? 'PROBE' : 'BOOM'}<span class="wtip" title="The calls by their names. Each pilot says them his own way.">ⓘ</span></h3><div class="arproc">${tbl(['When', 'What'], cue ? [proc[0], ['ARIP', esc(cue)], ...proc.slice(1)] : proc, 2)}<div class="arcalls"><h4>Calls to the tanker</h4><ul>${CALLS.tanker.map(c => `<li>${esc(c)}</li>`).join('')}</ul><h4>To the AWACS</h4><ul>${CALLS.awacs.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div></div></div>`,
+      times: `${W.length ? `<div class="wcard"><h3>Checks</h3>${W.map(([t, red]) => `<div class="${red ? 'wbad' : 'hint'}">${esc(t)}</div>`).join('')}</div>` : ''}<div class="wcard" id="aartm"><h3>Times<span class="wtip" title="Rear aspect: you join from behind, inside the 2-10 line of the tanker. The gap closes at ${OVERTAKE} kt to 10,000 ft, then 10 kt per 1,000 ft, 10 kt inside 1,000 ft. Fuel: the fuel plan of the Performance page to the steerpoint before, then its burn per NM (≈). Transfer ${fmt(T.rate)} lb a minute${T.est ? ' (an estimate)' : ''}. Tanker after the call: ${T.kcas} KCAS${T.est ? ' (an estimate)' : ''}. The flight: one aircraft at a time. A wingman waits at the observation position and burns fuel. He gets to contact ${CYCLE_MIN} min after the aircraft before him disconnects (an estimate). Magnetic. The heading has the wind of the weather${WD ? ' (' + String(Math.round(WD.from) || 360).padStart(3, '0') + '° / ' + Math.round(WD.kt) + ' kt)' : ''}; the wind does not move the tanker.">ⓘ</span></h3>${tbl(['Point', 'Time', 'nm', 'Alt (ft)', 'Speed', 'Fuel (lb)'], times)}${tbl(
+        ['Leg', 'Track', 'Heading', ''],
+        legs().map(l => [l.leg, l.hdg, l.fly, esc(l.note)])
       )}</div>`,
     };
   }
@@ -781,8 +814,8 @@ export function createAarPage(deps) {
     const it = (c, t, dash) =>
       `<span><i style="border-top:2px ${dash ? 'dashed' : 'solid'} ${c};width:18px;display:inline-block;vertical-align:middle;margin-right:4px"></i>${t}</span>`;
     q('#aarleg').innerHTML = [
-      it(COL.trk, 'TRACK'),
-      it(COL.trk, 'TURNS LEFT OR RIGHT (as the tanker comes)', true),
+      it(COL.trk, 'TANKER BEFORE YOUR CALL'),
+      it(COL.trk, 'AFTER YOUR CALL', true),
       it(COL.me, 'YOU: STPT ' + PU.n + ' > ARIP > JOIN'),
     ].join(' ');
     paint();
@@ -940,7 +973,7 @@ export function createAarPage(deps) {
       txt = o => o.brg + '°, ' + o.nm.toFixed(1) + ' nm, ' + el + ' ft';
     if (
       !(await deps.confirm(
-        `Write on STPT ${n} (${PU.fixed ? 'Refuel' : 'Join after'}):\n\nOA1-${n} = the ARCP${S.mode == 'echo' ? ' (the anchor)' : ''}: ${txt(o1)}\nOA2-${n} = the ARIP: ${txt(o2)}`
+        `Write on STPT ${n} (${PU.fixed ? 'Refuel' : 'Join after'}):\n\nOA1-${n} = the ARCP: ${txt(o1)}\nOA2-${n} = the ARIP: ${txt(o2)}`
       ))
     )
       return;
@@ -999,7 +1032,7 @@ export function createAarPage(deps) {
         ['TANKER', t.name.toUpperCase()],
         ['TACAN', t.tcn ? t.tcn + (tankerKind(t.type).tcn == 'brg' ? ' BRG' : ' DME') : '--'],
         ['UHF', t.uhf || '--'],
-        ['ALT', flOf(T.alt)],
+        ['ALT', flOf(T.alt) + (T.ref.alt < T.alt ? '›' + flOf(T.ref.alt).replace(/^FL/, '') : '')], // on station, then after the call
         ['ARCT', hm(R.arct)],
         ['TYPE', m == 'probe' ? 'PROBE' : 'BOOM', serves(t.type, m) === false],
         ['ONLOAD', FU && !offSta() ? kLb(FU.onload) + 'K' : '--'],
@@ -1011,15 +1044,23 @@ export function createAarPage(deps) {
         note: noteLines(pointsOf()),
       }),
       legend:
-        'LEGS ' + Math.round(T.leg) + 'NM · ' + T.kcas + 'KCAS · ' + flOf(T.alt) + ' · TURNS L/R · ' + MODE[S.mode],
+        'LEGS ' +
+        Math.round(T.leg) +
+        'NM · TURNS ' +
+        (S.side == 'R' ? 'RIGHT' : 'LEFT') +
+        ' · ' +
+        T.kcas +
+        'KCAS · OFF STATION ' +
+        hm(T.t1),
       blocks: [
         ...(W.some(w => w[1]) ? [['CHECK', W.filter(w => w[1]).map(w => [w[0].toUpperCase(), true])]] : []),
         [
           'TIMES',
           [
             // short lines: the TIMES block keeps one column with FUEL under it
-            (R.from ? 'PUSH STPT ' + PU.n + ' ' + hm(R.from.t) + ' · ' : '') + 'ARIP ' + hm(R.tip),
-            (R.turn ? 'TURN ' + hm(R.turn.t) + ' · ' : '') + 'ARCT ' + hm(R.arct),
+            (R.from ? 'PUSH STPT ' + PU.n + ' ' + hm(R.from.t) + ' · ' : '') + 'ARIP ' + hm(R.arr),
+            ...(holdMin() ? ['HOLD ' + holdMin() + ' MIN · LEAVE ARIP ' + hm(R.tip)] : []),
+            (R.turn ? 'TURN ≈' + hm(R.turn.t) + ' · ' : '') + 'ARCT ≈' + hm(R.arct),
             // the player (his seat) and the whole flight
             nAc() > 1 && FU
               ? 'DONE ' +
@@ -1028,7 +1069,6 @@ export function createAarPage(deps) {
                 ' · FLIGHT ' +
                 hm(flightEnd())
               : 'DONE ' + hm(done()),
-            'OFF STATION ' + hm(T.t1),
           ],
         ],
         [
@@ -1044,19 +1084,21 @@ export function createAarPage(deps) {
         [
           'JOIN',
           [
-            flOf(ja) + ' · ' + JOIN_BELOW + 'FT BELOW',
             ...(R.turn
               ? [
                   'TURN ' +
                     (R.turn.sd > 0 ? 'L' : 'R') +
                     ' AT ' +
                     R.turn.range.toFixed(0) +
-                    'NM, TANKER ' +
+                    'NM, TKR ' +
                     R.turn.clock +
                     " O'CLOCK",
-                  '30° BANK ' + kcas(HEAD_KT, ja) + 'KCAS · ROLL OUT ' + HEAD_TRAIL + 'NM',
+                  flOf(ja) + ' · 30° BANK · ' + kcas(HEAD_KT, ja) + 'KCAS',
                 ]
-              : ['TANKER ' + R.gap.toFixed(1) + 'NM AHEAD AT ARIP', 'OVERTAKE ' + OVERTAKE + 'KT · 10KT/1000FT']),
+              : S.mode == 'echo'
+                ? [HEAD_TRAIL + 'NM BEHIND AS IT ENDS ITS TURN', flOf(ja) + ' · ' + kcas(HEAD_KT, ja) + 'KCAS']
+                : ['TANKER ' + R.gap.toFixed(1) + 'NM AHEAD AT ARIP', flOf(ja) + ' · OVERTAKE ' + OVERTAKE + 'KT']),
+            'CALL INSIDE 10NM' + (R.turn ? ' IN THE TURN' : ''),
           ],
         ],
         (P => [
@@ -1095,7 +1137,12 @@ export function createAarPage(deps) {
         [
           'ARCT',
           hm(R.arct),
-          'ARIP ' + hm(R.tip) + ' · done ' + hm(done()) + (nAc() > 1 && FU ? ' · flight ' + hm(doneAll()) : ''),
+          'ARIP ' +
+            hm(R.arr) +
+            (holdMin() ? ' hold ' + holdMin() + ' min' : '') +
+            ' · done ' +
+            hm(done()) +
+            (nAc() > 1 && FU ? ' · flight ' + hm(doneAll()) : ''),
         ],
         [
           'ONLOAD',
@@ -1112,7 +1159,7 @@ export function createAarPage(deps) {
           flOf(joinAlt()),
           R.turn
             ? 'turn ' + (R.turn.sd > 0 ? 'left' : 'right') + ' at ' + R.turn.range.toFixed(0) + ' NM'
-            : fmt(JOIN_BELOW) + ' ft below · ARIP ' + S.dist + ' NM before',
+            : fmt(JOIN_BELOW) + ' ft below · call inside 10 NM',
         ],
         ['TANK BINGO', jb ? fmt(jb.bingo) : '--', jb ? 'joker ' + fmt(jb.joker) : '', true],
       ],
@@ -1123,14 +1170,18 @@ export function createAarPage(deps) {
         ['TANKER', t.name + ' · ' + t.type],
         ['A-A TACAN', tcnTxt(t)],
         ['UHF', t.uhf || '--'],
-        ['TRACK', flOf(T.alt) + ' · ' + T.kcas + ' KCAS · ' + Math.round(T.leg) + ' NM'],
+        [
+          'TRACK',
+          Math.round(T.leg) + ' NM · ' + flOf(T.alt) + ' · after the call ' + flOf(T.ref.alt) + ' ' + T.kcas + ' KCAS',
+        ],
         ['ON STATION', t.win || '--'],
-        ['ARIP · OA2', hm(R.tip) + ' · ' + fmtLL(...P.arip)],
+        ['ARIP · OA2', hm(R.arr) + ' · ' + fmtLL(...P.arip)],
+        ...(holdMin() ? [['LEAVE ARIP', hm(R.tip) + ' · hold ' + holdMin() + ' min']] : []),
         ['ARCP · OA1', hm(R.arct) + ' · ' + fmtLL(...P.arcp)],
         ['ANCHOR', fmtLL(...P.anchor)],
         ...legs().map(l => [
           'HDG · ' + l.leg.split(' → ')[0].toUpperCase(),
-          l.hdg + ' to the ' + l.leg.split(' → ')[1] + ' · ' + l.note,
+          l.fly + ' · track ' + l.hdg + ' to the ' + l.leg.split(' → ')[1] + ' · ' + l.note,
         ]),
         ...(nAc() > 1 ? [['FLIGHT DONE', FU ? FU.seq.map(q => '#' + q.n + ' ' + hm(q.end)).join(' · ') : '--']] : []),
         ['OA1 · STPT ' + P.n, P.oa1],
@@ -1169,7 +1220,7 @@ export function createAarPage(deps) {
     const S0 = spec(),
       // the steerpoint of the push too when it is near: from far away the track would be small
       near = R.from && Math.hypot(R.from.x - R.arip.x, R.from.y - R.arip.y) < 60 * KM_NM,
-      pts = [...racetrack(T, -1), ...racetrack(T, 1), R.arip, R.arcp, ...(near ? [R.from] : [])],
+      pts = [...racetrack(T), R.arip, R.arcp, ...(near ? [R.from] : [])],
       p = await snapMap(M, deps, pts, AR, keep, [T.a, { x: T.a.x + 10 * KM_NM, y: T.a.y }]);
     return p ? { img: p.img, coast: p.coast, nm: p.nm, ...p.names, ...toPx(S0, p.px, p.nm) } : null;
   }

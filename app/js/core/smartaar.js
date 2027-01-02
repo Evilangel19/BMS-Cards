@@ -15,7 +15,7 @@ export function drawSmartAar(x, D) {
   scSec(x, 146, D.planTitle || 'TRACK');
   // box2 (AAR): the checklist of the method and the calls in the box of the SOP, on its right
   const two = !!(D.box2 && D.box2.length),
-    ph = 196;
+    ph = two ? 190 : 196;
   aaPlanView(x, D.plan, [12, 160, 436, ph]);
   if (D.legend) scText(x, 14, 174 + ph, 10, D.legend, { c: '#555555' });
   scSec(x, 182 + ph);
@@ -29,7 +29,8 @@ export function drawSmartAar(x, D) {
       : [],
     rows = L.slice(0, two ? 10 : 6),
     h2 = two ? R2.length * 13 + (D.box2.length - 1) * 4 - 17 : 0, // the right column starts at the title line
-    hgt = Math.max(rows.length * 15, h2),
+    sl = two && rows.length > 6 ? 13 : 15, // a long SOP closer: the POINTS block keeps its place
+    hgt = Math.max(rows.length * sl, h2),
     y0 = 684 - 10 - hgt - 22;
   blocks(x, D.blocks, 200 + ph, y0 - 14);
   scLine(
@@ -43,7 +44,7 @@ export function drawSmartAar(x, D) {
     { close: true, w: 2, c: RED }
   );
   scText(x, 16, y0 + 17, 12, D.boxTitle || 'SOP TANKER', { c: RED, w: 700 });
-  rows.forEach((l, i) => scText(x, l.startsWith('   ') ? 26 : 16, y0 + 34 + i * 15, 12, l.trim()));
+  rows.forEach((l, i) => scText(x, l.startsWith('   ') ? 26 : 16, y0 + 34 + i * sl, 12, l.trim()));
   if (two) {
     scLine(
       x,

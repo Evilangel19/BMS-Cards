@@ -7,21 +7,38 @@
 export const PROBE =
   /F\/A-18|F-18|EF-18|CF-188|AV-8|Harrier|F-14|Tornado|Typhoon|EF-2000|Rafale|Mirage|^A-4|^A-6|EA-6|^S-3|Su-30|Su-33|J-15|MiG-29K|F-35[BC]/i;
 export const methodOf = ac => (PROBE.test(String(ac || '')) ? 'probe' : 'boom');
-/** @type {[RegExp, {boom: boolean | null, drogue: boolean | null, tcn: string, kcas: number, rate: number, est: boolean}][]} */
-// kcas: the speed on the track and while it refuels; rate: lb a minute of fuel to the receiver. Measured by the user in BMS 4.38.2 (2026-11): the KC-135
-// flies 310 KCAS (F-16 HUD) and gives 1,000 lb in 30 s; the KC-10 1,000 lb in 20 s; the KC-130 flies 280-300 KCAS (290 taken) and gives 1,000 lb in
-// 40-60 s (50 s taken). The KC-10 speed and the C-160 / IL-78 are not measured: est marks them.
+// kcas: the speed while it refuels; rate: lb a minute of fuel to the receiver; idle: the KTAS on station with no receiver. Measured by the user in BMS
+// 4.38.2 (2026-11, and the recording of 2027-01-02): the KC-135 refuels at 310 KCAS (F-16 HUD), gives 1,000 lb in 30 s and flies 390 KTAS with no receiver;
+// the KC-10 1,000 lb in 20 s; the KC-130 flies 280-300 KCAS (290 taken) and gives 1,000 lb in 40-60 s (50 s taken), 311 KTAS between its two track
+// steerpoints in the campaign files. The KC-10 speed and the C-160 / IL-78 are not measured: est marks them. The values of air_air_refuel in Sim/Acdata
+// (KC-135: 280 kt, 20,000 ft) are not what the game flies.
+/** @type {[RegExp, {boom: boolean | null, drogue: boolean | null, tcn: string, kcas: number, rate: number, idle: number, est: boolean}][]} */
 const TANKERS = [
-  [/KC-10|DC-10/i, { boom: true, drogue: true, tcn: 'brg', kcas: 310, rate: 3000, est: true }],
-  [/C-135/i, { boom: true, drogue: true, tcn: 'dme', kcas: 310, rate: 2000, est: false }],
-  [/C-130/i, { boom: false, drogue: true, tcn: 'dme', kcas: 290, rate: 1200, est: false }],
-  [/C-160/i, { boom: false, drogue: true, tcn: '', kcas: 310, rate: 1000, est: true }],
-  [/IL-78/i, { boom: false, drogue: true, tcn: '', kcas: 310, rate: 1000, est: true }],
+  [/KC-10|DC-10/i, { boom: true, drogue: true, tcn: 'brg', kcas: 310, rate: 3000, idle: 390, est: true }],
+  [/C-135/i, { boom: true, drogue: true, tcn: 'dme', kcas: 310, rate: 2000, idle: 390, est: false }],
+  [/C-130/i, { boom: false, drogue: true, tcn: 'dme', kcas: 290, rate: 1200, idle: 311, est: false }],
+  [/C-160/i, { boom: false, drogue: true, tcn: '', kcas: 310, rate: 1000, idle: 311, est: true }],
+  [/IL-78/i, { boom: false, drogue: true, tcn: '', kcas: 310, rate: 1000, idle: 390, est: true }],
 ];
-/** the speed (KCAS) and the flow (lb a minute) of a tanker type; est: not measured (the KC-135 values or an estimate) */
+/** How BMS 4.38 flies a tanker on station near the player (measured in a recording of 4.38.2 with two KC-135R, and the post of the BMS developer of the
+ * tanker code, December 2026). All the rules that change with the version of BMS are here: the next update of BMS has the wind on the tanker, a track
+ * that is symmetrical over the ground and turns at 10-25° of bank. Then measure again and change this block only.
+ * No wind on the tanker. Near the anchor (the first track steerpoint) it flies an oval: OVER_NM past the anchor, a turn at BANK, LEG_S seconds towards the
+ * second steerpoint, a turn, back. After the call (CALL_NM at most) it flies the whole track and goes down to REF_ALT. */
+export const TANKER_RULES = {
+  bank: 28.8,
+  over: 2.5,
+  legS: 140,
+  callNm: 10,
+  refAlt: 22000, // ft, or the altitude of its plan when it is lower (User Manual 10.7.1)
+  wind: false,
+};
+/** the speed (KCAS) and the flow (lb a minute) of a tanker type, its KTAS with no receiver; est: not measured (the KC-135 values or an estimate) */
 export function tankerPerf(type) {
   const t = TANKERS.find(([re]) => re.test(String(type || '')));
-  return t ? { kcas: t[1].kcas, rate: t[1].rate, est: t[1].est } : { kcas: 310, rate: 1000, est: true };
+  return t
+    ? { kcas: t[1].kcas, rate: t[1].rate, idle: t[1].idle, est: t[1].est }
+    : { kcas: 310, rate: 1000, idle: 390, est: true };
 }
 /** what a tanker type gives: {boom, drogue (true, false or null: not known), tcn: 'brg' (distance and bearing), 'dme' (distance only), '' (not known)} */
 export function tankerKind(type) {

@@ -2717,6 +2717,11 @@ export async function init11() {
     },
     aarFuel: v => setField('setf', v ? String(v) : '', 'fill'), // Fill datacard (1.4.0): a choice of the pilot, kept with the mission
     aarSame: v => (F.setf || '') === String(v),
+    // the wind aloft at the join: where it comes from (true), kt
+    wind: (x, y, t, a) => {
+      const w = wxAir(x, y, t, a);
+      return w ? { from: w.hdg, kt: w.spd } : null;
+    },
     toLL: (x, y) => mapV.toLL(x, y),
     ...lend(),
     snap: scale => mapV.snap(scale),
