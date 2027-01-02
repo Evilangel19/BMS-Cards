@@ -208,7 +208,7 @@ export function createTacRefPage(deps) {
     if (AU) return stopSnd();
     const w = cur && D.W.get(cur.i),
       cm = w && w.m[RM],
-      plan = soundPlan(cm, RT, w && w.k);
+      plan = soundPlan(cm, RT, w && w.k, cur && cur.n);
     if (!plan) return;
     const mine = (AU = []); // a click on Stop while the files are read: this run ends
     const [tu, lu, ru, ou] = await Promise.all([url(plan.tone), url(plan.launch), url(plan.recycle), url(plan.over)]);
@@ -388,7 +388,7 @@ export function createTacRefPage(deps) {
     $('trnote').textContent = s.note;
     $('trbrev').textContent = s.brevity ? 'Brevity: ' + s.brevity : '';
     const b = $('trplay');
-    if (b) b.disabled = !soundPlan(w.m[RM], RT, w.k);
+    if (b) b.disabled = !soundPlan(w.m[RM], RT, w.k, cur.n);
   }
   async function picture(e) {
     const k = String(e.p || '').toLowerCase(),
