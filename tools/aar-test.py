@@ -88,7 +88,7 @@ try:
         P = plan()
         ech = lambda P: ((P['R']['arcp']['x'] - P['R']['arip']['x']) ** 2 + (P['R']['arcp']['y'] - P['R']['arip']['y']) ** 2) ** 0.5 / 1.852
         e40 = ech(P)
-        check('RV ECHO: along the leg of the tanker, no estimate note, when to leave the ARIP in the Procedure', P['S']['mode'] == 'echo' and P['R']['cue'] and 'Leave it when the tanker is at %.0f NM' % P['R']['cue']['nm'] in pg.inner_text('#aartb') and not any('estimate' in w[0] for w in P['warn']) and 'ARCP · OA1' in pg.inner_text('#aarmap'))
+        check('RV ECHO: along the leg of the tanker, no estimate note, when to leave the ARIP in the Procedure', P['S']['mode'] == 'echo' and P['R']['cue'] and ('maximum, about %.0f NM' if P['R']['cue']['max'] else 'Leave it when the tanker is at %.0f NM') % P['R']['cue']['nm'] in pg.inner_text('#aartb') and not any('estimate' in w[0] for w in P['warn']) and 'ARCP · OA1' in pg.inner_text('#aarmap'))
         check('JOKER: after the onload need + joker or more', P['FU']['after'] >= min(12000, 5300 + 1000) - 1)
         # the sliders in real time (input only, no change): the tiles and the times drawn again, the slider kept
         t0 = pg.inner_text('#aartl')
@@ -104,6 +104,8 @@ try:
         check('the flight one after the other: #2 starts %d min after the lead is done and takes more fuel (he waits) (%s)' % (1, [(x['onload'], x['end']) for x in q]), 'Done · #2' in pg.inner_text('#aartm') and len(q) == 2 and abs(q[1]['end'] - q[0]['end'] - 60000 - q[1]['onload'] / 1000 * 60000) < 2 and q[1]['onload'] >= q[0]['onload'] and q[1]['end'] >= q[0]['end'] + 60000)
         check('RV HEAD-ON: a left turn by default, the turn point (map, Times, Procedure)', P['S']['mode'] == 'head' and P['S']['turn'] == 'L' and P['R']['turn'] and 'TURN · ' in pg.inner_text('#aarmap') and 'Turn left' in pg.inner_text('#aartt') and 'Head-on' in pg.inner_text('#aartb') and 'ARIP to the turn' in pg.inner_text('#aarl'))
         pg.click('[data-arset=turn][data-v=R]'); pg.wait_for_timeout(400)
+        SM = pg.evaluate("()=>{const s=__app.aarPage.smart();return {d:s.plan.dots.map(d=>d.label),l:s.plan.labels.map(l=>l.t),g:s.legend}}")
+        check('Smart card, head-on: the heading to the turn beside its range, not on the other leg; the distance to leave the ARIP under the drawing (%s)' % SM, any(re.match(r'TURN \d+NM · \d{3}°$', str(d)) for d in SM['d']) and len([t for t in SM['l'] if re.match(r'\d{3}°$', str(t))]) == 1 and re.search(r'LEAVE ARIP (MAX DME \d+NM|\d+NM (CLOSING|OPENING))$', SM['g']))
         check('...a right turn: offset to the other side', plan()['S']['turn'] == 'R' and plan()['R']['turn']['p']['x'] > 600)
         x0 = plan()['R']['arcp']['x']
         pg.click('[data-arset=side][data-v=R]'); pg.wait_for_timeout(400)
@@ -209,7 +211,8 @@ try:
         D = pg.evaluate("()=>{const s=__app.aarPage.smart();const b=s.blocks.find(b=>/^POINTS/.test(b[0]));return {h:b&&b[0],r:b&&b[1],n:s.plan.note,l:s.plan.labels.map(l=>l.t)}}")
         check('Smart card: POINTS with the OA steerpoint, ARIP / ARCP / anchor in lat / long; OA1 / OA2 and the headings in the plan (%s)' % D, D['h'] and 'OA ON STPT 3' in D['h'] and D['r'][0].startswith('ARIP N') and any(r.startswith('ANCH ') or r.startswith('ARCP/ANCH ') for r in D['r']) and not any(r.startswith('OA1 ') for r in D['r']) and D['n'][0].startswith('OA1 ') and D['n'][1].startswith('OA2 ') and D['n'][2] == 'OA STPT 3' and any(r.startswith('FLY HDG ') and ' TRK ' in r for r in D['n']) and any(t.endswith('°') for t in D['l']))
         T = pg.evaluate("()=>__app.aarPage.smart().blocks.find(b=>/^TIMES/.test(b[0]))[1].join('|')")
-        check('Smart card: the hold at the ARIP and when to leave it (%s)' % T, 'HOLD ' in T and ' MIN · LEAVE ARIP ' in T)
+        DL = pg.evaluate("()=>__app.aarPage.smart().plan.dots.map(d=>d.label)")
+        check('Smart card: the hold at the ARIP in the drawing, when to leave it in TIMES (%s, %s)' % (DL, T), any(re.match(r'ARIP \d\d:\d\d · HOLD \d+MIN$', str(d)) for d in DL) and 'LEAVE ARIP ≈' in T and 'HOLD' not in T)
         check('Smart card: DONE of the player and of the whole flight only (%s)' % T, 'DONE ' in T and ' · FLIGHT ' in T and '/' not in T)
         for md in ('golf', 'head'):
             pg.click('[data-arset=mode][data-v=%s]' % md); pg.wait_for_timeout(400)

@@ -27,6 +27,7 @@ export const TANKER_KCAS = 310, // the tanker while it refuels when its type is 
 import { tankerPerf, TANKER_RULES as TR } from '../rules/tankers.js';
 export { PROBE, methodOf, tankerKind, serves, tankerPerf } from '../rules/tankers.js';
 
+const CUE_SEC = 30; // s: the largest DME is the sign to leave the ARIP when it comes this near to the best moment (an estimate)
 // ---- the track
 export const hm = t => {
   const m = Math.round((t || 0) / 60000); // to the nearest minute: 05:09:50 is 05:10
@@ -200,9 +201,9 @@ export function headTurn(out, sd, wind) {
  *   closes. The ARIP dist NM before that leg.
  * RV HEAD-ON: the receiver flies the reciprocal of the leg, offset by its turn with the wind; it turns behind the tanker and rolls out HEAD_TRAIL in
  *   trail, then closes. The ARIP dist NM before the turn.
- * arr: at the ARIP, tip: leaves it (hold: the ms between them); cue: the tanker from the ARIP at tip {nm, closing} (the oval; null: RV GOLF).
+ * arr: at the ARIP, tip: leaves it (hold: the ms between them); cue: the tanker from the ARIP at tip {nm, closing, max: its largest distance} (the oval; null: RV GOLF).
  * @returns {{mode: string, arct: number, tip: number, arr: number, hold: number, arcp: {x: number, y: number}, arip: {x: number, y: number}, anchor: {x:
- *   number, y: number}, gap: number, close: number, gs: number | null, turn: any, cue: {nm: number, closing: boolean} | null, warn: [string, boolean][]} | null}
+ *   number, y: number}, gap: number, close: number, gs: number | null, turn: any, cue: {nm: number, closing: boolean, max: boolean} | null, warn: [string, boolean][]} | null}
  */
 export function rendezvous(o) {
   const T = o.T,
@@ -287,7 +288,13 @@ export function rendezvous(o) {
       const p = onTrack(T, Math.PI * T.r + s + d, T.hold);
       return Math.hypot(p.x - arip.x, p.y - arip.y) / KM_NM;
     };
-    cue = { nm: c(0), closing: c(0.5) < c(0) };
+    // the largest distance of the tanker from the ARIP, when it comes within CUE_SEC of that moment: the pilot sees the DME stop, a clearer sign than a
+    // number (measured: 27.5 NM, 9 s after the best moment)
+    let top = 0;
+    const lim = (T.tas * CUE_SEC) / 3600;
+    for (let d = -2 * lim; d <= 2 * lim; d += lim / 30) if (c(d) > c(top)) top = d;
+    const max = Math.abs(top) <= lim;
+    cue = { nm: c(max ? top : 0), closing: c(0.5) < c(0), max };
   }
   if (!arcp || !arip) return null;
   arip = { x: arip.x, y: arip.y };

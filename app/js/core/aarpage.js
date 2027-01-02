@@ -289,11 +289,20 @@ export function createAarPage(deps) {
   // when to leave the ARIP by the distance of the TACAN: the tanker on its oval
   const cueTxt = () =>
     R.cue
-      ? 'Leave it when the tanker is at ' +
+      ? (R.cue.max
+          ? 'Leave it when the distance of the tanker is at its maximum, about ' + R.cue.nm.toFixed(0) + ' NM'
+          : 'Leave it when the tanker is at ' +
+            R.cue.nm.toFixed(0) +
+            ' NM and ' +
+            (R.cue.closing ? 'comes nearer' : 'goes away')) + (holdMin() ? '. Until then hold there' : '')
+      : '';
+  // the same for the cards, short
+  const cueInk = () =>
+    R.cue
+      ? (R.cue.max ? 'MAX DME ' : '') +
         R.cue.nm.toFixed(0) +
-        ' NM and ' +
-        (R.cue.closing ? 'comes nearer' : 'goes away') +
-        (holdMin() ? '. Until then hold there' : '')
+        'NM' +
+        (R.cue.max ? '' : R.cue.closing ? ' CLOSING' : ' OPENING')
       : '';
   const done = () => R.arct + 60000 + (FU ? FU.min * 60000 : 0);
   // the whole flight (one after the other: FU.seq); null without the fuel
@@ -421,7 +430,14 @@ export function createAarPage(deps) {
     const L = legs(),
       mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }),
       at = R.turn ? [mid(R.arip, R.turn.p), mid(R.turn.roll, R.arcp)] : [mid(R.arip, R.arcp)];
-    return at.map((p, i) => ({ t: 'label', p, text: L[i].hdg, col: COL.me, ink: { text: L[i].hdg, bold: true } }));
+    // the cards, head-on: the heading to the turn is in the label of the turn (the two legs are near, its label went to the side of the other leg)
+    return at.map((p, i) => ({
+      t: 'label',
+      p,
+      text: L[i].hdg,
+      col: COL.me,
+      ink: R.turn && !i ? false : { text: L[i].hdg, bold: true },
+    }));
   }
   function spec() {
     const lab = (p, text, col, ink) => ({ t: 'label', p, text, col, ink: ink || false });
@@ -459,7 +475,7 @@ export function createAarPage(deps) {
               p: R.turn.p,
               col: COL.me,
               k: 'dot',
-              ink: { label: 'TURN ' + R.turn.range.toFixed(0) + 'NM', bold: true },
+              ink: { label: 'TURN ' + R.turn.range.toFixed(0) + 'NM · ' + legs()[0].hdg, bold: true },
             },
             lab(R.turn.p, 'TURN · tanker at ' + R.turn.range.toFixed(0) + ' NM · ≈' + hm(R.turn.t), COL.me),
           ]
@@ -470,8 +486,14 @@ export function createAarPage(deps) {
       lab(R.at, 'STPT ' + R.oaN, COL.stpt),
       { t: 'dot', p: T.a, col: COL.anc, k: 'dot', ink: { label: 'ANCHOR', bold: true } },
       lab(T.a, 'ANCHOR', COL.anc),
-      { t: 'dot', p: R.arip, col: COL.ip, k: 'dot', ink: { label: 'ARIP ' + hm(R.arr), bold: true } },
-      lab(R.arip, 'ARIP · OA2 · ' + hm(R.arr), COL.ip),
+      {
+        t: 'dot',
+        p: R.arip,
+        col: COL.ip,
+        k: 'dot',
+        ink: { label: 'ARIP ' + hm(R.arr) + (holdMin() ? ' · HOLD ' + holdMin() + 'MIN' : ''), bold: true },
+      },
+      lab(R.arip, 'ARIP · OA2 · ' + hm(R.arr) + (holdMin() ? ' · hold ' + holdMin() + ' min' : ''), COL.ip),
       { t: 'dot', p: R.arcp, col: COL.tk, k: 'tri', ink: { label: 'ARCP ' + hm(R.arct), bold: true } },
       lab(R.arcp, 'ARCP · OA1 · ' + tk().name + ' at ' + hm(R.arct) + ' (ARCT)', COL.tk),
       lab(T.at(T.full, 0), flOf(T.ref.alt) + ' · ' + T.kcas + ' KCAS after the call', COL.trk, {
@@ -1050,8 +1072,9 @@ export function createAarPage(deps) {
         (S.side == 'R' ? 'RIGHT' : 'LEFT') +
         ' · ' +
         T.kcas +
-        'KCAS · OFF STATION ' +
-        hm(T.t1),
+        'KCAS · OFF ' +
+        hm(T.t1) +
+        (R.cue ? ' · LEAVE ARIP ' + cueInk() : ''),
       blocks: [
         ...(W.some(w => w[1]) ? [['CHECK', W.filter(w => w[1]).map(w => [w[0].toUpperCase(), true])]] : []),
         [
@@ -1059,7 +1082,7 @@ export function createAarPage(deps) {
           [
             // short lines: the TIMES block keeps one column with FUEL under it
             (R.from ? 'PUSH STPT ' + PU.n + ' ' + hm(R.from.t) + ' · ' : '') + 'ARIP ' + hm(R.arr),
-            ...(holdMin() ? ['HOLD ' + holdMin() + ' MIN · LEAVE ARIP ' + hm(R.tip)] : []),
+            ...(holdMin() ? ['LEAVE ARIP ≈' + hm(R.tip)] : []),
             (R.turn ? 'TURN ≈' + hm(R.turn.t) + ' · ' : '') + 'ARCT ≈' + hm(R.arct),
             // the player (his seat) and the whole flight
             nAc() > 1 && FU
@@ -1176,7 +1199,14 @@ export function createAarPage(deps) {
         ],
         ['ON STATION', t.win || '--'],
         ['ARIP · OA2', hm(R.arr) + ' · ' + fmtLL(...P.arip)],
-        ...(holdMin() ? [['LEAVE ARIP', hm(R.tip) + ' · hold ' + holdMin() + ' min']] : []),
+        ...(holdMin() || R.cue
+          ? [
+              [
+                'LEAVE ARIP',
+                hm(R.tip) + (holdMin() ? ' · hold ' + holdMin() + ' min' : '') + (R.cue ? ' · ' + cueInk() : ''),
+              ],
+            ]
+          : []),
         ['ARCP · OA1', hm(R.arct) + ' · ' + fmtLL(...P.arcp)],
         ['ANCHOR', fmtLL(...P.anchor)],
         ...legs().map(l => [

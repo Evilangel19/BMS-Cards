@@ -172,6 +172,13 @@ const Hd = rendezvous({ T: T7, mode: 'head', dist: 20, turn: 'L', plan: t0 + 1.0
   rt = Hd && Hd.turn,
   tI = inLeg(T7, rt.p),
   rI = inLeg(T7, rt.roll);
+// the flight of 2027-01-02: the ARIP 10 NM before the turn, the largest DME (27.5 NM) 9 s after the best moment
+const H10 = rendezvous({ T: T7, mode: 'head', dist: 10, turn: 'L', plan: t0 + 1.0 * H, from: null });
+ok(
+  'head-on, 10 NM: leave the ARIP at the largest distance of the tanker ' + JSON.stringify(H10.cue),
+  H10.cue.max && near(H10.cue.nm, 27.5, 1)
+);
+ok('echo: no largest distance near that moment', !A.cue.max && A.cue.closing);
 ok('head-on: offset 8.1 NM to the left of the leg', near(tI[1], -8.1, 0.1) && near(rt.off, 8.1, 0.1) && rt.sd == 1);
 ok(
   "head-on: the turn at 13-14 NM, the tanker at 11 o'clock " + rt.range.toFixed(1) + ' ' + rt.clock,

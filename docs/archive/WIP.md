@@ -8,10 +8,18 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
+1.5.0-beta.120: the Smart AAR card after the second flight of the user (2027-01-02).
+
 ## Cause and decisions
+
+The heading to the turn was on the side of the other leg: now beside the range of the turn. The hold is at the ARIP in the drawing. The caption says when to leave the ARIP (MAX DME when the largest distance comes within 30 s of the best moment). Open, waits for the user: the altitude and the speed of the tanker with a client from `refuel_altitude_ft` / `refuel_speed_kts` of the aircraft that receives (Sim/Acdata), not 22,000 ft for all.
 
 ## Results
 
 ## Done
 
+The card, the Procedure line, the classic card, the tests.
+
 ## Next step
+
+The ok of the user: then the receiver values, the beta number, BETALOG, publish.
