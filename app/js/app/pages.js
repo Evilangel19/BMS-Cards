@@ -2715,6 +2715,7 @@ export async function init11() {
       const x = ST.CL[+$('fsel').value];
       return pfPage ? pfPage.fuelFor(x && x.f && w ? holdWps(ST.C, { ...x.f, wps: w }) : w) : null;
     },
+    topTas: alt => (pfPage ? pfPage.topMil(alt) : null),
     aarFuel: v => setField('setf', v ? String(v) : '', 'fill'), // Fill datacard (1.4.0): a choice of the pilot, kept with the mission
     aarSame: v => (F.setf || '') === String(v),
     // the speed and the altitude at which a tanker refuels the aircraft (its file in Sim\\Acdata; null: no BMS folder)

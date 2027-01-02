@@ -135,23 +135,25 @@ export function tankerAt(T, t) {
 }
 
 // ---- the join
-/** seconds to close from a gap (NM) behind the tanker to the pre-contact: 100 kt of overtake, from 10,000 ft 10 kt per 1,000 ft, 10 kt inside 1,000 ft */
-export function closeSec(gapNm) {
+/** seconds to close from a gap (NM) behind the tanker to the pre-contact: 100 kt of overtake (over: less for a slow
+ * receiver), from 10,000 ft 10 kt per 1,000 ft, 10 kt inside 1,000 ft */
+export function closeSec(gapNm, over = OVERTAKE) {
   const g = Math.max(0, gapNm) * FT_NM,
-    a = g > 10000 ? (g - 10000) / (OVERTAKE * KT_FTS) : 0,
-    g2 = Math.min(g, 10000),
+    far = over * 100, // ft: from here 10 kt per 1,000 ft
+    a = g > far ? (g - far) / (over * KT_FTS) : 0,
+    g2 = Math.min(g, far),
     b = g2 > 1000 ? Math.log(g2 / 1000) / (0.01 * KT_FTS) : 0,
     c = (Math.min(g, 1000) - 50) / (10 * KT_FTS);
   return a + b + Math.max(0, c);
 }
 /** the gap (NM) the tanker is ahead when the receiver crosses the ARIP, the ARIP d NM (along the track) before the ARCP: the receiver flies the d NM
  * while the tanker flies on and the gap closes, so d = gap + the way of the tanker during the closure */
-export function gapFor(d, tas) {
+export function gapFor(d, tas, over = OVERTAKE) {
   let a = 0,
     b = Math.max(0, d);
   for (let i = 0; i < 50; i++) {
     const m = (a + b) / 2;
-    if (m + (tas * closeSec(m)) / 3600 < d) a = m;
+    if (m + (tas * closeSec(m, over)) / 3600 < d) a = m;
     else b = m;
   }
   return (a + b) / 2;
@@ -163,6 +165,25 @@ export const HEAD_KT = 400,
   START_NM = 2, // the head-on turn starts this far after the tanker rolls out on its leg: the whole turn beside a straight leg
   PUSH_KT = 420, // kt GS to the ARIP (the speed of the fuel plan without times)
   SLOW_KT = 350; // below this GS the flight does not slow down more: it flies PUSH_KT and holds at the ARIP (an estimate)
+/** the speeds of the receiver for the rendezvous: {tas, push, slow (kt: HEAD_KT, PUSH_KT, SLOW_KT or less), over (kt of overtake), limited, cannot}. top:
+ * its fastest level flight at military power at the altitude of the join with its load (airperf topMil; null: not known, the speeds of a fast jet); ref:
+ * the KTAS of the tanker after the call. User Manual 10.7.1: with loaded receivers consider their top speed at MIL at the refuelling altitude.
+ * All the fast jets of BMS 4.38.2 go over 420 KTAS with a heavy load; an A-10 340-377. 95 %: a margin to hold the speed (an estimate). */
+export function rvSpeeds(top, ref) {
+  const v = top > 0 ? Math.floor((0.95 * top) / 5) * 5 : Infinity,
+    limited = v < HEAD_KT,
+    push = limited ? v : PUSH_KT,
+    gain = top > 0 ? top - ref : OVERTAKE;
+  return {
+    tas: Math.min(HEAD_KT, v),
+    push,
+    slow: limited ? Math.round((push * SLOW_KT) / PUSH_KT) : SLOW_KT,
+    over: Math.max(MIN_OVER, Math.min(OVERTAKE, Math.floor(gain / 5) * 5)),
+    limited,
+    cannot: gain < MIN_OVER,
+  };
+}
+const MIN_OVER = 20; // kt: with less the receiver does not reach the tanker in a leg (an estimate)
 /** the heading and the ground speed to fly a true track at a TAS with a wind {from, kt} */
 export function windFix(trk, tas, wind) {
   const W = wind && wind.kt ? wind : { from: 0, kt: 0 },
@@ -170,13 +191,13 @@ export function windFix(trk, tas, wind) {
     c = Math.max(-0.9, Math.min(0.9, (W.kt * Math.sin(d)) / tas));
   return { hdg: (trk + Math.asin(c) * DEG + 360) % 360, gs: tas * Math.sqrt(1 - c * c) - W.kt * Math.cos(d) };
 }
-/** the head-on turn of the receiver (HEAD_KT, TURN_BANK) from the reciprocal of the leg of the tanker to its leg, with the wind: {sec, h0, h1, path: [{al,
+/** the head-on turn of the receiver (v: its KTAS, TURN_BANK) from the reciprocal of the leg of the tanker to its leg, with the wind: {sec, h0, h1, path: [{al,
  * ri}] (NM along the leg and to its right)}; sd: 1 left, -1 right */
-export function headTurn(out, sd, wind) {
+export function headTurn(out, sd, wind, v = HEAD_KT) {
   const back = (out + 180) % 360,
-    h0 = windFix(back, HEAD_KT, wind).hdg,
-    h1 = windFix(out, HEAD_KT, wind).hdg,
-    rate = ((32.174 * Math.tan(TURN_BANK / DEG)) / (HEAD_KT * KT_FTS)) * DEG, // deg a second
+    h0 = windFix(back, v, wind).hdg,
+    h1 = windFix(out, v, wind).hdg,
+    rate = ((32.174 * Math.tan(TURN_BANK / DEG)) / (v * KT_FTS)) * DEG, // deg a second
     sec = ((sd * (h0 - h1) + 720) % 360) / rate,
     W = wind && wind.kt ? wind : { from: 0, kt: 0 },
     wa = W.kt * Math.cos((W.from + 180 - out) / DEG),
@@ -187,15 +208,15 @@ export function headTurn(out, sd, wind) {
     ri = 0;
   for (let i = 0; i < n; i++) {
     const h = (h0 - sd * rate * ((i + 0.5) / n) * sec - out) / DEG;
-    al += ((HEAD_KT * Math.cos(h) + wa) * sec) / n / 3600;
-    ri += ((HEAD_KT * Math.sin(h) + wr) * sec) / n / 3600;
+    al += ((v * Math.cos(h) + wa) * sec) / n / 3600;
+    ri += ((v * Math.sin(h) + wr) * sec) / n / 3600;
     path.push({ al, ri });
   }
   return { sec, h0, h1, path };
 }
 /**
  * The rendezvous (ATP-56 names). o: {T (trackOf), mode: 'golf' | 'echo' | 'head', dist (NM: from the ARIP to the ARCP, to the leg of the tanker or to the
- * turn), turn (head-on: 'L' | 'R'), plan (the ARCT), from {x, y, t}: the steerpoint before it (its departure), wind {from (true), kt} at the join}.
+ * turn), turn (head-on: 'L' | 'R'), plan (the ARCT), from {x, y, t}: the steerpoint before it (its departure), wind {from (true), kt} at the join, v: the speeds of the receiver (rvSpeeds)}.
  * The ARIP is where the rendezvous starts, the ARCP where the receiver reaches the tanker (observation / astern) at the ARCT.
  * RV GOLF (en route): the ARCP where the plan puts the tanker at the ARCT; the ARIP dist NM back on the path of the tanker.
  * RV ECHO (anchor): the receiver comes along the leg of the tanker from behind the anchor and is HEAD_TRAIL behind it as it rolls out of its turn, then
@@ -208,6 +229,7 @@ export function headTurn(out, sd, wind) {
  */
 export function rendezvous(o) {
   const T = o.T,
+    V = o.v || rvSpeeds(null, T.ref.tas),
     warn = [],
     arct = o.plan,
     leg = (al, ri) => {
@@ -223,20 +245,21 @@ export function rendezvous(o) {
     turn = null,
     cue = null;
   if (o.mode == 'golf') {
-    gap = gapFor(o.dist, T.tas);
-    close = closeSec(gap) * 1000;
+    // behind the tanker, which slows down after the call for a slow receiver
+    gap = gapFor(o.dist, Math.min(T.tas, T.ref.tas), V.over);
+    close = closeSec(gap, V.over) * 1000;
     arcp = tankerAt(T, arct);
     arip = tankerAt(T, arct - (o.dist / T.tas) * 3600000);
     tip = arct - close;
   } else {
     gap = HEAD_TRAIL;
-    close = closeSec(HEAD_TRAIL) * 1000;
+    close = closeSec(HEAD_TRAIL, V.over) * 1000;
     const tRoll = arct - close; // behind the tanker, on its leg
     let al, // the receiver then, along the leg
       s; // the tanker at tip, NM after its roll-out on the leg
     if (o.mode == 'head') {
       const sd = o.turn == 'R' ? -1 : 1, // a left turn: the receiver to the left of the leg (seen from the tanker)
-        M = headTurn(T.out, sd, o.wind),
+        M = headTurn(T.out, sd, o.wind, V.tas),
         end = M.path[M.path.length - 1],
         off = -end.ri,
         // the way of the tanker during the turn when it starts sep NM from the receiver: it gains or loses 1 kt a second from the call
@@ -255,7 +278,7 @@ export function rendezvous(o) {
       let sep = 10;
       for (let i = 0; i < 20; i++) sep = way(sep) - end.al - HEAD_TRAIL;
       const x = START_NM + sep,
-        gs = windFix((T.out + 180) % 360, HEAD_KT, o.wind).gs,
+        gs = windFix((T.out + 180) % 360, V.tas, o.wind).gs,
         tStart = tRoll - M.sec * 1000,
         range = Math.hypot(sep, off),
         b = (Math.atan2(-off, -sep) * DEG + T.out - M.h0 + 720) % 360; // the tanker off the nose
@@ -279,7 +302,7 @@ export function rendezvous(o) {
     } else {
       al = 0;
       arip = leg(-o.dist, 0);
-      tip = tRoll - (o.dist / windFix(T.out, HEAD_KT, o.wind).gs) * 3600000;
+      tip = tRoll - (o.dist / windFix(T.out, V.tas, o.wind).gs) * 3600000;
       s = HEAD_TRAIL - ((tRoll - tip) / 3600000) * T.tas;
     }
     const to = al + HEAD_TRAIL + (T.ref.tas * close) / 3600000;
@@ -298,6 +321,8 @@ export function rendezvous(o) {
     cue = { nm: c(max ? top : 0), closing: c(0.5) < c(0), max };
   }
   if (!arcp || !arip) return null;
+  if (V.cannot)
+    warn.push(['You are too slow with this load: you cannot close on the tanker at its refuelling speed.', true]);
   arip = { x: arip.x, y: arip.y };
   if (arct < T.t0)
     warn.push([
@@ -322,9 +347,9 @@ export function rendezvous(o) {
     gs = h > 0 ? nm / h : null;
     if (gs == null || gs > 600)
       warn.push(['Too late for the ARIP from the steerpoint before: push earlier or fly faster.', true]);
-    else if (gs < SLOW_KT) {
-      gs = PUSH_KT;
-      arr = o.from.t + (nm / PUSH_KT) * 3600000;
+    else if (gs < V.slow) {
+      gs = V.push;
+      arr = o.from.t + (nm / V.push) * 3600000;
       hold = tip - arr;
     }
   }

@@ -1135,6 +1135,8 @@ export function createPerfPage(deps) {
     leave: () => {
       if (aarOn()) deps.aar.leave();
     },
+    // AAR: the fastest level flight (KTAS) at military power at an altitude, with the aircraft and load of the page; null without the aircraft data
+    topMil: alt => (ac ? P.topMil(ac, { ...base(), alt }) : null),
     // AAR (core/aarpage.js): the fuel plan of a flight with the aircraft and load of the page; need(k): the fuel to fly on from the steerpoint k and land
     fuelFor: wps => {
       if (!ac || !wps || wps.length < 2) return null;

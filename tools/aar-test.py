@@ -83,6 +83,14 @@ try:
         pg.evaluate(SETUP, {'ac': 'A-10C'}); pg.evaluate("()=>__app.aarPage._test({refuel:async()=>({kcas:220,alt:15000})})"); pg.click('[data-arset=tk][data-v="0"]'); pg.wait_for_timeout(600)
         P = plan()
         check('beta.120: an A-10C: the tanker at 15,000 ft and 220 KCAS after the call, a note that it is an estimate, not red (%s)' % P['T']['ref'], P['T']['ref']['alt'] == 15000 and P['T']['kcas'] == 220 and any('an estimate for the A-10C' in w[0] and not w[1] for w in P['warn']) and '220 KCAS' in pg.inner_text('#aarmap') and '14,000' in pg.inner_text('#aartl') + pg.inner_text('#aartt'))
+        for md in ('golf', 'echo', 'head'):
+            pg.click('[data-arset=mode][data-v=%s]' % md); pg.wait_for_timeout(300)
+            r0 = plan()['R']
+            pg.evaluate("()=>__app.aarPage._test({topTas:()=>365})"); P = plan(); W = [w for w in P['warn'] if 'You are slow with this load' in w[0]]
+            pg.click('[data-arset=mode][data-v=%s]' % md); pg.wait_for_timeout(300)
+            check('beta.121: %s, a loaded A-10 (365 KTAS at MIL): a rendezvous at 345 KTAS, a note, not red (%s)' % (md, W), len(W) == 1 and not W[0][1] and P['V']['tas'] == 345 and P['V']['over'] == 90 and P['R']['tip'] != r0['tip'] and 'You are slow' in pg.inner_text('#pfr2 #aartt'))
+            pg.evaluate("()=>__app.aarPage._test({topTas:()=>560})")
+        pg.click('[data-arset=mode][data-v=golf]'); pg.wait_for_timeout(300)
         pg.evaluate(SETUP, {}); pg.evaluate("()=>__app.aarPage._test({refuel:async()=>({kcas:310,alt:22000})})"); pg.click('[data-arset=tk][data-v="0"]'); pg.wait_for_timeout(600)
         check('...the F-16: 22,000 ft, 310 KCAS, no note', plan()['T']['ref']['alt'] == 22000 and not any('after the call is an estimate' in w[0] for w in plan()['warn']))
         # the other tanker: a KC-130H has no boom
@@ -173,6 +181,26 @@ try:
         check('beta.78: Write is light green again, not dark (classes %s)' % cl('[data-arppt=rvp]'), not {'g', 'rd'} & set(cl('[data-arppt=rvp]')))
         pg.evaluate("()=>{const e=document.querySelector('[data-arsl=dist]');e.value=40;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}"); pg.wait_for_timeout(400)
         if OUT: pg.screenshot(path=os.path.join(OUT, 'aar-ppt.png'))
+        # beta.121: a flight chosen while Performance is not open: the fuel and the speed of its own aircraft, not of the flight before (made-up files)
+        own = pg.evaluate('''async()=>{
+          const { createPerfPage } = await import('/app/js/core/perfpage.js'), { parseAcPerf } = await import('/app/js/bmsdata/acperf.js');
+          const tb = (a, b) => `{ x_axis { breakpoints: [0, 1] } y_axis { breakpoints: [0, 1] } data { values: [${a}, ${b}] } data { values: [${a}, ${b}] } }`;
+          const mk = (n, fuel, thr) => parseAcPerf(`airframe { empty_weight_lbs: 20000 area_sqft: 300 internal_fuel_lbs: ${fuel} max_vcas_kts: 900 aoa_max_player_deg: 25 max_g: 9 } aero { mach_alpha_cl_table ${tb(0.3, 0.4)} mach_alpha_cd_table ${tb(0.05, 0.05)} } engine { alt_mach_thrust_idle_table ${tb(1, 1)} alt_mach_thrust_mil_table ${tb(thr, thr)} alt_mach_thrust_ab_table ${tb(thr, thr)} }`, n);
+          const AC = { FAST: mk('FAST', 7000, 9000), SLOW: mk('SLOW', 11000, 3000) };
+          const key = Object.entries({ ...sessionStorage });
+          let L = { ac: 'FAST', gw: 27000, fuel: 7000, drag: 0, tank: 0 };
+          const root = document.createElement('div'); document.body.append(root);
+          const H = 3600000, wps = [{ x: 0, y: 0, z: 0, arr: 0, dep: H, act: 1 }, { x: 100, y: 0, z: 2000, arr: 1.2 * H, dep: 1.2 * H, act: 0 }, { x: 200, y: 0, z: 0, arr: 1.5 * H, dep: 0, act: 7 }];
+          const p = createPerfPage({ esc: s => s, root, aircraft: { list: async () => ['FAST', 'SLOW'], get: async n => AC[n], peek: n => AC[n] || null }, loadout: () => L });
+          const cap = () => { const f = p.fuelFor(wps); return f && f.cap; };
+          const r = { before: cap() };
+          p.render(); await new Promise(r => setTimeout(r, 300));
+          r.fast = cap(); L = { ac: 'SLOW', gw: 33000, fuel: 11000, drag: 0, tank: 500 }; r.slow = cap();
+          p.render(); await new Promise(r => setTimeout(r, 300)); r.open = cap();
+          root.remove(); sessionStorage.clear(); key.forEach(([k, v]) => sessionStorage.setItem(k, v));
+          return r;
+        }''')
+        check('beta.121: the fuel of the AAR page is that of the flight chosen, also while Performance is not open (%s)' % own, own == {'before': 7000, 'fast': 7000, 'slow': 11500, 'open': 11500})
         # the cards
         sm = pg.evaluate("()=>{const d=__app.aarPage.smart();return d&&{key:d.key.map(k=>k[0]),sop:d.sop}}")
         check('Smart AAR: the key box and the SOP Tanker lines (the RV first)', sm and sm['key'] == ['TANKER', 'TACAN', 'UHF', 'ALT', 'ARCT', 'TYPE', 'ONLOAD', 'BINGO'] and sm['sop'][0] == 'RV GOLF')

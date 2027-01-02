@@ -272,6 +272,12 @@ export function cruiseCurve(ac, o) {
     });
   return { rows, range, endur, mrc };
 }
+/** the fastest level flight (KTAS) at military power, to the speed limit of the aircraft; null when it does not fly level there. o: {W, alt, dIsa, di} */
+export function topMil(ac, o) {
+  let v = null;
+  for (const r of cruiseCurve(ac, o).rows) if (r.mode != 'ab') v = r.kt;
+  return v;
+}
 // fuel burn over a leg at constant Mach and altitude, with the weight falling as the fuel is burned: nm, hours, fuel (lb). `fuel` = usable fuel
 export function cruiseLeg(ac, o) {
   let W = o.W,

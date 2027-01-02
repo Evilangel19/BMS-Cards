@@ -8,6 +8,7 @@ import {
   tankerAt,
   closeSec,
   rendezvous,
+  rvSpeeds,
   gapFor,
   HEAD_TRAIL,
   START_NM,
@@ -344,6 +345,40 @@ ok(
   'head-on behind a slow tanker: the turn farther away ' + Hs.turn.range.toFixed(1),
   Hs.turn.range > 10 && Hs.turn.range < 20
 );
+// the speeds of the receiver (User Manual 10.7.1: its top speed at MIL at the refuelling altitude)
+const fast = rvSpeeds(560, 425),
+  slow = rvSpeeds(365, 275);
+ok(
+  'a fast jet: 400 KTAS, 420 kt to the ARIP, 100 kt of overtake',
+  fast.tas == 400 && fast.push == 420 && fast.over == 100 && !fast.limited
+);
+ok('no aircraft data: the same', JSON.stringify(rvSpeeds(null, 425)) == JSON.stringify(fast));
+ok(
+  'an A-10: 95 % of its top speed, 90 kt of overtake ' + JSON.stringify(slow),
+  slow.tas == 345 && slow.push == 345 && slow.over == 90 && slow.limited && !slow.cannot
+);
+ok('slower than the tanker: it cannot join', rvSpeeds(280, 275).cannot);
+const Ta = trackOf(wpT7, 'KC-135R', -1, 'A-10C', { kcas: 220, alt: 15000 }),
+  hd = v => rendezvous({ T: Ta, mode: 'head', dist: 20, turn: 'L', plan: t0 + H, from: null, v });
+ok(
+  'head-on at 345 KTAS: a smaller offset, by the square of the speed ' + hd(slow).turn.off.toFixed(1),
+  near(hd(slow).turn.off / hd(fast).turn.off, (345 / 400) ** 2, 0.01) && hd(slow).tip < hd(fast).tip
+);
+for (const mode of ['golf', 'echo', 'head']) {
+  const r = rendezvous({
+    T: Ta,
+    mode,
+    dist: 20,
+    turn: 'L',
+    plan: t0 + H,
+    from: { x: 300 * KM_NM, y: 150 * KM_NM, t: t0 },
+    v: slow,
+  });
+  ok(
+    'A-10, ' + mode + ': all numbers, never over its speed on the way',
+    [r.tip, r.arr, r.arip.x, r.arcp.y, r.gs].every(Number.isFinite) && (r.hold == 0 || r.gs == 345)
+  );
+}
 ok(
   'the transfer time at the flow of the tanker',
   onload({ at: 3000, need: 5000, full: 12000, joker: 1000, fill: 'full', rate: 2000 }).min == 4.5

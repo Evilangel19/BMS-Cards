@@ -8,10 +8,16 @@ The log of the work that is not published yet. It goes with the code on the bran
 
 ## Goal
 
+1.5.0-beta.121: the rendezvous at a speed that the aircraft holds (user: the 400 KTAS are too much for a loaded A-10).
+
 ## Cause and decisions
+
+`rvSpeeds` (core/aar.js): 400 KTAS, or 95 % of the top speed at MIL at the altitude of the join (`topMil`, core/airperf.js). Found: `fuelFor` of Performance keeps the aircraft of the flight that was there when the page was last open, so the onload that the datacard takes (On board column after a Refuel steerpoint) can be of another aircraft. The test for it fails now.
 
 ## Results
 
 ## Done
 
 ## Next step
+
+`fuelFor` and `topMil` with the aircraft and the load of the flight chosen; then publish.
