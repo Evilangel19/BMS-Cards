@@ -105,6 +105,33 @@ export function createAarPage(deps) {
     };
   }
 
+  // the refuelling speed and altitude of the receiver, from its file (read once for each aircraft; null until then or without the BMS folder)
+  const RX = new Map();
+  function rxLoad(ac) {
+    if (!deps.refuel || !ac) return Promise.resolve();
+    const q = RX.get(ac);
+    if (q) return q.p;
+    const o = { v: null, p: null };
+    RX.set(ac, o);
+    o.p = Promise.resolve(deps.refuel(ac))
+      .catch(() => null)
+      .then(v => {
+        o.v = v;
+        // only when it changes the page (the F-16 has the values used without the file)
+        if (
+          v &&
+          host &&
+          X &&
+          X.me &&
+          X.me.ac == ac &&
+          T &&
+          (v.kcas != T.kcas || Math.min(v.alt, T.alt) != T.ref.alt || T.ref.est)
+        )
+          update();
+      });
+    return o.p;
+  }
+  const rxOf = ac => (RX.get(ac) || { v: null }).v;
   // ---- the numbers
   function compute() {
     X = deps.ctx();
@@ -127,7 +154,8 @@ export function createAarPage(deps) {
     };
     const tk = X.tankers[S.tk];
     if (!tk) return void (why = 'No tanker on the datacard of ' + X.me.name + ' (TANKER 1 / 2).');
-    T = trackOf(tk.wps, tk.type, S.side == 'R' ? 1 : -1);
+    rxLoad(X.me.ac);
+    T = trackOf(tk.wps, tk.type, S.side == 'R' ? 1 : -1, X.me.ac, rxOf(X.me.ac));
     if (!T) return void (why = tk.name + ' has no track (two Fuel steerpoints of a tanker).');
     // the rendezvous at a join time, from a steerpoint, with the wind of the receiver at the anchor
     const rv = (plan, from) =>
@@ -417,6 +445,16 @@ export function createAarPage(deps) {
           ' lb at the join, the rest of the plan needs ' +
           fmt(FU.need) +
           ' lb (with the reserve). Know your divert.',
+        false,
+      ]);
+    if (T.ref.est)
+      W.push([
+        flOf(T.ref.alt) +
+          ' · ' +
+          T.kcas +
+          ' KCAS after the call is an estimate for the ' +
+          X.me.ac +
+          '. Match the speed of the tanker when you join.',
         false,
       ]);
     if (FU && FU.short) W.push(['The onload does not cover the rest of the plan (' + fmt(FU.need) + ' lb).', true]);
@@ -795,6 +833,7 @@ export function createAarPage(deps) {
     // the right column: the Checks, then the Times (the preview of the Smart card was taken away in 1.4.0-beta.69: Add card shows it)
     r.innerHTML = `<div id="aartt"></div>`;
     wire(root);
+    for (const [ac, o] of RX) if (!o.v) RX.delete(ac); // no file the last time: the BMS folder can be set now
     update();
   }
   function fillSync() {
@@ -1270,6 +1309,10 @@ export function createAarPage(deps) {
   const cardName = k => (k == 'map' ? 'AAR · ' : 'Smart · AAR · ') + X.me.name;
   async function ready(pic = true) {
     compute();
+    if (X && X.ok && !rxOf(X.me.ac)) {
+      await rxLoad(X.me.ac);
+      compute();
+    }
     if (!X || !X.ok || !R) return false;
     CL = classicData();
     if (pic) {
@@ -1352,6 +1395,7 @@ export function createAarPage(deps) {
     _test: o => {
       if (o.ctx) deps.ctx = o.ctx;
       if (o.fuel) deps.fuel = o.fuel;
+      if (o.refuel) ((deps.refuel = o.refuel), RX.clear());
       if (o.sopSet) deps.sopSet = o.sopSet;
     },
   };

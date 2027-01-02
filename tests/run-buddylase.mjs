@@ -175,12 +175,17 @@ ck('checks: AGM-65L: the laser before the launch is normal', !c({ kind: 'mav', t
 {
   const tb =
       '{ x_axis { breakpoints: [0, 1] } y_axis { breakpoints: [0, 1] } data { values: [1, 1] } data { values: [1, 1] } }',
-    txt = `airframe { area_sqft: 300 } aero { mach_alpha_cl_table ${tb} mach_alpha_cd_table ${tb} } engine { alt_mach_thrust_idle_table ${tb} alt_mach_thrust_mil_table ${tb} alt_mach_thrust_ab_table ${tb} } auxaero { tgp { tgp_mask_table { x_axis { breakpoints: [-180, 0, 180] } data { values: [-30, 10, -30] } } } }`;
+    txt = `airframe { area_sqft: 300 } aero { mach_alpha_cl_table ${tb} mach_alpha_cd_table ${tb} } engine { alt_mach_thrust_idle_table ${tb} alt_mach_thrust_mil_table ${tb} alt_mach_thrust_ab_table ${tb} } auxaero { air_air_refuel { refuel_speed_kts: 220 refuel_altitude_ft: 15000 } tgp { tgp_mask_table { x_axis { breakpoints: [-180, 0, 180] } data { values: [-30, 10, -30] } } } }`;
   const p = parseAcPerf(txt, 'X');
   ck(
     'aircraft file: the mask of the pod',
     !!p && !!p.tgpMask && p.tgpMask.x.length == 3 && p.tgpMask.y[1] == 10,
     JSON.stringify(p && p.tgpMask)
+  );
+  ck(
+    'aircraft file: the speed and the altitude to refuel it',
+    !!p && !!p.aar && p.aar.kcas == 220 && p.aar.alt == 15000,
+    JSON.stringify(p && p.aar)
   );
 }
 console.log(bad ? bad + ' of ' + n + ' FAILED' : 'buddylase: ' + n + ' OK');

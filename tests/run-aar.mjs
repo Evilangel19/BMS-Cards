@@ -21,7 +21,7 @@ import {
   TANKER_KCAS,
   KM_NM,
 } from '../app/js/core/aar.js';
-import { prefer, tankerPerf, TANKER_RULES } from '../app/js/rules/tankers.js';
+import { prefer, tankerPerf, refuelPerf, TANKER_RULES } from '../app/js/rules/tankers.js';
 let bad = 0,
   n = 0;
 const ok = (m, c) => {
@@ -298,6 +298,51 @@ ok(
     trackOf(tw, 'KC-130H').tas < trackOf(tw, 'KC-135R').tas &&
     trackOf(tw, 'KC-130H').ref.tas < trackOf(tw, 'KC-135R').ref.tas &&
     trackOf(tw, 'KC-135R').rate == 2000
+);
+// after the call: the speed and the altitude of the receiver, not of the tanker (measured: a KC-135 with two F/A-18D, then with F-16s)
+const wpT7 = [nmw(331.5, 212.7, 24, t0), nmw(287.8, 182.0, 24, t0 + 490000, t0 + 5 * H)],
+  refOf = (type, ac, rx) => {
+    const r = trackOf(wpT7, type, -1, ac, rx).ref;
+    return [r.alt, r.kcas, r.est].join(' ');
+  };
+ok(
+  'receiver F/A-18D: 20,000 ft, 310 KCAS',
+  refOf('KC-135R', 'F/A-18D', { kcas: 310, alt: 20000 }) == '20000 310 false'
+);
+ok('...also without its file', refOf('KC-135R', 'F/A-18D', null) == '20000 310 false');
+ok('receiver F-16: 22,000 ft, 310 KCAS', refOf('KC-135R', 'F-16CM-52', { kcas: 310, alt: 22000 }) == '22000 310 false');
+ok(
+  'receiver A-10C: 15,000 ft, 220 KCAS, not measured',
+  refOf('KC-135R', 'A-10C', { kcas: 220, alt: 15000 }) == '15000 220 true'
+);
+ok('another aircraft without its file: an estimate', refOf('KC-135R', 'F-15E', null) == '22000 310 true');
+ok(
+  'the KC-130 not above its own speed',
+  refuelPerf('KC-130H', 'F/A-18C', { kcas: 310, alt: 20000 }).kcas == 290 &&
+    refuelPerf('KC-130H', 'F-14A', { kcas: 270, alt: 18500 }).kcas == 270
+);
+ok(
+  'the plan of the tanker when it is lower',
+  trackOf(
+    wpT7.map(p => ({ ...p, z: 1400 })),
+    'KC-135R',
+    -1,
+    'A-10C',
+    { kcas: 220, alt: 15000 }
+  ).ref.alt == 14000
+);
+// a tanker that slows down after the call: no jump of its speed, the join still fits
+const Hs = rendezvous({
+  T: trackOf(wpT7, 'KC-135R', -1, 'A-10C', { kcas: 220, alt: 15000 }),
+  mode: 'head',
+  dist: 20,
+  turn: 'L',
+  plan: t0 + H,
+  from: null,
+});
+ok(
+  'head-on behind a slow tanker: the turn farther away ' + Hs.turn.range.toFixed(1),
+  Hs.turn.range > 10 && Hs.turn.range < 20
 );
 ok(
   'the transfer time at the flow of the tanker',

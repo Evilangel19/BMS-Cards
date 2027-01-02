@@ -79,6 +79,12 @@ try:
         check('no Smart card preview on the page (1.4.0-beta.69)', pg.locator('#pf .aarpv').count() == 0)
         check('the calls in a column at the right of the Procedure table', pg.evaluate("()=>{const t=document.querySelector('#aartb .arproc > .wtbl'),c=document.querySelector('#aartb .arcalls');if(!t||!c)return false;const a=t.getBoundingClientRect(),b=c.getBoundingClientRect();return b.left>=a.right-1&&/Request Air Flight Refueling/.test(c.innerText)&&/Vector to Tanker/.test(c.innerText)}"))
         check('the right column: the Times card, with a gap from the Checks above it', pg.evaluate("()=>{const r=[...document.querySelectorAll('#aartt > .wcard')];const t=document.querySelector('#aartt > #aartm');if(!t)return false;const i=r.indexOf(t);if(i==0)return true;const a=r[i-1].getBoundingClientRect(),b=t.getBoundingClientRect();return /Checks/i.test(r[i-1].innerText)&&b.top-a.bottom>=10}"))
+        # the receiver gives the altitude and the speed of the tanker after the call (beta.120)
+        pg.evaluate(SETUP, {'ac': 'A-10C'}); pg.evaluate("()=>__app.aarPage._test({refuel:async()=>({kcas:220,alt:15000})})"); pg.click('[data-arset=tk][data-v="0"]'); pg.wait_for_timeout(600)
+        P = plan()
+        check('beta.120: an A-10C: the tanker at 15,000 ft and 220 KCAS after the call, a note that it is an estimate, not red (%s)' % P['T']['ref'], P['T']['ref']['alt'] == 15000 and P['T']['kcas'] == 220 and any('an estimate for the A-10C' in w[0] and not w[1] for w in P['warn']) and '220 KCAS' in pg.inner_text('#aarmap') and '14,000' in pg.inner_text('#aartl') + pg.inner_text('#aartt'))
+        pg.evaluate(SETUP, {}); pg.evaluate("()=>__app.aarPage._test({refuel:async()=>({kcas:310,alt:22000})})"); pg.click('[data-arset=tk][data-v="0"]'); pg.wait_for_timeout(600)
+        check('...the F-16: 22,000 ft, 310 KCAS, no note', plan()['T']['ref']['alt'] == 22000 and not any('after the call is an estimate' in w[0] for w in plan()['warn']))
         # the other tanker: a KC-130H has no boom
         pg.click('[data-arset=tk][data-v="1"]'); pg.wait_for_timeout(500)
         check('KC-130H for a boom receiver: red check', 'has no boom' in pg.inner_text('#pfr2 #aartt') and any(w[1] and 'no boom' in w[0] for w in plan()['warn']))

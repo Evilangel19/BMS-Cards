@@ -2717,6 +2717,11 @@ export async function init11() {
     },
     aarFuel: v => setField('setf', v ? String(v) : '', 'fill'), // Fill datacard (1.4.0): a choice of the pilot, kept with the mission
     aarSame: v => (F.setf || '') === String(v),
+    // the speed and the altitude at which a tanker refuels the aircraft (its file in Sim\\Acdata; null: no BMS folder)
+    refuel: async n => {
+      const a = await perfAcGet(n);
+      return (a && a.aar) || null;
+    },
     // the wind aloft at the join: where it comes from (true), kt
     wind: (x, y, t, a) => {
       const w = wxAir(x, y, t, a);
