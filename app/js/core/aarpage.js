@@ -332,13 +332,13 @@ export function createAarPage(deps) {
           leg: 'ARIP → turn',
           hdg: m3(back, R.arip),
           fly: m3(R.turn.h0, R.arip),
-          note: 'the leg of the tanker ' + R.turn.off.toFixed(1) + ' NM on your ' + side,
+          note: 'tanker ' + R.turn.off.toFixed(1) + ' NM ' + side,
         },
         {
           leg: 'Turn → ARCP',
           hdg: m3(T.out, R.turn.roll),
           fly: m3(R.turn.h1, R.turn.roll),
-          note: side + ' turn, behind the tanker',
+          note: 'behind the tanker',
         },
       ];
     }
@@ -348,7 +348,7 @@ export function createAarPage(deps) {
         leg: 'ARIP → ARCP',
         hdg: m3(h, R.arip),
         fly: fl(h, S.mode == 'echo' ? HEAD_KT : T.tas + OVERTAKE, R.arip),
-        note: S.mode == 'echo' ? 'on the leg of the tanker' : 'the tanker ahead',
+        note: S.mode == 'echo' ? 'on its leg' : 'tanker ahead',
       },
     ];
   }
@@ -709,7 +709,7 @@ export function createAarPage(deps) {
           f(FU && FU.fArip),
         ],
         ...(holdMin()
-          ? [['Leave the ARIP', hm(R.tip), '—', fmt(ja), 'hold ' + holdMin() + ' min', f(FU && FU.fArip - FU.fh)]]
+          ? [['Leave ARIP', hm(R.tip), '—', fmt(ja), 'hold ' + holdMin() + ' min', f(FU && FU.fArip - FU.fh)]]
           : []),
         ...(R.turn
           ? [
@@ -1098,7 +1098,7 @@ export function createAarPage(deps) {
               : S.mode == 'echo'
                 ? [HEAD_TRAIL + 'NM BEHIND AS IT ENDS ITS TURN', flOf(ja) + ' · ' + kcas(HEAD_KT, ja) + 'KCAS']
                 : ['TANKER ' + R.gap.toFixed(1) + 'NM AHEAD AT ARIP', flOf(ja) + ' · OVERTAKE ' + OVERTAKE + 'KT']),
-            'CALL INSIDE 10NM' + (R.turn ? ' IN THE TURN' : ''),
+            'CALL INSIDE 10NM' + (R.turn && R.turn.range > 10 ? ' IN THE TURN' : ''), // a slow tanker: the turn starts inside 10 NM
           ],
         ],
         (P => [
@@ -1181,7 +1181,7 @@ export function createAarPage(deps) {
         ['ANCHOR', fmtLL(...P.anchor)],
         ...legs().map(l => [
           'HDG · ' + l.leg.split(' → ')[0].toUpperCase(),
-          l.fly + ' · track ' + l.hdg + ' to the ' + l.leg.split(' → ')[1] + ' · ' + l.note,
+          l.fly + ' · track ' + l.hdg + ' · ' + l.note,
         ]),
         ...(nAc() > 1 ? [['FLIGHT DONE', FU ? FU.seq.map(q => '#' + q.n + ' ' + hm(q.end)).join(' · ') : '--']] : []),
         ['OA1 · STPT ' + P.n, P.oa1],
